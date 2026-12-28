@@ -1,0 +1,182 @@
+// Foto dos arquivos antes e depois de cada turno, para o /desfazer cobrir também o que o shell fez.
+// Usa o Git só como depósito, num repositório nosso e temporário: o do usuário não é tocado.
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const LIMITES = [10e6, 1e6, 200e3]; // por arquivo; desce um degrau enquanto a foto não couber em TOTAL
+const TOTAL = 200e6; // soma dos arquivos de uma foto
+const MAXIMO = 50_000; // arquivos por foto
+
+function roda(args, { entrada, ...opcoes }) {
+  return new Promise((ok, erro) => {
+    const p = execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.longpaths=true', '--literal-pathspecs', ...args],
+      { maxBuffer: 200e6, windowsHide: true, timeout: 120_000, ...opcoes },
+      (e, saida, stderr) => (e ? erro(new Error(stderr.trim().split('\n').at(-1) || e.message)) : ok(saida)));
+    p.stdin.on('error', () => {}).end(entrada ?? '');
+  });
+}
+const lista = (s) => s.split('\0').filter(Boolean);
+
+/** Pasta do usuário, ou uma acima dela: varrer isso levaria minutos e não é um projeto. */
+export function contemPastaPessoal(pasta) {
+  const rel = path.relative(pasta, os.homedir());
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+export class Fotos {
+  /** `pasta` é só nossa e pode ser apagada; `ignora` vale quando o projeto não usa Git. */
+  constructor(pasta, ignora = []) {
+    this.pasta = pasta;
+    this.ignora = ignora;
+    this.limite = LIMITES[0];
+    // Quem ficou fora de uma foto fica fora de todas. Se entrasse só na segunda, pareceria criado
+    // pelo agente, e desfazer apagaria um arquivo que já era do usuário.
+    this.fora = new Set();
+    this.tocados = new Set(); // só no modo pontual
+  }
+
+  get reduzida() { return this.limite < LIMITES[0]; }
+
+  async #prepara() {
+    let topo = process.cwd();
+    let exclui = this.ignora.map((p) => `${p}/\n`).join('');
+    this.versionados = [];
+    try {
+      const [t, arq] = (await roda(['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-path', 'info/exclude'], { cwd: topo })).trim().split('\n');
+      topo = t;
+      exclui = fs.existsSync(arq) ? fs.readFileSync(arq, 'utf8') : '';
+      this.versionados = lista(await roda(['ls-files', '-z'], { cwd: topo })); // inclui os que o .gitignore esconderia
+    } catch { /* projeto sem Git */ }
+    // Na pasta pessoal a foto cobre só os arquivos que o agente editar; varrer tudo levaria minutos.
+    this.pontual = contemPastaPessoal(topo);
+    if (this.pontual) this.versionados = [];
+    fs.mkdirSync(this.pasta, { recursive: true });
+    this.git = { cwd: topo, env: { ...process.env, GIT_DIR: this.pasta, GIT_WORK_TREE: topo, GIT_INDEX_FILE: path.join(this.pasta, 'index') } };
+    await roda(['init', '-q'], this.git);
+    fs.mkdirSync(path.join(this.pasta, 'info'), { recursive: true });
+    fs.writeFileSync(path.join(this.pasta, 'info', 'exclude'), exclui);
+    // Bytes exatos: sem conversão de fim de linha, LFS ou outro filtro, na ida e na volta.
+    fs.writeFileSync(path.join(this.pasta, 'info', 'attributes'), '* -text -eol -filter -ident -working-tree-encoding\n');
+  }
+
+  /** Grava muitos arquivos num pacote só. O índice faria um arquivo por objeto, dezenas de vezes mais lento no Windows. */
+  async #importa(arquivos) {
+    const p = spawn('git', ['-c', 'core.compression=1', 'fast-import', '--quiet', '--done'], { ...this.git, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+    p.stdin.on('error', () => {});
+    const fim = once(p, 'close');
+    for (let i = 0; i < arquivos.length && p.exitCode === null;) {
+      const lote = [];
+      for (let soma = 0; i < arquivos.length && lote.length < 64 && soma < 8e6; i++) {
+        lote.push(fs.promises.readFile(path.join(this.git.cwd, arquivos[i][0])).catch(() => null));
+        soma += arquivos[i][1];
+      }
+      for (const b of await Promise.all(lote)) {
+        if (!b) continue;
+        p.stdin.write(`blob\ndata ${b.length}\n`);
+        p.stdin.write(b);
+        if (!p.stdin.write('\n')) await Promise.race([once(p.stdin, 'drain'), fim]);
+      }
+    }
+    p.stdin.end('done\n');
+    await fim; // se falhou, o índice grava o que faltar; só fica mais lento
+  }
+
+  /** Guarda o estado atual e devolve o identificador dele. Uma por vez: as fotos dividem o mesmo índice. */
+  tira() {
+    const vez = Promise.resolve(this.fila).then(() => this.#tira());
+    this.fila = vez.catch(() => {});
+    return vez;
+  }
+
+  async #tira() {
+    await (this.pronto ??= this.#prepara());
+    const mudados = this.pontual ? this.tocados : new Set([...lista(await roda(['ls-files', '-omdz', '--exclude-standard'], this.git)), ...this.versionados]);
+    if (mudados.size > MAXIMO) throw new Error(`mais de ${MAXIMO} arquivos no projeto`);
+    const tamanho = new Map();
+    for (const f of mudados) {
+      if (f.endsWith('/') || this.fora.has(f)) continue; // barra no fim: outro repositório dentro deste
+      const st = fs.lstatSync(path.join(this.git.cwd, f), { throwIfNoEntry: false });
+      if (!st?.isDirectory()) tamanho.set(f, st?.size ?? 0);
+    }
+    const cabe = (limite) => [...tamanho.values()].reduce((s, t) => (t <= limite ? s + t : s), 0) <= TOTAL;
+    const limite = LIMITES.find((l) => l <= this.limite && cabe(l));
+    if (!limite) throw new Error(`mais de ${TOTAL / 1e6} MB só em arquivos pequenos`);
+    this.limite = limite;
+    const guarda = [];
+    for (const par of tamanho) {
+      if (par[1] <= limite) guarda.push(par);
+      else this.fora.add(par[0]);
+    }
+    if (guarda.length > 200) await this.#importa(guarda);
+    if (guarda.length) await roda(['update-index', '--add', '--remove', '-z', '--stdin'], { ...this.git, entrada: guarda.map(([f]) => f).join('\0') });
+    this.versionados = []; // já estão no nosso índice; daqui em diante só o que mudar
+    return (await roda(['write-tree'], this.git)).trim();
+  }
+
+  /**
+   * Modo pontual: o agente vai editar `caminhos` pela primeira vez. O conteúdo de agora entra nas fotos já
+   * tiradas; sem isso o arquivo pareceria criado pelo agente, e desfazer o apagaria.
+   */
+  toca(caminhos, fotos) {
+    const vez = Promise.resolve(this.fila).then(async () => {
+      const novos = [...new Set(caminhos.map((c) => path.relative(this.git.cwd, path.resolve(c)).replaceAll('\\', '/')))]
+        .filter((f) => !f.startsWith('../') && !path.isAbsolute(f) && !this.tocados.has(f) && !this.fora.has(f));
+      const existem = [];
+      for (const f of novos) {
+        const st = fs.lstatSync(path.join(this.git.cwd, f), { throwIfNoEntry: false });
+        if (st && (!st.isFile() || st.size > this.limite)) { this.fora.add(f); continue; }
+        this.tocados.add(f);
+        if (st) existem.push(f);
+      }
+      if (!existem.length) return fotos;
+      const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, 'index-toca') } };
+      const saida = [];
+      for (const foto of fotos) {
+        await roda(['read-tree', foto], git);
+        await roda(['update-index', '--add', '-z', '--stdin'], { ...git, entrada: existem.join('\0') });
+        saida.push((await roda(['write-tree'], git)).trim());
+      }
+      return saida;
+    });
+    this.fila = vez.catch(() => {});
+    return vez;
+  }
+
+  async mudancas(a, b) {
+    const campos = lista(await roda(['diff-tree', '-r', '-z', '--no-renames', '--name-status', a, b], this.git));
+    return Array.from({ length: campos.length / 2 }, (_, i) => ({ tipo: campos[i * 2], path: campos[i * 2 + 1] }));
+  }
+
+  diff(a, b, arquivo) {
+    return roda(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--patch', a, b, ...(arquivo ? ['--', arquivo] : [])], this.git);
+  }
+
+  /** Arquivos que mudaram, com linhas somadas e tiradas (null em arquivo binário). */
+  async resumo(a, b) {
+    const tipos = new Map((await this.mudancas(a, b)).map((m) => [m.path, m.tipo]));
+    return lista(await roda(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--numstat', '-z', a, b], this.git)).map((l) => {
+      const [, mais, menos, arquivo] = l.match(/^(\S+)\t(\S+)\t([\s\S]+)$/);
+      return { path: arquivo, tipo: tipos.get(arquivo), mais: mais === '-' ? null : Number(mais), menos: menos === '-' ? null : Number(menos) };
+    });
+  }
+
+  /** Volta de `depois` para `antes`. O que o usuário mudou depois do turno fica como está. */
+  async desfaz(antes, depois) {
+    const seus = new Set((await this.mudancas(depois, await this.tira())).map((m) => m.path));
+    const todas = await this.mudancas(antes, depois);
+    const voltar = todas.filter((m) => !seus.has(m.path));
+    for (const m of voltar) if (m.tipo === 'A') fs.rmSync(path.join(this.git.cwd, m.path), { force: true });
+    const restaurar = voltar.filter((m) => m.tipo !== 'A').map((m) => m.path);
+    if (restaurar.length) {
+      await roda(['restore', `--source=${antes}`, '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...this.git, entrada: restaurar.join('\0') });
+    }
+    return { feitos: voltar.map((m) => m.path), pulados: todas.filter((m) => seus.has(m.path)).map((m) => m.path) };
+  }
+
+  apaga() {
+    fs.rmSync(this.pasta, { recursive: true, force: true, maxRetries: 3 });
+  }
+}

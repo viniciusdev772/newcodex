@@ -1,0 +1,428 @@
+// Ferramentas que o modelo pode chamar. Cada uma diz em que caminhos mexe e se só lê.
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { isUtf8 } from 'node:buffer';
+import { promisify, stripVTControlCharacters } from 'node:util';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PASTA } from './auth.mjs';
+import * as patch from './patch.mjs';
+
+const WINDOWS = process.platform === 'win32';
+const VISIVEL = 20_000; // caracteres de comando ou busca que o modelo vê; o resto fica em arquivo
+const LEITURA = 40_000; // idem para read_file
+const GUARDADO = 10e6;
+export const SAIDAS = path.join(PASTA, 'saidas');
+/** Pastas geradas, puladas quando não há .gitignore para dizer isso. */
+export const ignoradas = () => ['node_modules', '.git', 'Binaries', 'Intermediate', 'DerivedDataCache', 'Saved', 'dist', 'build', 'target', '.venv', '__pycache__',
+  ...(fs.existsSync('ProjectSettings') ? ['Library', 'Temp', 'Logs', 'obj', 'Builds', '.plastic'] : [])]; // projeto Unity
+const IMAGENS = { '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.webp': 'webp', '.gif': 'gif' };
+
+export const SHELL = !WINDOWS ? 'bash' : spawnSync('where', ['pwsh'], { windowsHide: true }).status === 0 ? 'pwsh' : 'powershell';
+
+/** Tira escapes de terminal: um arquivo ou comando não pode redesenhar a tela nem esconder o que será aprovado. */
+export const limpa = (s) => stripVTControlCharacters(String(s)).replace(/\r\n/g, '\n')
+  .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '�');
+
+/** Tira as marcas internas de citação do modelo, inclusive a que ainda está chegando. */
+export const semCitacao = (t) => t.replace(/ ?\ue200[^\ue201]*(\ue201|$)/g, '');
+
+/** Mostra começo e fim; se cortar, deixa o texto inteiro em arquivo e diz ao modelo onde está. */
+export function resume(texto, limite = VISIVEL) {
+  if (texto.length <= limite) return texto;
+  fs.mkdirSync(SAIDAS, { recursive: true, mode: 0o700 });
+  const arq = path.join(SAIDAS, `${Date.now()}-${process.hrtime.bigint() % 100000n}.txt`);
+  fs.writeFileSync(arq, texto, { mode: 0o600 });
+  return `${texto.slice(0, limite / 2)}\n[... ${texto.length - limite} characters omitted. Full output: ${arq} (use read_file with offset, or search it) ...]\n${texto.slice(-limite / 2)}`;
+}
+
+export function dentro(alvo, raiz = process.cwd()) {
+  const contem = (r, a) => { const rel = path.relative(r, a); return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
+  alvo = path.resolve(raiz, alvo);
+  // Primeiro só pelo texto: tocar num caminho de rede (\\servidor) já enviaria credenciais do Windows.
+  if (!contem(path.resolve(raiz), alvo)) return false;
+  // Depois pelo disco: um link dentro do projeto pode apontar para fora.
+  let existe = alvo;
+  while (!fs.lstatSync(existe, { throwIfNoEntry: false })) {
+    if (path.dirname(existe) === existe) return false;
+    existe = path.dirname(existe);
+  }
+  try { return contem(fs.realpathSync(raiz), fs.realpathSync(existe)); } catch { return false; }
+}
+
+// ponytail: cinto de segurança por texto, não uma barreira; um comando disfarçado passa. Barreira de verdade é sandbox.
+const PERIGOS = [
+  /\brm\s+(-\S+\s+)*(-\w*[rf]|--recursive|--force)/i,
+  /\b(remove-item|ri|rm|del|erase|rd|rmdir)\b[^|;\n]*\s(-r\w*|\/s)\b/i,
+  /\bgit\b[^|;\n]*\s(reset\s[^|;\n]*--hard|clean\s[^|;\n]*-\w*f|checkout\s[^|;\n]*(--\s|\.(\s|$))|restore\s|branch\s[^|;\n]*-D\b|stash\s+(drop|clear))/,
+  /\bgit\b[^|;\n]*\spush\b[^|;\n]*(--force|\s-f\b|--delete|--mirror|\s\+)/,
+  /\b(shutdown|reboot|poweroff|restart-computer|stop-computer|format-volume|clear-disk|diskpart|mkfs\S*|dd\s+if=)/i,
+  /\b(taskkill|stop-process|spps|pkill|killall)\b/i,
+  /\b(drop\s+(table|database|schema)|truncate\s+table)\b/i,
+  /\b(reg\s+delete|terraform\s+destroy|kubectl\s+delete|docker\s+(system|volume|image)\s+(prune|rm)|(npm|pnpm|yarn|cargo)\s+publish)\b/i,
+];
+export const perigoso = (comando) => PERIGOS.some((re) => re.test(comando));
+
+export function mata(filho) {
+  if (WINDOWS) spawn('taskkill', ['/pid', String(filho.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => {});
+  else try { process.kill(-filho.pid, 'SIGKILL'); } catch { /* já saiu */ }
+}
+
+export function shell({ command, timeout_s = 120 }, { sinal } = {}) {
+  const args = !WINDOWS ? ['-c', command] : ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand',
+    Buffer.from(`$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n${command}`, 'utf16le').toString('base64')];
+  return new Promise((ok) => {
+    const pedacos = [];
+    let total = 0;
+    const segundos = Math.min(Math.max(timeout_s, 1), 28_800);
+    let motivo = '';
+    const filho = spawn(SHELL, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS });
+    const para = (m) => { motivo ||= m; mata(filho); };
+    const prazo = setTimeout(() => para(`timed out after ${segundos}s, process killed`), segundos * 1000);
+    const aborta = () => para('interrupted by the user');
+    sinal?.addEventListener('abort', aborta, { once: true });
+    for (const s of [filho.stdout, filho.stderr]) {
+      s.setEncoding('utf8').on('data', (d) => {
+        pedacos.push(d);
+        total += d.length;
+        while (total > GUARDADO && pedacos.length > 1) total -= pedacos.shift().length; // guarda o fim
+      });
+    }
+    const fim = (codigo) => {
+      clearTimeout(prazo);
+      sinal?.removeEventListener('abort', aborta);
+      filho.stdout?.destroy();
+      filho.stderr?.destroy();
+      ok(`${resume(stripVTControlCharacters(pedacos.join('')))}\n[${motivo || `exit code ${codigo}`}]`);
+    };
+    filho.on('error', (e) => { motivo = `could not run: ${e.message}`; fim(); });
+    filho.on('close', fim);
+    // Um servidor deixado em segundo plano segura o pipe para sempre; não dá para esperar só o "close".
+    filho.on('exit', (codigo) => setTimeout(fim, 500, codigo));
+  });
+}
+
+function leTexto(arquivo) {
+  const buf = fs.readFileSync(arquivo);
+  if (!isUtf8(buf) || buf.includes(0)) throw new Error(`${arquivo} is not UTF-8 text`);
+  return buf.toString('utf8');
+}
+const versao = (p) => { const st = fs.statSync(p, { throwIfNoEntry: false }); return st && `${st.mtimeMs}:${st.size}`; };
+/** Arquivos que o modelo leu nesta execução, para write_file não apagar conteúdo que ele nunca viu. */
+const vistos = new Map();
+const viu = (p) => vistos.set(path.resolve(p), versao(p));
+
+function grava(p, texto) {
+  fs.mkdirSync(path.dirname(path.resolve(p)), { recursive: true });
+  fs.writeFileSync(p, texto);
+  viu(p);
+}
+const exigeLivre = (p) => { if (fs.existsSync(p)) throw new Error(`${p} already exists`); };
+
+function le({ path: p, offset = 1, limit = 1000 }) {
+  const st = fs.statSync(p);
+  if (st.isDirectory()) throw new Error(`${p} is a directory; use list_dir`);
+  const tipo = IMAGENS[path.extname(p).toLowerCase()];
+  if (tipo) {
+    if (st.size > 15e6) throw new Error('image larger than 15 MB');
+    return [{ type: 'input_image', image_url: `data:image/${tipo};base64,${fs.readFileSync(p, 'base64')}` }];
+  }
+  if (/\.pdf$/i.test(p)) {
+    if (st.size > 30e6) throw new Error('PDF larger than 30 MB');
+    return [{ type: 'input_file', filename: path.basename(p), file_data: `data:application/pdf;base64,${fs.readFileSync(p, 'base64')}` }];
+  }
+  if (st.size > 50e6) throw new Error('file larger than 50 MB; read a part with shell');
+  const linhas = leTexto(p).split(/\r?\n/);
+  const ini = Math.max(offset, 1) - 1;
+  let trecho = linhas.slice(ini, ini + limit).join('\n');
+  const cortado = trecho.length > LEITURA;
+  if (cortado) trecho = trecho.slice(0, LEITURA);
+  const ate = cortado ? ini + trecho.split('\n').length : Math.min(ini + limit, linhas.length);
+  viu(p);
+  return trecho + (ini > 0 || ate < linhas.length || cortado ? `\n[lines ${ini + 1}-${ate} of ${linhas.length}${cortado ? '; cut by size, continue with offset' : ''}]` : '');
+}
+
+export function lista({ path: raiz = '.', depth = 2 }, _, maximo = 300) {
+  const saida = [];
+  const ignora = ignoradas();
+  const anda = (dir, nivel) => {
+    const itens = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => b.isDirectory() - a.isDirectory() || a.name.localeCompare(b.name));
+    for (const e of itens) {
+      if (saida.length >= maximo) return;
+      const pula = e.isDirectory() && ignora.includes(e.name);
+      saida.push(`${'  '.repeat(nivel)}${e.name}${e.isDirectory() ? '/' : ''}${pula ? ' (skipped)' : ''}`);
+      if (e.isDirectory() && !pula && nivel + 1 < depth) anda(path.join(dir, e.name), nivel + 1);
+    }
+  };
+  anda(raiz, 0);
+  return saida.join('\n') + (saida.length >= maximo ? `\n[stopped at ${maximo} entries; list a subdirectory]` : '') || '(empty)';
+}
+
+export async function listaArquivos(sinal) {
+  try { // dentro de um repositório, o próprio Git aplica o .gitignore
+    const { stdout } = await promisify(execFile)('git', ['-c', 'core.fsmonitor=false', 'ls-files', '-coz', '--exclude-standard'],
+      { maxBuffer: 100e6, windowsHide: true, signal: sinal });
+    return [...new Set(stdout.split('\0').filter(Boolean))];
+  } catch { sinal?.throwIfAborted(); }
+  const achados = [];
+  const ignora = ignoradas();
+  for await (const e of fs.promises.glob('**/*', { withFileTypes: true, exclude: (d) => ignora.includes(d.name) })) {
+    sinal?.throwIfAborted();
+    if (e.isFile()) achados.push(path.relative('.', path.join(e.parentPath, e.name)));
+    if (achados.length >= 50_000) break;
+  }
+  return achados;
+}
+const casa = (f, glob) => !glob || path.matchesGlob(f, glob) || path.matchesGlob(path.basename(f), glob);
+
+async function achaArquivos({ glob }, { sinal } = {}) {
+  const arquivos = (await listaArquivos(sinal)).filter((f) => casa(f, glob));
+  return arquivos.slice(0, 500).join('\n') + (arquivos.length > 500 ? `\n[${arquivos.length - 500} more; narrow the glob]` : '') || 'No files.';
+}
+
+// ponytail: varre arquivo por arquivo em JS; troque por ripgrep se ficar lento em projeto gigante.
+async function busca({ pattern, path: onde, glob, context = 0, ignore_case = false }, { sinal } = {}) {
+  const re = new RegExp(pattern, ignore_case ? 'i' : '');
+  const saida = [];
+  let achados = 0;
+  const umArquivo = onde && fs.statSync(onde).isFile();
+  const candidatos = umArquivo ? [onde] : (await listaArquivos(sinal)).filter((a) => casa(a, glob) && (!onde || dentro(path.resolve(a), path.resolve(onde))));
+  for (const f of candidatos) {
+    sinal?.throwIfAborted();
+    const st = fs.lstatSync(f, { throwIfNoEntry: false });
+    if (!st?.isFile() || (st.size > 2e6 && !umArquivo)) continue;
+    const texto = await fs.promises.readFile(f, 'utf8').catch(() => '\0');
+    if (texto.includes('\0')) continue;
+    const linhas = texto.split(/\r?\n/);
+    let ate = -1; // última linha já mostrada, para trechos vizinhos não se repetirem
+    for (const [i, linha] of linhas.entries()) {
+      if (!re.test(linha)) continue;
+      const de = Math.max(ate + 1, i - Math.min(context, 10));
+      if (context && ate >= 0 && de > ate + 1) saida.push('--');
+      ate = Math.max(ate, Math.min(linhas.length - 1, i + Math.min(context, 10)));
+      for (let k = de; k <= ate; k++) {
+        const m = re.exec(linhas[k]);
+        const ini = m && m.index > 200 ? m.index - 100 : 0; // linha comprida: mostra em volta do achado
+        saida.push(`${f}:${k + 1}${m ? ':' : '-'} ${ini ? '…' : ''}${linhas[k].slice(ini, ini + 300)}`);
+      }
+      if (++achados >= 200) return resume(`${saida.join('\n')}\n[stopped at 200 matches; narrow the search]`);
+    }
+  }
+  return resume(saida.join('\n')) || 'No matches.';
+}
+
+export function edita({ path: p, old_text, new_text, replace_all = false }) {
+  if (!old_text) throw new Error('old_text is empty; use write_file to create a file');
+  const texto = leTexto(p);
+  // O modelo só vê \n; preserva o CRLF dos arquivos do Windows.
+  const nl = (s) => s.replace(/\r?\n/g, texto.includes('\r\n') ? '\r\n' : '\n');
+  const partes = texto.split(nl(old_text));
+  const n = partes.length - 1;
+  if (!n) throw new Error(`old_text not found; ${patch.dica(texto, old_text)}`);
+  if (n > 1 && !replace_all) throw new Error(`old_text appears ${n} times; include more context or use replace_all`);
+  grava(p, partes.join(nl(new_text)));
+  return `${p}: ${n} replacement(s).`;
+}
+
+export function escreve({ path: p, content }) {
+  const atual = versao(p);
+  if (atual && vistos.get(path.resolve(p)) !== atual) throw new Error(`${p} already exists and you have not read its current version; read it first, or use edit_file`);
+  grava(p, content);
+  return atual ? `${p} overwritten.` : `${p} created.`;
+}
+
+export function aplicaPatch({ patch: texto }) {
+  // Primeiro calcula tudo; só então grava. Um trecho que não encaixa não deixa o patch pela metade.
+  const novo = new Map(); // caminho -> texto final, ou null para apagado
+  const agora = (p) => { const c = path.resolve(p); return novo.has(c) ? novo.get(c) : fs.existsSync(p) ? leTexto(p) : null; };
+  const feitos = [];
+  for (const op of patch.le(texto)) {
+    const antes = agora(op.path);
+    if (op.acao === 'Add') {
+      if (antes !== null) throw new Error(`${op.path} already exists; use Update File`);
+      novo.set(path.resolve(op.path), op.conteudo.join('\n') + (op.conteudo.length ? '\n' : ''));
+      feitos.push(`A ${op.path}`);
+      continue;
+    }
+    if (op.acao === 'Delete') {
+      if (!fs.statSync(op.path, { throwIfNoEntry: false })?.isFile()) throw new Error(`${op.path} is not a file`);
+      novo.set(path.resolve(op.path), null);
+      feitos.push(`D ${op.path}`);
+      continue;
+    }
+    if (antes === null) throw new Error(`${op.path} does not exist`);
+    let depois;
+    try { depois = patch.aplica(antes, op.partes); } catch (e) { throw new Error(`${op.path}: ${e.message}. Nothing was changed.`); }
+    if (op.destino) {
+      if (agora(op.destino) !== null) throw new Error(`${op.destino} already exists`);
+      novo.set(path.resolve(op.path), null);
+    }
+    novo.set(path.resolve(op.destino ?? op.path), depois);
+    feitos.push(`M ${op.path}${op.destino ? ` -> ${op.destino}` : ''}`);
+  }
+  for (const [p, t] of novo) if (t !== null) grava(p, t);
+  for (const [p, t] of novo) if (t === null) fs.rmSync(p);
+  return `Applied:\n${feitos.join('\n')}`;
+}
+
+function move({ from, to }) {
+  exigeLivre(to);
+  fs.mkdirSync(path.dirname(path.resolve(to)), { recursive: true });
+  fs.renameSync(from, to);
+  return `${from} -> ${to}`;
+}
+
+function copia({ from, to }) {
+  exigeLivre(to);
+  fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false });
+  return `${from} copied to ${to}`;
+}
+
+function apaga({ path: p }) {
+  const st = fs.lstatSync(p);
+  if (st.isDirectory()) fs.rmdirSync(p); // só pasta vazia; o resto passa pelo shell, com o freio
+  else fs.rmSync(p);
+  return `${p} deleted.`;
+}
+
+const ESTADOS = ['pending', 'in_progress', 'completed'];
+function planeja({ steps }, ctx) {
+  if (!steps.length || !steps.every((s) => typeof s?.step === 'string' && ESTADOS.includes(s.status))) {
+    throw new Error(`each step needs "step" and "status" (${ESTADOS.join(', ')})`);
+  }
+  ctx.turno.plano = steps;
+  return 'Plan updated.';
+}
+
+const diffDe = (a, b) => [[a, '-'], [b, '+']].flatMap(([t, s]) => (t ? t.replace(/\r?\n$/, '').split(/\r?\n/).map((l) => `${s} ${l}`) : [])).join('\n');
+const txt = (description) => ({ type: 'string', description });
+const P = { type: 'string' };
+
+// le: não muda nada, então pode rodar em paralelo e sem aprovação dentro do projeto.
+// interna: só mexe em coisa do próprio NewCodex (memória, plano); não pergunta e não precisa de foto.
+// caminhos(args): onde mexe. mostra(args): o que o usuário vê antes de decidir.
+// Skills, memória, plano e times acrescentam as deles aqui, em agente.mjs.
+export const FERRAMENTAS = {
+  read_file: {
+    executa: le, le: true, caminhos: (a) => [a.path],
+    mostra: (a) => `ler ${a.path}${a.offset > 1 ? ` (linha ${a.offset})` : ''}`,
+    descricao: 'Read a UTF-8 text file (first 1000 lines by default), or view an image or PDF.',
+    parametros: { path: P, offset: { type: 'integer', description: 'First line, 1-based' }, limit: { type: 'integer' } },
+    obrigatorios: ['path'],
+  },
+  list_dir: {
+    executa: lista, le: true, caminhos: (a) => [a.path ?? '.'],
+    mostra: (a) => `listar ${a.path ?? '.'}`,
+    descricao: 'Show a directory as a tree.',
+    parametros: { path: P, depth: { type: 'integer', description: 'Default 2' } },
+    obrigatorios: [],
+  },
+  find_files: {
+    executa: achaArquivos, le: true, caminhos: () => [],
+    mostra: (a) => `achar ${a.glob}`,
+    descricao: 'Find project files by path or name. Respects .gitignore.',
+    parametros: { glob: txt('e.g. src/**/*.ts or *.md') },
+    obrigatorios: ['glob'],
+  },
+  search: {
+    executa: busca, le: true, caminhos: (a) => (a.path ? [a.path] : []),
+    mostra: (a) => `buscar ${a.pattern}${a.path || a.glob ? ` em ${[a.path, a.glob].filter(Boolean).join(' ')}` : ''}`,
+    descricao: 'Search project file contents, line by line, with a JavaScript regex. Respects .gitignore.',
+    parametros: { pattern: P, path: txt('Search only this file or directory'), glob: txt('Limit to matching files'), context: { type: 'integer', description: 'Lines around each match, max 10' }, ignore_case: { type: 'boolean' } },
+    obrigatorios: ['pattern'],
+  },
+  apply_patch: {
+    executa: aplicaPatch, edita: true, livre: 'patch',
+    caminhos: (a) => patch.le(a.patch).flatMap((o) => [o.path, o.destino].filter(Boolean)),
+    mostra: (a) => `editar ${[...new Set(patch.le(a.patch).map((o) => o.path))].join(', ')}\n${a.patch}`,
+    descricao: `Edit one or more files atomically. Input is the raw patch, no JSON:
+*** Begin Patch
+*** Update File: path
+@@ optional enclosing function or class
+ unchanged context line
+-removed line
++added line
+*** Add File: path
++every line of the new file
+*** Delete File: path
+*** End Patch
+Give about 3 context lines around each change. "*** Move to: path" after an Update File line renames it.`,
+  },
+  edit_file: {
+    executa: edita, edita: true, caminhos: (a) => [a.path],
+    mostra: (a) => `editar ${a.path}\n${diffDe(a.old_text, a.new_text)}`,
+    descricao: 'Replace old_text with new_text in a file. old_text must match exactly and be unique unless replace_all.',
+    parametros: { path: P, old_text: P, new_text: P, replace_all: { type: 'boolean' } },
+    obrigatorios: ['path', 'old_text', 'new_text'],
+  },
+  write_file: {
+    executa: escreve, edita: true, caminhos: (a) => [a.path],
+    mostra: (a) => `escrever ${a.path}\n${diffDe('', a.content)}`,
+    descricao: 'Create a file, or replace the whole content of a file you have already read.',
+    parametros: { path: P, content: P },
+    obrigatorios: ['path', 'content'],
+  },
+  move_file: {
+    executa: move, edita: true, caminhos: (a) => [a.from, a.to],
+    mostra: (a) => `mover ${a.from} para ${a.to}`,
+    descricao: 'Move or rename a file or directory, binary files included. Never overwrites.',
+    parametros: { from: P, to: P }, obrigatorios: ['from', 'to'],
+  },
+  copy_file: {
+    executa: copia, edita: true, caminhos: (a) => [a.from, a.to],
+    mostra: (a) => `copiar ${a.from} para ${a.to}`,
+    descricao: 'Copy a file or directory. Never overwrites.',
+    parametros: { from: P, to: P }, obrigatorios: ['from', 'to'],
+  },
+  delete_file: {
+    executa: apaga, edita: true, caminhos: (a) => [a.path],
+    mostra: (a) => `apagar ${a.path}`,
+    descricao: 'Delete one file or one empty directory.',
+    parametros: { path: P }, obrigatorios: ['path'],
+  },
+  shell: {
+    executa: shell, caminhos: () => [], perigo: (a) => perigoso(a.command),
+    mostra: (a) => `$ ${a.command}`,
+    descricao: `Run a ${SHELL} command in the project directory, e.g. tests, builds, git. No stdin. Default timeout 120s, max 28800: for a long job set it high and wait, which costs nothing.`,
+    parametros: { command: P, timeout_s: { type: 'integer' } },
+    obrigatorios: ['command'],
+  },
+  update_plan: {
+    executa: planeja, le: true, caminhos: () => [],
+    mostra: (a) => `plano\n${a.steps.map((s) => `${{ completed: '✔', in_progress: '▸' }[s?.status] ?? '·'} ${s?.step}`).join('\n')}`,
+    descricao: 'Record the task list. Send every step each time; at most one in_progress.',
+    parametros: { note: txt('On long work: one decision, constraint or rejected approach to keep, with why'), steps: { type: 'array', items: { type: 'object', properties: { step: P, status: { type: 'string', enum: ESTADOS } }, required: ['step', 'status'], additionalProperties: false } } },
+    obrigatorios: ['steps'],
+  },
+};
+
+/** Confere os argumentos do modelo contra o esquema declarado antes de usar qualquer um deles. */
+export function validaArgs(nome, bruto) {
+  const f = Object.hasOwn(FERRAMENTAS, nome) ? FERRAMENTAS[nome] : null;
+  if (!f) throw new Error(`unknown tool: ${nome}`);
+  if (f.livre) return { [f.livre]: String(bruto) };
+  const dados = JSON.parse(bruto || '{}');
+  const args = {};
+  for (const [k, { type }] of Object.entries(f.parametros)) {
+    const v = dados?.[k];
+    if (v === undefined || v === null) {
+      if (f.obrigatorios.includes(k)) throw new Error(`missing argument ${k}`);
+    } else if (type === 'integer' ? !Number.isInteger(v) : type === 'array' ? !Array.isArray(v) : typeof v !== type) {
+      throw new Error(`argument ${k} must be ${type}`);
+    } else args[k] = v;
+  }
+  return args;
+}
+
+/** Neste fluxo a API exige as ferramentas agrupadas em um namespace. */
+export const espaco = (name, description, nomes) => ({
+  type: 'namespace',
+  name,
+  description,
+  tools: nomes.map((n) => [n, FERRAMENTAS[n]]).map(([nome, f]) => (f.livre ? { type: 'custom', name: nome, description: f.descricao } : {
+    type: 'function',
+    name: nome,
+    description: f.descricao,
+    strict: false,
+    parameters: { type: 'object', properties: f.parametros, required: f.obrigatorios, additionalProperties: false },
+  })),
+});
