@@ -35,7 +35,8 @@
     "newcodex": "cli.mjs"
   },
   "scripts": {
-    "test": "node --test \"testes/*.mjs\""
+    "test": "node --test \"testes/*.mjs\"",
+    "postversion": "git push --follow-tags"
   },
   "dependencies": {
     "highlight.js": "^11.13.0"
