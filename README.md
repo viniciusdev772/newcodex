@@ -96,6 +96,8 @@ Compaction leaves three things in place of the conversation:
 
 The conversation goes over WebSocket, with HTTP as a fallback. Measured in December 2026 on this route, about 97% of the history comes from the cache over WebSocket; over HTTP, little more than the tools does. For the same reason the history is never rewritten: switching models only adds a message.
 
+The cache belongs to the connection. So, in a large conversation, Esc does not close it: the interrupted answer ends in the background, ignored, for up to 30 seconds, and the next request reuses the connection. In a conversation of 32,000 tokens, the request after an Esc went from 28,231 tokens outside the cache to 18.
+
 ## Plan with one model, implement with another
 
 Shift+Tab (or `/plano`, or `newcodex --plano`) turns plan mode on: the agent reads the code, changes nothing and presents a plan. Then you choose to implement, compact and implement, implement with a team, implement without questions, or write what to change. Compacting is for when the investigation has already filled the context: it goes away, and the approved plan stays whole.
@@ -159,7 +161,7 @@ The main agent does the work alone by default and delegates only large, independ
 
 Each agent gets its own plan from the main one: the goal, what is already known, the steps in order, the limits and how to check the result. The harness adds, with no model involved, your requests (very long ones cut), the approved plan, the main agent's notes and decisions, the actions you denied, the files already changed, what the other agents are doing, and the path to the main transcript, to search when a detail is missing.
 
-The main agent can also copy the conversation to a given agent (messages whole, long tool output cut). That costs the conversation again for each such agent: a new connection does not reuse the prompt cache on the ChatGPT route (measured: 0%).
+The main agent can also copy the conversation to a given agent (messages whole, long tool output cut). That costs the conversation again for each such agent: on the ChatGPT route, a new connection reuses almost nothing of the prompt cache.
 
 - An agent that implements only edits the files it was given, and two agents never get the same file. This applies to the editing tools; a shell command gets around it.
 - An agent that explores only reads.

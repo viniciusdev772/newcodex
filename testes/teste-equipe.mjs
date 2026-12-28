@@ -106,7 +106,8 @@ test('pergunta com o líder esperando e sem esperar; wait nunca trava com todos 
   assert.match(await espera, /a: asks[\s\S]*qual\?/);
   equipe.agentes[0].conversa.at(-1).texto = 'qual?\n## Plan';
   assert.match(equipe.resumo(), /question: qual\? ## Plan/); // pergunta em uma linha: não abre seção no fundo dos colegas
-  assert.ok(FERRAMENTAS_LIDER.spawn_agents.parametros.agents.items.required.includes('files'));
+  const { items } = FERRAMENTAS_LIDER.spawn_agents.parametros.agents;
+  assert.deepEqual([...items.required].sort(), Object.keys(items.properties).sort()); // o modo estrito recusa esquema com campo de fora
   assert.match(await equipe.espera(), /Waiting for your answer[\s\S]*a/); // b está na fila atrás de quem pergunta
   equipe.manda('a', 'este');
   assert.equal(await q1, 'este');

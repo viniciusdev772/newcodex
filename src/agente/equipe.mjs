@@ -382,18 +382,19 @@ export const FERRAMENTAS_LIDER = {
       `· ${x?.name} (${x?.role}${x?.files?.length ? `: ${[x.files].flat().join(', ')}` : ''})${x?.context === 'full' ? ' com cópia da conversa' : ''} ${x?.task}`,
       ...[x?.plan ?? []].flat().map((p, i) => `    ${i + 1}. ${p}`)].join('\n')).join('\n')}`),
     descricao: "Start subagents that work in parallel, each in its own conversation. Returns at once. Unless the user asked for a team, do the work yourself and delegate only a large independent part, or heavy reading where only the conclusion matters. Use as few agents as possible, or as many as the user said. Each one already gets the user's requests, the approved plan, your notes and a transcript it can search: do not repeat them. Write its fields in the user's language.",
+    estrita: true, // a API garante o formato; em troca, todo campo é obrigatório e o opcional aceita null
     parametros: { agents: { type: 'array', items: { type: 'object', properties: {
       name: P,
       role: { type: 'string', enum: PAPEIS, description: 'explore only reads' },
       task: { type: 'string', description: 'The goal and what done looks like' },
-      known: { type: 'string', description: 'What you already found: path:line, names, causes, exact values' },
+      known: { type: ['string', 'null'], description: 'What you already found: path:line, names, causes, exact values' },
       plan: { ...LISTA, description: "This agent's own ordered steps, not the plan of the whole job" },
-      limits: { type: 'string', description: 'What it must not do or change' },
+      limits: { type: ['string', 'null'], description: 'What it must not do or change' },
       check: { type: 'string', description: 'How it proves the result: command and expected outcome; for explore, what the report must answer' },
       files: { ...LISTA, description: 'Paths, folders or globs it may edit; [] for explore' },
       context: { type: 'string', enum: ['brief', 'full'], description: 'brief (default), or full: also copy this conversation, paid again for each agent; only when the task depends on many details that would not fit in "known"' },
-      effort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh'] },
-    }, required: ['name', 'role', 'task', 'plan', 'check', 'files'], additionalProperties: false } } },
+      effort: { type: ['string', 'null'], enum: ['low', 'medium', 'high', 'xhigh', null], description: 'null: same as yours' },
+    }, required: ['name', 'role', 'task', 'known', 'plan', 'limits', 'check', 'files', 'context', 'effort'], additionalProperties: false } } },
     obrigatorios: ['agents'],
   },
   message_agent: {

@@ -8,6 +8,9 @@ const API = 'https://api.openai.com/v1';
 const AGENTE = `newcodex/${VERSAO}`;
 const USO = 'https://chatgpt.com/settings/usage';
 const SILENCIO = 300_000; // sem nenhum evento por este tempo, a conexão é dada como morta
+const VALE_GUARDAR = 20_000; // tokens: conversa menor que isto custa menos reenviar do que esperar
+const ABANDONADA = 30_000; // quanto uma resposta interrompida ainda pode gerar em segundo plano
+const ESPERA_ABANDONADA = 5000; // e quanto o próximo pedido espera por ela
 const TEMPORARIOS = ['subscription_sharing_usage_unavailable', 'subscription_sharing_user_unavailable', 'server_error', 'server_is_overloaded',
   'slow_down', 'rate_limit_exceeded', 'websocket_connection_limit_reached', 'previous_response_not_found'];
 // Esforço sugerido na página "Model selection" da OpenAI para programar. Luna é barato e rende mais pensando mais.
@@ -80,12 +83,34 @@ export class Fio {
   #ws = null;
   #falhas = 0;
   #sabe = null; // { id, modelo, historico, ate }: até onde do histórico vai a última resposta
+  #tokens = 0; // tamanho da conversa na última resposta
+  #sobra = null; // promessa: a resposta interrompida que ainda ocupa a conexão terminou?
 
   /** O histórico foi reescrito: a próxima chamada manda tudo de novo. */
   esquece() { this.#sabe = null; }
   fecha() { this.#ws?.close(); this.#ws = null; this.#sabe = null; }
 
+  /**
+   * Medido na rota do ChatGPT (dez/2026): o cache fica preso à conexão. Fechá-la a cada Esc fazia o pedido seguinte pagar
+   * a conversa inteira de novo, e cancelar a resposta por aqui o servidor não aceita. Então ela termina sozinha, ignorada.
+   */
+  #abandona(ws) {
+    const relogio = setTimeout(() => ws.close(), ABANDONADA);
+    relogio.unref?.();
+    this.#sobra = new Promise((ok) => {
+      const fim = (livre) => { clearTimeout(relogio); ws.removeEventListener('message', ouve); ok(livre); };
+      const ouve = (m) => { if (/^(error|response\.(completed|failed|incomplete))$/.test(JSON.parse(m.data).type)) fim(true); };
+      ws.addEventListener('message', ouve);
+      ws.addEventListener('close', () => fim(false), { once: true });
+    });
+  }
+
   async #liga(sinal) {
+    if (this.#sobra) {
+      const livre = await Promise.race([this.#sobra, espera(ESPERA_ABANDONADA, false, { signal: sinal, ref: false })]);
+      this.#sobra = null;
+      if (!livre) this.fecha();
+    }
     if (this.#ws?.readyState === WebSocket.OPEN) return this.#ws;
     this.#sabe = null;
     const ws = new WebSocket(`${API.replace('https', 'wss')}/responses`, { headers: { authorization: `Bearer ${await token()}`, 'user-agent': AGENTE } });
@@ -148,6 +173,7 @@ export class Fio {
         if (e.type === 'error') throw erroDaResposta(e.error ?? e, e.status);
         if (/^response\.(completed|failed|incomplete)$/.test(e.type)) {
           terminou = true;
+          this.#tokens = e.response.usage?.total_tokens ?? this.#tokens;
           if (e.type === 'response.completed' && !extra.length) this.#sabe = { id: e.response.id, modelo: corpo.model, historico, ate: historico.length + itens };
         }
         yield e;
@@ -157,7 +183,9 @@ export class Fio {
       ws.removeEventListener('message', chegou);
       ws.removeEventListener('close', caiu);
       sinal.removeEventListener('abort', caiu);
-      if (!terminou) this.fecha(); // resposta pela metade ainda chegaria e se misturaria com a próxima
+      // Resposta pela metade ainda chegaria e se misturaria com a próxima.
+      if (!terminou && sinal.aborted && this.#tokens >= VALE_GUARDAR && ws.readyState === WebSocket.OPEN) this.#abandona(ws);
+      else if (!terminou) this.fecha();
     }
   }
 }

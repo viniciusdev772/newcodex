@@ -155,7 +155,7 @@ function achata(tools = []) {
     return (e.tools ?? []).map(({ defer_loading, ...t }) => {
       const name = nomePlano(e.name, t.name);
       volta.set(name, { name: t.name, namespace: e.name, livre: t.type === 'custom' });
-      if (t.type !== 'custom') return { ...t, name };
+      if (t.type !== 'custom') return { ...t, name, strict: false }; // nem todo provedor aceita o modo estrito
       return { type: 'function', name, description: t.description.replace(/Input is the raw patch, no JSON:/, 'Put the raw patch text in `patch`:'), strict: false,
         parameters: { type: 'object', properties: { patch: { type: 'string' } }, required: ['patch'], additionalProperties: false } };
     });

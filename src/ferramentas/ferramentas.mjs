@@ -425,7 +425,7 @@ export const espaco = (name, description, nomes) => ({
     type: 'function',
     name: nome,
     description: f.descricao,
-    strict: false,
+    strict: Boolean(f.estrita), // medido em 923 chamadas reais: só a de criar agentes vinha com campo faltando ou trocado
     parameters: { type: 'object', properties: f.parametros, required: f.obrigatorios, additionalProperties: false },
   })),
 });

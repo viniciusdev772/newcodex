@@ -96,6 +96,8 @@ A compactação deixa três coisas no lugar da conversa:
 
 A conversa vai por WebSocket, com HTTP de reserva. Medido em dezembro de 2026 nesta rota, ~97% do histórico sai do cache por WebSocket; por HTTP, quase só as ferramentas. Pelo mesmo motivo, o histórico nunca é reescrito: trocar de modelo só acrescenta uma mensagem.
 
+O cache pertence à conexão. Por isso, numa conversa grande, o Esc não a fecha: a resposta interrompida termina em segundo plano, ignorada, por até 30 segundos, e o pedido seguinte reaproveita a conexão. Numa conversa de 32 mil tokens, o pedido depois de um Esc foi de 28.231 tokens fora do cache para 18.
+
 ## Planejar com um modelo, implementar com outro
 
 Shift+Tab (ou `/plano`, ou `newcodex --plano`) liga o modo plano: o agente lê o código, não muda nada e apresenta um plano. Aí você escolhe implementar, compactar e implementar, implementar com um time, implementar sem perguntas, ou escreve o que mudar. Compactar serve para quando a investigação já encheu o contexto: ela sai, e o plano aprovado fica por inteiro.
@@ -159,7 +161,7 @@ Por padrão, o agente principal faz o trabalho sozinho e só delega partes grand
 
 Cada agente recebe do principal um plano próprio: o objetivo, o que já se sabe, os passos em ordem, os limites e como conferir o resultado. O harness acrescenta, sem modelo no meio, os seus pedidos (os muito longos cortados), o plano aprovado, as notas e decisões do principal, as ações que você negou, os arquivos já alterados, o que os outros agentes estão fazendo e o caminho da transcrição principal, para procurar quando faltar um detalhe.
 
-O principal também pode copiar a conversa para um agente (mensagens inteiras, saídas longas de ferramentas cortadas). Isso custa a conversa de novo para cada agente que a recebe: uma conexão nova não reaproveita o cache do prompt na rota do ChatGPT (medido: 0%).
+O principal também pode copiar a conversa para um agente (mensagens inteiras, saídas longas de ferramentas cortadas). Isso custa a conversa de novo para cada agente que a recebe: na rota do ChatGPT, uma conexão nova quase não reaproveita o cache do prompt.
 
 - Quem implementa só edita os arquivos que recebeu, e dois agentes não recebem o mesmo arquivo. O freio vale para as ferramentas de edição; um comando de shell passa por fora dele.
 - Quem explora só lê.

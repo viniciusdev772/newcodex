@@ -187,16 +187,18 @@ test('estimativa não conta imagem em base64 como texto', () => {
 
 test('WebSocket: manda só o novo; se cai, reconecta com tudo; interromper não mistura respostas', async () => {
   const enviados = [];
+  const conexoes = [];
   let roteiro = [];
   globalThis.WebSocket = class extends EventTarget {
     static OPEN = 1;
     readyState = 0;
-    constructor() { super(); enviados.push('liga'); setTimeout(() => { this.readyState = 1; this.dispatchEvent(new Event('open')); }); }
+    constructor() { super(); enviados.push('liga'); conexoes.push(this); setTimeout(() => { this.readyState = 1; this.dispatchEvent(new Event('open')); }); }
     send(t) {
       enviados.push(JSON.parse(t));
       const passo = roteiro.shift();
-      setTimeout(() => { if (passo === 'cai') this.close(); else for (const e of passo) this.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify(e) })); });
+      setTimeout(() => { if (passo === 'cai') this.close(); else this.recebe(passo); });
     }
+    recebe(eventos) { for (const e of eventos) this.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify(e) })); }
     close() { if (this.readyState !== 3) { this.readyState = 3; this.dispatchEvent(new Event('close')); } }
   };
   globalThis.fetch = () => assert.fail('não devia usar HTTP');
@@ -217,6 +219,22 @@ test('WebSocket: manda só o novo; se cai, reconecta com tudo; interromper não 
     roteiro = [[fala('três'), fim(10, 'r5')]];
     await s.turno('d', opcoes());
     assert.equal(enviados.at(-2), 'liga');
+    // Conversa grande: fechar a conexão perderia o cache. A resposta interrompida termina ignorada e a conexão continua.
+    roteiro = [[fala('longa'), fim(50_000, 'r6')], []];
+    const grande = { modelo: { slug: 'gpt-6-luna', contexto: 272_000, padrao: 'high' } };
+    await s.turno('e', opcoes(grande));
+    const ws = conexoes.at(-1);
+    const c2 = new AbortController();
+    setTimeout(() => c2.abort(), 30);
+    await assert.rejects(s.turno('f', opcoes({ ...grande, sinal: c2.signal })));
+    const quantas = conexoes.length;
+    setTimeout(() => ws.recebe([fala('abandonada'), fim(50_000, 'r7')]), 50);
+    roteiro = [[fala('quatro'), fim(50_000, 'r8')]];
+    await s.turno('g', opcoes(grande));
+    assert.equal(conexoes.length, quantas);
+    assert.equal(enviados.at(-1).previous_response_id, undefined); // manda tudo, e o cache da conexão reconhece
+    assert.doesNotMatch(JSON.stringify(s.historico), /abandonada/);
+    assert.match(JSON.stringify(s.historico.at(-1)), /quatro/);
     s.fecha();
   } finally { globalThis.WebSocket = undefined; }
 });
