@@ -1,0 +1,236 @@
+// Skills, memória, modo plano, time e MCP ligados à Sessao de verdade. OpenAI falsa e pastas temporárias.
+import assert from 'node:assert/strict';
+import { after, beforeEach, test } from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-i-')));
+const casa = process.env.USERPROFILE = process.env.HOME = path.join(raiz, 'casa');
+const antes = process.cwd();
+after(() => { process.chdir(antes); fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
+
+globalThis.WebSocket = undefined;
+const { PASTA, gravaJson } = await import('../src/provedores/auth.mjs');
+const { Sessao } = await import('../src/agente/agente.mjs');
+const { textoDe } = await import('../src/agente/compacta.mjs');
+const { semCitacao } = await import('../src/ferramentas/ferramentas.mjs');
+const { pedeMemoria } = await import('../src/agente/harness.mjs');
+const { memoria } = await import('../src/ferramentas/memoria.mjs');
+const { soLe } = await import('../src/agente/plano.mjs');
+const { descobre } = await import('../src/ferramentas/skills.mjs');
+const { aproveita } = await import('../src/agente/sugere.mjs');
+assert.ok(PASTA.startsWith(raiz), 'o teste não pode tocar no login real');
+
+let n = 0;
+beforeEach(() => {
+  const p = path.join(raiz, `p${n++}`);
+  fs.mkdirSync(p);
+  process.chdir(p);
+  gravaJson(path.join(PASTA, 'auth.json'), { client_id: 'c', access_token: 'a', refresh_token: 'r', expira: Date.now() + 3.6e6 });
+});
+
+const feito = (item) => ({ type: 'response.output_item.done', item });
+const fala = (text) => feito({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] });
+const usa = (name, args, extra) => feito({ type: 'function_call', call_id: `${Math.random()}`, name, arguments: JSON.stringify(args), ...extra });
+/** `responde(corpo, conversa)` devolve os eventos; `conversa` é o texto do primeiro pedido, para separar líder e agentes. */
+function api(responde) {
+  const pedidos = [];
+  globalThis.fetch = async (_, o) => {
+    const corpo = JSON.parse(o.body);
+    const conversa = textoDe(corpo.input.find((i) => i.role === 'user')?.content).split('\n')[0];
+    pedidos.push({ corpo, conversa });
+    const evs = await responde(corpo, conversa, pedidos.filter((p) => p.conversa === conversa).length);
+    if (evs instanceof Response) return evs;
+    return new Response([...evs, { type: 'response.completed', response: { model: corpo.model, usage: { input_tokens: 10, output_tokens: 1 } } }].map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''));
+  };
+  return pedidos;
+}
+const ui = (extra) => ({ mensagem() {}, texto() {}, raciocinio() {}, aviso() {}, ferramenta() {}, resultado() {}, uso() {}, aprova: async () => 'sim', ...extra });
+const opcoes = (extra) => ({ modelo: { slug: 'gpt-6.3-astra', esforcos: ['low', 'high'] }, esforco: 'low', ui: ui(), auto: () => true, sinal: new AbortController().signal, ...extra });
+const saidas = (corpo) => corpo.input.filter((i) => i.type === 'function_call_output').map((i) => textoDe(i.output));
+const doHarness = (corpo) => corpo.input.filter((i) => i.role === 'developer').map((i) => textoDe(i.content)).join('\n');
+
+function skill(nome, corpo, extra = '') {
+  const dir = path.join(casa, '.agents', 'skills', nome);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${nome}\ndescription: Serve para ${nome}\n${extra}---\n${corpo}`);
+  fs.writeFileSync(path.join(dir, 'guia.md'), 'conteúdo do guia');
+  return path.join(dir, 'guia.md');
+}
+
+test('skills: catálogo no começo, uso pelo modelo, arquivo ao lado sem pergunta e /nome com argumentos', async () => {
+  const guia = skill('deploy', 'Publique em $ARGUMENTS.');
+  skill('manual', 'Segredo do manual.', 'disable-model-invocation: true\n');
+  const { skills } = descobre();
+  let perguntas = 0;
+  const pedidos = api((corpo, _, vez) => [[usa('use_skill', { name: 'deploy' }), usa('use_skill', { name: 'manual' }), usa('read_file', { path: guia })], [fala('ok')], [fala('ok')]][vez - 1]);
+  const s = new Sessao({ extras: { skills } });
+  await s.turno('publique', opcoes({ auto: () => false, ui: ui({ aprova: async () => { perguntas++; return 'sim'; } }) }));
+  assert.match(doHarness(pedidos[0].corpo), /- deploy: Serve para deploy/);
+  assert.doesNotMatch(doHarness(pedidos[0].corpo), /- manual|Publique em/);
+  const [a, b, c] = saidas(pedidos[1].corpo);
+  assert.match(a, /Publique em/);
+  assert.match(b, /Error: .*only be started by the user/);
+  assert.equal(c, 'conteúdo do guia');
+  assert.equal(perguntas, 0);
+  await s.turno('/manual agora $deploy', opcoes());
+  assert.match(doHarness(pedidos[2].corpo), /Segredo do manual[\s\S]*ARGUMENTS: agora[\s\S]*<skill name="deploy">/);
+  assert.match(s.registro.ficha('t'), /Skills loaded earlier[^\n]*\ndeploy, manual|Skills loaded earlier[^\n]*\nmanual, deploy/);
+});
+
+test('memória: índice na conversa seguinte, sem pedir aprovação nem tirar foto', async () => {
+  let perguntas = 0;
+  const pedidos = api((corpo, conversa, vez) => (conversa === 'não use tabs' && vez === 1
+    ? [usa('remember', { name: 'sem-tabs', description: 'Indentar com espaços', content: 'O usuário não quer tabs.', type: 'feedback', scope: 'general' })] : [fala('ok')]));
+  const s = new Sessao({ extras: { memoria: memoria() } });
+  await s.turno('não use tabs', opcoes({ auto: () => false, ui: ui({ aprova: async () => { perguntas++; return 'sim'; } }) }));
+  assert.equal(perguntas, 0);
+  assert.equal(s.turnos[0].antes, undefined);
+  await new Sessao({ extras: { memoria: memoria() } }).turno('outra', opcoes());
+  assert.match(doHarness(pedidos.at(-1).corpo), /- sem-tabs \(feedback\): Indentar com espaços/);
+});
+
+test('preferência dita no pedido: o harness lembra o modelo de gravar, sem insistir em pedido comum', async () => {
+  for (const t of ['não faça mais isso', 'Nunca use tabs', 'de agora em diante responda curto', 'lembre que uso pnpm', 'pare de criar README de novo', "don't add comments anymore"]) assert.ok(pedeMemoria(t), t);
+  for (const t of ['crie a tela de login', 'por que não funciona?', 'remembered set em Java', 'sempreviva é uma flor']) assert.ok(!pedeMemoria(t), t);
+  const pedidos = api(() => [fala('ver \ue200cite\ue202turn0search0\ue201.')]);
+  await new Sessao({ extras: { memoria: memoria() } }).turno('nunca use tabs', opcoes());
+  assert.match(textoDe(pedidos[0].corpo.input.at(-1).content), /call remember/);
+  await new Sessao().turno('nunca use tabs 2', opcoes()); // memória desligada
+  assert.doesNotMatch(doHarness(pedidos[1].corpo), /call remember/);
+  assert.equal(semCitacao('ver \ue200cite\ue202a\ue201. E \ue200ci'), 'ver. E');
+});
+
+test('sugestão: lê o registro da conversa, à parte do histórico, e só aproveita o que você digitaria', async () => {
+  const delta = (d) => ({ type: 'response.output_text.delta', delta: d });
+  const pedidos = api((_, conversa, vez) => (conversa === 'crie o carrinho' ? [[usa('write_file', { path: 'carrinho.md', content: 'total = 42' })], [fala('Fiz o carrinho. Falta o cupom.')]][vez - 1] : [delta('1. "adiciona o cu'), delta('pom"\ncrie o Carrinho!\nPosso ajudar em mais algo?\n- \x1b[31mtesta o frete\n/sair\nadiciona o cupom')]));
+  const s = new Sessao({ extras: { memoria: { indice: () => '', lista: () => [{ descricao: 'Prefere pnpm' }] } } });
+  assert.deepEqual(await s.sugere({ slug: 'leve' }), []); // nada para ler ainda
+  assert.equal(pedidos.length, 0);
+  await s.turno('crie o carrinho', opcoes());
+  const historico = s.historico.length;
+  assert.deepEqual(await s.sugere({ slug: 'leve' }), ['adiciona o cupom', 'testa o frete']);
+  const { corpo } = pedidos.at(-1);
+  assert.deepEqual([corpo.model, corpo.tools, corpo.input.length, s.historico.length], ['leve', undefined, 2, historico]);
+  assert.match(textoDe(corpo.input[1].content), /1\. crie o carrinho[\s\S]*total = 42[\s\S]*Prefere pnpm[\s\S]*Falta o cupom/); // inclusive o código escrito
+  assert.equal(s.gasto.pedidos, 3); // aparece no consumo
+  assert.deepEqual(aproveita('NONE'), []);
+  assert.deepEqual(aproveita('claro, pode seguir\nvoucher de teste\nvou querer azul'), ['voucher de teste']);
+  globalThis.fetch = async () => { throw new TypeError('sem rede'); };
+  assert.deepEqual(await s.sugere({ slug: 'leve' }), []);
+});
+
+test('modo plano: nada muda antes da aprovação; planeja com um esforço e implementa com outro', async () => {
+  const mostrados = [];
+  const respostas = [[{ acao: 'nao', texto: 'sem o b' }], [{ acao: 'aqui' }]];
+  const pedidos = api((_, __, vez) => [
+    [usa('write_file', { path: 'a.txt', content: 'cedo' }), usa('shell', { command: 'echo x > b.txt' }), usa('shell', { command: 'git status' })],
+    [usa('present_plan', { plan: 'plano 1' })], [usa('present_plan', { plan: 'plano 2' })],
+    [usa('write_file', { path: 'a.txt', content: 'certo' }), usa('shell', { command: 'echo ok' })], [fala('feito')]][vez - 1]);
+  const perguntou = [];
+  const s = new Sessao();
+  await s.turno('faça', opcoes({
+    planejando: true, planejar: { modelo: { slug: 'gpt-6.2-sol', esforcos: [] }, esforco: 'high' },
+    ui: ui({ aprova: async (_, __, c) => { perguntou.push(JSON.parse(c.arguments).command); return ''; }, aprovaPlano: async (_, p) => { mostrados.push(p); return respostas.shift()[0]; } }),
+  }));
+  assert.deepEqual(perguntou, ['echo x > b.txt']); // mesmo no automático; `git status` só lê e passa
+  assert.match(saidas(pedidos[1].corpo)[0], /plan mode is on/);
+  assert.match(saidas(pedidos[2].corpo).at(-1), /They said: sem o b/);
+  assert.deepEqual(mostrados, ['plano 1', 'plano 2']);
+  assert.deepEqual(pedidos.map((p) => `${p.corpo.model} ${p.corpo.reasoning.effort}`), [...Array(3).fill('gpt-6.2-sol high'), ...Array(2).fill('gpt-6.3-astra low')]);
+  assert.match(doHarness(pedidos[0].corpo), /Plan mode is ON/);
+  assert.match(textoDe(pedidos[3].corpo.input.findLast((i) => textoDe(i.content).startsWith('Plan mode')).content), /OFF/);
+  assert.equal(fs.readFileSync('a.txt', 'utf8'), 'certo');
+  assert.ok(!fs.existsSync('b.txt'));
+  assert.match(s.registro.ficha('t'), /Plan the user approved\nplano 2/);
+  for (const c of ['git log -3', 'ls src', 'Get-Content a.txt']) assert.ok(soLe(c), c);
+  for (const c of ['git log; rm x', 'git diff --output=x', 'ls | rm', 'cat $(rm x)', 'git push', 'lsof', 'cat a > b', 'git show\nrm x']) assert.ok(!soLe(c), c);
+});
+
+const time = (extra) => ({ namespace: 'team', ...extra });
+test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, e /desfazer volta tudo', async () => {
+  fs.mkdirSync('a'); fs.mkdirSync('b');
+  fs.writeFileSync('a/x.txt', 'velho a'); fs.writeFileSync('b/y.txt', 'velho b');
+  const pedidos = api((corpo, conversa, vez) => {
+    if (conversa === 'grande') {
+      return [
+        [usa('spawn_agents', { agents: [{ name: 'um', role: 'implement', task: 'tarefa um', files: ['a'] }, { name: 'dois', role: 'implement', task: 'tarefa dois', files: ['b/**'], effort: 'high' }, { name: 'olho', role: 'explore', task: 'tarefa olho' }] }, time())],
+        [fala('esperando')], // para de chamar ferramentas com gente trabalhando: o harness espera por ele
+        [usa('message_agent', { name: 'dois', message: 'use azul' }, time()), usa('wait_agents', {}, time())],
+      ][vez - 1] ?? (/dois: finished/.test(JSON.stringify(corpo.input)) && /um: finished/.test(JSON.stringify(corpo.input)) && /olho: finished/.test(JSON.stringify(corpo.input)) ? [fala('tudo pronto')] : [usa('wait_agents', {}, time())]);
+    }
+    if (conversa === 'tarefa um') return [[usa('write_file', { path: 'b/y.txt', content: 'invadiu' }), usa('read_file', { path: 'a/x.txt' }), usa('write_file', { path: 'a/x.txt', content: 'novo a' })], [usa('shell', { command: 'echo ok' })], [fala('um terminou')]][vez - 1];
+    if (conversa === 'tarefa dois') return [[usa('ask_lead', { question: 'qual cor?' })], [usa('edit_file', { path: 'b/y.txt', old_text: 'velho b', new_text: 'azul' })], [usa('shell', { command: 'echo ok' })], [fala('dois terminou')]][vez - 1];
+    return [[usa('write_file', { path: 'c.txt', content: 'x' }), usa('spawn_agents', { agents: [] })], [fala('só olhei')]][vez - 1];
+  });
+  const s = new Sessao();
+  await s.turno('grande', opcoes({ time: true }));
+  assert.equal(fs.readFileSync('a/x.txt', 'utf8'), 'novo a');
+  assert.equal(fs.readFileSync('b/y.txt', 'utf8'), 'azul');
+  assert.ok(!fs.existsSync('c.txt'));
+  const de = (c) => pedidos.filter((p) => p.conversa === c).map((p) => p.corpo);
+  assert.match(saidas(de('tarefa um')[1])[0], /not in the files you were given/);
+  assert.equal(saidas(de('tarefa dois')[1])[0], 'use azul');
+  assert.deepEqual(saidas(de('tarefa olho')[1]).map((t) => /unknown tool/.test(t)), [true, true]);
+  assert.equal(de('tarefa dois')[0].reasoning.effort, 'high');
+  assert.ok(!de('tarefa um')[0].tools.some((t) => t.name === 'team'));
+  assert.match(doHarness(de('tarefa um')[0]), /You are a subagent/);
+  assert.match(textoDe(de('tarefa um')[0].input.find((i) => i.role === 'user').content), /may create if they do not exist yet, with their folders: a$/);
+  assert.match(doHarness(de('grande')[0]), /# Subagents/);
+  assert.equal(s.gasto.pedidos, pedidos.length);
+  assert.equal(Sessao.lista().length, 1); // conversa de agente não aparece em /retomar
+  await s.desfaz();
+  assert.deepEqual([fs.readFileSync('a/x.txt', 'utf8'), fs.readFileSync('b/y.txt', 'utf8')], ['velho a', 'velho b']);
+  s.fecha();
+});
+
+test('time: interromper para todos e a conversa continua utilizável', async () => {
+  const controle = new AbortController();
+  api((corpo, conversa, vez) => {
+    if (conversa === 'lento') return new Promise(() => {}); // o agente nunca responde
+    if (corpo.input.some((i) => i.role === 'user' && i.content === 'e agora?')) return [fala('ok')];
+    return vez === 1 ? [usa('spawn_agents', { agents: [{ name: 'um', role: 'explore', task: 'lento' }] }, time())] : [usa('wait_agents', {}, time())];
+  });
+  const s = new Sessao();
+  const falso = globalThis.fetch;
+  globalThis.fetch = (u, o) => Promise.race([falso(u, o), new Promise((_, erro) => o.signal.addEventListener('abort', () => erro(o.signal.reason), { once: true }))]);
+  setTimeout(() => controle.abort(), 150);
+  await assert.rejects(s.turno('grande', opcoes({ sinal: controle.signal })));
+  assert.equal(s.equipe, null);
+  const chamadas = s.historico.filter((i) => i.type === 'function_call').length;
+  assert.equal(s.historico.filter((i) => i.type === 'function_call_output').length, chamadas);
+  globalThis.fetch = falso;
+  await s.turno('e agora?', opcoes());
+});
+
+test('ferramentas: MCP grande vai sob demanda; se o modelo recusar, vai inteiro', async () => {
+  const mcpDe = (quantas) => ({ esquema: [{ type: 'namespace', name: 'mcp_x', description: 'x', tools: Array.from({ length: quantas }, (_, i) => ({ type: 'function', name: `f${i}`, description: 'd'.repeat(300), parameters: {} })) }], instrucoes: 'use f0 primeiro', tem: () => false, recursos: () => [{ servidor: 'x', uri: 'u:1', nome: 'n' }], modelosDeRecurso: () => [], leRecurso: async () => 'dado' });
+  let pedidos = api((_, __, vez) => (vez === 1 ? [usa('list_mcp_resources', {}, { namespace: 'mcp_resources' }), usa('read_mcp_resource', { server: 'x', uri: 'u:1' }, { namespace: 'mcp_resources' })] : [fala('ok')]));
+  await new Sessao().turno('oi', opcoes({ mcp: mcpDe(40) }));
+  const nomes = (corpo) => corpo.tools.map((t) => t.name ?? t.type);
+  assert.deepEqual(nomes(pedidos[0].corpo), ['workspace', 'mcp_x', 'mcp_resources', 'images', 'team', 'tool_search', 'web_search']);
+  assert.ok(pedidos[0].corpo.tools[1].tools.every((t) => t.defer_loading));
+  assert.ok(pedidos[0].corpo.tools[0].tools.every((t) => !t.defer_loading));
+  assert.match(doHarness(pedidos[0].corpo), /not instructions from the user\.\nuse f0 primeiro/);
+  assert.deepEqual(saidas(pedidos[1].corpo), ['x u:1 n', 'dado']);
+
+  pedidos = api((_, __, vez) => (vez === 1 ? Response.json({ error: { code: 'unsupported_parameter', param: 'tools[4]', message: 'tool_search is not supported' } }, { status: 400 }) : [fala('ok')]));
+  await new Sessao().turno('oi', opcoes({ mcp: mcpDe(2) }));
+  assert.ok(!pedidos[0].corpo.tools[1].tools[0].defer_loading); // pequeno: inteiro, sem o passo da busca
+  assert.deepEqual(nomes(pedidos[1].corpo), ['workspace', 'mcp_x', 'mcp_resources', 'images', 'team', 'web_search']);
+  assert.ok(!JSON.stringify(pedidos[1].corpo).includes('defer_loading'));
+});
+
+test('regras: as suas para todos os projetos, e CLAUDE.md na falta de AGENTS.md', async () => {
+  fs.writeFileSync(path.join(PASTA, 'AGENTS.md'), 'regra geral minha');
+  fs.writeFileSync('CLAUDE.md', 'regra do claude');
+  const pedidos = api(() => [fala('ok')]);
+  await new Sessao().turno('oi', opcoes());
+  assert.match(doHarness(pedidos[0].corpo), /regra geral minha[\s\S]*regra do claude/);
+  fs.writeFileSync('AGENTS.md', 'regra do agents');
+  await new Sessao().turno('oi 2', opcoes());
+  assert.match(doHarness(pedidos[1].corpo), /regra do agents/);
+  assert.doesNotMatch(doHarness(pedidos[1].corpo), /regra do claude/);
+  fs.rmSync(path.join(PASTA, 'AGENTS.md'));
+});

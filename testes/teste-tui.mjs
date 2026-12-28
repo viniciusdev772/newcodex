@@ -1,0 +1,576 @@
+// Interface: teclado, quebra de linha, diff e desenho. Sem terminal: a tela é um objeto falso.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { stripVTControlCharacters } from 'node:util';
+import { Decodificador, Editor } from '../src/tela/entrada.mjs';
+import { Tela } from '../src/tela/tela.mjs';
+import { COR, fatia, largura, larguraLinha, leDiff, markdown, pinta, quebra } from '../src/tela/texto.mjs';
+import { Tui } from '../src/tela/tui.mjs';
+
+const texto = (linhas) => linhas.map((l) => l.map(([t]) => t).join(''));
+const dorme = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+test('decodifica teclas, mouse e colagem, mesmo em pedaços', () => {
+  const d = new Decodificador();
+  assert.deepEqual(d.le('oi\r'), [{ texto: 'oi' }, { tecla: 'enter' }]);
+  assert.deepEqual(d.le('\x1b[A\x1b[1;5F\x1b[5~\x1b\r\n\x05'), ['cima', 'ctrl+fim', 'pgcima', 'quebra', 'quebra', 'ctrl+e'].map((tecla) => ({ tecla })));
+  assert.deepEqual(d.le('\x1b'), [{ tecla: 'esc' }]);
+  assert.deepEqual(d.le('\x1b[<64;3;4M\x1b[<0;1;1M\x1b[<0;1;1m'), [{ roda: -1, x: 2, y: 3 }, { mouse: 'aperta', x: 0, y: 0 }, { mouse: 'solta', x: 0, y: 0 }]);
+  assert.deepEqual(d.le('\x1b[13;2u\x1b[27;2;13~\x1b[13u\x1b[27u\x1b[99;5u\x1b[118;3u\x1b[1;2A'), ['quebra', 'quebra', 'enter', 'esc', 'ctrl+c', 'alt+v', 'shift+cima'].map((tecla) => ({ tecla })));
+  assert.deepEqual(d.le('\x1b]11;rgb:ffff/ff'), []);
+  assert.deepEqual(d.le('ff/ffff\x1b\\a'), [{ fundo: 'rgb:ffff/ffff/ffff' }, { texto: 'a' }]);
+  assert.deepEqual(d.le('\x1b[<65;'), []);
+  assert.deepEqual(d.le('3;4M'), [{ roda: 1, x: 2, y: 3 }]);
+  assert.deepEqual(d.le('\x1b[200~a\r\nb\x1b[2'), []);
+  assert.deepEqual(d.le('01~x'), [{ cola: 'a\nb' }, { texto: 'x' }]);
+  assert.deepEqual(d.le('um\rdois'), [{ cola: 'um\ndois' }]); // terminal sem marcação de colagem
+  assert.deepEqual(d.le('\x1b[200~\x1b[31mx\x03\x1b[201~'), [{ cola: '[31mx' }]);
+});
+
+test('editor: grafemas, palavras, linhas, histórico e cursor', () => {
+  const e = new Editor();
+  e.insere('olá 👩‍👩‍👧 fim');
+  for (let i = 0; i < 5; i++) e.tecla('volta');
+  assert.equal(e.texto, 'olá ');
+  e.insere('mundo'); e.tecla('ctrl+esquerda'); e.insere('meu ');
+  assert.equal(e.texto, 'olá meu mundo');
+  e.tecla('fim'); e.tecla('quebra'); e.insere('abc'); e.tecla('cima');
+  assert.equal(e.antes, 'olá');
+  assert.deepEqual(e.desenho(5, 10), { linhas: ['olá m', 'eu mu', 'ndo', 'abc'], x: 3, y: 0 });
+  assert.equal(e.desenho(5, 2).linhas.length, 2);
+  e.envia(); e.insere('segundo'); e.envia();
+  e.tecla('cima'); assert.equal(e.texto, 'segundo');
+  e.tecla('cima'); assert.equal(e.texto, 'olá meu mundo\nabc');
+  assert.equal(e.tecla('f9'), false);
+});
+
+test('larguras e quebras nunca passam do limite', () => {
+  assert.deepEqual(['a', 'ção', '日本', '🚀', 'e\u0301'].map(largura), [1, 3, 4, 2, 1]);
+  const t = 'palavra 日本語 🚀 umaPalavraMuitoCompridaMesmoAssim fim';
+  for (let w = 4; w < 30; w++) {
+    for (const l of quebra([[t, '']], w, 2)) assert.ok(larguraLinha(l) <= w);
+    for (const l of fatia(t, w)) assert.ok(largura(l) <= w);
+    assert.equal(largura(stripVTControlCharacters(pinta([[t, '1'], ['mais', '']], w, '48;5;1'))), w);
+  }
+  assert.deepEqual(texto(markdown('# T\n- um dois tres\n```\nx = 1\n```\n**a** `b`', 8)), ['T', '• um ', '  dois ', '  tres', '│ x = 1', 'a b']);
+});
+
+test('diff vira linhas numeradas', () => {
+  const l = leDiff('diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -3,3 +3,3 @@ função\n a\n--- b\n+++ c\n d\n\\ No newline at end of file\n');
+  assert.deepEqual(l.map((x) => [x.tipo, x.velho, x.novo, x.texto]), [['@', undefined, undefined, 'função'], [' ', 3, 3, 'a'], ['-', 4, undefined, '-- b'], ['+', undefined, 4, '++ c'], [' ', 5, 5, 'd'], ['i', undefined, undefined, 'sem quebra de linha no fim do arquivo']]);
+});
+
+/** Terminal falso: guarda o último quadro como texto puro e confere o tamanho de cada linha. */
+function monta(columns = 120, rows = 30) {
+  const tui = new Tui({ lista: [{ slug: 'm1', esforcos: ['low'], contexto: 1000 }, { slug: 'm2', esforcos: [] }], modelo: { slug: 'm1', esforcos: ['low'], contexto: 1000 }, auto: false, salva() {} });
+  const saida = { columns, rows, write() { return true; } };
+  tui.tela = new Tela(saida);
+  tui.sessao = { id: 's', turnos: [], edicoes: async () => tui.edicoes, diff: async (p) => `@@ -1,1 +1,2 @@\n-velho ${p}\n+novo\n+outra\n`, historico: [] };
+  const desenha = tui.tela.desenha.bind(tui.tela);
+  tui.tela.desenha = (l, c) => {
+    tui.quadro = l.map(stripVTControlCharacters);
+    tui.cursor = c;
+    assert.equal(l.length, rows);
+    tui.quadro.forEach((x, i) => assert.equal(largura(x), columns, `linha ${i}: ${x}`));
+    desenha(l, c);
+  };
+  tui.ve = () => { tui.desenha(); return tui.quadro.join('\n'); };
+  return tui;
+}
+const chamada = (name, call_id = '1') => ({ name, call_id });
+const clica = (t, x, y) => { t.evento({ mouse: 'aperta', x, y }); t.evento({ mouse: 'solta', x, y }); };
+const linhaDe = (t, texto) => { t.ve(); const y = t.quadro.findIndex((l) => l.includes(texto)); assert.ok(y >= 0, `não achei "${texto}"\n${t.quadro.join('\n')}`); return y; };
+
+test('todo quadro ocupa a tela exata em qualquer tamanho e estado', () => {
+  for (const [c, r] of [[120, 30], [100, 12], [80, 24], [45, 10], [24, 8], [200, 60]]) {
+    const t = monta(c, r);
+    t.ve();
+    t.poe('usuario', 'pedido com 日本語 e emoji 🚀 '.repeat(8));
+    t.ui.raciocinio('pensando\nmuito\nmesmo\nainda');
+    t.ui.texto('resposta **forte** com `código`\n- item\tcom tab');
+    t.ui.ferramenta(`editar a.js\n- ${'velho '.repeat(40)}\n+ novo`, true, chamada('edit_file'));
+    t.edicoes = [{ path: 'src/um/caminho/bem/comprido/mesmo/arquivo.mjs', tipo: 'M', mais: 12, menos: 3 }, { path: 'img.png', tipo: 'A', mais: null, menos: null }];
+    t.plano = [{ step: 'passo com um texto que precisa quebrar em mais linhas', status: 'in_progress' }, { step: 'b', status: 'completed' }];
+    Object.assign(t.sessao, { contexto: 500, gasto: { entrada: 400, cache: 100 } });
+    t.anexos = [{}]; t.arquivos = ['src/a.mjs', 'x/日本.txt']; t.rapido = true;
+    t.controle = new AbortController(); t.inicio = Date.now();
+    t.ve();
+    t.controle = null;
+    t.editor.insere('/'); t.ve(); t.editor.define('veja @'); t.ve(); t.editor.define('x\n'.repeat(20)); t.ve();
+    t.tudoAberto = true; t.ve();
+    t.visor = { path: 'img.png', topo: 0, linhas: leDiff('@@ -1 +1 @@\n-a\n+b') }; t.ve();
+  }
+});
+
+test('lista comprida de modelos: digitar filtra, apagar volta, e nada encontrado não quebra', async () => {
+  const t = monta(110, 30);
+  t.lista = [...t.lista, ...Array.from({ length: 400 }, (_, i) => ({ slug: `autor${i % 7}/modelo-${i}`, esforcos: [], contexto: 1e6, preco: 'US$ 1 / 2 por milhão' }))];
+  await t.comando('/modelo');
+  for (const c of 'autor3 -45') t.evento({ texto: c });
+  assert.match(t.ve(), /Modelo: autor3 -45/);
+  assert.match(t.quadro.join('\n'), /autor3\/modelo-45 .*US\$ 1 \/ 2 por milhão · contexto de 1,0 mi/);
+  t.evento({ texto: 'zzz' });
+  assert.match(t.ve(), /nada com esse nome/);
+  t.evento({ tecla: 'enter' }); t.evento({ tecla: 'baixo' });
+  assert.equal(t.modelo.slug, 'm1');
+  for (let i = 0; i < 3; i++) t.evento({ tecla: 'volta' });
+  t.evento({ tecla: 'volta' }); t.evento({ tecla: 'volta' }); t.evento({ tecla: 'volta' }); t.evento({ texto: 'modelo-45' });
+  t.evento({ tecla: 'enter' }); await dorme(1);
+  assert.equal(t.modelo.slug, 'autor3/modelo-45');
+  assert.match(t.ve(), /OpenRouter US\$ 0,00/);
+  await t.comando('/modelo m2');
+  assert.equal(t.modelo.slug, 'm2');
+  await t.comando('/modelo nenhum-assim');
+  assert.match(t.ve(), /Modelo desconhecido: nenhum-assim/);
+});
+
+test('decisão no shell: marca de quem aprovou no resumo, notas só ao abrir, e motivo na pergunta', async () => {
+  const t = monta(110, 30);
+  t.controle = new AbortController(); t.inicio = Date.now();
+  const d = { nome: 'jev', aprova: true, frase: 'jev: dá para desfazer 95% · faz parte do pedido 93%' };
+  t.ui.ferramenta('$ npm test', false, chamada('shell')); t.ui.decidiu(chamada('shell'), d); t.ui.resultado('shell', 'ok\n[exit code 0]', chamada('shell'));
+  assert.match(t.ve(), /npm test +jev aprovou/);
+  assert.doesNotMatch(t.quadro.join('\n'), /desfazer 95%/);
+  clica(t, 5, linhaDe(t, 'npm test'));
+  assert.match(t.ve(), /desfazer 95%/);
+  t.ui.ferramenta('$ npx wrangler deploy', true, chamada('shell', '2')); t.ui.decidiu(chamada('shell', '2'), { ...d, aprova: false, barra: true });
+  t.ui.aprova(t.controle.signal, false, chamada('shell', '2')).catch(() => {});
+  assert.match(t.ve(), /O jev acha que isto não tem volta e foge do pedido\. Permitir\?/);
+  t.controle.abort();
+});
+
+test('rolagem: fica parada enquanto chega texto e volta a acompanhar no fim', () => {
+  const t = monta(80, 20);
+  for (let i = 0; i < 40; i++) t.poe('texto', `linha ${i}`);
+  assert.match(t.ve(), /linha 39/);
+  t.evento({ roda: -1 }); t.evento({ roda: -1 });
+  const antes = t.ve().split('\n').slice(1, 10).map((l) => l.slice(0, 40)).join();
+  assert.doesNotMatch(t.quadro.join(), /linha 39/);
+  t.poe('texto', 'nova');
+  assert.equal(t.ve().split('\n').slice(1, 10).map((l) => l.slice(0, 40)).join(), antes);
+  assert.match(t.quadro.join(), /há mais abaixo/);
+  t.evento({ tecla: 'ctrl+inicio' }); assert.match(t.ve(), /linha 0 /);
+  t.evento({ tecla: 'ctrl+fim' }); assert.match(t.ve(), /nova/);
+  assert.equal(t.topo, null);
+});
+
+test('aprovação: mostra o comando inteiro, protege o rascunho e ignora Enter apressado', async () => {
+  const t = monta(60, 30);
+  t.controle = new AbortController(); t.inicio = Date.now();
+  const comando = `$ echo ${'abcdefghij'.repeat(20)}FIM`;
+  t.editor.insere('rascunho');
+  t.ui.ferramenta(comando, true, chamada('shell'));
+  let r;
+  t.ui.aprova(t.controle.signal, false, chamada('shell')).then((x) => { r = x; });
+  assert.match(t.ve().replace(/[\s│┃]/g, ''), new RegExp(comando.replace(/\s/g, '').replace('$', '\\$')));
+  t.evento({ tecla: 'enter' }); await dorme(1);
+  assert.equal(r, undefined);
+  t.menu.desde = 0;
+  t.evento({ texto: 'use npm' }); t.evento({ tecla: 'enter' }); await dorme(1);
+  assert.equal(r, 'use npm');
+  assert.equal(t.editor.texto, 'rascunho');
+  assert.equal(t.blocos.at(-1).estado, 'negado');
+
+  t.editor.define('');
+  for (const [perigo, teclas, espera] of [[false, [{ tecla: 'enter' }], 'sim'], [false, [{ texto: '2' }], 'sempre'], [true, [{ tecla: 'enter' }], ''], [true, [{ tecla: 'cima' }, { tecla: 'enter' }], 'sim'], [true, [{ texto: '2' }], '']]) {
+    const p = t.ui.aprova(t.controle.signal, perigo, chamada('shell'));
+    t.menu.desde = 1;
+    teclas.forEach((e) => t.evento(e));
+    assert.equal(await p, espera);
+  }
+  const p = t.ui.aprova(t.controle.signal, false, chamada('shell'));
+  t.menu.desde = 1;
+  t.evento({ tecla: 'esc' });
+  await assert.rejects(p);
+  assert.equal(t.menu, null);
+});
+
+test('edições: painel, clique, diff e troca de arquivo', async () => {
+  const t = monta();
+  t.poe('usuario', 'x');
+  t.edicoes = [{ path: 'src/a.mjs', tipo: 'M', mais: 2, menos: 1 }, { path: 'b.txt', tipo: 'A', mais: 5, menos: 0 }];
+  assert.match(t.ve(), /Edições[\s\S]*~ src\/a\.mjs +\+2 −1[\s\S]*\+ b\.txt +\+5 −0/);
+  const y = t.quadro.findIndex((l) => l.includes('b.txt'));
+  clica(t, 90, y); await dorme(5);
+  assert.match(t.ve(), /−? ?velho b\.txt[\s\S]*\+ novo/);
+  t.evento({ tecla: 'direita' }); await dorme(5);
+  assert.match(t.ve(), /velho src\/a\.mjs/);
+  t.evento({ tecla: 'esc' });
+  assert.match(t.ve(), /Peça uma mudança/);
+});
+
+test('patch legível, comando que falhou em vermelho e diff de arquivo CRLF limpo', () => {
+  const t = monta();
+  t.ui.ferramenta('editar a, b\n*** Begin Patch\n*** Update File: a\n@@\n x\n-1\n+2\n@@ func\n-3\n*** Add File: b\n+n\n*** End Patch', false, chamada('apply_patch'));
+  t.ui.resultado('apply_patch', 'Applied', chamada('apply_patch'));
+  t.ui.ferramenta('$ npm test', false, chamada('shell', '2'));
+  t.ui.resultado('shell', 'ok 1\nError: porta em uso\nfim\n\n[exit code 1]', chamada('shell', '2'));
+  let q = t.ve();
+  assert.match(q, /✓ Editou a, b +\+2 −2 +▸/);
+  assert.doesNotMatch(q, /altera a|\*\*\*|@@|exit code|ok 1/); // fechado: só o resumo, e o motivo do erro
+  assert.match(q, /✗ \$ npm test +código 1 · [\d,]+s · 3 linhas[^\n]*\n +Error: porta em uso/);
+  clica(t, 5, linhaDe(t, 'Editou a, b'));
+  q = t.ve();
+  assert.match(q, /▸ altera a[\s\S]*⋯ func[\s\S]*▸ cria b/);
+  assert.doesNotMatch(q, /\*\*\*|@@/);
+  assert.deepEqual(leDiff('@@ -1 +1 @@\r\n-a\r\n+b\r\n').map((l) => l.texto), ['', 'a', 'b']);
+});
+
+test('@ completa arquivo pelo nome, recado e imagem entram no pedido', async () => {
+  const t = monta();
+  t.listaArquivos = () => {};
+  t.arquivos = ['docs/tela-antiga.md', 'src/tela.mjs', 'src/outro.mjs'];
+  t.evento({ texto: 'veja @tel' });
+  assert.match(t.ve(), /▸ src\/tela\.mjs[\s\S]*docs\/tela-antiga\.md/);
+  t.evento({ tecla: 'enter' });
+  assert.equal(t.editor.texto, 'veja src/tela.mjs ');
+  let recebido, recados;
+  t.sessao.turno = async (pedido, o) => {
+    recebido = pedido;
+    t.evento({ texto: 'use tabs' }); t.evento({ tecla: 'enter' });
+    recados = o.recados();
+  };
+  t.anexos = [{ type: 'input_image', image_url: 'data:x' }];
+  t.evento({ tecla: 'enter' });
+  await dorme(5);
+  assert.deepEqual(recebido.map((p) => p.type), ['input_text', 'input_image']);
+  assert.deepEqual(recados, ['use tabs']);
+  assert.deepEqual([t.anexos.length, t.fila.length], [0, 0]);
+  assert.match(t.ve(), /veja src\/tela\.mjs[\s\S]*use tabs/);
+});
+
+test('/contexto e /rapido valem na próxima chamada e ficam salvos', async () => {
+  const t = monta();
+  const salvos = [];
+  t.salva = (c) => salvos.push(c);
+  t.modelo = { slug: 'm1', esforcos: [], contexto: 872_000, rapido: true };
+  t.controle = { signal: null };
+  await t.comando('/contexto 272');
+  await t.comando('/rapido');
+  assert.deepEqual([t.opcoes().limite, t.opcoes().rapido], [272_000, true]);
+  await t.comando('/contexto max');
+  assert.equal(t.opcoes().limite, undefined);
+  await t.comando('/contexto 900');
+  assert.equal(t.blocos.at(-1).tipo, 'erro');
+  assert.equal(salvos.length, 3);
+});
+
+test('escrita ao vivo: mostra arquivo e linhas chegando; o conteúdo só aparece ao clicar', () => {
+  const t = monta();
+  t.controle = new AbortController(); t.inicio = Date.now();
+  t.ui.rascunha({ id: 'fc1', call_id: '1', type: 'function_call', name: 'write_file' });
+  assert.match(t.ve(), /Escrevendo …/);
+  t.ui.rascunho('fc1', '{"path":"site/index.html","content":"<html>\\n<bo');
+  t.ui.rascunho('fc1', 'dy>\\nOl\\u00');
+  assert.match(t.ve(), /Escrevendo site\/index\.html +3 linhas +▸[\s\S]*Escrevendo site\/index\.html · 3 linhas/);
+  assert.doesNotMatch(t.quadro.join(), /<body>/);
+  clica(t, 5, linhaDe(t, 'Escrevendo site'));
+  assert.match(t.ve(), /2 │ <body>\s[\s\S]*3 │ Ol/);
+  clica(t, 5, linhaDe(t, 'Escrevendo site'));
+  t.ui.rascunho('fc1', 'e1\\n"}');
+  const args = { path: 'site/index.html', content: '<html>\n<body>\nOlá\n' };
+  t.ui.ferramenta(`escrever ${args.path}\n+ <html>\n+ <body>\n+ Olá`, false, chamada('write_file'), args);
+  t.ui.resultado('write_file', 'site/index.html created.', chamada('write_file'));
+  assert.equal(t.blocos.length, 1);
+  assert.match(t.ve(), /✓ Criou site\/index\.html +\+3 −0 +▸/);
+  assert.doesNotMatch(t.quadro.join(), /<body>/);
+  clica(t, 5, linhaDe(t, 'Criou site'));
+  assert.match(t.ve(), /Arquivo novo · 3 linhas · 18 bytes[\s\S]*1 │ <html>[\s\S]*3 │ Olá/);
+  t.ui.rascunha({ id: 'fc2', call_id: '2', name: 'shell' });
+  t.ui.descarta(); // a conexão caiu no meio
+  assert.equal(t.blocos.length, 1);
+});
+
+test('leituras seguidas viram uma linha que diz quais arquivos, e o clique separa', () => {
+  const t = monta();
+  for (const [i, a] of ['src/a.mjs', 'src/b.mjs', 'c.md'].entries()) {
+    t.ui.raciocinio('pensamento escondido');
+    t.ui.ferramenta(`ler ${a}`, false, chamada('read_file', `r${i}`));
+    t.ui.resultado('read_file', 'x\ny', chamada('read_file', `r${i}`));
+  }
+  assert.match(t.ve(), /✓ Leu 3 arquivos +a\.mjs, b\.mjs, c\.md/);
+  assert.doesNotMatch(t.quadro.join(), /pensamento escondido/);
+  clica(t, 3, linhaDe(t, 'Leu 3 arquivos'));
+  assert.match(t.ve(), /✓ Leu src\/a\.mjs +2 linhas[\s\S]*✓ Leu c\.md/);
+  t.evento({ tecla: 'ctrl+o' });
+  assert.match(t.ve(), /pensamento escondido/);
+});
+
+test('abrir um bloco não faz a tela pular; recolher pelo fim volta ao título', () => {
+  const t = monta(100, 24);
+  for (let i = 0; i < 30; i++) t.poe('texto', `antes ${i}`);
+  t.novaAcao('$ longo', chamada('shell'));
+  t.fecha(t.blocos.at(-1), Array.from({ length: 80 }, (_, i) => `s${i}`).join('\n'), 'ok');
+  t.poe('texto', 'depois');
+  const y = linhaDe(t, '$ longo');
+  clica(t, 3, y);
+  assert.equal(linhaDe(t, '$ longo'), y);
+  for (let i = 0; i < 40 && !t.ve().includes('▴ recolher'); i++) t.evento({ roda: 1 });
+  clica(t, 6, linhaDe(t, '▴ recolher'));
+  assert.ok(linhaDe(t, '$ longo') > 0);
+});
+
+test('arrastar copia limpo: sem barra, sem recuo, e a linha quebrada na tela volta a ser uma', () => {
+  const t = monta(40, 24);
+  const copiados = [];
+  t.copia = (x) => copiados.push(x);
+  t.poe('usuario', 'um pedido comprido que precisa quebrar em várias linhas da tela');
+  t.poe('texto', 'fim\n```\n  const x = 1;\n```');
+  t.ve();
+  const [a, b] = [linhaDe(t, 'um pedido'), linhaDe(t, 'const x')];
+  t.evento({ mouse: 'aperta', x: 0, y: a });
+  t.evento({ mouse: 'arrasta', x: 39, y: b });
+  t.ve(); // com a seleção desenhada, o quadro continua do tamanho certo (monta confere)
+  t.evento({ mouse: 'solta', x: 39, y: b });
+  assert.deepEqual(copiados, ['um pedido comprido que precisa quebrar em várias linhas da tela\n\nfim\n  const x = 1;']);
+  t.evento({ mouse: 'aperta', x: 3, y: a }); t.evento({ mouse: 'arrasta', x: 4, y: a }); t.evento({ mouse: 'solta', x: 4, y: a });
+  assert.equal(copiados[1], 'um');
+  assert.equal(t.selecao, null);
+});
+
+test('fila visível, e a seta para cima tira o recado para corrigir', () => {
+  const t = monta();
+  t.controle = new AbortController(); t.inicio = Date.now();
+  t.envia('primeiro recado'); t.envia('segundo recado');
+  assert.match(t.ve(), /na fila +primeiro recado[\s\S]*na fila +segundo recado +↑ para corrigir/);
+  t.evento({ tecla: 'cima' });
+  assert.equal(t.editor.texto, 'segundo recado');
+  assert.equal(t.fila.length, 1);
+});
+
+test('tema segue o fundo do terminal; escolha manual vence', async () => {
+  const t = monta();
+  const escuro = COR.fraco;
+  t.evento({ fundo: 'rgb:ffff/ffff/ffff' });
+  assert.notEqual(COR.fraco, escuro);
+  await t.comando('/tema escuro');
+  assert.equal(COR.fraco, escuro);
+  t.evento({ fundo: 'rgb:ff/ff/ff' });
+  assert.equal(COR.fraco, escuro);
+});
+
+test('tabela alinhada, com célula comprida quebrando dentro da coluna', () => {
+  const l = texto(markdown('| Nome | O que faz |\n|---|:---:|\n| a | `curto` |\n| arquivo.mjs | um texto bem mais comprido que a coluna |\nfim', 40));
+  assert.equal(l[0].trimEnd(), 'Nome        │ O que faz');
+  assert.match(l[1], /^─+┼─+$/);
+  assert.equal(new Set(l.slice(0, -1).map(largura)).size, 1);
+  assert.ok(l.slice(3, -1).length > 1);
+  assert.equal(l.at(-1), 'fim');
+});
+
+test('resumo no fim do pedido: arquivos com contagem, e o clique abre o diff', async () => {
+  const t = monta();
+  t.edicoes = [{ path: 'a.js', tipo: 'M', mais: 1, menos: 1 }, { path: 'b.js', tipo: 'A', mais: 9, menos: 0 }];
+  t.sessao.turnos = [{ antes: 'x', depois: 'y' }];
+  t.sessao.fotos = { resumo: async () => t.edicoes };
+  await t.poeResumo(83_000);
+  assert.match(t.ve(), /● 2 arquivos mudaram em 1m23s +\+10 −1[\s\S]*~ a\.js +\+1 −1 +▸[\s\S]*\+ b\.js/);
+  clica(t, 6, linhaDe(t, '+ b.js'));
+  await dorme(5);
+  assert.match(t.ve(), /velho b\.js/);
+});
+
+test('sugestão: aparece na caixa vazia, Tab aceita sem enviar, seta troca, e digitar o começo completa', async () => {
+  const t = monta(90, 24);
+  let responde;
+  const pedidos = [];
+  t.sessao.sugere = (modelo, { sinal }) => { pedidos.push([modelo.slug, sinal]); return new Promise((ok) => { responde = ok; }); };
+  const propoe = async (...p) => { const q = t.propoe(); responde(p); await q; };
+  await propoe('venda as toras na serraria', 'aumenta a carga');
+  assert.equal(pedidos[0][0], 'm1');
+  assert.match(t.ve(), /Tab aceita · ↓ outra 1\/2 ─╮\n│ › venda as toras na serraria/);
+  t.evento({ tecla: 'enter' });
+  assert.equal(t.blocos.length, 0); // Enter na caixa vazia não envia o que você não aceitou
+  t.evento({ tecla: 'baixo' });
+  assert.match(t.ve(), /outra 2\/2 ─╮\n│ › aumenta a carga/);
+  t.evento({ tecla: 'tab' });
+  assert.equal(t.editor.texto, 'aumenta a carga');
+  assert.doesNotMatch(t.ve(), /Tab aceita/);
+  t.editor.define('');
+  t.evento({ texto: 'Ven' });
+  assert.match(t.ve(), /Tab aceita ─╮\n│ › Venda as toras na serraria/); // a seta não apaga: vale qualquer uma da lista
+  assert.equal(t.cursor.x, 7);
+  t.evento({ texto: 'x' });
+  assert.doesNotMatch(t.ve(), /Tab aceita/);
+  t.evento({ tecla: 'tab' });
+  assert.equal(t.editor.texto, 'Venx');
+  t.editor.define('');
+  t.evento({ texto: '/mod' }); t.evento({ tecla: 'tab' });
+  assert.equal(t.editor.texto, '/modelo'); // a lista de comandos vem antes
+  t.editor.define('');
+  await propoe('pedido comprido '.repeat(9).trim());
+  assert.match(t.ve(), /│ › pedido comprido .*… │/);
+  t.evento({ tecla: 'esc' });
+  assert.match(t.ve(), /Peça uma mudança/);
+
+  const atrasada = t.propoe();
+  await t.trabalha(async () => { responde(['velha']); });
+  await atrasada;
+  assert.ok(pedidos.at(-1)[1].aborted);
+  assert.deepEqual(t.propostas, []); // chegou depois de você já ter pedido outra coisa
+  await t.comando('/sugestoes');
+  const n = pedidos.length;
+  await t.propoe();
+  assert.equal(pedidos.length, n);
+});
+
+test('imagem: uma linha até clicar; aberta, reserva as linhas, recorta ao rolar e leva ao app', async () => {
+  const t = monta(100, 24);
+  t.evento({ sabe: [61, 4] }); t.evento({ celula: { w: 10, h: 20 } });
+  t.poe('usuario', 'gere um logo');
+  t.ui.ferramenta('gerar logo.png\num logo azul', false, chamada('generate_image'), { path: 'logo.png', prompt: 'um logo azul' });
+  t.ui.resultado('generate_image', [{ type: 'input_text', text: 'x' }], chamada('generate_image'));
+  assert.match(t.ve(), /✓ Gerou logo\.png +[\d,]+s · imagem +▸/);
+  assert.doesNotMatch(t.quadro.join(), /abrir no app|um logo azul/);
+  assert.equal(t.figuras.length, 0);
+  const b = t.blocos.at(-1);
+  b.figura = { id: 1, bytes: 1500, largura: 300, altura: 300, w: 300, h: 300, celula: { w: 10, h: 20 }, colunas: 30, linhas: 15, paleta: [[1, 2, 3]], indices: new Uint8Array(90000) };
+  clica(t, 5, linhaDe(t, 'Gerou logo.png'));
+  assert.match(t.ve(), /300×300 · 1,5 KB +↗ abrir no app/);
+  assert.ok(t.figuras[0].k === 0 && t.figuras[0].linhas < 15); // o resto está abaixo da dobra
+  for (let i = 0; i < 12; i++) t.poe('texto', `linha ${i}`);
+  t.topo = 7; t.ve();
+  const [f] = t.figuras;
+  assert.ok(f.k > 0 && f.k + f.linhas === 15);
+  assert.match(f.sixel(), new RegExp(`^\\x1bP0;1;0q"1;1;300;${f.linhas * 20}#`));
+  clica(t, 8, f.y + 1); // clicar na figura não faz nada
+  assert.equal(b.aberto, true);
+  // Na resposta, a imagem é desenhada no lugar do link; a que não existe continua link.
+  t.poe('texto', 'Prévia:\n![Leia](README.md)\n![Sumiu](sumiu.png)\n![Casa](casa.svg)');
+  const r = t.blocos.at(-1);
+  t.topo = null;
+  r.vista = r.texto;
+  r.imagens = { 'casa.svg': { imagem: 'casa.svg', figura: { ...b.figura, id: 2 } } };
+  assert.match(t.ve(), /Sumiu +│\n +300×300 · 1,5 KB +↗ abrir no app/);
+  assert.equal(t.figuras.at(-1).f.id, 2);
+  assert.doesNotMatch(t.quadro.join(), /!\[/);
+  await t.comando('/ver nao-existe.png');
+  assert.match(t.ve(), /Não achei uma imagem/);
+});
+
+test('objetivo: várias linhas, prazo na caixa, pergunta antes de rodar sem perguntas, e o resultado da conferência', async () => {
+  const t = monta(110, 30);
+  let recebido;
+  t.sessao.registro = { objetivo: null, pausado: null };
+  t.sessao.turno = async (pedido, o) => { recebido = [pedido, o.objetivo, o.auto()]; t.ve(); t.caixa = t.quadro.find((l) => l.startsWith('╭')); t.sessao.turnos.push({ veredito: { estado: 'blocked', itens: 'a senha do banco' } }); };
+  t.evento({ cola: '/objetivo 2h migrar tudo\n- item um' });
+  t.evento({ tecla: 'enter' });
+  assert.match(t.ve(), /Você vai estar por perto[\s\S]*▸ Não: rodar sem perguntas/);
+  t.evento({ tecla: 'enter' }); await dorme(5);
+  assert.deepEqual(recebido, ['migrar tudo\n- item um', { texto: 'migrar tudo\n- item um', ms: 72e5 }, true]);
+  assert.match(t.caixa, /objetivo até \d\d:\d\d ·+ automático/);
+  assert.match(t.ve(), /Depende de você:[\s\S]*a senha do banco/);
+  await t.comando('/objetivo continuar');
+  assert.match(t.ve(), /Não há objetivo interrompido/);
+  t.sessao.registro.pausado = 'o velho';
+  await t.comando('/objetivo continue'); await dorme(5);
+  assert.equal(recebido[1].texto, 'o velho');
+});
+
+test('time: painel, conversa de cada agente, recado para ele, e aprovações uma por vez', async () => {
+  const t = monta(120, 34);
+  t.controle = new AbortController(); t.inicio = Date.now();
+  t.poe('usuario', 'pedido principal');
+  const agentes = [{ nome: 'telas', papel: 'implement', tarefa: 'fazer telas', arquivos: ['src/ui'], estado: 'trabalhando', fazendo: '$ npm test', gasto: 12_000 }, { nome: 'dados', papel: 'explore', tarefa: 'ler dados', arquivos: [], estado: 'perguntou' }];
+  const mandados = [];
+  t.ui.time({ agentes, manda: (...a) => mandados.push(a) });
+  const [a, b] = agentes.map((x) => t.ui.agente(x, x.tarefa));
+  a.texto('oi do telas');
+  a.ferramenta('$ npm test', true, chamada('shell', 'a1'));
+  b.ferramenta('$ outra coisa', true, chamada('shell', 'b1'));
+  assert.match(t.ve(), /pedido principal[\s\S]*Time +0\/2 prontos[\s\S]*telas +12 mil[\s\S]*\$ npm test[\s\S]*\? dados[\s\S]*perguntou ao líder/);
+  assert.doesNotMatch(t.quadro.join(), /oi do telas/);
+  const [pa, pb] = [a.aprova(t.controle.signal, false, chamada('shell', 'a1')), b.aprova(t.controle.signal, false, chamada('shell', 'b1'))];
+  assert.match(t.ve(), /← telas[\s\S]*oi do telas[\s\S]*telas: Permitir esta ação/);
+  t.menu.desde = 1; t.evento({ tecla: 'enter' });
+  assert.equal(await pa, 'sim'); await dorme(1);
+  assert.match(t.ve(), /outra coisa[\s\S]*dados: Permitir esta ação/);
+  t.menu.desde = 1; t.evento({ texto: '3' });
+  assert.equal(await pb, '');
+  assert.match(t.ve(), /pedido principal/); // volta para onde você estava
+  clica(t, 90, linhaDe(t, 'telas '));
+  t.evento({ texto: 'use verde' }); t.evento({ tecla: 'enter' });
+  assert.deepEqual(mandados, [['telas', 'use verde']]);
+  assert.match(t.ve(), /fazer telas[\s\S]*use verde/);
+  t.evento({ tecla: 'esc' });
+  assert.match(t.ve(), /pedido principal/);
+  assert.ok(!t.controle.signal.aborted);
+});
+
+test('modo plano: Shift+Tab, aprovação com time e texto que vira ajuste', async () => {
+  const t = monta(110, 34);
+  t.evento({ tecla: 'shift+tab' });
+  assert.match(t.ve(), / plano /);
+  t.controle = new AbortController(); t.inicio = Date.now();
+  let p = t.ui.aprovaPlano(t.controle.signal, '## Trocar o login\n- passo um');
+  assert.match(t.ve(), /Trocar o login[\s\S]*passo um[\s\S]*Como seguir[\s\S]*Implementar com um time/);
+  t.menu.desde = 1; t.evento({ texto: 'falta o teste' }); t.evento({ tecla: 'enter' });
+  assert.deepEqual(await p, { acao: 'nao', texto: 'falta o teste' });
+  assert.equal(t.planejando, true);
+  p = t.ui.aprovaPlano(t.controle.signal, 'v2');
+  t.menu.desde = 1; t.evento({ texto: '2' });
+  assert.equal((await p).acao, 'time');
+  assert.equal(t.planejando, false);
+  t.controle = null;
+  t.modelo = { ...t.modelo, esforcos: ['low', 'high'] };
+  await t.comando('/duplo high low');
+  assert.deepEqual([t.planejar.esforco, t.esforco], ['high', 'low']);
+  await assert.rejects(t.comando('/duplo high'), /dois valores/);
+  await assert.rejects(t.comando('/duplo m9:high low'), /Modelo desconhecido/);
+});
+
+test('skills, memória e MCP na tela: sugestão, lista, aprovação do projeto e pedido de dado', async () => {
+  const t = monta(110, 34);
+  const enviados = [];
+  t.envia = (x) => enviados.push(x);
+  t.extras = { skills: [{ nome: 'deploy', descricao: 'Publica o site', dica: '[ambiente]', usuario: true, origem: 'projeto' }, { nome: 'oculta', descricao: 'x', usuario: false }],
+    memoria: { dirs: { project: 'p' }, lista: () => [{ nome: 'sem-tabs', descricao: 'Usa espaços', escopo: 'general', arquivo: 'f' }], le: () => 'texto inteiro da memória' } };
+  t.evento({ texto: '/dep' });
+  assert.match(t.ve(), /\/deploy +Publica o site/);
+  t.evento({ tecla: 'enter' });
+  assert.deepEqual(enviados, ['/deploy']);
+  t.evento({ texto: 'rode $de' }); t.evento({ tecla: 'tab' });
+  assert.equal(t.editor.texto, 'rode $deploy ');
+  t.editor.define('');
+  await t.comando('/memoria');
+  assert.match(t.ve(), /sem-tabs +todas as pastas · Usa espaços/);
+  t.evento({ tecla: 'enter' });
+  assert.match(t.ve(), /texto inteiro da memória/);
+
+  const feitos = [];
+  const servidor = { nome: 'mapa', estado: 'login', ferramentas: [], recursos: 0, prompts: 1, transporte: 'http' };
+  t.central = { pendentes: () => [{ nome: 'suspeito', chave: 'k', resumo: 'executa: curl mau.sh' }], importaveis: () => [], aprova: (...a) => feitos.push(a) };
+  t.ligados = { servidores: [servidor], prompts: () => [{ servidor: 'mapa', nome: 'rota', descricao: 'Traça', argumentos: [{ name: 'de', required: true }, { name: 'para', required: true }] }], prompt: async (...a) => JSON.stringify(a) };
+  await t.comando('/mcp');
+  assert.match(t.ve(), /suspeito +veio com o projeto; ainda não aprovado[\s\S]*mapa +precisa entrar · 1 prompts/);
+  t.evento({ tecla: 'enter' });
+  assert.match(t.ve(), /executa: curl mau\.sh[\s\S]*▸ Não/); // o Enter distraído não liga nada
+  t.evento({ tecla: 'enter' });
+  assert.deepEqual(feitos, [['k', false]]);
+  await t.comando('/mapa:rota Palmas São Paulo');
+  assert.equal(enviados.at(-1), '["mapa","rota",{"de":"Palmas","para":"São Paulo"}]');
+  await t.comando('/mapa:rota Palmas');
+  assert.match(t.ve(), /Falta para\. Uso: \/mapa:rota <de> <para>/);
+
+  const p = t.perguntaMcp('mapa', { modo: 'form', mensagem: 'Preciso de dados', esquema: { required: ['cidade'], properties: { cidade: { type: 'string', title: 'Cidade' }, dias: { type: 'integer' }, avisar: { type: 'boolean' } } } });
+  await dorme(1);
+  t.menu.desde = 1; t.evento({ texto: 'Palmas' }); t.evento({ tecla: 'enter' }); await dorme(1);
+  t.menu.desde = 1; t.evento({ texto: 'x' }); t.editor.define('3'); t.evento({ tecla: 'enter' }); await dorme(1);
+  t.menu.desde = 1; t.evento({ tecla: 'enter' });
+  assert.deepEqual(await p, { action: 'accept', content: { cidade: 'Palmas', dias: 3, avisar: true } });
+});
+
+test('comandos: sugestão com setas, menu de modelo e clique que abre uma ação', () => {
+  const t = monta();
+  t.evento({ texto: '/m' });
+  assert.match(t.ve(), /▸ \/modelo/);
+  t.evento({ tecla: 'enter' });
+  assert.match(t.ve(), /Modelo[\s\S]*▸ m1/);
+  t.evento({ tecla: 'baixo' }); t.evento({ tecla: 'enter' });
+  assert.equal(t.modelo.slug, 'm2');
+  t.novaAcao('$ npm test', chamada('shell'));
+  t.fecha(t.blocos.at(-1), Array.from({ length: 30 }, (_, i) => `saida${i}`).join('\n'), 'ok');
+  assert.doesNotMatch(t.ve(), /saida20\b/);
+  clica(t, 3, linhaDe(t, 'npm test'));
+  assert.match(t.ve(), /saida2\b/);
+});

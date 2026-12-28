@@ -24,8 +24,8 @@
   },
   "bugs": "https://github.com/viniciusdev772/newcodex/issues",
   "files": [
-    "*.mjs",
-    "!teste*.mjs"
+    "cli.mjs",
+    "src"
   ],
   "type": "module",
   "engines": {
@@ -35,7 +35,7 @@
     "newcodex": "cli.mjs"
   },
   "scripts": {
-    "test": "node --test \"teste*.mjs\""
+    "test": "node --test \"testes/*.mjs\""
   },
   "dependencies": {
     "highlight.js": "^11.13.0"

@@ -185,7 +185,7 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 
 ## Prompts por modelo
 
-`prompts.mjs` tem um núcleo comum e um trecho para cada modelo. Modelo novo herda o da família: `gpt-6.4-sol` usa o de `gpt-6.2-sol`. O guia da OpenAI para o GPT-6.3 recomenda tirar instruções amplas, então prefira cortar a acrescentar.
+`src/agente/prompts.mjs` tem um núcleo comum e um trecho para cada modelo. Modelo novo herda o da família: `gpt-6.4-sol` usa o de `gpt-6.2-sol`. O guia da OpenAI para o GPT-6.3 recomenda tirar instruções amplas, então prefira cortar a acrescentar.
 
 ## Segurança
 
@@ -197,29 +197,33 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 
 ## Arquivos
 
-| Arquivo | Papel |
+O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização automática reabre por ele. O código fica em `src/` e os testes, em `testes/`.
+
+| Em `src/` | Papel |
 | --- | --- |
-| `auth.mjs` | login, renovação do token e logout |
-| `rede.mjs` | Responses API da OpenAI por WebSocket ou HTTP, e catálogo de modelos |
-| `openrouter.mjs` | login, catálogo e chamadas do OpenRouter, e a tradução da conversa entre os dois |
-| `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
-| `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
-| `compacta.mjs` | ficha exata, transcrição e estimativa de tokens |
-| `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente MCP, login OAuth, configuração e aprovação |
-| `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
-| `cores.mjs` | cores de sintaxe, sobre o highlight.js |
-| `sugere.mjs` | sugestão do próximo pedido |
-| `imagem.mjs` | gerar, renderizar e desenhar imagens no terminal |
-| `plano.mjs`, `equipe.mjs` | modo plano e time de subagentes |
-| `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
-| `harness.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar |
-| `prompts.mjs` | system prompt por modelo |
-| `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, plano e freio |
-| `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
 | `cli.mjs` | argumentos, login e modo `exec` |
 | `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm |
-| `tui.mjs` | a tela: conversa, painel, visualizador, menus, mouse |
-| `blocos.mjs` | como cada ação, resposta e resumo vira linhas |
+| **`agente/`** | **o que pensa e decide** |
+| `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
+| `compacta.mjs` | ficha exata, transcrição e estimativa de tokens |
+| `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
+| `harness.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar |
+| `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
+| `plano.mjs`, `equipe.mjs` | modo plano e time de subagentes |
+| `prompts.mjs`, `sugere.mjs` | system prompt por modelo e sugestão do próximo pedido |
+| **`provedores/`** | **de onde vêm os modelos** |
+| `auth.mjs`, `rede.mjs` | ChatGPT: login e token; Responses API por WebSocket ou HTTP, e catálogo |
+| `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
+| **`ferramentas/`** | **o que o modelo pode usar** |
+| `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
+| `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
+| `imagem.mjs` | gerar, renderizar e desenhar imagens no terminal |
+| `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
+| **`mcp/`** | **servidores MCP** |
+| `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente, login OAuth, configuração e aprovação |
+| **`tela/`** | **o terminal** |
+| `tui.mjs` | conversa, painel, visualizador, menus, mouse |
+| `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe, sobre o highlight.js |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 
 O login segue o fluxo oficial [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) para apps locais e open source, que ainda está em preview.

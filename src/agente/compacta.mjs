@@ -1,0 +1,142 @@
+// Memória exata para a compactação. O resumo da OpenAI é bom, mas é opaco e pode perder detalhe.
+// Aqui o harness anota os fatos, sem modelo no meio: o que foi pedido, mudado, lido, executado e negado.
+import * as patch from '../ferramentas/patch.mjs';
+import { objetivoEm } from './objetivo.mjs';
+
+const PEDIDOS = 24_000; // caracteres de pedidos do usuário que voltam palavra por palavra
+
+export const textoDe = (content) => (typeof content === 'string' ? content
+  : (content ?? []).map((c) => c.text ?? c.refusal ?? (c.type === 'input_image' ? '[image]' : c.type === 'input_file' ? `[file ${c.filename ?? ''}]` : '')).filter(Boolean).join('\n'));
+const corta = (s, n) => (s.length <= n ? s : `${s.slice(0, Math.ceil(n * 0.7))}\n[...]\n${s.slice(-Math.floor(n * 0.3))}`);
+const umaLinha = (s, n) => corta(s.replace(/\s+/g, ' ').trim(), n).replace(/\n/g, ' ');
+const poeNoFim = (lista, x, max) => { lista.push(x); if (lista.length > max) lista.splice(0, lista.length - max); };
+
+export class Registro {
+  constructor(dados = {}) {
+    Object.assign(this, { pedidos: [], mudados: {}, lidos: [], comandos: [], negados: [], respostas: [], plano: null, aprovado: null, skills: [], notas: [], objetivo: null, pausado: null, tarefa: null, vezes: 0, abertas: {} }, dados);
+  }
+
+  anota(i) {
+    if (i.type === 'message') {
+      const t = textoDe(i.content).trim();
+      if (i.role === 'developer') Object.assign(this, objetivoEm(t, this));
+      if (i.role === 'developer') for (const [, nome] of t.matchAll(/^<skill name="([^"]+)">$/gm)) this.#skill(nome);
+      if (i.role === 'user' && t) this.pedidos.push(t);
+      if (i.role === 'assistant' && t && i.phase !== 'commentary') poeNoFim(this.respostas, corta(t, 2000), 3);
+    } else if (i.type === 'function_call' || i.type === 'custom_tool_call') {
+      this.abertas[i.call_id] = { nome: i.namespace?.startsWith('mcp_') ? `${i.namespace}.${i.name}` : i.name, bruto: i.input ?? i.arguments };
+    } else if (i.type?.endsWith('_call_output')) {
+      const c = this.abertas[i.call_id];
+      delete this.abertas[i.call_id];
+      if (c) this.#acao(c, textoDe(i.output));
+    }
+  }
+
+  #skill(nome) { this.skills = [...this.skills.filter((s) => s !== nome), nome].slice(-10); }
+
+  #acao({ nome, bruto }, saida) {
+    let a = {};
+    try { a = nome === 'apply_patch' ? { patch: bruto } : JSON.parse(bruto || '{}'); } catch { return; }
+    if (saida.startsWith('The user denied')) return poeNoFim(this.negados, `${nome}: ${umaLinha(a.command ?? a.path ?? a.patch ?? bruto, 200)}${saida.includes('They said:') ? ` (${umaLinha(saida.split('They said:')[1], 300)})` : ''}`, 20);
+    const falhou = saida.startsWith('Error:') || saida.startsWith('Interrupted');
+    if (nome === 'shell') {
+      const codigo = saida.match(/\[exit code (-?\d+)\]/)?.[1];
+      const fim = saida.replace(/\n?\[exit code -?\d+\][\s\S]*$/, '').trim().split('\n').slice(-4).join(' | ');
+      return poeNoFim(this.comandos, { comando: umaLinha(a.command ?? '', 300), fim: `${codigo === undefined ? 'did not finish' : `exit ${codigo}`}${fim ? `: ${umaLinha(fim, 240)}` : ''}` }, 20);
+    }
+    if (falhou) return;
+    const muda = (p, como) => { delete this.mudados[p]; this.mudados[p] = como; }; // reinsere: a ordem é a da última mudança
+    if (nome === 'read_file') { this.lidos = this.lidos.filter((p) => p !== a.path); poeNoFim(this.lidos, a.path, 80); }
+    else if (nome === 'use_skill') this.#skill(a.name);
+    else if (nome === 'update_plan') {
+      this.plano = a.steps;
+      if (a.note && !this.notas.includes(a.note)) poeNoFim(this.notas, corta(a.note, 600), 60);
+    }
+    else if (nome === 'edit_file') muda(a.path, this.mudados[a.path] === 'created' ? 'created' : 'edited');
+    else if (nome === 'write_file') muda(a.path, saida.includes('created') ? 'created' : 'rewritten');
+    else if (nome === 'generate_image') muda(a.path, `AI image: ${umaLinha(a.prompt ?? '', 200)}`);
+    else if (nome === 'render_image') { if (a.output) muda(a.output, `rendered from ${a.path}`); } else if (nome === 'delete_file') muda(a.path, 'deleted');
+    else if (nome === 'move_file') { muda(a.from, `moved to ${a.to}`); muda(a.to, `moved from ${a.from}`); }
+    else if (nome === 'copy_file') muda(a.to, `copied from ${a.from}`);
+    else if (nome === 'apply_patch') {
+      for (const op of patch.le(a.patch)) {
+        muda(op.path, op.destino ? `moved to ${op.destino}` : { Add: 'created', Delete: 'deleted', Update: this.mudados[op.path] === 'created' ? 'created' : 'edited' }[op.acao]);
+        if (op.destino) muda(op.destino, `moved from ${op.path} and edited`);
+      }
+    }
+  }
+
+  /** Os pedidos voltam inteiros enquanto couberem; os mais antigos encolhem primeiro. O último e o que está em andamento, nunca. */
+  #pedidos(tarefa) {
+    const saida = [];
+    let resta = PEDIDOS;
+    for (let i = this.pedidos.length - 1; i >= 0; i--) {
+      const t = corta(this.pedidos[i], i === tarefa ? 16_000 : Math.max(300, Math.min(resta, i === this.pedidos.length - 1 ? 12_000 : 6000)));
+      resta -= t.length;
+      saida.unshift(`${i + 1}. ${t}`);
+      if (resta < -20_000 && i <= tarefa) { if (i) saida.unshift(`(requests 1 to ${i} are in the transcript)`); break; }
+    }
+    return saida.join('\n');
+  }
+
+  /** `historico` é o que está sendo trocado pelo resumo: o fim dele volta palavra por palavra. */
+  ficha(transcricao, historico = []) {
+    const tarefa = Math.min(this.tarefa ?? Infinity, this.pedidos.length - 1);
+    const depois = this.pedidos.length - 1 - tarefa;
+    const partes = [`# Exact record of this conversation
+Written by the harness from the raw history. Where it differs from your summary, this record is right.`];
+    const secao = (titulo, linhas) => { if (linhas.length) partes.push(`## ${titulo}\n${linhas.join('\n')}`); };
+    secao('User requests, verbatim and in order', [this.#pedidos(tarefa)].filter(Boolean));
+    if (tarefa >= 0) {
+      secao('Task in progress', [`Request ${tarefa + 1}${depois ? `, as adjusted by the ${depois} sent while you worked on it. If one of those was a side question you already answered, go back to request ${tarefa + 1}` : ''}. Earlier requests are finished: do not answer or redo them.`,
+        ...(this.objetivo ? ['Goal mode is still on: the user is probably away. Keep working until all of it is done and verified; do not stop to report or ask.'] : [])]);
+    }
+    secao('Your notes: decisions, constraints, what you ruled out', this.notas.map((n) => `- ${n}`));
+    secao('Actions the user denied (do not retry)', this.negados.map((n) => `- ${n}`));
+    secao('Files changed (oldest first)', Object.entries(this.mudados).map(([p, c]) => `- ${p}: ${c}`));
+    secao('Files read', this.lidos.length ? [this.lidos.join(', ')] : []);
+    secao('Latest commands', this.comandos.map((c) => `- ${c.comando} -> ${c.fim}`));
+    secao('Skills loaded earlier (their text is gone; load one again with use_skill if you still need it)', this.skills.length ? [this.skills.join(', ')] : []);
+    secao('Plan the user approved', this.aprovado ? [this.aprovado] : []);
+    secao('Task list', (this.plano ?? []).map((p) => `- [${p.status}] ${p.step}`));
+    secao('Your latest answers', this.respostas.map((r) => `---\n${r}`));
+    secao('Your last steps before this point, verbatim (long outputs cut)', [ultimosPassos(historico, 16, 1200, 9000)].filter(Boolean));
+    partes.push(`Full transcript up to here: ${transcricao}
+File contents are not in this record. If you need an exact value, message or earlier output, use search with that path, or read_file. Read a file again before editing it.
+If the task in progress is not finished, take the next step from where the last steps stopped, on the current state of the files. Do not restart it and do not announce this compaction.`);
+    return partes.join('\n\n');
+  }
+}
+
+/** Fora da OpenAI não há resumo nativo: o próprio modelo escreve o dele, só com o que a ficha não tem como saber. */
+export const RESUMIR = `The conversation is about to be compacted, and this summary will replace it. Write it for yourself, to go on without rereading everything.
+The harness adds an exact record by itself: the user's requests, files changed and read, commands and their results, denied actions, the plan and your notes. Do not repeat those.
+Write what that record cannot show: how the code involved works (path:line, names, exact values you will need), causes you found, approaches that failed and why, decisions and constraints, what is half done, and the precise next step. State only what you observed. Under 1200 words, text only, no tool calls.`;
+
+/** Histórico em texto corrido, para o modelo procurar detalhes depois. */
+export function transcreve(historico) {
+  return historico.map((i) => {
+    if (i.type === 'message') return i.role === 'developer' ? '' : `## ${i.role === 'user' ? 'USER' : 'ASSISTANT'}\n${textoDe(i.content)}`;
+    if (i.type === 'function_call' || i.type === 'custom_tool_call') return `## CALL ${i.name} ${i.call_id}\n${i.input ?? i.arguments}`;
+    if (i.type?.endsWith('_call_output')) return `## OUTPUT ${i.call_id}\n${textoDe(i.output)}`;
+    return '';
+  }).filter(Boolean).join('\n\n');
+}
+
+/** O fim da conversa em texto: os `n` últimos itens, cada um até `cada` caracteres, até `total` ao todo. */
+export function ultimosPassos(historico, n, cada, total) {
+  const itens = historico.slice(-n).map((i) => transcreve([i])).filter(Boolean).map((t) => (t.length <= cada ? t : `${t.slice(0, cada / 3)}\n[...]\n${t.slice((-cada * 2) / 3)}`));
+  while (itens.length > 1 && itens.reduce((s, t) => s + t.length, 0) > total) itens.shift();
+  return itens.join('\n\n');
+}
+
+/** Estimativa folgada de tokens de itens que o servidor ainda não contou. */
+export function estima(itens) {
+  let n = 0;
+  for (const i of itens) {
+    const c = i.content ?? i.output ?? i.arguments ?? i.input ?? '';
+    if (typeof c === 'string') n += c.length / 3.3 + 8;
+    else for (const p of c) n += p.type === 'input_image' ? 2500 : p.type === 'input_file' ? Math.min(150_000, (p.file_data?.length ?? 0) / 40) : (p.text ?? '').length / 3.3;
+  }
+  return Math.ceil(n);
+}
