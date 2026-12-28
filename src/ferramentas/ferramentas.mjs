@@ -12,6 +12,7 @@ const WINDOWS = process.platform === 'win32';
 const VISIVEL = 20_000; // caracteres de comando ou busca que o modelo vê; o resto fica em arquivo
 const LEITURA = 40_000; // idem para read_file
 const GUARDADO = 10e6;
+const MUITOS = 50_000; // itens de uma lista ou busca pedida por um programa
 export const SAIDAS = path.join(PASTA, 'saidas');
 /** Pastas geradas, puladas quando não há .gitignore para dizer isso. */
 export const ignoradas = () => ['node_modules', '.git', 'Binaries', 'Intermediate', 'DerivedDataCache', 'Saved', 'dist', 'build', 'target', '.venv', '__pycache__',
@@ -35,6 +36,9 @@ export function resume(texto, limite = VISIVEL) {
   fs.writeFileSync(arq, texto, { mode: 0o600 });
   return `${texto.slice(0, limite / 2)}\n[... ${texto.length - limite} characters omitted. Full output: ${arq} (use read_file with offset, or search it) ...]\n${texto.slice(-limite / 2)}`;
 }
+
+/** `inteiro` é a chamada feita de dentro de um programa: o corte só existe para poupar o contexto do modelo, e ali não há o que poupar. */
+export const visivel = (inteiro) => (inteiro ? Infinity : VISIVEL);
 
 export function dentro(alvo, raiz = process.cwd()) {
   const contem = (r, a) => { const rel = path.relative(r, a); return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
@@ -69,7 +73,7 @@ export function mata(filho) {
 }
 
 /** Com `processos`, o que passa do prazo continua em segundo plano em vez de morrer: matar um build de minutos é jogar o trabalho fora. */
-export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno } = {}) {
+export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno, inteiro, instante = 1500 } = {}) {
   const segue = Boolean(processos) && !processos.cheio;
   if (background && !segue) throw new Error('too many background commands; stop one with background_command');
   const args = !WINDOWS ? ['-c', command] : ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand',
@@ -89,10 +93,10 @@ export function shell({ command, timeout_s = 120, background = false }, { sinal,
       const { p, nota } = processos.poe({ command, texto, para, turno }, background ? 'running' : `still running after ${segundos}s, so it goes on`);
       solto = p;
       ui?.segundoPlano?.(chamada);
-      ok(`${resume(texto())}\n${nota}`);
+      ok(`${resume(texto(), visivel(inteiro))}\n${nota}`);
     };
     // Em segundo plano, um instante antes de soltar: porta ocupada e comando errado aparecem já na resposta.
-    const prazo = setTimeout(segue ? solta : () => para(`timed out after ${segundos}s, process killed`), background ? 1500 : segundos * 1000);
+    const prazo = setTimeout(segue ? solta : () => para(`timed out after ${segundos}s, process killed`), background ? instante : segundos * 1000);
     sinal?.addEventListener('abort', aborta, { once: true });
     for (const s of [filho.stdout, filho.stderr]) {
       s.setEncoding('utf8').on('data', (d) => {
@@ -109,7 +113,7 @@ export function shell({ command, timeout_s = 120, background = false }, { sinal,
       filho.stderr?.destroy();
       const dito = motivo || `exit code ${codigo}`;
       if (solto?.fim !== undefined) return;
-      const saida = `${resume(texto())}\n[${dito}]`;
+      const saida = `${resume(texto(), visivel(inteiro))}\n[${dito}]`;
       if (!solto) return ok(saida);
       processos.acabou(solto, dito);
       ui?.resultado?.('shell', saida, chamada);
@@ -138,7 +142,8 @@ function grava(p, texto) {
 }
 const exigeLivre = (p) => { if (fs.existsSync(p)) throw new Error(`${p} already exists`); };
 
-function le({ path: p, offset = 1, limit = 1000 }) {
+function le({ path: p, offset = 1, limit }, { inteiro } = {}) {
+  limit ??= inteiro ? Infinity : 1000;
   const st = fs.statSync(p);
   if (st.isDirectory()) throw new Error(`${p} is a directory; use list_dir`);
   const tipo = IMAGENS[path.extname(p).toLowerCase()];
@@ -154,14 +159,14 @@ function le({ path: p, offset = 1, limit = 1000 }) {
   const linhas = leTexto(p).split(/\r?\n/);
   const ini = Math.max(offset, 1) - 1;
   let trecho = linhas.slice(ini, ini + limit).join('\n');
-  const cortado = trecho.length > LEITURA;
+  const cortado = !inteiro && trecho.length > LEITURA;
   if (cortado) trecho = trecho.slice(0, LEITURA);
   const ate = cortado ? ini + trecho.split('\n').length : Math.min(ini + limit, linhas.length);
   viu(p);
   return trecho + (ini > 0 || ate < linhas.length || cortado ? `\n[lines ${ini + 1}-${ate} of ${linhas.length}${cortado ? '; cut by size, continue with offset' : ''}]` : '');
 }
 
-export function lista({ path: raiz, depth = 2 }, _, maximo = 300) {
+export function lista({ path: raiz, depth = 2 }, ctx, maximo = ctx?.inteiro ? MUITOS : 300) {
   raiz ||= '.'; // o modelo às vezes manda ""
   const saida = [];
   const ignora = ignoradas();
@@ -175,7 +180,7 @@ export function lista({ path: raiz, depth = 2 }, _, maximo = 300) {
     }
   };
   anda(raiz, 0);
-  return saida.join('\n') + (saida.length >= maximo ? `\n[stopped at ${maximo} entries; list a subdirectory]` : '') || '(empty)';
+  return saida.join('\n') + (saida.length >= maximo ? `\n[stopped at ${maximo} entries; list a subdirectory]` : '') || (ctx?.inteiro ? '' : '(empty)');
 }
 
 export async function listaArquivos(sinal) {
@@ -189,20 +194,22 @@ export async function listaArquivos(sinal) {
   for await (const e of fs.promises.glob('**/*', { withFileTypes: true, exclude: (d) => ignora.includes(d.name) })) {
     sinal?.throwIfAborted();
     if (e.isFile()) achados.push(path.relative('.', path.join(e.parentPath, e.name)));
-    if (achados.length >= 50_000) break;
+    if (achados.length >= MUITOS) break;
   }
   return achados;
 }
 const casa = (f, glob) => !glob || path.matchesGlob(f, glob) || path.matchesGlob(path.basename(f), glob);
 
-async function achaArquivos({ glob }, { sinal } = {}) {
+async function achaArquivos({ glob }, { sinal, inteiro } = {}) {
   const arquivos = (await listaArquivos(sinal)).filter((f) => casa(f, glob));
-  return arquivos.slice(0, 500).join('\n') + (arquivos.length > 500 ? `\n[${arquivos.length - 500} more; narrow the glob]` : '') || 'No files.';
+  const maximo = inteiro ? Infinity : 500;
+  return arquivos.slice(0, maximo).join('\n') + (arquivos.length > maximo ? `\n[${arquivos.length - maximo} more; narrow the glob]` : '') || (inteiro ? '' : 'No files.'); // num programa, a frase contaria como um arquivo
 }
 
 // ponytail: varre arquivo por arquivo em JS; troque por ripgrep se ficar lento em projeto gigante.
-async function busca({ pattern, path: onde, glob, context = 0, ignore_case = false }, { sinal } = {}) {
+async function busca({ pattern, path: onde, glob, context = 0, ignore_case = false }, { sinal, inteiro } = {}) {
   const re = new RegExp(pattern, ignore_case ? 'i' : '');
+  const maximo = inteiro ? MUITOS : 200;
   const saida = [];
   let achados = 0;
   const umArquivo = onde && fs.statSync(onde).isFile();
@@ -222,13 +229,13 @@ async function busca({ pattern, path: onde, glob, context = 0, ignore_case = fal
       ate = Math.max(ate, Math.min(linhas.length - 1, i + Math.min(context, 10)));
       for (let k = de; k <= ate; k++) {
         const m = re.exec(linhas[k]);
-        const ini = m && m.index > 200 ? m.index - 100 : 0; // linha comprida: mostra em volta do achado
-        saida.push(`${f}:${k + 1}${m ? ':' : '-'} ${ini ? '…' : ''}${linhas[k].slice(ini, ini + 300)}`);
+        const ini = m && m.index > 200 && !inteiro ? m.index - 100 : 0; // linha comprida: mostra em volta do achado
+        saida.push(`${f}:${k + 1}${m ? ':' : '-'} ${ini ? '…' : ''}${inteiro ? linhas[k] : linhas[k].slice(ini, ini + 300)}`);
       }
-      if (++achados >= 200) return resume(`${saida.join('\n')}\n[stopped at 200 matches; narrow the search]`);
+      if (++achados >= maximo) return resume(`${saida.join('\n')}\n[stopped at ${maximo} matches; narrow the search]`, visivel(inteiro));
     }
   }
-  return resume(saida.join('\n')) || 'No matches.';
+  return resume(saida.join('\n'), visivel(inteiro)) || (inteiro ? '' : 'No matches.');
 }
 
 export function edita({ path: p, old_text, new_text, replace_all = false }) {
@@ -247,6 +254,8 @@ export function edita({ path: p, old_text, new_text, replace_all = false }) {
 export function escreve({ path: p, content }) {
   const atual = versao(p);
   if (atual && vistos.get(path.resolve(p)) !== atual) throw new Error(`${p} already exists and you have not read its current version; read it first, or use edit_file`);
+  const velho = atual && fs.readFileSync(p); // como em edit_file: o modelo só vê \n, e o arquivo continua com o CRLF dele
+  if (velho && isUtf8(velho) && !velho.includes(0) && velho.includes('\r\n')) content = content.replace(/\r?\n/g, '\r\n');
   grava(p, content);
   return atual ? `${p} overwritten.` : `${p} created.`;
 }
@@ -403,18 +412,29 @@ Give about 3 context lines around each change. "*** Move to: path" after an Upda
   },
   shell: {
     executa: shell, caminhos: () => [], perigo: (a) => perigoso(a.command),
-    mostra: (a) => `$ ${a.command}`,
+    // Um vão enorme no meio empurraria para fora da tela a parte que você precisa ver antes de aprovar.
+    mostra: (a) => `$ ${a.command.replace(/\s{60,}/g, (v) => `\n… ${v.length} espaços e linhas em branco …\n`)}`,
     descricao: `Run a ${SHELL} command in the project directory, e.g. tests, builds, git. No stdin. After timeout_s (default 120, max 28800) it goes on in the background. Waiting costs nothing: for a job whose result you need next, set it high.`,
-    parametros: { command: P, timeout_s: { type: 'integer' }, background: { type: 'boolean', description: 'Return at once and keep it running: a server, a watcher, or a long job while you do other work' } },
+    parametros: { command: P, timeout_s: { type: 'integer' }, background: { type: 'boolean', description: 'Return at once and keep it running: a watcher, a long job while you do other work, and always for a server (not Start-Process or &, whose children survive the stop)' } },
     obrigatorios: ['command'],
   },
   background_command: {
-    executa: async (a, ctx) => { const { novo, estado } = await ctx.processos.le(a, ctx); return `${resume(novo.trimEnd()) || '(no new output)'}\n${estado}`; },
+    executa: async (a, ctx) => { const { novo, estado } = await ctx.processos.le(a, ctx); return `${resume(novo.trimEnd(), visivel(ctx.inteiro)) || '(no new output)'}\n${estado}`; },
     interna: true, caminhos: () => [],
     mostra: (a) => `${a.stop ? 'parar' : a.wait_s ? 'esperar' : 'ler'} comando ${a.id}`,
     descricao: 'Wait for, read or stop a command that shell left running in the background: returns its new output and state. Before the final answer, stop what the user did not ask to keep running.',
     parametros: { id: txt('e.g. c1'), wait_s: { type: 'integer', description: 'Wait up to this long for it to end' }, stop: { type: 'boolean' } },
     obrigatorios: ['id'],
+  },
+  // O programa em si não muda nada, por isso `interna`: cada chamada que ele faz passa pelas próprias conferências, em agente.mjs.
+  // sozinha: não pergunta, mas também não roda junto das vizinhas, porque pode mudar o que elas leem.
+  run_program: {
+    executa: ({ code }, ctx) => ctx.programa(code), interna: true, sozinha: true, livre: 'code', caminhos: () => [],
+    mostra: (a) => `programa\n${a.code}`,
+    descricao: `Run a program that calls other tools; only what it prints comes back. Input is raw JavaScript, no JSON, with top-level await. It has only tools.<name>(args) for the tools here, tools.<namespace>.<name>(args) for MCP tools, text(value) to print and sleep(ms).
+const files = (await tools.find_files({ glob: 'src/**/*.js' })).split('\\n').filter(Boolean);
+for (const path of files) if ((await tools.read_file({ path })).includes('TODO')) text(path);
+Use it when a loop, filter or join over several calls gives a smaller result, or for a long series of similar calls. Call tools directly when one or two calls are enough or each result needs judgement. Load MCP tools found through tool search first. Results are whole strings: JSON.parse them when the tool returns JSON; a search that finds nothing returns ''. A failed call throws, but shell does not throw for a failing command: check the [exit code N] at the end. When changing many things, check each result and stop at the first unexpected one.`,
   },
   update_plan: {
     executa: planeja, le: true, caminhos: () => [],

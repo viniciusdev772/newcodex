@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { textoDe } from '../agente/compacta.mjs';
-import { limpa } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, limpa } from '../ferramentas/ferramentas.mjs';
 import { abreNavegador, escuta, retorno } from '../mcp/mcp-login.mjs';
 import { VERSAO } from '../versao.mjs';
 import { PASTA, gravaJson, leJson } from './auth.mjs';
@@ -141,11 +141,14 @@ export const modelosDeDecisao = async () => (await lista('output_modalities=deci
 // ---------- tradução: a conversa em disco é a mesma para os dois provedores ----------
 
 // Nem todo provedor atrás do OpenRouter entende namespace e ferramenta de texto livre: aqui tudo vira função comum.
-const nomePlano = (ns, nome) => {
+export const nomePlano = (ns, nome) => {
   if (!ns?.startsWith('mcp_') || ns === 'mcp_resources') return nome;
   const t = `${ns}__${nome}`;
   return t.length <= 64 ? t : `${t.slice(0, 55)}_${sha(t).slice(0, 8)}`;
 };
+
+/** Numa função comum, o parâmetro que leva o texto livre: `patch` ou `code`. */
+const campoLivre = (nome) => (Object.hasOwn(FERRAMENTAS, nome) && FERRAMENTAS[nome].livre) || 'patch';
 
 // ponytail: tudo vai inteiro em cada chamada, sem busca de ferramentas; `openrouter:tool_search` (beta) se um MCP enorme pesar.
 function achata(tools = []) {
@@ -154,10 +157,12 @@ function achata(tools = []) {
     if (e.type === 'web_search') return [{ type: 'openrouter:web_search' }];
     return (e.tools ?? []).map(({ defer_loading, ...t }) => {
       const name = nomePlano(e.name, t.name);
-      volta.set(name, { name: t.name, namespace: e.name, livre: t.type === 'custom' });
-      if (t.type !== 'custom') return { ...t, name, strict: false }; // nem todo provedor aceita o modo estrito
-      return { type: 'function', name, description: t.description.replace(/Input is the raw patch, no JSON:/, 'Put the raw patch text in `patch`:'), strict: false,
-        parameters: { type: 'object', properties: { patch: { type: 'string' } }, required: ['patch'], additionalProperties: false } };
+      const livre = t.type === 'custom' && campoLivre(t.name);
+      volta.set(name, { name: t.name, namespace: e.name, livre });
+      if (!livre) return { ...t, name, strict: false }; // nem todo provedor aceita o modo estrito
+      const description = t.description.replace(/Input is (?:the )?raw ([^\n:.]+?), no JSON\b/, (_, oque) => `Put the raw ${oque === 'patch' ? 'patch text' : oque} in \`${livre}\``);
+      return { type: 'function', name, description, strict: false,
+        parameters: { type: 'object', properties: { [livre]: { type: 'string', ...(livre === 'code' && { description: 'The raw JavaScript program' }) } }, required: [livre], additionalProperties: false } };
     });
   });
   return { planas, volta };
@@ -181,7 +186,7 @@ export function paraLa(itens, modelo) {
       return [comecou && !openai ? { type: 'message', role: 'user', content: `<harness>\n${textoDe(i.content)}\n</harness>` } : { type: 'message', role: 'developer', content: i.content }];
     }
     if (i.type === 'function_call') return [{ type: i.type, call_id: i.call_id, name: nomePlano(i.namespace, i.name), arguments: jsonValido(i.arguments || '{}') }];
-    if (i.type === 'custom_tool_call') return [{ type: 'function_call', call_id: i.call_id, name: i.name, arguments: JSON.stringify({ patch: i.input }) }];
+    if (i.type === 'custom_tool_call') return [{ type: 'function_call', call_id: i.call_id, name: i.name, arguments: JSON.stringify({ [campoLivre(i.name)]: i.input }) }];
     if (i.type?.endsWith('tool_call_output') || i.type === 'function_call_output') return [{ type: 'function_call_output', call_id: i.call_id, output: semImagem(i.output) }];
     return [];
   });
@@ -194,7 +199,7 @@ function paraCa(i, volta, slug) {
   const { livre, ...nomes } = volta.get(i.name) ?? { name: i.name };
   if (!livre) return { type: i.type, call_id: i.call_id, arguments: i.arguments, ...nomes };
   let input = i.arguments;
-  try { input = String(JSON.parse(i.arguments).patch); } catch { /* o erro do patch explica ao modelo */ }
+  try { input = String(JSON.parse(i.arguments)[livre] ?? ''); } catch { /* o erro da ferramenta explica ao modelo */ } // sem o campo, "undefined" rodaria como um programa que dá certo
   return { type: 'custom_tool_call', call_id: i.call_id, input, ...nomes };
 }
 

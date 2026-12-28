@@ -261,5 +261,5 @@ test('cada modelo tem prompt; modelo novo herda o da família', () => {
   assert.equal(new Set(todos).size, todos.length);
   for (const p of todos) assert.ok(p.length < 5000, 'prompt inchado');
   const { nomes } = new Sessao({ extras: { skills: [{}], memoria: { indice: () => '' } } });
-  assert.ok(JSON.stringify(espaco('w', '', nomes)).length < 8500, 'ferramentas inchadas: isso vai em toda requisição');
+  assert.ok(JSON.stringify(espaco('w', '', nomes)).length < 9300, 'ferramentas inchadas: isso vai em toda requisição');
 });

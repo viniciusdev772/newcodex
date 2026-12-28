@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-or-')));
 process.env.USERPROFILE = process.env.HOME = path.join(raiz, 'casa');
@@ -17,7 +18,7 @@ const { PASTA, gravaJson, leJson } = await import('../src/provedores/auth.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
 const { textoDe } = await import('../src/agente/compacta.mjs');
 const { decide, juizDe, soVoce } = await import('../src/agente/decide.mjs');
-const { chave, entra, erroDeLa, modelosDeLa, paraLa, precoDe, sai } = await import('../src/provedores/openrouter.mjs');
+const { chave, entra, erroDeLa, modelosDeLa, paraLa, pede, precoDe, sai } = await import('../src/provedores/openrouter.mjs');
 assert.ok(PASTA.startsWith(raiz), 'o teste não pode tocar no login real');
 
 const ARQ = path.join(PASTA, 'openrouter.json');
@@ -168,6 +169,59 @@ test('tradução: argumento quebrado, imagem em modelo cego e itens da OpenAI n�
   assert.doesNotMatch(JSON.stringify(r), /input_image/);
   assert.deepEqual(JSON.parse(r[1].arguments), { invalid_json: '{"a":' });
   assert.match(JSON.stringify(paraLa(itens, { slug: 'a/b' })), /input_image/);
+});
+
+test('programa: vira função com `code`, volta como texto livre, e o patch continua igual', async () => {
+  const codigo = 'print("oi\\n");\n// \x1b "aspas" 🚀';
+  const itens = [{ type: 'custom_tool_call', call_id: '1', name: 'run_program', input: codigo }, { type: 'custom_tool_call_output', call_id: '1', output: 'oi\n[calls: 0]' },
+    { type: 'custom_tool_call', call_id: '2', name: 'apply_patch', input: '*** Begin' }, { type: 'custom_tool_call', call_id: '3', name: 'constructor', input: 'x' }];
+  assert.deepEqual(paraLa(itens, { slug: 'a/b' }), [
+    { type: 'function_call', call_id: '1', name: 'run_program', arguments: JSON.stringify({ code: codigo }) }, { type: 'function_call_output', call_id: '1', output: 'oi\n[calls: 0]' },
+    { type: 'function_call', call_id: '2', name: 'apply_patch', arguments: '{"patch":"*** Begin"}' }, { type: 'function_call', call_id: '3', name: 'constructor', arguments: '{"patch":"x"}' }]);
+
+  const chamadas = [['run_program', JSON.stringify({ code: codigo })], ['run_program', '{"code":"pela met'], ['run_program', '{}'], ['run_program', '{"code":null}'], ['apply_patch', '{"patch":"*** Begin"}'], ['apply_patch', '{}'], ['apply_patch', 'x']];
+  let corpo;
+  globalThis.fetch = async (_, o) => { corpo = JSON.parse(o.body); return sse([
+    { type: 'response.output_item.added', item: { type: 'function_call', id: 'fc', call_id: '0', name: 'run_program', arguments: '' } },
+    ...chamadas.map(([name, a], i) => feito({ type: 'function_call', id: `fc${i}`, call_id: `${i}`, name, arguments: a }))], 'a/b'); };
+  const tools = [{ type: 'namespace', name: 'newcodex', tools: [
+    { type: 'custom', name: 'run_program', description: 'Run a program. Input is raw JavaScript, no JSON. Use print().' },
+    { type: 'custom', name: 'apply_patch', description: 'Edit files. Input is the raw patch, no JSON:\n*** Begin Patch' }] }];
+  const vieram = [];
+  for await (const e of pede({ tools }, itens, undefined, { slug: 'a/b' })) if (e.item) vieram.push(e);
+  const [prog, patch] = corpo.tools;
+  assert.deepEqual([prog.type, prog.description, prog.parameters.required, prog.parameters.properties.code.type], ['function', 'Run a program. Put the raw JavaScript in `code`. Use print().', ['code'], 'string']);
+  assert.equal(JSON.stringify(patch), JSON.stringify({ type: 'function', name: 'apply_patch', description: 'Edit files. Put the raw patch text in `patch`:\n*** Begin Patch', strict: false,
+    parameters: { type: 'object', properties: { patch: { type: 'string' } }, required: ['patch'], additionalProperties: false } }));
+  assert.deepEqual(vieram[0].item, { type: 'custom_tool_call', call_id: '0', input: '', name: 'run_program', namespace: 'newcodex', id: 'fc' });
+  assert.deepEqual(vieram.slice(1).map((e) => [e.item.type, e.item.input]), [codigo, '{"code":"pela met', '', '', '*** Begin', '', 'x'].map((x) => ['custom_tool_call', x]));
+});
+
+test('exec: programa e resultado legíveis, sem cor de diff no código nem o rodapé em inglês', async () => {
+  const [argv, turno, escreve, cor] = [process.argv, Sessao.prototype.turno, process.stderr.write, process.env.FORCE_COLOR];
+  let saida = '';
+  const c = (call_id) => ({ name: 'run_program', call_id });
+  Sessao.prototype.turno = async (_, { ui: u }) => {
+    u.ferramenta('programa\nconst a = 1\n- a', false, c('1'), {});
+    u.resultado('run_program', '[calls: 9 falsa]\n7\n[calls: 151 mcp_unity.rename, 2 read_file; 1 failed]\n[files changed: a.js (edited)]', c('1'));
+    u.resultado('run_program', '\n[calls: 1 read_file]', c('2'));
+    u.resultado('erro', `Error: o motivo\n${Array.from({ length: 12 }, (_, i) => `impresso ${i}`).join('\n')}\n[calls: 0]`, c('3'));
+  };
+  globalThis.fetch = async () => json({ data: [] });
+  process.argv = [...argv.slice(0, 2), 'exec', '-m', claude.slug, 'oi'];
+  process.env.FORCE_COLOR = '1';
+  process.stderr.write = (t) => { saida += t; return true; };
+  try {
+    await import('../src/cli.mjs');
+    for (let i = 0; i < 200 && !/tokens enviados|Erro:/.test(saida); i++) await new Promise((ok) => { setTimeout(ok, 20); });
+  } finally {
+    process.argv = argv; Sessao.prototype.turno = turno; process.stderr.write = escreve;
+    if (cor === undefined) delete process.env.FORCE_COLOR; else process.env.FORCE_COLOR = cor;
+  }
+  const limpo = stripVTControlCharacters(saida);
+  assert.match(limpo, /● programa\n {2}const a = 1\n {2}- a\n {2}\[calls: 9 falsa\]\n {2}7\n {2}Chamadas: 151 mcp_unity\.rename, 2 read_file · 1 falhou\n {2}Chamadas: 1 read_file\n {2}Error: o motivo\n {2}… 4 linhas acima\n {2}impresso 4\n[\s\S]*impresso 11\n {2}Nenhuma chamada\n/);
+  assert.match(saida, /\x1b\[36m {2}- a/); // a cor do código, não o vermelho de linha removida
+  assert.doesNotMatch(limpo, /files changed|Erro:/);
 });
 
 test('tradução: conversa copiada começa por pedidos, e as instruções do agente continuam com peso de sistema', () => {

@@ -1,6 +1,8 @@
 // Memória exata para a compactação. O resumo da OpenAI é bom, mas é opaco e pode perder detalhe.
 // Aqui o harness anota os fatos, sem modelo no meio: o que foi pedido, mudado, lido, executado e negado.
+import { FERRAMENTAS } from '../ferramentas/ferramentas.mjs';
 import * as patch from '../ferramentas/patch.mjs';
+import { leRodape } from '../ferramentas/programa.mjs';
 import { objetivoEm } from './objetivo.mjs';
 import { comSeus, seusAbertos, tarefasEm } from './tarefas.mjs';
 
@@ -13,7 +15,7 @@ const SAIDA_COPIADA = 1500; // caracteres de cada saída de ferramenta na cópia
 export const textoDe = (content) => (typeof content === 'string' ? content
   : (content ?? []).map((c) => c.text ?? c.refusal ?? (c.type === 'input_image' ? '[image]' : c.type === 'input_file' ? `[file ${c.filename ?? ''}]` : '')).filter(Boolean).join('\n'));
 const corta = (s, n) => (s.length <= n ? s : `${s.slice(0, Math.ceil(n * 0.7))}\n[...]\n${s.slice(-Math.floor(n * 0.3))}`);
-const umaLinha = (s, n) => corta(s.replace(/\s+/g, ' ').trim(), n).replace(/\n/g, ' ');
+const umaLinha = (s, n) => corta(String(s ?? '').replace(/\s+/g, ' ').trim(), n).replace(/\n/g, ' '); // String: o argumento é o que o modelo mandou, válido ou não
 const poeNoFim = (lista, x, max) => { lista.push(x); if (lista.length > max) lista.splice(0, lista.length - max); };
 const secoesEm = (partes) => (titulo, linhas) => { if (linhas.length) partes.push(`## ${titulo}\n${linhas.join('\n')}`); };
 const recua = (t, n) => t.replace(/\r\n?|\n/g, `\n${' '.repeat(n)}`); // texto colado não se passa por seção da ficha
@@ -23,6 +25,7 @@ const arquivos = (mudados) => marcadores(Object.entries(mudados).map(([p, c]) =>
 export class Registro {
   constructor(dados = {}) {
     Object.assign(this, { pedidos: [], mudados: {}, lidos: [], comandos: [], negados: [], respostas: [], plano: null, seus: [], aprovado: null, skills: [], notas: [], objetivo: null, pausado: null, tarefa: null, vezes: 0, abertas: {} }, dados);
+    this.mudados = Object.assign(Object.create(null), this.mudados); // um arquivo pode se chamar __proto__
   }
 
   anota(i) {
@@ -47,8 +50,16 @@ export class Registro {
 
   #acao({ nome, bruto }, saida) {
     let a = {};
-    try { a = nome === 'apply_patch' ? { patch: bruto } : JSON.parse(bruto || '{}'); } catch { return; }
-    if (saida.startsWith('The user denied')) return poeNoFim(this.negados, `${nome}: ${umaLinha(a.command ?? a.path ?? a.patch ?? bruto, 200)}${saida.includes('They said:') ? ` (${umaLinha(saida.split('They said:')[1], 300)})` : ''}`, 20);
+    const livre = Object.hasOwn(FERRAMENTAS, nome) && FERRAMENTAS[nome].livre;
+    try { a = livre ? { [livre]: bruto } : Object(JSON.parse(bruto || '{}')); } catch { return; } // Object: "null" também é JSON
+    const muda = (p, como) => { delete this.mudados[p]; this.mudados[p] = como; }; // reinsere: a ordem é a da última mudança
+    if (nome === 'run_program') { // antes de tudo: o começo da saída é o que o programa quis imprimir
+      const r = leRodape(saida);
+      for (const [p, como] of r?.mudados ?? []) muda(p, como === 'edited' && this.mudados[p] === 'created' ? 'created' : como);
+      if (r?.negado) poeNoFim(this.negados, r.negado, 20);
+      return poeNoFim(this.comandos, { comando: `program: ${umaLinha(bruto, 300)}`, fim: r ? `calls: ${r.chamadas}` : 'did not finish' }, 20);
+    }
+    if (saida.startsWith('The user denied')) return poeNoFim(this.negados, `${nome}: ${umaLinha([a.command, a.path, a.patch].find((x) => typeof x === 'string') ?? bruto, 200)}${saida.includes('They said:') ? ` (${umaLinha(saida.split('They said:')[1], 300)})` : ''}`, 20);
     // As respostas do usuário são decisões: sem isto elas somem na compactação e não chegam aos agentes.
     if (nome === 'ask_user') { if (saida.includes('\n-> ')) poeNoFim(this.notas, corta(`The user answered: ${saida}`, 4000), 60); return; }
     const falhou = saida.startsWith('Error:') || saida.startsWith('Interrupted');
@@ -58,7 +69,6 @@ export class Registro {
       return poeNoFim(this.comandos, { comando: umaLinha(a.command ?? '', 300), fim: `${codigo === undefined ? 'did not finish' : `exit ${codigo}`}${fim ? `: ${umaLinha(fim, 240)}` : ''}` }, 20);
     }
     if (falhou) return;
-    const muda = (p, como) => { delete this.mudados[p]; this.mudados[p] = como; }; // reinsere: a ordem é a da última mudança
     if (nome === 'read_file') { this.lidos = this.lidos.filter((p) => p !== a.path); poeNoFim(this.lidos, a.path, 80); }
     else if (nome === 'use_skill') this.#skill(a.name);
     else if (nome === 'update_plan') {

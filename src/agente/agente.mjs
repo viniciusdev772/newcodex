@@ -4,14 +4,15 @@ import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pedidoDe } from '../ferramentas/colar.mjs';
-import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, resume, validaArgs } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
 import { FERRAMENTAS_MEMORIA } from '../ferramentas/memoria.mjs';
 import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
+import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
 import { PASTA } from '../provedores/auth.mjs';
-import { deLa, pede } from '../provedores/openrouter.mjs';
+import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
 import { decide } from './decide.mjs';
@@ -24,6 +25,7 @@ import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, soFaltaEste } from './tarefas.mjs';
 
 const BASE = Object.keys(FERRAMENTAS);
+const DE_PROGRAMA = BASE.filter((n) => !['run_program', 'update_plan'].includes(n)); // o que um programa pode chamar, além do MCP
 const RECURSOS = {
   list_mcp_resources: {
     le: true, caminhos: () => [], mostra: () => 'listar recursos MCP',
@@ -73,7 +75,7 @@ export class Sessao {
    */
   constructor({ id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, historico = [], registro, extras = {}, pai, agente } = {}) {
     Object.assign(this, { extras, pai, agente });
-    this.nomes = agente ? [...BASE.filter((n) => n !== 'update_plan' && (agente.papel === 'implement' || FERRAMENTAS[n].le)), ...Object.keys(FERRAMENTAS_AGENTE)]
+    this.nomes = agente ? [...BASE.filter((n) => n !== 'update_plan' && (agente.papel === 'implement' || FERRAMENTAS[n].le || n === 'run_program')), ...Object.keys(FERRAMENTAS_AGENTE)]
       : [...BASE, ...Object.keys(FERRAMENTAS_PLANO), ...(extras.skills?.length ? Object.keys(FERRAMENTAS_SKILLS) : []), ...(extras.memoria ? Object.keys(FERRAMENTAS_MEMORIA) : [])];
     this.id = id;
     this.historico = historico;
@@ -134,6 +136,7 @@ export class Sessao {
   fecha() {
     this.fio.fecha();
     this.fioLeve?.fecha();
+    this.programa?.abort();
     this.processos.para();
     this.#dispensa();
     if (this.pai) return;
@@ -374,9 +377,10 @@ export class Sessao {
       const nome = `${chamada.namespace.slice(4)}.${chamada.name}`;
       return { bruto, args, caminhos: [], perigo: false, livre: false, muda: !mcp.le?.(chamada.namespace, chamada.name), chave: nome, f: {
         mostra: () => `mcp ${nome}\n${JSON.stringify(args, null, 2)}`,
-        executa: async (a, { sinal, ui }) => {
-          const r = await mcp.chama(chamada.namespace, chamada.name, a, sinal, (t) => ui.andamento?.(chamada, t));
-          return typeof r === 'string' ? resume(r) : r;
+        executa: async (a, { sinal, ui, inteiro, opcoes }) => {
+          // Pode estar mudando algo: o fim do programa não a corta no meio, só o Esc.
+          const r = await mcp.chama(chamada.namespace, chamada.name, a, opcoes.programa?.firme ?? sinal, (t) => ui.andamento?.(chamada, t));
+          return typeof r === 'string' ? resume(r, visivel(inteiro)) : r;
         },
       } };
     }
@@ -462,20 +466,33 @@ export class Sessao {
     }
   }
 
+  /** Uma chamada do modelo, com o que o harness tem a dizer junto do resultado. */
   async usa(chamada, opcoes) {
-    const { ui, auto, sinal, vigia, mcp } = opcoes;
+    let { a, saida, falhou, avisos } = await this.#faz(chamada, opcoes);
+    const pe = a?.rodape ?? ''; // o de um programa é sempre o fim de verdade: depois dele não vem nem aviso nosso
+    if (avisos === undefined) return saida + pe;
+    // Só uma negativa sua começa por esta frase: é por ela que a ficha a reconhece, também ao reabrir a conversa.
+    if (textoDe(saida).startsWith('The user denied')) saida = Array.isArray(saida) ? [{ type: 'input_text', text: 'Output:' }, ...saida] : `Output:\n${saida}`;
+    const extra = avisos
+      + (falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas).replace(/^(?=.)/, '\n\n'))
+      + this.processos.novidades(true).replace(/^(?=.)/, '\n\n[harness] ') + pe;
+    if (!extra) return saida;
+    return Array.isArray(saida) ? [...saida, { type: 'input_text', text: extra }] : saida + extra;
+  }
+
+  /** Confere, pergunta se for o caso, e faz. É o mesmo caminho para a chamada direta e para a que vem de um programa. */
+  async #faz(chamada, opcoes) {
+    const { ui, auto, sinal, vigia, mcp, programa } = opcoes;
     let a;
     const conclui = (saida, falhou) => {
-      if (!emSegundoPlano(saida)) ui.resultado(falhou ? 'erro' : chamada.name, saida, chamada); // o que segue rodando conta à tela quando acabar
-      const extra = vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou)
-        + (falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas).replace(/^(?=.)/, '\n\n'))
-        + this.processos.novidades(true).replace(/^(?=.)/, '\n\n[harness] ');
-      if (!extra) return saida;
-      return Array.isArray(saida) ? [...saida, { type: 'input_text', text: extra }] : saida + extra;
+      if (a?.f !== FERRAMENTAS.shell || !emSegundoPlano(saida)) ui.resultado(falhou ? 'erro' : chamada.name, a?.rodape ? saida + a.rodape : saida, chamada); // o que segue rodando conta à tela quando acabar
+      return { a, saida, falhou, avisos: vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou, Boolean(programa)) };
     };
     try {
       a = this.#analisa(chamada, mcp);
       this.#barra(a, chamada.name, opcoes.planejando);
+      // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
+      if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
       let perguntar = a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave));
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
       const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
@@ -487,7 +504,8 @@ export class Sessao {
         if (r === 'sempre' && !a.perigo) this.liberadas.add(a.chave);
         else if (r !== 'sim' && r !== 'sempre') {
           vigia.negou = true;
-          return r ? `${NEGADO} They said: ${r}` : NEGADO;
+          if (programa) programa.negou = true;
+          return { a, falhou: true, saida: r ? `${NEGADO} They said: ${r}` : NEGADO };
         }
       }
       sinal.throwIfAborted();
@@ -495,15 +513,99 @@ export class Sessao {
         await this.#antesDeMudar(a, ui);
         sinal.throwIfAborted();
       }
-      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
+      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
     } catch (e) {
-      return sinal.aborted ? INTERROMPIDO : conclui(`Error: ${e.message}`, true);
+      return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
     }
+  }
+
+  /** O pedido de um programa vira uma chamada igual às do modelo. O que ele não pode chamar é recusado aqui. */
+  #chamadaDe({ ns, nome, args }, call_id, mcp) {
+    if (!ns && nome.startsWith('mcp_')) { // pelo OpenRouter, o modelo vê `mcp_unity__criar`, encurtado se passar de 64 letras
+      for (const e of mcp?.esquema ?? []) for (const t of e.tools) if (nomePlano(e.name, t.name) === nome) [ns, nome] = [e.name, t.name];
+    }
+    if (mcp?.tem(ns)) {
+      // Antes de aparecer para você aprovar: o nome é texto do programa.
+      if (!mcp.esquema.find((e) => e.name === ns)?.tools.some((t) => t.name === nome)) throw new Error(`unknown tool: ${ns}.${nome}`);
+      if (!/^\{/.test(args)) throw new Error('pass one object with the arguments');
+      return { type: 'function_call', call_id, namespace: ns, name: nome, arguments: args };
+    }
+    if ((ns && ns !== 'workspace') || !DE_PROGRAMA.includes(nome)) throw new Error(Object.hasOwn(FERRAMENTAS, nome) && !DE_PROGRAMA.includes(nome) ? `${nome} cannot be called from a program; call it directly` : `unknown tool: ${ns ? `${ns}.` : ''}${nome}`);
+    if (nome === 'shell' && args.length > 20_000) throw new Error('command too long to be reviewed; write it to a file with write_file and run that'); // quem aprova precisa ver tudo
+    if (FERRAMENTAS[nome].edita && args.length > 5e6) throw new Error('edit too large (limit 5 million characters)'); // montar o texto dela travaria a tela
+    const { livre } = FERRAMENTAS[nome];
+    if (!livre) return { type: 'function_call', call_id, name: nome, arguments: args };
+    const v = JSON.parse(args);
+    return { type: 'custom_tool_call', call_id, name: nome, input: String(v?.[livre] ?? v) };
+  }
+
+  /** run_program: o programa roda isolado, e cada chamada dele passa por #faz. Deixa o rodapé em `a`, inclusive se falhar ou for interrompido. */
+  async #programa(codigo, chamada, a, opcoes) {
+    const { ui, mcp, sinal } = opcoes;
+    a.rodape = rodape();
+    if (!codigo.trim()) throw new Error('the program is empty. Write JavaScript that calls tools and prints the result with text().');
+    const programa = { negou: false };
+    const nota = new Registro(); // só para saber que arquivos mudaram e o que foi negado, com as regras de sempre
+    const chamadas = new Map();
+    const tocados = new Set();
+    const comBloco = new Set();
+    let [n, feitas, falhas, titulo, relogio, mostrado, negado] = [0, 0, 0, '', undefined, 0, undefined];
+    const mostra = () => { relogio = undefined; mostrado = Date.now(); ui.andamento?.(chamada, `${feitas} ${feitas === 1 ? 'chamada' : 'chamadas'} · ${titulo}`); };
+    // Só ganha bloco na tela o que pergunta, roda comando ou edita; o resto aparece na contagem.
+    const uiDele = {
+      ...ui,
+      ferramenta: (t, pergunta, c, args) => {
+        titulo = t.split('\n')[0];
+        relogio ??= setTimeout(mostra, Math.max(0, mostrado + 200 - Date.now()));
+        if (!pergunta && (c.namespace || !(c.name === 'shell' || FERRAMENTAS[c.name].edita))) return;
+        comBloco.add(c.call_id);
+        ui.ferramenta(pergunta || t.length <= 20_000 ? t : `${t.slice(0, 20_000)}\n…`, pergunta, c, args); // o bloco fica na memória da tela; o que pede aprovação vai inteiro
+      },
+      resultado: (nome, saida, c) => { if (comBloco.has(c.call_id)) ui.resultado(nome, typeof saida === 'string' ? resume(saida) : saida, c); },
+      andamento: (c, t) => { if (comBloco.has(c.call_id)) ui.andamento?.(c, t); },
+    };
+    const prepara = (pedido) => {
+      let c, erro;
+      let livre = false;
+      try { c = this.#chamadaDe(pedido, `${chamada.call_id}.${++n}`, mcp); livre = this.#analisa(c, mcp).livre; } catch (e) { erro = e; }
+      const nome = c ? [c.namespace, c.name].filter(Boolean).join('.') : 'refused';
+      return { livre, faz: async (dele, firme) => {
+        feitas++;
+        chamadas.set(nome, (chamadas.get(nome) ?? 0) + 1);
+        if (!c) { falhas++; throw erro; }
+        programa.firme = firme;
+        const r = await this.#faz(c, { ...opcoes, ui: uiDele, sinal: dele, programa });
+        const saida = Array.isArray(r.saida) ? r.saida.map((p) => p.text ?? `[${p.type === 'input_image' ? 'image' : 'file'} omitted: call ${nome} directly to see it]`).join('\n') : r.saida;
+        nota.anota(c);
+        nota.anota(saidaDe(c, saida));
+        if (programa.negou) negado ??= nota.negados.at(-1); // na hora: depois, uma leitura que comece pela mesma frase tomaria o lugar dela
+        if (r.falhou) { falhas++; throw new Error(saida.replace(/^Error: /, '')); } // String(erro) devolve o prefixo
+        for (const p of r.a.caminhos) tocados.add(p);
+        if (saida.length > GRANDE) { falhas++; throw new Error(`result too large: ${saida.length} characters. The call was done; ask for less.`); }
+        return saida;
+      } };
+    };
+    this.programa = new AbortController();
+    let r;
+    try {
+      r = await roda(codigo, { prepara, sinal: AbortSignal.any([sinal, this.programa.signal]) });
+    } finally {
+      clearTimeout(relogio);
+      this.programa = undefined;
+      a.rodape = rodape({ chamadas, falhas, naoFeitas: r?.naoFeitas, negado, mudados: nota.mudados });
+    }
+    sinal.throwIfAborted();
+    a.caminhos = [...tocados]; // as regras das subpastas em que ele mexeu chegam junto do resultado
+    const impresso = resume(r.impresso);
+    const erro = r.motivo ? `program stopped: ${r.motivo}` : r.erro?.replace(/^Error: /, '');
+    // O começo diz se deu certo, também ao reabrir a conversa: falha começa por "Error:", e o que ele imprimiu nunca se passa por uma.
+    if (erro !== undefined) throw new Error(`${erro}${r.linha ? `\nat line ${r.linha} of the program` : ''}${impresso && `\nIt had printed:\n${impresso}`}`);
+    return impresso ? impresso.replace(/^(?=\s*(Error:|Interrupted|The user denied))/, 'Printed:\n') : '(the program printed nothing; use text(value) to return something)';
   }
 
   /** Executa na ordem pedida; leituras vizinhas vão juntas. Toda chamada recebe resposta, mesmo interrompida. */
   async #executa(chamadas, opcoes) {
-    const livre = (c) => { try { return this.#analisa(c, opcoes.mcp).livre; } catch { return false; } };
+    const livre = (c) => { try { const { f, livre: sim } = this.#analisa(c, opcoes.mcp); return sim && !f.sozinha; } catch { return false; } };
     for (let i = 0; i < chamadas.length;) {
       let fim = i + 1;
       if (livre(chamadas[i])) while (fim < chamadas.length && livre(chamadas[fim])) fim++;
@@ -673,6 +775,8 @@ export class Sessao {
         if (chamadas.length) {
           await this.#executa(chamadas, opcoes);
           opcoes.sinal.throwIfAborted();
+          const aMao = vigia.aMao(chamadas);
+          if (aMao) this.guarda(aviso(aMao));
           if (vigia.travado) {
             if (!objetivo || travou) throw new Error('O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.');
             travou = true; // no objetivo, uma chance de largar o item que emperrou e seguir com os outros
@@ -746,7 +850,7 @@ export class Sessao {
     this.turnos.pop();
     if (this.base === t.antes && !this.turnos.some((x) => x.antes === t.antes)) this.base = null;
     this.historico = t.historico.slice(0, t.tamanho);
-    this.registro = t.registro;
+    this.registro = new Registro(t.registro); // a cópia guardada é só dados: sem isto, o pedido depois do /desfazer caía
     this.registroBase = t.registroBase;
     this.aposCompactar = 0;
     this.fio.esquece();

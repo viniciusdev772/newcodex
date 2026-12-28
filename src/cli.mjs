@@ -16,6 +16,7 @@ import { conecta } from './mcp/mcp.mjs';
 import { PASTA, conta, gravaJson, leJson, login, logout } from './provedores/auth.mjs';
 import * as openrouter from './provedores/openrouter.mjs';
 import { modelos } from './provedores/rede.mjs';
+import { rodape } from './tela/blocos.mjs';
 import { Tui } from './tela/tui.mjs';
 import { VERSAO } from './versao.mjs';
 
@@ -84,18 +85,23 @@ const ui = {
     escreve(limpa(t), 'dim');
   },
   aviso(t) { pensando = false; linha(`· ${limpa(t)}`, 'yellow'); },
-  ferramenta(t) {
+  ferramenta(t, _, chamada) {
     pensando = false;
     const [titulo, ...resto] = limpa(t).split('\n');
+    const diff = chamada?.name !== 'run_program'; // num programa, "+" no começo da linha é só uma soma
     linha(`\n● ${titulo}`, 'cyan');
-    for (const l of resto.slice(0, 20)) linha(`  ${l}`, l[0] === '+' ? 'green' : l[0] === '-' ? 'red' : 'cyan');
+    for (const l of resto.slice(0, 20)) linha(`  ${l}`, diff && l[0] === '+' ? 'green' : diff && l[0] === '-' ? 'red' : 'cyan');
     if (resto.length > 20) linha(`  … mais ${resto.length - 20} linhas`, 'dim');
   },
-  resultado(nome, r) {
+  resultado(nome, r, chamada) {
     if (nome === 'read_file' || nome === 'update_plan') return;
-    const linhas = limpa(typeof r === 'string' ? r : '(imagem)').trimEnd().split('\n');
+    const texto = limpa(typeof r === 'string' ? r : '(imagem)').trimEnd();
+    const fim = chamada?.name === 'run_program' ? rodape(texto) : null;
+    const linhas = fim?.saida === '' ? [] : (fim?.saida ?? texto).split('\n');
+    if (fim && nome === 'erro' && linhas.length > 8) linha(`  ${linhas.shift().slice(0, 200)}`, 'red'); // o motivo vem antes do que ele imprimiu
     if (linhas.length > 8) linha(`  … ${linhas.length - 8} linhas acima`, 'dim');
     for (const l of linhas.slice(-8)) linha(`  ${l.slice(0, 200)}`, nome === 'erro' ? 'red' : 'dim');
+    if (fim) linha(`  ${fim.frase}`, 'dim');
   },
   uso() {},
   decidiu(_, d) { linha(`  ${d.frase}${d.aprova ? ' · aprovado' : d.barra ? ' · barrado' : ''}`, 'dim'); },

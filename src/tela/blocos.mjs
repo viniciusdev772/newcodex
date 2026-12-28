@@ -1,5 +1,6 @@
 // Como cada bloco da conversa vira linhas. Regra geral: uma linha de resumo, conteúdo só ao clicar.
-import { FERRAMENTAS, semCitacao } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, limpa, semCitacao } from '../ferramentas/ferramentas.mjs';
+import { leRodape } from '../ferramentas/programa.mjs';
 import { linguaDe, realca, realcaDiff } from './cores.mjs';
 import { COR, encurta, encurtaCaminho, fatia, fatiaLinha, larguraLinha, markdown, quebra } from './texto.mjs';
 
@@ -27,14 +28,29 @@ const tamanho = (n) => (n < 1000 ? `${n} bytes` : n < 1e6 ? `${(n / 1000).toFixe
 function campo(bruto, nome) {
   const m = bruto.match(new RegExp(`"${nome}"\\s*:\\s*"([^"\\\\]*(?:\\\\.[^"\\\\]*)*)`, 's'));
   if (!m) return '';
-  for (const t of [m[1], m[1].replace(/\\u[0-9a-f]{0,3}$/i, '')]) try { return JSON.parse(`"${t}"`); } catch { /* escape cortado */ }
+  for (const t of [m[1], m[1].replace(/\\u[0-9a-f]{0,3}$/i, '')]) try { return limpa(JSON.parse(`"${t}"`)); } catch { /* escape cortado */ }
   return '';
+}
+
+/** O rodapé que o harness põe no fim de um programa, em português: o que rodou, o que não rodou e o que falhou. null se não houver. */
+export function rodape(texto) {
+  const r = leRodape(texto);
+  if (!r) return null;
+  const [feitas, ...resto] = r.chamadas.split('; ');
+  const conta = (fim, um, varios) => { const v = parseInt(resto.find((x) => x.endsWith(fim)), 10); return v ? plural(v, um, varios) : ''; };
+  const n = feitas.split(', ').reduce((s, p) => s + parseInt(p, 10), 0);
+  const falhou = conta('failed', 'falhou', 'falharam');
+  return { saida: r.saida.trimEnd(), n, falhou, frase: [n ? `Chamadas: ${feitas}` : 'Nenhuma chamada', conta('not run', 'não foi feita', 'não foram feitas'), conta('denied', 'negada', 'negadas'), falhou].filter(Boolean).join(' · ') };
 }
 
 /** { alvo, conteudo } do que já chegou. */
 export function parcial(nome, bruto) {
   if (nome === 'apply_patch' && bruto.startsWith('{')) bruto = campo(bruto, 'patch'); // pelo OpenRouter ele chega como argumento
   if (nome === 'apply_patch') return { alvo: [...bruto.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)\n/gm)].map((m) => m[1]).join(', '), conteudo: bruto };
+  if (nome === 'run_program') { // um programa também pode começar por "{": só é argumento se for {"code":
+    const json = '{"code":'.startsWith(bruto.slice(0, 60).replace(/\s+/g, '').slice(0, 8));
+    return { alvo: 'programa.js', conteudo: json ? campo(bruto, 'code') : bruto };
+  }
   return {
     alvo: ['path', 'from', 'command', 'pattern', 'glob'].map((c) => campo(bruto, c)).find(Boolean) ?? '',
     conteudo: campo(bruto, 'content') || campo(bruto, 'new_text'),
@@ -72,6 +88,7 @@ function coresDaEdicao(corpo, patch, caminho) {
 export const alvo = (b) => b.texto.slice(b.texto.indexOf(' ') + 1);
 
 export function titulo(b) {
+  if (b.nome === 'run_program') return b.rascunho !== undefined ? 'Escrevendo um programa' : { rodando: 'Rodando um programa', ok: 'Rodou um programa', erro: 'Programa com erro' }[b.estado] ?? 'Programa';
   const v = VERBO[b.nome];
   if (b.rascunho !== undefined) {
     const p = parcial(b.nome, b.rascunho);
@@ -83,7 +100,7 @@ export function titulo(b) {
   return `${v[b.estado === 'ok' ? 1 : 0]} ${alvo(b)}`;
 }
 
-function resumoDaAcao(b, corpo, le) {
+function resumoDaAcao(b, corpo, le, max) {
   if (b.rascunho !== undefined) {
     const { conteudo } = parcial(b.nome, b.rascunho);
     return conteudo ? [[plural(conteudo.split('\n').length, 'linha', 'linhas'), COR.acento]] : [];
@@ -93,11 +110,12 @@ function resumoDaAcao(b, corpo, le) {
     return [[`+${n('+')}`, COR.ok], [' ', ''], [`−${n('-')}`, COR.erro]];
   }
   if (b.nome === 'shell' && b.estado === 'rodando') return [[[b.solto && 'em segundo plano', tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(',0', ''), b.saida && plural(b.saida.split('\n').length, 'linha', 'linhas')].filter(Boolean).join(' · '), COR.fraco]];
-  if (b.estado === 'rodando' || b.estado === 'pergunta') return b.andamento ? [[encurta(b.andamento, 40), COR.fraco]] : [];
+  if (b.estado === 'rodando' || b.estado === 'pergunta') return b.andamento ? [[encurta(b.andamento, Math.min(40, max - 15)), COR.fraco]] : []; // 15: o começo do título e a seta
   if (b.nome === 'ask_user' && b.estado === 'ok') return [[encurta(b.saida.split('\n').filter((l) => l.startsWith('-> ')).map((l) => l.slice(3).replace('You decide.', 'o agente decide')).join(' · '), 60), COR.ok]];
-  const linhas = b.imagem ? 'imagem' : b.saida ? plural(b.saida.split('\n').length, 'linha', 'linhas') : '';
+  const linhas = b.chamadas ? plural(b.chamadas.n, 'chamada', 'chamadas') : b.imagem ? 'imagem' : b.saida ? plural(b.saida.split('\n').length, 'linha', 'linhas') : '';
   const partes = [!le && b.ms !== undefined && tempo(b.ms), linhas].filter(Boolean).join(' · ');
-  return [...(b.codigo ? [[`código ${b.codigo}`, COR.erro], [' · ', COR.borda]] : []), [partes, COR.borda]];
+  const ruim = b.codigo ? `código ${b.codigo}` : b.chamadas?.falhou;
+  return [...(ruim ? [[ruim, COR.erro], [' · ', COR.borda]] : []), [partes, COR.borda]];
 }
 
 /** A imagem aberta: o atalho para o app do sistema e as linhas dela, que a tela preenche com os blocos ou cobre com o Sixel. */
@@ -120,7 +138,7 @@ function acao(b, max, aberto, quadro) {
   // Quem vai aprovar precisa ver tudo, sem corte e sem clicar.
   const inteiro = aberto || b.estado === 'pergunta';
   const temMais = vivo || corpo.length || b.saida || b.imagem;
-  const resumo = [['  ', ''], ...(b.decisao?.aprova ? [[`${b.decisao.nome} aprovou `, COR.fraco]] : []), ...resumoDaAcao(b, corpo, le), ...(temMais && b.estado !== 'pergunta' ? [[aberto ? '  ▾' : '  ▸', COR.borda]] : [])];
+  const resumo = [['  ', ''], ...(b.decisao?.aprova ? [[`${b.decisao.nome} aprovou `, COR.fraco]] : []), ...resumoDaAcao(b, corpo, le, max),...(temMais && b.estado !== 'pergunta' ? [[aberto ? '  ▾' : '  ▸', COR.borda]] : [])];
   const cabe = Math.max(8, max - 2 - larguraLinha(resumo));
   const t = titulo(b);
   const linhas = (inteiro ? fatia(t, cabe) : [encurta(t, cabe)])
@@ -161,6 +179,9 @@ function acao(b, max, aberto, quadro) {
     if (b.imagem && b.estado === 'ok') linhas.push(...figura(b, max)); // SVG: o desenho primeiro, o código embaixo
     solta(`${b.estado === 'ok' ? (novo ? 'Arquivo novo' : 'Conteúdo trocado por inteiro') : 'Conteúdo'} · ${plural(ls.length, 'linha', 'linhas')} · ${tamanho(Buffer.byteLength(ls.join('\n')))}`, COR.fraco);
     colorido(ls, linguaDe(alvo(b))).forEach((l, i) => numerada(l, i + 1, String(ls.length).length, ' │ '));
+  } else if (b.nome === 'run_program') {
+    colorido(corpo, linguaDe('js')).forEach((l, i) => numerada(l, i + 1, String(corpo.length).length, ' │ '));
+    if (b.chamadas) solta(b.chamadas.frase, COR.borda);
   } else if (/^mcp /i.test(b.texto)) for (const l of colorido(corpo, linguaDe('json'))) solta(l, COR.forte);
   else {
     const cores = b.edita && !b.imagem ? coresDaEdicao(corpo, patch, alvo(b)) : [];

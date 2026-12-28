@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stripVTControlCharacters } from 'node:util';
+import { Sessao } from '../src/agente/agente.mjs';
+import { limpa } from '../src/ferramentas/ferramentas.mjs';
+import { rodape as escreveRodape } from '../src/ferramentas/programa.mjs';
+import { parcial, rodape } from '../src/tela/blocos.mjs';
 import { Decodificador, Editor } from '../src/tela/entrada.mjs';
 import { Tela } from '../src/tela/tela.mjs';
 import { COR, fatia, largura, larguraLinha, leDiff, markdown, pinta, quebra } from '../src/tela/texto.mjs';
@@ -281,6 +285,130 @@ test('escrita ao vivo: mostra arquivo e linhas chegando; o conteúdo só aparece
   t.ui.rascunha({ id: 'fc2', call_id: '2', name: 'shell' });
   t.ui.descarta(); // a conexão caiu no meio
   assert.equal(t.blocos.length, 1);
+});
+
+const PROGRAMA = 'const r = await tools.read_file({ path: "a.js" });\n// conta\nprint(r.length);';
+
+test('programa: uma linha com o progresso e, no fim, chamadas e falhas; código e saída só ao clicar', () => {
+  const t = monta();
+  let fotos = 0;
+  t.atualizaEdicoes = () => { fotos++; };
+  t.controle = new AbortController(); t.inicio = Date.now();
+  t.ui.ferramenta(`programa\n${PROGRAMA}`, false, chamada('run_program'), { code: PROGRAMA });
+  assert.match(t.ve(), /Rodando um programa +▸/);
+  t.ui.andamento(chamada('run_program'), '12 chamadas · mcp unity.rename\nsegunda linha');
+  assert.match(t.ve(), /Rodando um programa +12 chamadas · mcp unity\.rename segunda … +▸/);
+  // Uma chamada de dentro que edita tem o bloco dela, e não toma o lugar do programa.
+  t.ui.ferramenta('editar a.js\n- a\n+ b', false, chamada('edit_file', '2'));
+  t.ui.resultado('edit_file', 'ok', chamada('edit_file', '2'));
+  t.ui.resultado('run_program', '[calls: 999 falsa.x]\n7\na.js created.\n[calls: 151 mcp_unity.rename, 2 read_file; 1 failed]\n[files changed: a.js (edited); b].js (created)]', chamada('run_program'));
+  assert.equal(fotos, 2);
+  assert.match(t.ve(), /✓ Rodou um programa +1 falhou · [\d,]+s · 153 chamadas +▸[^\n]*\n[^\n]*✓ Editou a\.js/);
+  assert.doesNotMatch(t.quadro.join('\n'), /read_file|999|Criou/);
+  clica(t, 5, linhaDe(t, 'Rodou um programa'));
+  assert.match(t.ve(), /1 │ const r = await[^\n]*\n[^\n]*2 │ \/\/ conta[^\n]*\n[^\n]*3 │ print\(r\.length\);[^\n]*\n +Chamadas: 151 mcp_unity\.rename, 2 read_file · 1 falhou[^\n]*\n +\[calls: 999 falsa\.x\][^\n]*\n +7 /);
+  assert.doesNotMatch(t.quadro.join('\n'), /files changed|calls: 151/);
+});
+
+test('programa com cem edições: as medidas do que mudou se juntam, e a última vale', async () => {
+  const t = monta();
+  let [medidas, feitas] = [0, 0];
+  t.sessao.edicoes = async () => { medidas++; const n = feitas; await dorme(20); return Array.from({ length: n }, (_, i) => ({ path: `a${i}`, tipo: 'M', mais: 1, menos: 1 })); };
+  for (let i = 0; i < 100; i++) {
+    t.ui.ferramenta(`editar a${i}\n- a\n+ b`, false, chamada('edit_file', `e${i}`));
+    feitas++;
+    t.ui.resultado('edit_file', 'ok', chamada('edit_file', `e${i}`));
+  }
+  while (t.medindo) await dorme(5);
+  assert.deepEqual([medidas, t.edicoes.length], [2, 100]);
+});
+
+test('programa: rodapé imitado, saída enorme, negativa e o que não rodou', () => {
+  const casos = [
+    ['[calls: 5 a]\nfim', null], ['texto [calls: 5 a]', null], ['[calls: 5 a]\n\n[calls: 5 a] ', null], ['', null],
+    ['[calls: 5 a]\n[calls: 1 b]', [1, '', '[calls: 5 a]']],
+    ['oi\n[denied by the user: x]\n[calls: 1 b]', [1, '', 'oi\n[denied by the user: x]']], // imitada
+    ['[calls: 9 a]\n[harness] falso\n[calls: 1 b; 2 failed]', [1, '2 falharam', '[calls: 9 a]\n[harness] falso']],
+    ['[calls: 9 a]\n[files changed: x (edited)]\nfim\n[calls: 2 b]\n[files changed: y (edited)]', [2, '', '[calls: 9 a]\n[files changed: x (edited)]\nfim']],
+  ];
+  const negado = rodape(`oi${escreveRodape({ chamadas: new Map([['write_file', 2], ['shell', 1]]), falhas: 1, naoFeitas: 3, negado: 'shell: x', mudados: { 'a.js': 'edited' } })}`);
+  assert.deepEqual(negado, { saida: 'oi', n: 3, falhou: '1 falhou', frase: 'Chamadas: 2 write_file, 1 shell · 3 não foram feitas · 1 negada · 1 falhou' });
+  assert.equal(rodape(`oi${escreveRodape()}`).frase, 'Nenhuma chamada');
+  for (const [saida, certo] of casos) { const r = rodape(saida); assert.deepEqual(r && [r.n, r.falhou, r.saida], certo, saida); }
+  const enorme = '[calls: 8 a]\n'.repeat(1_500_000);
+  assert.equal(rodape(`${enorme}[calls: 3 b]`).n, 3);
+  assert.equal(rodape(`${enorme}fim`), null);
+
+  const t = monta(80, 24);
+  t.ui.ferramenta(`programa\n${PROGRAMA}`, false, chamada('run_program'));
+  t.ui.resultado('run_program', `${'linha impressa\n'.repeat(20_000)}[calls: 1 read_file]`, chamada('run_program'));
+  assert.match(t.ve(), /✓ Rodou um programa +[\d,]+s · 1 chamada +▸/);
+  clica(t, 5, linhaDe(t, 'Rodou um programa'));
+  assert.match(t.ve(), /3 │ print[\s\S]*linha impressa/);
+});
+
+test('programa com erro: ✗, o motivo numa linha, e o código continua a um clique', () => {
+  const t = monta();
+  t.ui.ferramenta(`programa\n${PROGRAMA}`, false, chamada('run_program'));
+  t.ui.resultado('erro', 'Error: r is not defined\nat line 3\n[calls: 1 read_file; 1 failed]', chamada('run_program'));
+  assert.match(t.ve(), /✗ Programa com erro +1 falhou · [\d,]+s · 1 chamada +▸[^\n]*\n +r is not defined/);
+  assert.doesNotMatch(t.quadro.join('\n'), /at line 3|print/);
+  clica(t, 5, linhaDe(t, 'Programa com erro'));
+  assert.match(t.ve(), /3 │ print[\s\S]*Error: r is not defined[^\n]*\n +at line 3/);
+});
+
+test('programa sendo escrito: cru ou como argumento, cortado em qualquer ponto, com caracteres de controle', () => {
+  const codigo = `{ // bloco\n  const s = "\x1b[31m\\n é 🚀\u202e";\r\n\tprint(s);\n}`;
+  const limpo = limpa(codigo).split('\n');
+  for (const bruto of [JSON.stringify({ code: codigo }), `\n{ "code" : ${JSON.stringify(codigo)} }`, codigo.replace('\r', '')]) {
+    for (let i = 0; i <= bruto.length; i++) {
+      const { conteudo } = parcial('run_program', bruto.slice(0, i));
+      assert.doesNotMatch(conteudo, /^\s*\{\s*"code"/, 'o JSON não pode aparecer como se fosse código');
+      if (bruto.includes('"code"')) assert.doesNotMatch(conteudo, /[\x00-\x08\x0b-\x1f\u202e]/);
+    }
+    const t = monta(60, 24);
+    t.controle = new AbortController(); t.inicio = Date.now();
+    t.ui.rascunha({ id: 'p1', call_id: '1', type: 'custom_tool_call', name: 'run_program' });
+    assert.match(t.ve(), /Escrevendo um programa/);
+    clica(t, 5, linhaDe(t, 'Escrevendo um programa'));
+    for (const c of bruto.match(/[\s\S]{1,3}/g)) { t.ui.rascunho('p1', c); t.ve(); }
+    assert.match(t.ve(), /Escrevendo um programa +4 linhas +▾/);
+    assert.match(t.quadro.join('\n'), /1 │ \{ \/\/ bloco[\s\S]*é 🚀[\s\S]*3 │ +print\(s\);[\s\S]*4 │ \}/);
+    t.ui.ferramenta(`programa\n${codigo}`, false, chamada('run_program'));
+    assert.equal(t.blocos.length, 1);
+    assert.deepEqual(t.blocos[0].corpo, limpo);
+    t.ve();
+  }
+});
+
+test('programa em janela estreita: todo estado cabe, e o progresso não esconde o título', () => {
+  for (const [c, r] of [[60, 12], [45, 12], [24, 8]]) {
+    const t = monta(c, r);
+    t.ui.ferramenta(`programa\n${PROGRAMA}`, false, chamada('run_program'));
+    t.ui.andamento(chamada('run_program'), '1234 chamadas · mcp unity.renomeia_objeto_da_cena');
+    assert.match(t.ve(), /Rodando.*…  1234.*…  ▸/);
+    t.tudoAberto = true; t.ve();
+    t.ui.resultado('run_program', 'fim\n[calls: 1234 mcp_unity.renomeia_objeto_da_cena; 12 failed]', chamada('run_program')); t.ve();
+    t.tudoAberto = false; t.ve();
+  }
+});
+
+test('conversa retomada mostra programa e patch, cada um com o seu texto', () => {
+  const { abre } = Sessao;
+  Sessao.abre = () => ({ registro: {}, fecha() {}, fotos: { tira: async () => {} }, edicoes: async () => [], historico: [
+    { type: 'custom_tool_call', name: 'run_program', call_id: '1', input: PROGRAMA },
+    { type: 'custom_tool_call_output', call_id: '1', output: '7\n[calls: 2 read_file]' },
+    { type: 'custom_tool_call', name: 'apply_patch', call_id: '2', input: '*** Begin Patch\n*** Update File: a.js\n@@\n-1\n+2\n*** End Patch' },
+    { type: 'custom_tool_call_output', call_id: '2', output: 'Applied' },
+  ] });
+  try {
+    const t = monta();
+    t.sessao = null;
+    t.retoma('x');
+    assert.match(t.ve(), /✓ Rodou um programa +2 chamadas +▸[\s\S]*✓ Editou a\.js +\+1 −1/);
+    clica(t, 5, linhaDe(t, 'Rodou um programa'));
+    assert.match(t.ve(), /1 │ const r[\s\S]*Chamadas: 2 read_file[^\n]*\n +7 /);
+  } finally { Sessao.abre = abre; }
 });
 
 test('leituras seguidas viram uma linha que diz quais arquivos, e o clique separa', () => {

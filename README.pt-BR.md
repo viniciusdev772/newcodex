@@ -83,7 +83,7 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 | Troca silenciosa de modelo | Avisa quando o servidor informa um modelo diferente do escolhido |
 | `AGENTS.md` de subpasta ignorado | Entregue ao modelo quando ele toca na pasta |
 | Insiste na mesma tentativa | Avisa o modelo na 3ª repetição idêntica e para na 8ª |
-| Gasto de cota | Prompt e ferramentas curtos, leituras em paralelo, saída longa em arquivo em vez de no contexto |
+| Gasto de cota | Prompt e ferramentas curtos, leituras em paralelo, saída longa em arquivo em vez de no contexto, e [um programa](#programas-que-chamam-ferramentas) no lugar de muitas chamadas |
 
 ## Contexto e compactação
 
@@ -98,6 +98,19 @@ A compactação deixa três coisas no lugar da conversa:
 A conversa vai por WebSocket, com HTTP de reserva. Medido em dezembro de 2026 nesta rota, ~97% do histórico sai do cache por WebSocket; por HTTP, quase só as ferramentas. Pelo mesmo motivo, o histórico nunca é reescrito: trocar de modelo só acrescenta uma mensagem.
 
 O cache pertence à conexão. Por isso, numa conversa grande, o Esc não a fecha: a resposta interrompida termina em segundo plano, ignorada, por até 30 segundos, e o pedido seguinte reaproveita a conexão. Numa conversa de 32 mil tokens, o pedido depois de um Esc foi de 28.231 tokens fora do cache para 18.
+
+## Programas que chamam ferramentas
+
+Em vez de chamar as ferramentas uma a uma, o modelo pode escrever um programa em JavaScript que chama muitas delas. Só o que o programa imprime volta para o contexto; o resultado de cada chamada fica fora dele.
+
+Quem decide quando usar é o modelo: a mesma ação em muitos itens (renomear 150 objetos por MCP), ou muitos resultados dos quais só uma parte pequena interessa. Para uma ou duas chamadas, ele chama as ferramentas direto. Se fizer muitas chamadas de MCP iguais à mão, recebe um lembrete de que um programa daria conta.
+
+Medido renomeando e conferindo 40 objetos por MCP: o GPT-6.3 Astra foi de 68 para 22 segundos, com um terço dos tokens fora do cache. O GPT-6 Luna ganhou menos (de 63 para 55 segundos, em média) e nem sempre usa o programa, mas acertou 6 de 6 vezes; antes, 4 de 5. São poucas execuções.
+
+- Cada chamada passa pelas mesmas aprovações de uma direta. Se você negar uma, dali em diante aquele programa só pode ler o projeto: não edita, não roda comando nem chama MCP, nem no modo automático. As que pedem aprovação, rodam um comando ou editam arquivos aparecem como ações próprias.
+- O programa em si não tem acesso a arquivos, rede nem processos. Ele só alcança as ferramentas.
+- Esc para o programa.
+- Na tela ele ocupa uma linha, com as chamadas já feitas e, no fim, o tempo e quantas falharam. O clique mostra o código e o que ele imprimiu.
 
 ## Planejar com um modelo, implementar com outro
 
@@ -251,6 +264,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
 | **`ferramentas/`** | **o que o modelo pode usar** |
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
+| `programa.mjs` | programas que chamam muitas ferramentas |
 | `processos.mjs` | comandos em segundo plano |
 | `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |

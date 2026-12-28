@@ -77,6 +77,12 @@ test('blocos: arquivo escrito, rascunho, edição e patch de vários arquivos', 
   assert.deepEqual(p.map(texto).slice(1).map((t) => t.trim()), ['▸ altera a.py', '⋯ def f', 'import os', '− x = 1', '+ x = None', '▸ cria b.css', '+ a { color: red }']);
   assert.deepEqual([corDe(p, 'import'), corDe(p, 'None'), corDe(p, 'color')], [COR.palavra, COR.palavra, COR.campo]);
   assert.equal(p.find((l) => texto(l).includes('None')).fundo, COR.mais);
+  const programa = b({ nome: 'run_program', texto: 'Programa', edita: false, corpo: ['const a = 1;', '- a; // nota'], saida: 'let a' });
+  for (const p of [programa, { ...programa, estado: 'rodando', rascunho: '{"code":"const a = 1;\\n- a; // nota' }, { ...programa, estado: 'rodando', rascunho: 'const a = 1;\n- a; // nota' }]) {
+    const l = monta(p, 80, true, 0);
+    assert.deepEqual([corDe(l, 'const'), corDe(l, '// nota'), l.some((x) => x.fundo)], [COR.palavra, COR.comentario, false]);
+    assert.equal(corDe(l, 'let a'), p === programa ? COR.fraco : undefined); // o que ele imprimiu não é código
+  }
   const edit = monta(b({ nome: 'edit_file', texto: 'Editar x.desconhecida', corpo: ['- velho', '+ novo'] }), 80, true, 0);
   assert.deepEqual(edit.slice(1).map(texto), ['− velho', '+ novo']);
   const lido = monta(b({ nome: 'read_file', edita: false, texto: 'Ler a.js (linha 5)', saida: 'let a = 1\n[lines 5-5 of 9]' }), 80, true, 0);

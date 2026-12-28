@@ -18,7 +18,7 @@ import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { ABAS, contador, conteudo } from './abas.mjs';
-import { GIRO, agrupa, contagem, marca, monta, parcial, tempo, titulo } from './blocos.mjs';
+import { GIRO, agrupa, contagem, marca, monta, parcial, rodape, tempo, titulo } from './blocos.mjs';
 import { linguaDe, prepara, realcaDiff } from './cores.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
 import { Tela } from './tela.mjs';
@@ -209,7 +209,7 @@ export class Tui {
       else if (i.type === 'function_call' || i.type === 'custom_tool_call') {
         let titulo = i.name;
         let args;
-        try { args = i.input === undefined ? JSON.parse(i.arguments) : { patch: i.input }; titulo = FERRAMENTAS[i.name].mostra(args); } catch { /* chamada antiga ou inválida */ }
+        try { args = i.input === undefined ? JSON.parse(i.arguments) : { [FERRAMENTAS[i.name].livre]: i.input }; titulo = FERRAMENTAS[i.name].mostra(args); } catch { /* chamada antiga ou inválida */ }
         if (i.name === 'present_plan') this.poe('texto', titulo.slice(titulo.indexOf('\n') + 1));
         else if (i.name !== 'update_plan') abertas.set(i.call_id, this.novaAcao(titulo, i, { imagem: imagemDa(i.name, args) }));
       } else if (i.type?.endsWith('_call_output')) {
@@ -274,7 +274,8 @@ export class Tui {
       texto = texto.slice(0, codigo.index).trim();
       b.codigo = Number(codigo[1]);
     }
-    this.muda(b, { estado, saida: texto, bruto: undefined, rascunho: undefined, ms: Date.now() - b.inicio });
+    const chamadas = b.nome === 'run_program' ? rodape(texto) : null;
+    this.muda(b, { estado, chamadas, saida: chamadas?.saida ?? texto, bruto: undefined, rascunho: undefined, ms: Date.now() - b.inicio });
   }
 
   /** O que o agente chama. `c` guarda { blocos, fase, aberto }: esta tela, ou a conversa de um subagente. */
@@ -315,7 +316,7 @@ export class Tui {
       decidiu: (chamada, decisao) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { decisao }); },
       segundoPlano: (chamada) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { solto: true }); },
       plano: (passos) => { this.plano = passos.map((s) => ({ ...s, step: limpa(s.step) })); this.pede(); },
-      andamento: (chamada, t) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { andamento: limpa(t) }); },
+      andamento: (chamada, t) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { andamento: limpa(t).replace(/\s+/g, ' ') }); },
       // Saída de um comando enquanto ele roda: só o fim dela; a inteira chega com o resultado.
       saida: (chamada, t) => {
         const b = c.blocos.findLast((x) => x.id === chamada.call_id);
@@ -332,7 +333,7 @@ export class Tui {
         if (chamada.name === 'render_image') b.imagem ??= saida?.[0]?.text?.match(/ to a temporary file: (.+)$/)?.[1];
         this.fecha(b, saida, nome === 'erro' ? 'erro' : 'ok');
         const f = FERRAMENTAS[chamada.name];
-        if (!f?.le && !f?.interna) this.atualizaEdicoes();
+        if ((!f?.le && !f?.interna) || chamada.name === 'run_program') this.atualizaEdicoes();
       },
       uso: (u) => {
         c.fase = 'Pensando';
@@ -373,7 +374,15 @@ export class Tui {
     }
   }
 
+  /** Um programa edita cem arquivos num segundo, e cada medida olha o projeto todo: as que chegam durante uma viram uma só, depois dela. */
   async atualizaEdicoes() {
+    if (this.medindo) { this.mudouDeNovo = true; return; }
+    this.medindo = true;
+    do { this.mudouDeNovo = false; await this.#medeEdicoes(); } while (this.mudouDeNovo);
+    this.medindo = false;
+  }
+
+  async #medeEdicoes() {
     const sessao = this.sessao;
     try {
       const e = await sessao.edicoes();

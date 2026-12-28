@@ -50,10 +50,12 @@ export function regrasDeSubpasta(caminhos, vistas) {
     const partes = path.relative(raiz, path.resolve(c)).split(path.sep);
     for (let i = 1; i <= partes.length; i++) {
       const dir = path.join(raiz, ...partes.slice(0, i));
-      const arq = regraDe(dir);
-      if (!arq || vistas.has(arq)) continue;
-      vistas.add(arq);
-      novas.push(`[Project instructions for everything under ${path.relative(raiz, dir)}/, from its ${path.basename(arq)}]\n${leRegra(arq)}`);
+      try {
+        const arq = regraDe(dir);
+        if (!arq || vistas.has(arq)) continue;
+        vistas.add(arq);
+        novas.push(`[Project instructions for everything under ${path.relative(raiz, dir)}/, from its ${path.basename(arq)}]\n${leRegra(arq)}`);
+      } catch { /* sem permissão de leitura: a chamada já foi feita e o resultado dela vale mais que a regra */ }
     }
   }
   return novas.join('\n\n');
@@ -75,14 +77,14 @@ export class Vigia {
   negou = false;
   travado = false;
 
-  /** Registra uma chamada concluída e devolve um aviso para o modelo, se for o caso. */
-  registra(nome, bruto, caminhos, saida, falhou) {
+  /** Registra uma chamada concluída e devolve um aviso para o modelo, se for o caso. Dentro de um programa, repetir é o normal. */
+  registra(nome, bruto, caminhos, saida, falhou, emPrograma = false) {
     const f = FERRAMENTAS[nome];
     const avisos = [];
     const chave = `${nome}\0${bruto}`;
     const antes = this.#vezes.get(chave);
-    const n = antes?.saida === saida ? antes.n + 1 : 1;
-    this.#vezes.set(chave, { saida, n });
+    const n = antes?.saida === saida && !emPrograma ? antes.n + 1 : 1;
+    if (!emPrograma) this.#vezes.set(chave, { saida, n });
     if (n === 3 || n === 4) avisos.push(`This exact call has returned the same result ${n} times. Repeating it will not help: change the approach or explain the blocker.`);
     if (n >= 8) this.travado = true;
     // Um comando que ainda roda não provou nada; vale quando o resultado dele for lido.
@@ -91,6 +93,7 @@ export class Vigia {
       this.#vezes.clear(); // depois de uma edição, repetir o mesmo teste é o certo
       for (const c of caminhos) {
         if (!SO_TEXTO.test(c)) this.semTeste.add(c);
+        if (emPrograma) continue;
         const e = (this.#edicoes.get(c) ?? 0) + 1;
         this.#edicoes.set(c, e);
         if (e % 8 === 0) avisos.push(`You have edited ${c} ${e} times this turn. If these are variations of one failing idea, step back and question the assumption behind it.`);
@@ -105,6 +108,17 @@ export class Vigia {
     if (this.#cobrou.has(tipo)) return null;
     this.#cobrou.add(tipo);
     return texto;
+  }
+
+  /**
+   * Muitas chamadas de MCP iguais no mesmo passo: o modelo está fazendo à mão o que um programa faz sem errar a conta. Medido
+   * com 40 objetos: à mão, o gpt-6-luna errou 3 de 8 vezes.
+   */
+  aMao(chamadas) {
+    const vezes = Object.values(Object.groupBy(chamadas.filter((c) => c.namespace?.startsWith('mcp_')), (c) => `${c.namespace}.${c.name}`)).sort((a, b) => b.length - a.length)[0];
+    if (!(vezes?.length >= 8)) return null;
+    const nome = `${vezes[0].namespace}.${vezes[0].name}`.replace(/[^\w.-]/g, '_').slice(0, 120); // o modelo pode inventar um nome, e aqui ele vai com peso de instrução
+    return this.#umaVez('programa', `You called ${nome} ${vezes.length} times by hand. If what is left is mechanical (sort, renumber, join, compare, or another call per item), do it in one run_program, which can call tools.${nome} again to get the data: code does not miscount or skip an item. Keep for yourself only what needs judgement.`);
   }
 
   /** O modelo parou de chamar ferramentas. Devolve o que ainda falta, ou null se pode encerrar. Cobra cada coisa uma vez só. */

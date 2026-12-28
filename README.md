@@ -83,7 +83,7 @@ Each rule answers a recurring complaint in the openai/codex issues.
 | Silent model switch | Warns when the server reports a model other than the one you chose |
 | Subfolder `AGENTS.md` ignored | Handed to the model when it touches that folder |
 | Keeps trying the same thing | Warns the model on the 3rd identical repeat and stops on the 8th |
-| Quota usage | Short prompt and tools, parallel reads, long output kept in a file instead of the context |
+| Quota usage | Short prompt and tools, parallel reads, long output kept in a file instead of the context, and [one program](#programs-that-call-tools) in place of many calls |
 
 ## Context and compaction
 
@@ -98,6 +98,19 @@ Compaction leaves three things in place of the conversation:
 The conversation goes over WebSocket, with HTTP as a fallback. Measured in December 2026 on this route, about 97% of the history comes from the cache over WebSocket; over HTTP, little more than the tools does. For the same reason the history is never rewritten: switching models only adds a message.
 
 The cache belongs to the connection. So, in a large conversation, Esc does not close it: the interrupted answer ends in the background, ignored, for up to 30 seconds, and the next request reuses the connection. In a conversation of 32,000 tokens, the request after an Esc went from 28,231 tokens outside the cache to 18.
+
+## Programs that call tools
+
+Instead of calling tools one by one, the model can write a JavaScript program that calls many of them. Only what the program prints goes back to the context; the result of each call stays out of it.
+
+The model decides when to use it: the same action on many items (renaming 150 objects through MCP), or many results of which only a small part matters. For one or two calls, it calls the tools directly. If it makes many equal MCP calls by hand, it gets a reminder that a program could do it.
+
+Measured by renaming and checking 40 objects through MCP: GPT-6.3 Astra went from 68 to 22 seconds, with a third of the tokens outside the cache. GPT-6 Luna gained less (from 63 to 55 seconds, on average) and does not always use the program, but got it right 6 times out of 6; before, 4 out of 5. These are few runs.
+
+- Every call goes through the same approvals as a direct one. If you deny one, from then on that program can only read the project: it does not edit, run commands or call MCP, not even in automatic mode. The ones that ask for approval, run a command or edit files show up as actions of their own.
+- The program itself has no access to files, the network or processes. It only reaches the tools.
+- Esc stops it.
+- On screen it takes one line, with the calls made so far and, at the end, the time and how many calls failed. A click shows the code and what it printed.
 
 ## Plan with one model, implement with another
 
@@ -251,6 +264,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | `openrouter.mjs` | OpenRouter: sign-in, catalog, calls and translating the conversation between the two |
 | **`ferramentas/`** | **what the model can use** |
 | `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |
+| `programa.mjs` | programs that call many tools |
 | `processos.mjs` | commands in the background |
 | `fotos.mjs` | file states for `/desfazer` and the edits |
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
