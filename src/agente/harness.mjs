@@ -73,6 +73,7 @@ export class Vigia {
   #vezes = new Map();
   #edicoes = new Map();
   #cobrou = new Set();
+  #deMcp = new Map(); // ferramenta de MCP -> quantas vezes o modelo a chamou direto
   semTeste = new Set();
   negou = false;
   travado = false;
@@ -111,14 +112,21 @@ export class Vigia {
   }
 
   /**
-   * Muitas chamadas de MCP iguais no mesmo passo: o modelo está fazendo à mão o que um programa faz sem errar a conta. Medido
-   * com 40 objetos: à mão, o gpt-6-luna errou 3 de 8 vezes.
+   * Muitas chamadas de MCP iguais: o modelo está fazendo à mão o que um programa faz sem errar a conta. Medido com 40 objetos: à
+   * mão, o gpt-6-luna errou 3 de 8 vezes, e só avisar não bastou sempre. Então, da primeira leva grande, só roda a primeira, que
+   * mostra o formato do resultado: devolve { grupo, texto }, as chamadas a recusar e o que responder. É uma vez por pedido; se ele
+   * mandar de novo, é porque precisa ler cada resultado.
    */
   aMao(chamadas) {
-    const vezes = Object.values(Object.groupBy(chamadas.filter((c) => c.namespace?.startsWith('mcp_')), (c) => `${c.namespace}.${c.name}`)).sort((a, b) => b.length - a.length)[0];
-    if (!(vezes?.length >= 8)) return null;
-    const nome = `${vezes[0].namespace}.${vezes[0].name}`.replace(/[^\w.-]/g, '_').slice(0, 120); // o modelo pode inventar um nome, e aqui ele vai com peso de instrução
-    return this.#umaVez('programa', `You called ${nome} ${vezes.length} times by hand. If what is left is mechanical (sort, renumber, join, compare, or another call per item), do it in one run_program, which can call tools.${nome} again to get the data: code does not miscount or skip an item. Keep for yourself only what needs judgement.`);
+    if (this.#cobrou.has('programa')) return null;
+    for (const [chave, grupo] of Object.entries(Object.groupBy(chamadas.filter((c) => c.namespace?.startsWith('mcp_')), (c) => `${c.namespace}.${c.name}`))) {
+      const n = (this.#deMcp.get(chave) ?? 0) + grupo.length;
+      this.#deMcp.set(chave, n);
+      if (n < 8 || grupo.length < 2) continue;
+      const nome = chave.replace(/[^\w.-]/g, '_').slice(0, 120); // o modelo pode inventar um nome
+      return { grupo: grupo.slice(1), texto: this.#umaVez('programa', `Not run: with this step you would have called ${nome} ${n} times by hand. Only the first call of this step ran, so that you can see the shape of its result. Write one run_program that makes these calls with tools.${nome}(args), does the sorting, joining, counting and any further call per item in code, checks the result, and prints only what you need. Code does not miscount or skip an item, and the results stay out of your context. Only if you must read each result yourself to judge it, send the same calls again and they will run.`) };
+    }
+    return null;
   }
 
   /** O modelo parou de chamar ferramentas. Devolve o que ainda falta, ou null se pode encerrar. Cobra cada coisa uma vez só. */

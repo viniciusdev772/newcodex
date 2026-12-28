@@ -103,9 +103,9 @@ O cache pertence à conexão. Por isso, numa conversa grande, o Esc não a fecha
 
 Em vez de chamar as ferramentas uma a uma, o modelo pode escrever um programa em JavaScript que chama muitas delas. Só o que o programa imprime volta para o contexto; o resultado de cada chamada fica fora dele.
 
-Quem decide quando usar é o modelo: a mesma ação em muitos itens (renomear 150 objetos por MCP), ou muitos resultados dos quais só uma parte pequena interessa. Para uma ou duas chamadas, ele chama as ferramentas direto. Se fizer muitas chamadas de MCP iguais à mão, recebe um lembrete de que um programa daria conta.
+Quem decide quando usar é o modelo: a mesma ação em muitos itens (renomear 150 objetos por MCP), ou muitos resultados dos quais só uma parte pequena interessa. Para uma ou duas chamadas, ele chama as ferramentas direto. Se pedir muitas chamadas de MCP iguais à mão, só a primeira roda, e ele é avisado para escrever um programa para as outras. Isso acontece uma vez por pedido: se precisar mesmo ler cada resultado, ele manda de novo e elas rodam.
 
-Medido renomeando e conferindo 40 objetos por MCP: o GPT-6.3 Astra foi de 68 para 22 segundos, com um terço dos tokens fora do cache. O GPT-6 Luna ganhou menos (de 63 para 55 segundos, em média) e nem sempre usa o programa, mas acertou 6 de 6 vezes; antes, 4 de 5. São poucas execuções.
+Medido renomeando e conferindo 40 objetos por MCP: o GPT-6.3 Astra foi de 68 para 22 segundos, com um terço dos tokens fora do cache. O GPT-6 Luna foi de 63 para 34 segundos, também com um terço dos tokens, e acertou 5 de 5 vezes; antes, 4 de 5. São poucas execuções.
 
 - Cada chamada passa pelas mesmas aprovações de uma direta. Se você negar uma, dali em diante aquele programa só pode ler o projeto: não edita, não roda comando nem chama MCP, nem no modo automático. As que pedem aprovação, rodam um comando ou editam arquivos aparecem como ações próprias.
 - O programa em si não tem acesso a arquivos, rede nem processos. Ele só alcança as ferramentas.
@@ -266,6 +266,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
 | `programa.mjs` | programas que chamam muitas ferramentas |
 | `processos.mjs` | comandos em segundo plano |
+| `busca.mjs` | busca de arquivos e de texto, numa thread que o Esc mata até no meio de uma expressão sem fim |
 | `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |

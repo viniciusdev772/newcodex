@@ -34,12 +34,22 @@ const PRELUDIO = `(envia) => {
   Object.defineProperty(globalThis, 'Error', { value: Error, writable: false, configurable: false });
 
   const manda = (m) => { try { envia(stringify(m)); } catch { throw new Error('the program could not send this'); } };
+  // MCP que responde JSON chega como dado: medido, o modelo esquecia o JSON.parse em metade dos programas. Como texto ele continua
+  // sendo o original, então quem lembrar do JSON.parse também acerta.
+  const dado = (v) => {
+    if (typeof v !== 'string' || !/^\\s*[[{]/.test(v)) return v;
+    try {
+      const o = parse(v);
+      Object.defineProperty(o, 'toString', { value: () => v });
+      return Object.defineProperty(o, Symbol.toPrimitive, { value: () => v });
+    } catch { return v; }
+  };
   const pede = (m) => {
     const aqui = new Error(); // guarda a linha do programa que chamou
     return new Promise((ok, erro) => {
       const id = ++ultimo;
       manda({ id, ...m });
-      abertas[id] = [ok, erro, aqui];
+      abertas[id] = [ok, erro, aqui, /^mcp_/.test(m.ns ?? m.nome)];
       faltam++;
     });
   };
@@ -68,7 +78,7 @@ const PRELUDIO = `(envia) => {
       if (!p) return;
       delete abertas[id];
       faltam--;
-      if (ok) return void p[0](v);
+      if (ok) return void p[0](p[3] ? dado(v) : v);
       const e = p[2];
       const pilha = texto(e.stack).slice(5);
       Object.defineProperty(e, 'message', { value: v, writable: true, configurable: true });

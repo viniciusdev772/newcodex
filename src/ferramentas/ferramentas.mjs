@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { comSeus, soFaltaEste } from '../agente/tarefas.mjs';
 import { PASTA } from '../provedores/auth.mjs';
+import { procura } from './busca.mjs';
 import * as patch from './patch.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -198,44 +199,20 @@ export async function listaArquivos(sinal) {
   }
   return achados;
 }
-const casa = (f, glob) => !glob || path.matchesGlob(f, glob) || path.matchesGlob(path.basename(f), glob);
 
 async function achaArquivos({ glob }, { sinal, inteiro } = {}) {
-  const arquivos = (await listaArquivos(sinal)).filter((f) => casa(f, glob));
+  const { arquivos } = await procura({ arquivos: await listaArquivos(sinal), glob }, { sinal });
   const maximo = inteiro ? Infinity : 500;
   return arquivos.slice(0, maximo).join('\n') + (arquivos.length > maximo ? `\n[${arquivos.length - maximo} more; narrow the glob]` : '') || (inteiro ? '' : 'No files.'); // num programa, a frase contaria como um arquivo
 }
 
 // ponytail: varre arquivo por arquivo em JS; troque por ripgrep se ficar lento em projeto gigante.
-async function busca({ pattern, path: onde, glob, context = 0, ignore_case = false }, { sinal, inteiro } = {}) {
-  const re = new RegExp(pattern, ignore_case ? 'i' : '');
+async function busca({ pattern, path: onde, glob, context, ignore_case }, { sinal, inteiro } = {}) {
   const maximo = inteiro ? MUITOS : 200;
-  const saida = [];
-  let achados = 0;
-  const umArquivo = onde && fs.statSync(onde).isFile();
-  const candidatos = umArquivo ? [onde] : (await listaArquivos(sinal)).filter((a) => casa(a, glob) && (!onde || dentro(path.resolve(a), path.resolve(onde))));
-  for (const f of candidatos) {
-    sinal?.throwIfAborted();
-    const st = fs.lstatSync(f, { throwIfNoEntry: false });
-    if (!st?.isFile() || (st.size > 2e6 && !umArquivo)) continue;
-    const texto = await fs.promises.readFile(f, 'utf8').catch(() => '\0');
-    if (texto.includes('\0')) continue;
-    const linhas = texto.split(/\r?\n/);
-    let ate = -1; // última linha já mostrada, para trechos vizinhos não se repetirem
-    for (const [i, linha] of linhas.entries()) {
-      if (!re.test(linha)) continue;
-      const de = Math.max(ate + 1, i - Math.min(context, 10));
-      if (context && ate >= 0 && de > ate + 1) saida.push('--');
-      ate = Math.max(ate, Math.min(linhas.length - 1, i + Math.min(context, 10)));
-      for (let k = de; k <= ate; k++) {
-        const m = re.exec(linhas[k]);
-        const ini = m && m.index > 200 && !inteiro ? m.index - 100 : 0; // linha comprida: mostra em volta do achado
-        saida.push(`${f}:${k + 1}${m ? ':' : '-'} ${ini ? '…' : ''}${inteiro ? linhas[k] : linhas[k].slice(ini, ini + 300)}`);
-      }
-      if (++achados >= maximo) return resume(`${saida.join('\n')}\n[stopped at ${maximo} matches; narrow the search]`, visivel(inteiro));
-    }
-  }
-  return resume(saida.join('\n'), visivel(inteiro)) || (inteiro ? '' : 'No matches.');
+  const umArquivo = Boolean(onde) && fs.statSync(onde).isFile();
+  const arquivos = umArquivo ? [onde] : (await listaArquivos(sinal)).filter((a) => !onde || dentro(path.resolve(a), path.resolve(onde)));
+  const { texto, parou } = await procura({ arquivos, glob, pattern, context, ignore_case, maximo, inteiro, umArquivo }, { sinal });
+  return resume(parou ? `${texto}\n[stopped at ${maximo} matches; narrow the search]` : texto, visivel(inteiro)) || (inteiro ? '' : 'No matches.');
 }
 
 export function edita({ path: p, old_text, new_text, replace_all = false }) {
@@ -434,7 +411,7 @@ Give about 3 context lines around each change. "*** Move to: path" after an Upda
     descricao: `Run a program that calls other tools; only what it prints comes back. Input is raw JavaScript, no JSON, with top-level await. It has only tools.<name>(args) for the tools here, tools.<namespace>.<name>(args) for MCP tools, text(value) to print and sleep(ms).
 const files = (await tools.find_files({ glob: 'src/**/*.js' })).split('\\n').filter(Boolean);
 for (const path of files) if ((await tools.read_file({ path })).includes('TODO')) text(path);
-Use it when a loop, filter or join over several calls gives a smaller result, or for a long series of similar calls. Call tools directly when one or two calls are enough or each result needs judgement. Load MCP tools found through tool search first. Results are whole strings: JSON.parse them when the tool returns JSON; a search that finds nothing returns ''. A failed call throws, but shell does not throw for a failing command: check the [exit code N] at the end. When changing many things, check each result and stop at the first unexpected one.`,
+Use it when a loop, filter or join over several calls gives a smaller result, or for a long series of similar calls. Call tools directly when one or two calls are enough or each result needs judgement. Load MCP tools found through tool search first. Results are whole strings, but the JSON of an MCP tool comes already parsed; a search that finds nothing returns ''. A failed call throws, but shell does not throw for a failing command: check the [exit code N] at the end. When changing many things, check each result and stop at the first unexpected one.`,
   },
   update_plan: {
     executa: planeja, le: true, caminhos: () => [],

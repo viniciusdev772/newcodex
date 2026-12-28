@@ -202,6 +202,7 @@ test('arquivos que se cruzam são recusados', () => {
   ];
   const separa = [['src/a', 'src/b'], ['src/a.js', 'src/a.json'], ['src/*.js', 'src/*.css'], ['src/*.js', 'lib/x.js'], ['app/[id]', 'app/about']];
   for (const [x, y] of cruza) for (const [a, b] of [[x, y], [y, x]]) assert.throws(() => falso().equipe.cria([im('a', a), im('b', b)]), /overlap/, `${a} ${b}`);
+  assert.throws(() => falso().equipe.cria([im('a', 'src/*a*a*a*a*a*b')]), /glob too complex/); // compará-lo podia não terminar nunca
   for (const [a, b] of separa) assert.doesNotThrow(() => falso().equipe.cria([im('a', a), im('b', b)]), `${a} ${b}`);
 });
 

@@ -773,10 +773,14 @@ export class Sessao {
         opcoes.ui.uso(r.uso);
         const chamadas = r.itens.filter(ehChamada);
         if (chamadas.length) {
-          await this.#executa(chamadas, opcoes);
-          opcoes.sinal.throwIfAborted();
           const aMao = vigia.aMao(chamadas);
-          if (aMao) this.guarda(aviso(aMao));
+          if (aMao) {
+            opcoes.ui.descarta?.(); // elas apareciam sendo escritas
+            opcoes.ui.aviso(`${aMao.grupo.length + 1} chamadas iguais de uma vez: rodou só a primeira, e pedi ao modelo um programa para as outras`);
+            this.guarda(...aMao.grupo.map((c, i) => saidaDe(c, i ? 'Not run, like the previous one.' : aMao.texto)));
+          }
+          await this.#executa(aMao ? chamadas.filter((c) => !aMao.grupo.includes(c)) : chamadas, opcoes);
+          opcoes.sinal.throwIfAborted();
           if (vigia.travado) {
             if (!objetivo || travou) throw new Error('O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.');
             travou = true; // no objetivo, uma chance de largar o item que emperrou e seguir com os outros

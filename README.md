@@ -103,9 +103,9 @@ The cache belongs to the connection. So, in a large conversation, Esc does not c
 
 Instead of calling tools one by one, the model can write a JavaScript program that calls many of them. Only what the program prints goes back to the context; the result of each call stays out of it.
 
-The model decides when to use it: the same action on many items (renaming 150 objects through MCP), or many results of which only a small part matters. For one or two calls, it calls the tools directly. If it makes many equal MCP calls by hand, it gets a reminder that a program could do it.
+The model decides when to use it: the same action on many items (renaming 150 objects through MCP), or many results of which only a small part matters. For one or two calls, it calls the tools directly. If it asks for many equal MCP calls by hand, only the first one runs, and it is told to write a program for the others. That happens once per request: if it really has to read each result, it sends them again and they run.
 
-Measured by renaming and checking 40 objects through MCP: GPT-6.3 Astra went from 68 to 22 seconds, with a third of the tokens outside the cache. GPT-6 Luna gained less (from 63 to 55 seconds, on average) and does not always use the program, but got it right 6 times out of 6; before, 4 out of 5. These are few runs.
+Measured by renaming and checking 40 objects through MCP: GPT-6.3 Astra went from 68 to 22 seconds, with a third of the tokens outside the cache. GPT-6 Luna went from 63 to 34 seconds, also with a third of the tokens, and got it right 5 times out of 5; before, 4 out of 5. These are few runs.
 
 - Every call goes through the same approvals as a direct one. If you deny one, from then on that program can only read the project: it does not edit, run commands or call MCP, not even in automatic mode. The ones that ask for approval, run a command or edit files show up as actions of their own.
 - The program itself has no access to files, the network or processes. It only reaches the tools.
@@ -266,6 +266,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |
 | `programa.mjs` | programs that call many tools |
 | `processos.mjs` | commands in the background |
+| `busca.mjs` | file and text search, in a thread that Esc can kill even in the middle of an endless expression |
 | `fotos.mjs` | file states for `/desfazer` and the edits |
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |

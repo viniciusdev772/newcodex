@@ -27,6 +27,8 @@ function normaliza(arquivo) {
   // Ponto ou espaço no fim o Windows ignora: seriam dois nomes para o mesmo arquivo.
   if (!s || /^(\/|[a-z]:)/i.test(s) || p.some((x) => /[. ]$/.test(x))) throw new Error(`invalid path in files: "${arquivo}" (use paths or globs relative to the project, without "..")`);
   if (p.some((x) => x.split('{').length !== x.split('}').length)) throw new Error(`braces containing "/" are not supported, list each path: "${arquivo}"`);
+  // Comparar um glob desses pode não terminar nunca, e isto roda a cada edição do agente.
+  if (p.some((x) => x.length > 200 || (x.match(/\*/g)?.length ?? 0) > 4 || (x.match(/[{(]/g)?.length ?? 0) > 3)) throw new Error(`glob too complex: "${arquivo.slice(0, 100)}"; use a simpler one or list the paths`);
   while (p.at(-1) === '**') p.pop();
   return p.join('/') || '.';
 }
