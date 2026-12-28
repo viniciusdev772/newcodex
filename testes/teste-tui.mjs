@@ -417,7 +417,7 @@ test('sugestão: aparece na caixa vazia, Tab aceita sem enviar, seta troca, e di
 
 test('imagem: uma linha até clicar; aberta, reserva as linhas, recorta ao rolar e leva ao app', async () => {
   const t = monta(100, 24);
-  t.evento({ sabe: [61, 4] }); t.evento({ celula: { w: 10, h: 20 } });
+  t.imagens = 'sixel'; t.evento({ celula: { w: 10, h: 20 } });
   t.poe('usuario', 'gere um logo');
   t.ui.ferramenta('gerar logo.png\num logo azul', false, chamada('generate_image'), { path: 'logo.png', prompt: 'um logo azul' });
   t.ui.resultado('generate_image', [{ type: 'input_text', text: 'x' }], chamada('generate_image'));
@@ -447,6 +447,30 @@ test('imagem: uma linha até clicar; aberta, reserva as linhas, recorta ao rolar
   assert.doesNotMatch(t.quadro.join(), /!\[/);
   await t.comando('/ver nao-existe.png');
   assert.match(t.ve(), /Não achei uma imagem/);
+});
+
+test('imagem em blocos: é texto, então rola e recorta sozinha; janela menor não quebra; /imagens troca e guarda', async () => {
+  const t = monta(100, 24);
+  const salvos = [];
+  t.salva = (c) => salvos.push(c.imagens);
+  assert.equal(t.usaSixel, false); // ninguém disse que desenha
+  t.imagens = 'blocos'; t.dizSixel = true;
+  assert.equal(t.usaSixel, false);
+  t.ui.ferramenta('ler a.png', false, chamada('read_file'), { path: 'a.png' }); t.ui.resultado('read_file', 'x', chamada('read_file'));
+  const b = t.blocos.at(-1);
+  Object.assign(b, { aberto: true, figura: { bytes: 9, largura: 60, altura: 60, colunas: 30, linhas: 15, celulas: Array.from({ length: 15 }, (_, i) => `\x1b[0;48;2;${i};9;9m${String.fromCharCode(97 + i).repeat(30)}`) } });
+  assert.match(t.ve(), /60×60 · 9 bytes[\s\S]*\n {5}a{30} /);
+  assert.equal(t.figuras.length, 0);
+  for (let i = 0; i < 12; i++) t.poe('texto', `linha ${i}`);
+  t.topo = 6; t.ve();
+  assert.doesNotMatch(t.quadro.join('\n'), / a{30} /); assert.match(t.quadro.join('\n'), /\n {5}o{30} /);
+  b.carregando = true; // ainda refazendo para a largura nova
+  t.tela.saida.columns = 30;
+  t.tela.desenha = () => {};
+  assert.doesNotThrow(() => t.desenha());
+  t.tela.saida.columns = 100;
+  await t.comando('/imagens sixel');
+  assert.deepEqual([t.usaSixel, salvos.at(-1), b.figura], [true, 'sixel', undefined]);
 });
 
 test('objetivo: várias linhas, prazo na caixa, pergunta antes de rodar sem perguntas, e o resultado da conferência', async () => {

@@ -98,12 +98,12 @@ function resumoDaAcao(b, corpo, le) {
   return [...(b.codigo ? [[`código ${b.codigo}`, COR.erro], [' · ', COR.borda]] : []), [partes, COR.borda]];
 }
 
-/** A imagem aberta: linhas reservadas, que a tela cobre com a figura, e o atalho para o app do sistema. */
+/** A imagem aberta: o atalho para o app do sistema e as linhas dela, que a tela preenche com os blocos ou cobre com o Sixel. */
 function figura(b, max) {
   const f = b.figura;
   if (!f || f.erro) return [linha([['    ', ''], [f ? encurta(f.erro, max - 4) : 'Carregando a imagem…', COR.fraco]], { pre: 4 })];
   const dados = [f.largura && `${f.largura}×${f.altura}`, tamanho(f.bytes)].filter(Boolean).join(' · ');
-  return [linha([['    ', ''], [`${dados}  `, COR.fraco], ['↗ abrir no app', COR.acento], [f.linhas ? '' : '  (este terminal não mostra esta imagem)', COR.borda]], { pre: 4, app: b.imagem }),
+  return [linha([['    ', ''], [`${dados}  `, COR.fraco], ['↗ abrir no app', COR.acento], [f.linhas ? '' : '  (sem prévia deste formato neste sistema)', COR.borda]], { pre: 4, app: b.imagem }),
     ...Array.from({ length: f.linhas }, (_, k) => linha([], { figura: f, k }))];
 }
 

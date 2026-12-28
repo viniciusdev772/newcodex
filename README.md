@@ -158,7 +158,7 @@ Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente
 
 Texto colado com mais de 8 linhas ou mil caracteres vira `[Texto 1 · 80 linhas]` na caixa e vai inteiro para o agente.
 
-**Ver.** Imagem lida, gerada ou renderizada ocupa uma linha de resumo; o clique mostra a figura dentro da conversa e o atalho "abrir no app". `/ver logo.png` mostra na hora. Precisa de um terminal com Sixel, como o Windows Terminal 1.22 ou mais novo; nos outros, só o atalho. PNG e SVG funcionam em qualquer sistema; JPEG, WebP, GIF e BMP, só no Windows.
+**Ver.** Imagem lida, gerada ou renderizada ocupa uma linha de resumo; o clique mostra a figura dentro da conversa e o atalho "abrir no app". `/ver logo.png` mostra na hora. Aparece em qualquer terminal com 24 bits de cor, inclusive o do VS Code: o NewCodex desenha a imagem com blocos de texto coloridos. Quanto maior a janela, mais nítida. Onde o Sixel funciona de fato, como no Windows Terminal 1.22 ou mais novo, ela sai em pixels. `/imagens` escolhe na mão. PNG e SVG funcionam em qualquer sistema; JPEG, WebP, GIF e BMP, só no Windows.
 
 Na resposta, `![descrição](arquivo)` sozinho numa linha vira a própria figura, e links abrem com um clique: endereço da web no navegador, imagem e documento no app, e o resto (código, programa) só aparece selecionado na pasta, sem executar. SVG recém-criado abre como desenho, com o código embaixo. Desenho transparente que sumiria no fundo do terminal ganha um fundo só na prévia.
 
@@ -228,7 +228,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`ferramentas/`** | **o que o modelo pode usar** |
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
 | `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
-| `imagem.mjs` | gerar, renderizar e desenhar imagens no terminal |
+| `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
 | **`mcp/`** | **servidores MCP** |

@@ -14,6 +14,7 @@ after(() => { process.chdir(antes); fs.rmSync(raiz, { recursive: true, force: tr
 process.chdir(raiz);
 const { markdown } = await import('../src/tela/texto.mjs');
 const { FERRAMENTAS_IMAGEM, abre, contrasta, destino, encolhe, figura, imagemDa, lePng, quantiza, sixel, tamanhoDoSvg } = await import('../src/ferramentas/imagem.mjs');
+const { mosaico, sixelDeVerdade, tamanhoEmCelulas } = await import('../src/ferramentas/mosaico.mjs');
 const { Decodificador } = await import('../src/tela/entrada.mjs');
 const { Tela } = await import('../src/tela/tela.mjs');
 
@@ -48,6 +49,51 @@ test('sixel: cores, transparência e recorte voltam iguais', () => {
   assert.ok(degrade.paleta.length > 200 && degrade.paleta.length <= 255);
   degrade.indices.forEach((k, i) => { const [x, y] = [i % 200, Math.floor(i / 200)]; assert.ok(Math.hypot(degrade.paleta[k][0] - x, degrade.paleta[k][1] - y) < 24); });
   assert.deepEqual(quantiza(pixels(2, 2, () => [0, 0, 0, 0])).paleta, []);
+});
+
+/** Lê as linhas de volta: a cor de cada ponto de 8x16 por célula, ou null onde fica a cor do terminal. */
+function leMosaico(linhas, colunas) {
+  const dentro = { ' ': () => false, '▘': (x, y) => x < 4 && y < 8, '▝': (x, y) => x >= 4 && y < 8, '▖': (x, y) => x < 4 && y >= 8, '▗': (x, y) => x >= 4 && y >= 8, '▚': (x, y) => (x < 4) === (y < 8) };
+  [...'▁▂▃▄▅▆▇'].forEach((g, i) => { dentro[g] = (x, y) => y >= 14 - i * 2; });
+  [...'▏▎▍▌▋▊▉'].forEach((g, i) => { dentro[g] = (x) => x <= i; });
+  return linhas.map((l) => {
+    let [frente, atras] = [null, null];
+    const celulas = [];
+    for (const [t, sgr] of l.matchAll(/\x1b\[([\d;]*)m|[^\x1b]/g)) {
+      if (sgr === undefined) { assert.ok(dentro[t], `bloco fora da faixa: ${t}`); celulas.push({ d: dentro[t], frente, atras }); continue; }
+      assert.match(sgr, /^0(;|$)/); // todo estilo começa do zero: nada vaza de uma célula para outra
+      const le = (n) => sgr.match(new RegExp(`${n};2;(\\d+);(\\d+);(\\d+)`))?.slice(1).map(Number) ?? null;
+      [frente, atras] = /^0;7/.test(sgr) ? [le(48), le(38)] : [le(38), le(48)];
+    }
+    assert.equal(celulas.length, colunas);
+    return celulas;
+  });
+}
+
+test('mosaico: cada tipo de borda volta igual, e o transparente fica com a cor do terminal', () => {
+  const [A, B, V] = [[200, 30, 10], [20, 60, 220], [0, 0, 0, 0]];
+  const formas = [() => A, (x, y) => (y >= 14 ? A : B), (x, y) => (y >= 6 ? A : B), (x) => (x < 1 ? A : B), (x) => (x < 5 ? A : B), (x, y) => (x < 4 && y < 8 ? A : B), (x, y) => (x < 4 && y < 8 ? B : A), (x, y) => ((x < 4) === (y < 8) ? A : B),
+    () => V, (x, y) => (y >= 8 ? A : V), (x, y) => (y < 8 ? A : V), (x, y) => (x < 4 && y < 8 ? V : A), (x) => (x >= 6 ? A : V)];
+  const n = formas.length;
+  const cor = (x, y) => formas[Math.floor(x / 8)](x % 8, y);
+  const [linha] = leMosaico(mosaico({ w: n * 8, h: 16, bgra: pixels(n * 8, 16, cor) }, n, 1), n);
+  linha.forEach((c, i) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) { const quer = cor(i * 8 + x, y); assert.deepEqual(c.d(x, y) ? c.frente : c.atras, quer === V ? null : quer, `forma ${i} em ${x},${y}`); } });
+  // Foto: o erro médio tem de ser pequeno, senão o que aparece não é a imagem.
+  const suave = (x, y) => [x % 256, (y * 2) % 256, 128];
+  let erro = 0;
+  leMosaico(mosaico({ w: 240, h: 160, bgra: pixels(240, 160, suave) }, 30, 10), 30).forEach((l, cy) => l.forEach((c, cx) => { for (let y = 0; y < 16; y += 3) for (let x = 0; x < 8; x += 3) { const p = c.d(x, y) ? c.frente : c.atras; const q = suave(cx * 8 + x, cy * 16 + y); erro += Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / (30 * 10 * 18); } }));
+  assert.ok(erro < 9, `erro médio ${erro}`);
+});
+
+test('mosaico: tamanho sem distorcer, ícone que cresce, e em que terminal o Sixel é de verdade', () => {
+  assert.deepEqual(tamanhoEmCelulas({ w: 1024, h: 1024 }, 120, 40, 0.5), [80, 40]);
+  assert.deepEqual(tamanhoEmCelulas({ w: 3000, h: 1000 }, 120, 40, 0.5), [120, 20]);
+  assert.deepEqual(tamanhoEmCelulas({ w: 32, h: 32 }, 120, 40, 0.5), [16, 8]);
+  assert.deepEqual(tamanhoEmCelulas({ w: 1, h: 5000 }, 120, 40, 0.5), [1, 40]);
+  assert.deepEqual(tamanhoEmCelulas({ w: 5000, h: 1 }, 120, 40, 0.5), [120, 1]);
+  const w = (env) => sixelDeVerdade(env, 'win32');
+  assert.deepEqual([w({ WT_SESSION: 'x' }), w({ TERM_PROGRAM: 'WezTerm' }), w({ WT_SESSION: 'x', TERM_PROGRAM: 'vscode' }), w({ WT_SESSION: 'x', TERMINAL_EMULATOR: 'JetBrains-JediTerm' }), w({})], [true, true, false, false, false]);
+  assert.equal(sixelDeVerdade({ TERM_PROGRAM: 'vscode' }, 'linux'), true); // lá quem responde é o próprio VS Code
 });
 
 test('png: todos os filtros e tipos de cor voltam iguais, e a redução respeita a transparência', () => {
@@ -186,5 +232,7 @@ test('figura: o Windows decodifica e reduz sem distorcer; arquivo inválido vira
   assert.deepEqual([g.largura, g.w, g.h, g.colunas, g.linhas], [400, 200, 150, 20, 8]);
   fs.writeFileSync('ruim.png', 'nada');
   await assert.rejects(figura('ruim.png', { colunas: 10, linhas: 5, celula: { w: 10, h: 20 } }), /não consegui abrir/);
-  assert.equal((await figura('base.png', { colunas: 10, linhas: 5 })).linhas, 0); // terminal sem Sixel
+  const b = await figura('g.bmp', { colunas: 60, linhas: 40 }); // sem Sixel: em blocos
+  assert.deepEqual([b.largura, b.colunas, b.linhas, b.celulas.length], [400, 60, 23, 23]);
+  assert.match(b.celulas[0], /48;2;200;200;200m {60}$/);
 });

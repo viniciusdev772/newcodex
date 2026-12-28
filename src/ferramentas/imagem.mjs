@@ -11,6 +11,7 @@ import { inflateSync } from 'node:zlib';
 import { podeEditar } from '../agente/equipe.mjs';
 import { lanca } from '../mcp/mcp.mjs';
 import { SAIDAS, dentro, limpa, mata } from './ferramentas.mjs';
+import { mosaico, redimensiona, tamanhoEmCelulas } from './mosaico.mjs';
 
 const roda = promisify(execFile);
 export const FOTO = /\.(png|jpe?g|webp|gif|bmp)$/i;
@@ -218,23 +219,10 @@ export function lePng(buf) {
   return { w, h, bgra };
 }
 
-/** Reduz pela média da área, pesando a cor pela opacidade: borda transparente não puxa para o preto. */
-export function encolhe({ w, h, bgra }, maxW, maxH) {
-  const e = Math.min(1, maxW / w, maxH / h);
-  if (e === 1) return { w, h, bgra };
-  const [nw, nh] = [Math.max(1, Math.round(w * e)), Math.max(1, Math.round(h * e))];
-  const saida = Buffer.alloc(nw * nh * 4);
-  for (let y = 0; y < nh; y++) {
-    const [y0, y1] = [Math.floor((y * h) / nh), Math.max(Math.floor(((y + 1) * h) / nh), Math.floor((y * h) / nh) + 1)];
-    for (let x = 0; x < nw; x++) {
-      const [x0, x1] = [Math.floor((x * w) / nw), Math.max(Math.floor(((x + 1) * w) / nw), Math.floor((x * w) / nw) + 1)];
-      let [b, g, r, a] = [0, 0, 0, 0];
-      for (let j = y0; j < y1; j++) for (let p = (j * w + x0) * 4, fim = (j * w + x1) * 4; p < fim; p += 4) { const o = bgra[p + 3]; b += bgra[p] * o; g += bgra[p + 1] * o; r += bgra[p + 2] * o; a += o; }
-      const q = (y * nw + x) * 4;
-      if (a) { saida[q] = b / a; saida[q + 1] = g / a; saida[q + 2] = r / a; saida[q + 3] = a / ((y1 - y0) * (x1 - x0)); }
-    }
-  }
-  return { w: nw, h: nh, bgra: saida };
+/** Reduz sem distorcer até caber. Nunca aumenta. */
+export function encolhe(foto, maxW, maxH) {
+  const e = Math.min(1, maxW / foto.w, maxH / foto.h);
+  return e === 1 ? foto : redimensiona(foto, Math.max(1, Math.round(foto.w * e)), Math.max(1, Math.round(foto.h * e)));
 }
 
 // ponytail: JPEG, WebP, GIF e BMP quem decodifica é o Windows (WIC). No Mac e no Linux, esses só abrem no app.
@@ -337,21 +325,30 @@ export function contrasta(bgra, claro) {
 }
 
 let proxima = 0;
-/** Prepara um arquivo para caber em `colunas` x `linhas` células do terminal. Sem `celula`, devolve só os dados dele. `claro` é o fundo do terminal. */
-export async function figura(arquivo, { colunas, linhas, celula, claro = false }) {
+/**
+ * Prepara um arquivo para caber em `colunas` x `linhas` células do terminal. Com `celula` (o tamanho dela em pixels), para Sixel;
+ * sem, em blocos de texto, com a `proporcao` da célula. `claro` é o fundo do terminal.
+ */
+export async function figura(arquivo, { colunas, linhas, celula, proporcao = 0.5, claro = false }) {
   const { size } = fs.statSync(arquivo);
-  if (!celula) return { bytes: size, linhas: 0, colunas: 0 };
+  const [maxW, maxH] = celula ? [colunas * celula.w, linhas * celula.h] : [colunas * 16, linhas * 32]; // blocos: o dobro do que se mede
   if (size > 50e6) throw new Error('imagem maior que 50 MB');
   let foto = arquivo;
   if (/\.svg$/i.test(arquivo)) await fotografa(arquivo, foto = temporario('.png'));
-  const monta = (original, { w, h, bgra }) => ({ id: proxima++ % 256, bytes: size, largura: original.w, altura: original.h, w, h, celula, colunas: Math.ceil(w / celula.w), linhas: Math.ceil(h / celula.h), ...quantiza(contrasta(bgra, claro)) });
+  const monta = (original, reduzida) => {
+    const { w, h, bgra } = reduzida;
+    if (celula) return emSixel(original, reduzida);
+    const [c, l] = tamanhoEmCelulas(original, colunas, linhas, proporcao);
+    return { bytes: size, largura: original.w, altura: original.h, colunas: c, linhas: l, celulas: mosaico({ w, h, bgra: contrasta(bgra, claro) }, c, l) };
+  };
+  const emSixel = (original, { w, h, bgra }) => ({ id: proxima++ % 256, bytes: size, largura: original.w, altura: original.h, w, h, celula, colunas: Math.ceil(w / celula.w), linhas: Math.ceil(h / celula.h), ...quantiza(contrasta(bgra, claro)) });
   const png = lePng(fs.readFileSync(foto));
-  if (png) return monta(png, encolhe(png, colunas * celula.w, linhas * celula.h));
+  if (png) return monta(png, encolhe(png, maxW, maxH));
   if (process.platform !== 'win32') return { bytes: size, linhas: 0, colunas: 0 };
   const saida = temporario('.bgra');
   try {
     await roda('powershell', ['-NoProfile', '-NonInteractive', '-Command', REDUZ], { windowsHide: true, timeout: 20_000,
-      env: { ...process.env, NEWCODEX_ENTRA: path.resolve(foto), NEWCODEX_SAI: saida, NEWCODEX_W: String(colunas * celula.w), NEWCODEX_H: String(linhas * celula.h) } });
+      env: { ...process.env, NEWCODEX_ENTRA: path.resolve(foto), NEWCODEX_SAI: saida, NEWCODEX_W: String(maxW), NEWCODEX_H: String(maxH) } });
     const dados = fs.readFileSync(saida);
     const [ow, oh, w, h] = [0, 4, 8, 12].map((i) => dados.readInt32LE(i));
     return monta({ w: ow, h: oh }, { w, h, bgra: dados.subarray(16) });

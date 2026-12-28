@@ -13,6 +13,7 @@ import { ETIQUETA, NOTA, areaDeTransferencia, imagensNo, parte, pedidoDe, prepar
 import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
+import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { GIRO, agrupa, contagem, marca, monta, parcial, tempo, titulo } from './blocos.mjs';
@@ -51,6 +52,7 @@ const COMANDOS = [
   ['/exportar', 'salva a conversa inteira em Markdown nesta pasta'],
   ['/sugestoes', 'liga e desliga a sugestão do próximo pedido (Tab aceita)'],
   ['/tema', 'cores para fundo claro ou escuro'],
+  ['/imagens', 'como desenhar imagens: em blocos (qualquer terminal) ou Sixel (mais nítido)'],
   ['/ajuda', 'mostra as teclas'],
   ['/sair', 'fecha o NewCodex'],
 ];
@@ -120,8 +122,8 @@ export class Tui {
    * `limite` é o contexto escolhido em /contexto. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
    * `planejar` é { modelo, esforco } do modo plano; `extras` é { skills, memoria }.
    */
-  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', detalhes = false }) {
-    Object.assign(this, { sugerir, decidir, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
+  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', detalhes = false }) {
+    Object.assign(this, { sugerir, decidir, imagens, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
     tema(cores === 'claro');
     this.tela = new Tela();
     this.decodificador = new Decodificador();
@@ -745,7 +747,7 @@ export class Tui {
   // ---------- comandos ----------
 
   guardaConfig() {
-    this.salva({ modelo: this.modelo.slug, esforco: this.esforco, rapido: this.rapido, limite: this.limite, tema: this.cores, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir,
+    this.salva({ modelo: this.modelo.slug, esforco: this.esforco, rapido: this.rapido, limite: this.limite, tema: this.cores, imagens: this.imagens, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir,
       planejar: this.planejar && { modelo: this.planejar.modelo.slug, esforco: this.planejar.esforco }, skillsDesligadas: this.desativadas });
   }
 
@@ -988,6 +990,16 @@ export class Tui {
       }
       case '/openrouter': return parado() && this.menuOpenRouter(escolhe);
       case '/decisoes': return this.menuDecisoes(arg, escolhe, troca);
+      case '/imagens': {
+        const usa = (imagens) => {
+          troca({ imagens });
+          for (const c of [this, ...this.conversas.values()]) for (const b of c.blocos) for (const i of [b, ...Object.values(b.imagens ?? {})]) if (i.figura) { i.figura = undefined; b.versao++; } // redesenha as abertas
+          this.tela.limpa();
+          this.poe('info', `Imagens ${this.usaSixel ? 'em Sixel' : 'em blocos de texto'}. Se não aparecerem, /imagens blocos.`);
+        };
+        if (['auto', 'blocos', 'sixel'].includes(arg)) return usa(arg);
+        return escolhe('Imagens', [['auto', 'Sixel onde funciona de fato; blocos no resto'], ['blocos', 'texto colorido: aparece em qualquer terminal'], ['sixel', 'pixels de verdade; no VS Code precisa ligar terminal.integrated.enableImages']].map(([rotulo, detalhe]) => ({ rotulo, detalhe, valor: rotulo })), ['auto', 'blocos', 'sixel'].indexOf(this.imagens), usa);
+      }
       case '/modelo': {
         const usa = (modelo) => troca({ modelo, esforco: modelo.esforcos.includes(this.esforco) ? this.esforco : undefined });
         const exato = this.lista.find((m) => m.slug === arg);
@@ -1074,11 +1086,10 @@ export class Tui {
   evento(e) {
     if (e.roda) return this.rola(e.roda * 3);
     if (e.mouse) return this.#mouse(e);
-    if (e.sabe) { if (e.sabe.includes(4)) this.celula ??= { w: 10, h: 20 }; return; } // 4: Sixel
-    if (e.celula) { if (this.celula && e.celula.w && e.celula.h) this.celula = e.celula; return; }
+    if (e.sabe) { this.dizSixel = e.sabe.includes(4); return; }
+    if (e.celula) { if (e.celula.w && e.celula.h) this.celula = e.celula; return; }
     if (e.fundo) {
-      const cor = e.fundo.match(/rgba?:([0-9a-f]+)\/([0-9a-f]+)\/([0-9a-f]+)/i)?.slice(1).map((h) => parseInt(h, 16) / (16 ** h.length - 1));
-      this.fundoClaro = Boolean(cor) && 0.2126 * cor[0] + 0.7152 * cor[1] + 0.0722 * cor[2] > 0.5;
+      const cor = e.fundo.match(/rgba?:([0-9a-f]+)\/([0-9a-f]+)\/([0-9a-f]+)/i)?.slice(1).map((h) => parseInt(h, 16) / (16 ** h.length - 1));      this.fundoClaro = Boolean(cor) && 0.2126 * cor[0] + 0.7152 * cor[1] + 0.0722 * cor[2] > 0.5;
       if (this.cores === 'auto') this.usaTema(this.fundoClaro);
       return;
     }
@@ -1194,12 +1205,18 @@ export class Tui {
     this.agendado ??= setTimeout(() => { this.agendado = null; this.desenha(); }, 30);
   }
 
+  get usaSixel() { return this.imagens === 'sixel' || (this.imagens === 'auto' && Boolean(this.dizSixel) && sixelDeVerdade()); }
+
   /** Prepara a imagem de um bloco aberto; de novo se o terminal encolheu e ela não cabe mais. */
   async #carrega(b, max, dono = b) {
     if (b.carregando || (b.figura && (b.figura.colunas ?? 0) + 4 <= max)) return;
     b.carregando = true;
     let f;
-    try { f = await figura(b.imagem, { colunas: Math.min(80, max - 4), linhas: Math.max(6, Math.min(24, this.altura - 4)), celula: this.celula, claro: this.fundoClaro ?? this.cores === 'claro' }); } catch (e) { f = { erro: limpa(e.code === 'ENOENT' ? 'a imagem não existe mais' : e.message) }; }
+    const celula = this.usaSixel ? this.celula ?? { w: 10, h: 20 } : undefined;
+    // Em blocos, tamanho é nitidez: usa mais da tela. A célula do VS Code é mais estreita, e o console do Windows informa uma medida inventada.
+    const [colunas, linhas] = celula ? [80, 24] : [120, 40];
+    const proporcao = process.platform !== 'win32' && this.celula ? this.celula.w / this.celula.h : process.env.TERM_PROGRAM === 'vscode' ? 0.42 : 0.5;
+    try { f = await figura(b.imagem, { colunas: Math.min(colunas, max - 4), linhas: Math.max(6, Math.min(linhas, this.altura - 4)), celula, proporcao, claro: this.fundoClaro ?? this.cores === 'claro' }); } catch (e) { f = { erro: limpa(e.code === 'ENOENT' ? 'a imagem não existe mais' : e.message) }; }
     Object.assign(b, { figura: f, carregando: false });
     this.muda(dono, {});
   }
@@ -1294,7 +1311,7 @@ export class Tui {
         if (y < 0 || y >= altura) return;
         saida[y] = l;
         const clique = (faz) => this.cliques.push({ y: y + this.y0, de: 0, ate: L - 1, faz });
-        if (l.figura) { // só o pedaço que está à vista
+        if (l.figura && !l.figura.celulas) { // Sixel: só o pedaço que está à vista
           const f = this.figuras.at(-1)?.f === l.figura && this.figuras.at(-1).b === b ? this.figuras.at(-1) : null;
           if (f) f.linhas++;
           else this.figuras.push({ f: l.figura, b, x: 5, y: y + this.y0, k: l.k, linhas: 1 });
@@ -1317,6 +1334,10 @@ export class Tui {
     }
     const barra = this.#barra(altura, total, Math.min(topo, fim));
     return saida.map((l, i) => {
+      if (l?.figura?.celulas) { // enquanto refaz para uma janela menor, a que não cabe fica em branco
+        const sobra = L - 6 - l.figura.colunas;
+        return (sobra < 0 ? ' '.repeat(L - 1) : `     ${l.figura.celulas[l.k]}\x1b[0m${' '.repeat(sobra)}`) + barra[i];
+      }
       // A cor não aparece; só torna cada linha da figura única, para ela ser apagada quando rolar.
       if (l?.figura) return `\x1b[38;2;1;${l.figura.id};${l.k}m${' '.repeat(L - 1)}\x1b[0m${barra[i]}`;
       if (l) this.mapa[i + this.y0] = { texto: ' '.repeat(1 + (l.recuo ?? 0)) + l.map(([t]) => t).join(''), pre: 1 + (l.pre ?? 0), fim: L - 1, junta: l.junta };
