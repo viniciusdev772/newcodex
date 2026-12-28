@@ -13,7 +13,7 @@ import { lanca } from '../mcp/mcp.mjs';
 import { SAIDAS, dentro, limpa, mata } from './ferramentas.mjs';
 
 const roda = promisify(execFile);
-const FOTO = /\.(png|jpe?g|webp|gif|bmp)$/i;
+export const FOTO = /\.(png|jpe?g|webp|gif|bmp)$/i;
 const DESENHO = /\.(svg|html?)$/i;
 const temporario = (ext) => { fs.mkdirSync(SAIDAS, { recursive: true, mode: 0o700 }); return path.join(SAIDAS, `img-${Date.now()}-${process.hrtime.bigint() % 100000n}${ext}`); };
 

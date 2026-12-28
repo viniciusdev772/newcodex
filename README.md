@@ -43,7 +43,7 @@ Para mexer no código: clone, `npm install`, `npm link` e `npm test`.
 | `/` | lista os comandos; F1 mostra todas as teclas |
 | `@nome` | completa o caminho de um arquivo do projeto |
 | `!comando` | você roda o comando, e o agente vê o resultado |
-| Alt+V | anexa a imagem copiada (só Windows) |
+| Ctrl+V | cola texto ou imagem; Alt+V se o seu terminal não deixar a imagem passar |
 
 Dá para escrever enquanto o agente trabalha: ele lê o recado no próximo passo. Outros comandos: `/compactar`, `/contexto`, `/rapido`, `/status`, `/revisar`, `/iniciar`, `/copiar`, `/exportar`, `/tema`. O painel lateral aparece a partir de 100 colunas.
 
@@ -147,6 +147,15 @@ Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente
 
 ## Imagens
 
+**Colar.** Ctrl+V com um recorte de tela (Win+Shift+S) copiado põe `[Imagem 1]` no lugar do cursor: "deixe o botão igual ao da [Imagem 1]". Arrastar arquivos para a janela, copiá-los no Explorer ou colar o caminho faz o mesmo, com várias de uma vez.
+
+- A etiqueta se comporta como uma letra: Backspace tira a imagem, e a seta para cima ou o `/desfazer` trazem o pedido com ela.
+- O modelo recebe também o caminho do arquivo, então dá para pedir "use a [Imagem 1] como logo".
+- Acima de 2048 pixels ela é reduzida, com o tamanho original informado. Foto de celular é endireitada e BMP vira PNG (os três, só no Windows). Arquivo que não é imagem de verdade é recusado antes de entrar na conversa.
+- No Windows Terminal, o Ctrl+V com imagem precisa da versão 1.25 ou mais nova. Nas anteriores e em outros terminais, use Alt+V. O Linux precisa do `wl-clipboard` ou do `xclip`. WSL, macOS e Linux ainda não foram testados de verdade.
+
+Texto colado com mais de 8 linhas ou mil caracteres vira `[Texto 1 · 80 linhas]` na caixa e vai inteiro para o agente.
+
 **Ver.** Imagem lida, gerada ou renderizada ocupa uma linha de resumo; o clique mostra a figura dentro da conversa e o atalho "abrir no app". `/ver logo.png` mostra na hora. Precisa de um terminal com Sixel, como o Windows Terminal 1.22 ou mais novo; nos outros, só o atalho. PNG e SVG funcionam em qualquer sistema; JPEG, WebP, GIF e BMP, só no Windows.
 
 Na resposta, `![descrição](arquivo)` sozinho numa linha vira a própria figura, e links abrem com um clique: endereço da web no navegador, imagem e documento no app, e o resto (código, programa) só aparece selecionado na pasta, sem executar. SVG recém-criado abre como desenho, com o código embaixo. Desenho transparente que sumiria no fundo do terminal ganha um fundo só na prévia.
@@ -218,6 +227,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
 | `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
 | `imagem.mjs` | gerar, renderizar e desenhar imagens no terminal |
+| `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
 | **`mcp/`** | **servidores MCP** |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente, login OAuth, configuração e aprovação |

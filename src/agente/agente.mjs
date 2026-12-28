@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pedidoDe } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, resume, validaArgs } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
@@ -587,13 +588,13 @@ export class Sessao {
    * `opcoes.objetivo` { texto, ms? } só encerra quando a conferência confirma, ou quando o prazo acaba.
    */
   async turno(pedido, opcoes) {
-    const turno = this.turnoAtual = { pedido: textoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, plano: null };
+    const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, plano: null };
     const vigia = new Vigia();
     const { modelo, esforco, planejando, planejar } = opcoes;
     const { objetivo } = opcoes;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
     const recado = (content) => {
-      const texto = textoDe(content);
+      const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
       const lembrete = !this.agente && this.extras.memoria && pedeMemoria(texto);
       this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto), ...(lembrete ? [aviso(lembrete)] : []));
     };

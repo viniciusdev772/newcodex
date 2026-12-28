@@ -9,7 +9,8 @@ import { textoDe, transcreve } from '../agente/compacta.mjs';
 import { JUIZ, juizDe } from '../agente/decide.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { INICIAR, REVISAR } from '../agente/prompts.mjs';
-import { FERRAMENTAS, SAIDAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
+import { ETIQUETA, NOTA, areaDeTransferencia, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
+import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
@@ -42,7 +43,7 @@ const COMANDOS = [
   ['/status', 'mostra contexto, cache, consumo e servidores MCP'],
   ['/revisar', 'procura problemas nas suas mudanças ainda sem commit'],
   ['/iniciar', 'cria ou melhora o AGENTS.md do projeto'],
-  ['/imagem', 'anexa a imagem da área de transferência (Alt+V)'],
+  ['/imagem', 'cola a imagem copiada (Ctrl+V ou Alt+V)'],
   ['/ver', 'mostra uma imagem do projeto aqui: /ver logo.png'],
   ['/novo', 'começa uma conversa nova'],
   ['/retomar', 'abre uma conversa anterior desta pasta'],
@@ -62,7 +63,11 @@ const TECLAS = `**Conversa**
 - \`@\` completa nomes de arquivo. \`!comando\` roda no seu terminal e mostra o resultado ao agente
 - \`/nome\` ou \`$nome\` usa uma skill
 - Shift+Tab liga e desliga o modo plano
-- Alt+V anexa a imagem copiada
+
+**Imagens e texto colado**
+- Ctrl+V cola texto ou imagem. Se o seu terminal não deixar a imagem passar, Alt+V. Arrastar o arquivo para cá, ou colar o caminho dele, também anexa
+- Cada imagem vira uma etiqueta, como \`[Imagem 1]\`: cite-a no texto ("deixe igual à [Imagem 1]"). Apagar a etiqueta tira a imagem
+- Texto comprido vira \`[Texto 1 · 80 linhas]\` na caixa, e vai inteiro para o agente
 
 **Trabalho de horas**
 - \`/objetivo 3h <texto>\` só encerra quando uma conferência à parte confirma tudo, ou no prazo. Espera a internet e o limite de uso voltarem, não deixa o computador dormir e não fica parado numa pergunta
@@ -82,6 +87,7 @@ const TECLAS = `**Conversa**
 - Arraste com o mouse: ao soltar, o texto já está copiado, sem recuo nem enfeite
 - \`/copiar\` copia a última resposta e \`/exportar\` salva a conversa`;
 
+const TODAS = new RegExp(ETIQUETA.source, 'g');
 const mil = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n));
 
 export class Tui {
@@ -105,7 +111,9 @@ export class Tui {
   planejando = false;
   propostas = []; // o que você talvez peça agora
   iProp = 0;
-  anexos = []; // imagens esperando o próximo pedido
+  colados = new Map(); // etiqueta -> imagem ou { texto }. Vale a sessão toda: a etiqueta pode voltar pela seta para cima ou pelo /desfazer
+  nColados = 0;
+  colando = new Set(); // leituras em andamento
   arquivos = []; // para completar @nome
 
   /**
@@ -183,7 +191,7 @@ export class Tui {
     this.troca(Sessao.abre(id, this.extras));
     const abertas = new Map();
     for (const i of this.sessao.historico) {
-      if (i.type === 'message' && i.role === 'user') this.poe('usuario', textoDe(i.content));
+      if (i.type === 'message' && i.role === 'user') this.poePedido(i.content);
       else if (i.type === 'message' && i.role === 'assistant') this.poe('texto', textoDe(i.content));
       else if (i.type === 'function_call' || i.type === 'custom_tool_call') {
         let titulo = i.name;
@@ -216,7 +224,7 @@ export class Tui {
 
   /** A sugestão à mostra: com a caixa vazia, ou enquanto o que você digita for o começo dela. */
   get proposta() {
-    if (this.menu || this.vendo || this.controle || this.editor.depois || this.anexos.length) return null;
+    if (this.menu || this.vendo || this.controle || this.editor.depois) return null;
     const { texto } = this.editor;
     const p = this.propostas[this.iProp];
     if (!texto) return p ?? null;
@@ -358,7 +366,7 @@ export class Tui {
       planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, decidir: juizDe(this.decidir),
       auto: () => this.auto,
       sinal: this.controle.signal,
-      recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poe('usuario', textoDe(r)); return r; }),
+      recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
     };
   }
 
@@ -368,14 +376,15 @@ export class Tui {
   falaComAgente(texto) {
     const { agente } = this.vendo;
     if (!['trabalhando', 'na fila', 'perguntou'].includes(agente.estado)) return this.avisa(`${agente.nome} já terminou. Esc volta para a conversa principal.`);
-    this.equipe.manda(agente.nome, texto);
+    this.equipe.manda(agente.nome, this.expande(texto));
     this.poe('usuario', texto, undefined, this.vendo);
   }
 
   /** `pedido` é texto, ou partes quando leva imagem. `time` pede ao modelo que divida o trabalho com subagentes. */
   async envia(pedido, { time = false, objetivo } = {}) {
+    if (typeof pedido === 'string') pedido = this.comColados(pedido);
     if (this.controle) { this.fila.push(pedido); this.sessao.equipe?.cutuca(); return this.pede(); }
-    this.poe('usuario', textoDe(pedido));
+    this.poePedido(pedido);
     this.objetivo = objetivo;
     const seguiu = await this.trabalha(() => this.sessao.turno(pedido, { ...this.opcoes(), time, objetivo }));
     this.objetivo = null;
@@ -391,8 +400,7 @@ export class Tui {
       if (seguiu) return this.envia(this.fila.shift());
       // Depois de parar, você decide se ainda quer.
       const resto = this.fila.splice(0);
-      this.anexos.push(...resto.flatMap((r) => (typeof r === 'string' ? [] : r.filter((p) => p.type === 'input_image'))));
-      this.editor.define([...resto.map((r) => (typeof r === 'string' ? r : r[0].text)), this.editor.texto].filter(Boolean).join('\n\n'));
+      this.editor.define([...resto.map(pedidoDe), this.editor.texto].filter(Boolean).join('\n\n'));
     } else if (seguiu) this.propoe();
     this.pede();
   }
@@ -531,16 +539,104 @@ export class Tui {
     this.atualizaEdicoes();
   }
 
-  // ponytail: só Windows; no Mac e no Linux, salve a imagem e cite o caminho com @.
-  async colaImagem() {
-    if (process.platform !== 'win32') return this.poe('aviso', 'Colar imagem só funciona no Windows. Salve o arquivo e cite o caminho com @.');
-    fs.mkdirSync(SAIDAS, { recursive: true });
-    const arq = path.join(SAIDAS, `colada-${Date.now()}.png`);
-    const comando = 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $i = [Windows.Forms.Clipboard]::GetImage(); if ($i) { $i.Save($env:NEWCODEX_IMAGEM, [Drawing.Imaging.ImageFormat]::Png) }';
-    await promisify(execFile)('powershell', ['-NoProfile', '-STA', '-Command', comando], { windowsHide: true, timeout: 20_000, env: { ...process.env, NEWCODEX_IMAGEM: arq } }).catch(() => {});
-    if (!fs.existsSync(arq)) return this.poe('aviso', 'Não há imagem na área de transferência.');
-    this.anexos.push({ type: 'input_image', image_url: `data:image/png;base64,${fs.readFileSync(arq, 'base64')}` });
+  // ---------- colar ----------
+
+  le = areaDeTransferencia; // trocável nos testes
+
+  /** O que o terminal colou. Vazio quer dizer que ele não tinha texto para colar: é a imagem copiada (Windows Terminal 1.25+, GNOME). */
+  cola(texto) {
+    if (this.visor) return;
+    if (this.menu) return this.menu.todos ? this.filtra(this.menu.filtro + texto.trim()) : this.editor.insere(texto);
+    if (!texto) return this.colaImagem();
+    const fotos = this.editor.texto.startsWith('!') ? [] : imagensNo(texto); // num !comando, o caminho é o que se quer
+    // Vários arquivos copiados no Explorer chegam só com o caminho do primeiro; os outros estão na área de transferência.
+    if (fotos.length) return this.#anexa(async () => ({ arquivos: fotos.length > 1 || /^\s*["']/.test(texto) ? fotos : await this.le().then(({ arquivos }) => (arquivos.includes(fotos[0]) ? arquivos : fotos), () => fotos) }));
+    const linhas = texto.split('\n').length;
+    if (linhas <= 8 && texto.length <= 1000) return this.editor.insere(texto);
+    const etiqueta = `[Texto ${++this.nColados} · ${linhas} linhas]`;
+    this.colados.set(etiqueta, { texto });
+    this.editor.insere(this.#solta(etiqueta));
+  }
+
+  /** Alt+V quer a imagem. Ctrl+V que chega como tecla (`textoAntes`) quer o que for: numa planilha copiada há os dois, e vale o texto. */
+  colaImagem(textoAntes = false) {
+    return this.#anexa(async () => {
+      const { arquivos, texto } = await this.le();
+      if (textoAntes && texto) return { arquivos: [], texto };
+      if (!arquivos.length) throw new Error(texto && !textoAntes ? 'O que está copiado é texto, não imagem. Use Ctrl+V.' : 'Não há imagem copiada. Copie uma (Win+Shift+S tira um recorte da tela) e cole de novo.');
+      const fotos = arquivos.filter(ehImagem);
+      return { arquivos: fotos, texto: arquivos.filter((a) => !fotos.includes(a)).map((a) => `"${a}"`).join(' ') }; // documento: entra o caminho
+    });
+  }
+
+  #solta(etiqueta) { return `${/\S$/.test(this.editor.antes) ? ' ' : ''}${etiqueta} `; }
+
+  /** Põe a etiqueta já, no cursor, e lê a imagem sem travar a tela: o que você digitar enquanto isso fica depois dela. */
+  async #anexa(busca) {
+    const etiqueta = `[Imagem ${++this.nColados}]`;
+    this.editor.insere(this.#solta(etiqueta));
+    const leitura = (async () => {
+      const erros = [];
+      const novas = [];
+      let solto = '';
+      try {
+        const { arquivos, texto = '' } = await busca();
+        solto = texto;
+        for (const a of arquivos) {
+          try {
+            const nova = novas.length ? `[Imagem ${++this.nColados}]` : etiqueta;
+            this.colados.set(nova, await preparaImagem(a));
+            novas.push(nova);
+          } catch (e) { erros.push(e.message); }
+        }
+      } catch (e) { erros.push(e.message); }
+      this.editor.troca(etiqueta, novas.join(' '));
+      if (solto) this.cola(solto);
+      if (erros.length) this.poe('aviso', erros.join('\n'));
+      if (!novas.length) return;
+      this.avisa(novas.map((n) => `${n.slice(1, -1)} ${this.colados.get(n).tamanho}`.trim()).join(' · '));
+      if (this.modelo.imagens === false) this.poe('aviso', `O ${this.modelo.slug} não vê imagens: ele vai receber só o caminho do arquivo. /modelo troca.`);
+    })();
+    this.colando.add(leitura);
     this.pede();
+    await leitura;
+    this.colando.delete(leitura);
+    this.pede();
+  }
+
+  /** O pedido como vai para o modelo: o texto com as etiquetas no lugar e, depois, o que cada uma é. */
+  comColados(texto) {
+    const partes = [];
+    for (const etiqueta of new Set(texto.match(TODAS))) {
+      const x = this.colados.get(etiqueta);
+      if (!x) continue;
+      const nota = (t) => ({ type: 'input_text', text: `Attachment ${etiqueta}: ${t}` });
+      if (x.texto !== undefined) partes.push(nota(x.texto));
+      else try { partes.push(nota(x.nota), parte(x)); } catch { this.poe('aviso', `${etiqueta} não existe mais em ${x.arquivo}; o pedido foi sem ela.`); }
+    }
+    return partes.length ? [{ type: 'input_text', text: texto }, ...partes] : texto;
+  }
+
+  /** Só texto: o conteúdo no lugar da etiqueta e, da imagem, o caminho. Para !comando, objetivo e recado a um agente. */
+  expande(texto) { return texto.replace(TODAS, (e) => { const x = this.colados.get(e); return x ? x.texto ?? `"${x.arquivo}"` : e; }); }
+
+  /** Seu pedido na conversa, com uma linha clicável para cada coisa colada. */
+  poePedido(content) {
+    this.poe('usuario', pedidoDe(content));
+    if (typeof content === 'string') return;
+    content.forEach((p, i) => {
+      const [, etiqueta, dito] = p.text?.match(NOTA) ?? [];
+      if (!etiqueta) return;
+      const arquivo = etiqueta.startsWith('[Imagem') && dito.match(/saved at (.+)$/)?.[1];
+      const imagem = content[i + 1];
+      // Conversa retomada: a etiqueta volta a valer, e a contagem segue de onde parou.
+      if (!this.colados.has(etiqueta)) this.colados.set(etiqueta, arquivo ? { arquivo, nota: dito, imagem } : { texto: dito });
+      this.nColados = Math.max(this.nColados, Number(etiqueta.match(/\d+/)[0]));
+      const [w, h] = arquivo ? dito.match(/^(\d+)x(\d+)/)?.slice(1) ?? [] : [];
+      const b = this.novaAcao(`${etiqueta.slice(1, -1).split(' · ')[0]}${w ? ` · ${w}×${h}` : ''}`, { name: 'colado', call_id: `colado-${this.blocos.length}` }, arquivo ? { imagem: arquivo } : undefined);
+      this.fecha(b, arquivo ? '' : dito, 'ok');
+      b.ms = undefined;
+    });
   }
 
   /** Abre um menu e espera você decidir. O que você escrevia fica guardado: não pode virar resposta. `le` traduz um texto livre. */
@@ -787,7 +883,7 @@ export class Tui {
         if (!texto) return this.poe(continua ? 'aviso' : 'info', continua ? 'Não há objetivo interrompido nesta conversa.' : 'Diga o que precisa estar pronto e, se quiser, o prazo: /objetivo 3h migrar os testes de src/ para node:test, todos passando.');
         const vai = () => {
           if (this.planejando) this.alternaPlano(false);
-          return this.envia(continua ? 'Continue o objetivo de onde parou. Confira antes o estado atual dos arquivos.' : texto, { objetivo: { texto, ms } });
+          return this.envia(continua ? 'Continue o objetivo de onde parou. Confira antes o estado atual dos arquivos.' : texto, { objetivo: { texto: this.expande(texto), ms } });
         };
         if (this.auto) return vai();
         return escolhe('Você vai estar por perto para aprovar cada ação?', [
@@ -855,7 +951,7 @@ export class Tui {
       case '/iniciar': return this.envia(INICIAR);
       case '/imagem': return this.colaImagem();
       case '/ver': {
-        const arq = arg.replace(/^@?["']?|["']$/g, '');
+        const arq = this.expande(arg).trim().replace(/^@?["']?|["']$/g, '');
         this.topo = null;
         if (!ehImagem(arq) || !fs.existsSync(arq)) return this.poe('erro', arq ? `Não achei uma imagem em ${arq}.` : 'Diga qual: /ver logo.png. O @ completa o caminho.');
         const b = this.novaAcao(`ler ${arq}`, { name: 'read_file', call_id: `ver-${Date.now()}` }, { imagem: arq, aberto: true }); // foi você que quis ver
@@ -904,7 +1000,7 @@ export class Tui {
         if (arg) return niveis.includes(arg) ? troca({ esforco: arg }) : this.poe('erro', `Este modelo aceita: ${niveis.join(', ')}`);
         return escolhe('Esforço de raciocínio', [{ rotulo: `padrão (${this.modelo.padrao})`, detalhe: 'sugerido para programar com este modelo', valor: undefined }, ...niveis.map((n) => ({ rotulo: n, valor: n }))], niveis.indexOf(this.esforco) + 1, (esforco) => troca({ esforco }));
       }
-      case '/novo': return parado() && this.troca(new Sessao());
+      case '/novo': return parado() && this.troca(new Sessao({ extras: this.extras }));
       case '/retomar': {
         if (!parado()) return;
         const s = Sessao.lista().filter((x) => x.id !== this.sessao.id).slice(0, 30);
@@ -986,7 +1082,8 @@ export class Tui {
       if (this.cores === 'auto') this.usaTema(this.fundoClaro);
       return;
     }
-    if (e.cola !== undefined) { if (!this.visor) this.editor.insere(e.cola); return; }
+    if (e.cola !== undefined) return this.cola(e.cola);
+    if (e.texto?.length > 4 && imagensNo(e.texto).length) return this.cola(e.texto); // arquivo arrastado num terminal que não marca colagem
     const t = e.tecla;
     if (t === 'ctrl+c') {
       if (this.controle) return this.controle.abort();
@@ -1008,7 +1105,7 @@ export class Tui {
     }
     if (t === 'ctrl+e' || t === 'f2') { if (this.visor) this.visor = null; else this.abreEdicoes(); return; }
     if (t === 'f1') return this.comando('/ajuda');
-    if (t === 'alt+v') return this.colaImagem();
+    if ((t === 'alt+v' || t === 'ctrl+v') && !this.visor && !this.menu) return void this.colaImagem(t === 'ctrl+v');
     if (this.visor) {
       if (t === 'esc' || e.texto === 'q') this.visor = null;
       else if (t === 'cima') this.rola(-1);
@@ -1032,19 +1129,16 @@ export class Tui {
     if (t === 'shift+tab') return this.alternaPlano();
     if (t === 'esc') { if (this.vendo) return Object.assign(this, { vendo: null, topo: null }); if (this.controle) this.controle.abort(); else this.esqueceProposta(); return; }
     if (t === 'enter') {
+      if (this.colando.size) return void Promise.all(this.colando).then(() => { this.evento(e); this.pede(); }); // a imagem ainda está chegando: envia quando chegar
       const texto = this.editor.envia();
       this.iSug = 0;
       if (this.vendo && texto && !texto.startsWith('/')) return this.falaComAgente(texto);
       if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(objetivo|time|plano)\s/.test(texto))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
-      if (/^!\s*\S/.test(texto)) return this.roda(texto.slice(1).trim());
-      if (!texto && !this.anexos.length) return;
-      return this.envia(this.anexos.length ? [{ type: 'input_text', text: texto || 'Veja a imagem.' }, ...this.anexos.splice(0)] : texto);
+      if (/^!\s*\S/.test(texto)) return this.roda(this.expande(texto.slice(1).trim()));
+      return texto ? this.envia(texto) : undefined;
     }
-    if (t === 'volta' && !this.editor.texto && this.anexos.length) return void this.anexos.pop();
     if (t === 'cima' && !this.editor.texto && this.fila.length) { // tira da fila para corrigir
-      const r = this.fila.pop();
-      if (typeof r !== 'string') this.anexos.push(...r.filter((p) => p.type === 'input_image'));
-      return this.editor.define(typeof r === 'string' ? r : r[0].text);
+      return this.editor.define(pedidoDe(this.fila.pop()));
     }
     if (e.texto) { this.editor.insere(e.texto); this.iSug = 0; } else this.editor.tecla(t);
   }
@@ -1243,7 +1337,7 @@ export class Tui {
     const linhas = [
       [['◆ NewCodex', `${COR.forte};${COR.acento}`]], [],
       [['Diga o que você quer fazer neste projeto.', '']], [],
-      ...[['/', 'comandos'], ['Ctrl+E', 'edições de arquivos'], ['Clique', 'ver o conteúdo de uma ação'], ['Arraste', 'copiar o texto'], ['F1', 'todas as teclas']].map(([t, d]) => [[t.padEnd(14), COR.acento], [d, COR.fraco]]),
+      ...[['/', 'comandos'], ['Ctrl+E', 'edições de arquivos'], ['Clique', 'ver o conteúdo de uma ação'], ['Arraste', 'copiar o texto'], ['Ctrl+V', 'colar texto ou imagem'],['F1', 'todas as teclas']].map(([t, d]) => [[t.padEnd(14), COR.acento], [d, COR.fraco]]),
     ];
     const cima = Math.max(0, Math.floor((altura - linhas.length) / 2));
     const lado = ' '.repeat(Math.max(1, Math.floor((L - 42) / 2)));
@@ -1307,7 +1401,8 @@ export class Tui {
     const w = L - larguraLinha(direita);
     if (direita.length) this.cliques.push({ y: this.y0 + this.altura, de: w, ate: L, faz: () => { this.topo = null; } });
     let esquerda = [];
-    if (this.recado?.ate > Date.now()) esquerda = [[` ${this.recado.texto}`, COR.ok]];
+    if (this.colando.size) esquerda = [[' Lendo a imagem…', COR.fraco]];
+    else if (this.recado?.ate > Date.now()) esquerda = [[` ${this.recado.texto}`, COR.ok]];
     else if (this.controle) {
       const resto = ` ${tempo(Math.floor((Date.now() - this.inicio) / 1000) * 1000).replace(',0', '')} · Esc interrompe`;
       esquerda = [[` ${GIRO[Math.floor(Date.now() / 100) % GIRO.length]} `, COR.acento], [encurta(this.#agora(), Math.max(8, w - 5 - largura(resto))), ''], [resto, COR.fraco]];
@@ -1320,7 +1415,7 @@ export class Tui {
     const dica = '  ↑ para corrigir ';
     return this.fila.slice(-3).map((r, i, t) => {
       const ultima = i === t.length - 1;
-      const texto = encurta(textoDe(r).replace(/\s+/g, ' '), L - 14 - largura(dica));
+      const texto = encurta(pedidoDe(r).replace(/\s+/g, ' '), L - 14 - largura(dica));
       return pinta([['  na fila  ', COR.aviso], [texto, COR.fraco], [ultima ? dica : '', COR.borda]], L);
     });
   }
@@ -1347,16 +1442,16 @@ export class Tui {
     const cor = this.menu?.responde ? this.menu.cor : this.planejando ? COR.ok : this.auto ? COR.aviso : this.controle ? COR.borda : COR.acento;
     const d = this.editor.desenho(L - 6, altura);
     const dica = this.menu?.responde ? 'Escolha acima, ou escreva sua resposta' : this.vendo ? `Escreva para ${this.vendo.agente.nome}` : this.controle ? 'Escreva um recado; o agente lê no próximo passo' : 'Peça uma mudança, @arquivo, !comando ou / para comandos';
-    const n = this.anexos.length;
     const prazo = this.objetivo?.ms ? ` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
-    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático', n && `${n} ${n === 1 ? 'imagem' : 'imagens'}`].filter(Boolean).map((t) => ` ${t} `).join('·');
+    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático'].filter(Boolean).map((t) => ` ${t} `).join('·');
     const p = this.proposta;
     const total = this.propostas.length;
     let tab = p ? ` Tab aceita${!this.editor.texto && total > 1 ? ` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';
     if (largura(rotulo) + largura(tab) > L - 6) tab = '';
     const linhas = [pinta([['╭─', cor], [rotulo, `${COR.forte};${cor}`], ['─'.repeat(L - 4 - largura(rotulo) - largura(tab)), cor], [tab, COR.fraco], ['─╮', cor]], L)];
     d.linhas.forEach((l, i) => {
-      let spans = this.editor.texto ? [[l, '']] : [[encurta(dica, L - 6), COR.borda]];
+      // Etiqueta que vale fica colorida; a que você escreveu à mão, sem nada por trás, não.
+      let spans = this.editor.texto ? l.split(new RegExp(`(${ETIQUETA.source})`)).map((t) => [t, this.colados.has(t) || (this.colando.size && ETIQUETA.test(t)) ? COR.acento : '']) : [[encurta(dica, L - 6), COR.borda]];
       const cabe = L - 6 - (this.editor.texto ? largura(l) : 0);
       if (p && d.linhas.length === 1 && cabe > 1) spans = [[this.editor.texto, ''], [encurta(p.slice(this.editor.texto.length), cabe), `3;${COR.fraco}`]];
       linhas.push(pinta([['│ ', cor], [i ? '  ' : '› ', cor]]) + pinta(spans, L - 6) + pinta([[' │', cor]]));

@@ -1,5 +1,10 @@
 // Teclado e mouse: transforma o que o terminal manda em eventos, e guarda o texto que está sendo escrito.
+import { ETIQUETA } from '../ferramentas/colar.mjs';
 import { fatia, grafemas, largura } from './texto.mjs';
+
+// Etiqueta de algo colado se comporta como uma letra só: o cursor não entra nela e apagar leva inteira.
+const [ETIQUETA_FIM, ETIQUETA_COMECO] = [new RegExp(`${ETIQUETA.source}$`), new RegExp(`^${ETIQUETA.source}`)];
+const [PALAVRA_ANTES, PALAVRA_DEPOIS] = [new RegExp(`(?:${ETIQUETA.source}|\\S*)\\s*$`), new RegExp(`^\\s*(?:${ETIQUETA.source}|\\S*)`)];
 
 const LETRAS = { A: 'cima', B: 'baixo', C: 'direita', D: 'esquerda', H: 'inicio', F: 'fim', Z: 'shift+tab', P: 'f1', Q: 'f2' };
 const NUMEROS = { 1: 'inicio', 3: 'apaga', 4: 'fim', 5: 'pgcima', 6: 'pgbaixo', 7: 'inicio', 8: 'fim', 12: 'f2' };
@@ -95,6 +100,16 @@ export class Editor {
   get texto() { return this.antes + this.depois; }
   define(t) { this.antes = t; this.depois = ''; }
   insere(t) { this.antes += t; }
+  /** Troca um trecho onde ele estiver, sem mover o cursor; trocar por nada leva junto o espaço depois dele. */
+  troca(de, para) {
+    for (const lado of ['antes', 'depois']) {
+      const i = this[lado].indexOf(de);
+      if (i < 0) continue;
+      const fim = i + de.length;
+      this[lado] = this[lado].slice(0, i) + para + this[lado].slice(!para && this[lado][fim] === ' ' ? fim + 1 : fim);
+      return;
+    }
+  }
 
   /** Esvazia e devolve o texto, guardando-o para a seta para cima. */
   envia() {
@@ -129,9 +144,9 @@ export class Editor {
 
   /** Trata uma tecla de edição; devolve false se não é com ele. */
   tecla(t) {
-    const grafemaFinal = () => grafemas(this.antes).at(-1) ?? '';
-    const grafemaInicial = () => grafemas(this.depois)[0] ?? '';
-    const palavraAntes = /\S*\s*$/, palavraDepois = /^\s*\S*/;
+    const grafemaFinal = () => this.antes.match(ETIQUETA_FIM)?.[0] ?? grafemas(this.antes).at(-1) ?? '';
+    const grafemaInicial = () => this.depois.match(ETIQUETA_COMECO)?.[0] ?? grafemas(this.depois)[0] ?? '';
+    const [palavraAntes, palavraDepois] = [PALAVRA_ANTES, PALAVRA_DEPOIS];
     switch (t) {
       case 'quebra': this.insere('\n'); break;
       case 'volta': this.antes = this.antes.slice(0, this.antes.length - grafemaFinal().length); break;

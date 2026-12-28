@@ -92,11 +92,11 @@ test('todo quadro ocupa a tela exata em qualquer tamanho e estado', () => {
     t.edicoes = [{ path: 'src/um/caminho/bem/comprido/mesmo/arquivo.mjs', tipo: 'M', mais: 12, menos: 3 }, { path: 'img.png', tipo: 'A', mais: null, menos: null }];
     t.plano = [{ step: 'passo com um texto que precisa quebrar em mais linhas', status: 'in_progress' }, { step: 'b', status: 'completed' }];
     Object.assign(t.sessao, { contexto: 500, gasto: { entrada: 400, cache: 100 } });
-    t.anexos = [{}]; t.arquivos = ['src/a.mjs', 'x/日本.txt']; t.rapido = true;
+    t.colados.set('[Imagem 1]', {}); t.arquivos = ['src/a.mjs', 'x/日本.txt']; t.rapido = true;
     t.controle = new AbortController(); t.inicio = Date.now();
     t.ve();
     t.controle = null;
-    t.editor.insere('/'); t.ve(); t.editor.define('veja @'); t.ve(); t.editor.define('x\n'.repeat(20)); t.ve();
+    t.editor.insere('/'); t.ve(); t.editor.define('veja @'); t.ve(); t.editor.define('x\n'.repeat(20)); t.ve(); t.editor.define('compare a [Imagem 1] com 日本 e [Imagem 2] '.repeat(3)); t.ve();
     t.tudoAberto = true; t.ve();
     t.visor = { path: 'img.png', topo: 0, linhas: leDiff('@@ -1 +1 @@\n-a\n+b') }; t.ve();
   }
@@ -230,12 +230,13 @@ test('@ completa arquivo pelo nome, recado e imagem entram no pedido', async () 
     t.evento({ texto: 'use tabs' }); t.evento({ tecla: 'enter' });
     recados = o.recados();
   };
-  t.anexos = [{ type: 'input_image', image_url: 'data:x' }];
+  t.colados.set('[Imagem 1]', { arquivo: 'x.png', nota: 'saved at x.png', imagem: { type: 'input_image', image_url: 'data:x' } });
+  t.editor.insere('[Imagem 1]');
   t.evento({ tecla: 'enter' });
   await dorme(5);
-  assert.deepEqual(recebido.map((p) => p.type), ['input_text', 'input_image']);
+  assert.deepEqual(recebido.map((p) => p.type), ['input_text', 'input_text', 'input_image']);
   assert.deepEqual(recados, ['use tabs']);
-  assert.deepEqual([t.anexos.length, t.fila.length], [0, 0]);
+  assert.equal(t.fila.length, 0);
   assert.match(t.ve(), /veja src\/tela\.mjs[\s\S]*use tabs/);
 });
 
