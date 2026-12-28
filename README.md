@@ -1,8 +1,8 @@
 # NewCodex
 
-Agente de código no terminal que usa a sua assinatura do ChatGPT.
+Agente de código no terminal que usa a sua assinatura do ChatGPT e, se você quiser, os modelos do OpenRouter.
 
-*A terminal coding agent that runs on your ChatGPT plan: MCP, skills, sub-agents, plan mode, hours-long goals, inline images. Interface in Brazilian Portuguese.*
+*A terminal coding agent that runs on your ChatGPT plan or on OpenRouter models: MCP, skills, sub-agents, plan mode, hours-long goals, inline images. Interface in Brazilian Portuguese.*
 
 ![A tela do NewCodex: arquivo criado, código colorido, plano e sugestão do próximo pedido](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
 
@@ -21,6 +21,7 @@ newcodex                       # conversa (no primeiro uso abre o login do ChatG
 newcodex resume                # continua a última conversa desta pasta
 newcodex exec "pedido"         # faz um pedido e sai; aceita texto por pipe
 newcodex --auto                # só pergunta em ação destrutiva ou fora do projeto
+newcodex openrouter login      # conecta o OpenRouter
 newcodex --ajuda               # todas as opções
 ```
 
@@ -89,6 +90,29 @@ Shift+Tab (ou `/plano`, ou `newcodex --plano`) liga o modo plano: o agente lê o
 `/duplo high low` usa esforço alto para planejar e baixo para implementar. Também aceita modelos: `/duplo gpt-6.3-astra:high gpt-6-luna:low`. `/duplo off` volta a um só.
 
 No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando que não seja claramente de leitura pergunta, mesmo com o automático ligado.
+
+## OpenRouter
+
+`/openrouter` (ou `newcodex openrouter login`) abre o [login oficial](https://openrouter.ai/docs/guides/overview/auth/oauth) no navegador. Você autoriza, e o NewCodex recebe uma chave da sua conta, sem ver a sua senha. Na página dá para pôr um limite de gasto e uma validade. Por SSH, `newcodex openrouter login --codigo` mostra o endereço e pede o código que a página der.
+
+Os cerca de 300 modelos de lá que aceitam ferramentas entram em `/modelo`, com o preço; digite para filtrar (`claude 5`, `grátis`). Dá para usar só o OpenRouter, sem ChatGPT, trocar de um para o outro no meio da conversa e misturar os dois no `/duplo`. O rodapé e o `/status` mostram quanto já custou. Ali cada chamada gasta os seus créditos, inclusive a sugestão do próximo pedido (`/sugestoes` desliga; em modelo grátis ela já não roda) e a busca na web.
+
+Fora da OpenAI não há resumo nativo na compactação: o próprio modelo escreve o dele, junto da ficha exata. O raciocínio cifrado de um modelo não passa para outro; o resto da conversa passa.
+
+### Quem aprova os comandos
+
+Com o OpenRouter conectado, um [modelo de decisão](https://openrouter.ai/docs/guides/features/decisions) julga os comandos de shell. Não é um modelo que conversa: ele responde só com probabilidades, em cerca de 0,3 segundo e por uma fração de centavo. São duas perguntas, da [receita oficial](https://openrouter.ai/docs/cookbook/coding-agents/auto-approve-permission-prompts-with-jev): dá para desfazer? Faz parte do que você pediu?
+
+| Situação | O que acontece |
+| --- | --- |
+| Comando que pediria aprovação | Com 90% ou mais na primeira e 80% na segunda, roda sem perguntar. Senão, pergunta a você, com as notas à vista |
+| Modo automático | Ele não aprova nada. Só chama você quando o comando não tem volta **e** foge do pedido |
+| `rm`, `git push`, publicação, deploy, rede, credencial, caminho fora do projeto, código embutido (`node -e`, `$(...)`) | Nunca é aprovado por modelo, seja qual for a nota. Essa lista fixa é a barreira; a nota não é |
+| Modo plano, ou modelo de decisão fora do ar | Tudo como antes: você decide |
+
+Script do `package.json` é lido antes: `npm run envia` conta como o que ele de fato roda. `make` e `.sh` são julgados pelo nome. A aprovação vale para aquela vez; nada vira regra.
+
+O padrão é o Jev, na versão mais nova. `/decisoes` troca por outro (há gratuitos) ou desliga. Para julgar, o comando e os seus três últimos pedidos vão para o OpenRouter, mesmo quando o modelo da conversa é o do ChatGPT. O que parece senha ou chave não é enviado.
 
 ## Trabalho de horas
 
@@ -176,7 +200,9 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 | Arquivo | Papel |
 | --- | --- |
 | `auth.mjs` | login, renovação do token e logout |
-| `rede.mjs` | Responses API por WebSocket ou HTTP, e catálogo de modelos |
+| `rede.mjs` | Responses API da OpenAI por WebSocket ou HTTP, e catálogo de modelos |
+| `openrouter.mjs` | login, catálogo e chamadas do OpenRouter, e a tradução da conversa entre os dois |
+| `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
 | `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
 | `compacta.mjs` | ficha exata, transcrição e estimativa de tokens |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente MCP, login OAuth, configuração e aprovação |

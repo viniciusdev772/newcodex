@@ -33,6 +33,7 @@ function campo(bruto, nome) {
 
 /** { alvo, conteudo } do que já chegou. */
 export function parcial(nome, bruto) {
+  if (nome === 'apply_patch' && bruto.startsWith('{')) bruto = campo(bruto, 'patch'); // pelo OpenRouter ele chega como argumento
   if (nome === 'apply_patch') return { alvo: [...bruto.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)\n/gm)].map((m) => m[1]).join(', '), conteudo: bruto };
   return {
     alvo: ['path', 'from', 'command', 'pattern', 'glob'].map((c) => campo(bruto, c)).find(Boolean) ?? '',
@@ -117,7 +118,7 @@ function acao(b, max, aberto, quadro) {
   // Quem vai aprovar precisa ver tudo, sem corte e sem clicar.
   const inteiro = aberto || b.estado === 'pergunta';
   const temMais = vivo || corpo.length || b.saida || b.imagem;
-  const resumo = [['  ', ''], ...resumoDaAcao(b, corpo, le), ...(temMais && b.estado !== 'pergunta' ? [[aberto ? '  ▾' : '  ▸', COR.borda]] : [])];
+  const resumo = [['  ', ''], ...(b.decisao?.aprova ? [[`${b.decisao.nome} aprovou `, COR.fraco]] : []), ...resumoDaAcao(b, corpo, le), ...(temMais && b.estado !== 'pergunta' ? [[aberto ? '  ▾' : '  ▸', COR.borda]] : [])];
   const cabe = Math.max(8, max - 2 - larguraLinha(resumo));
   const t = titulo(b);
   const linhas = (inteiro ? fatia(t, cabe) : [encurta(t, cabe)])
@@ -141,6 +142,7 @@ function acao(b, max, aberto, quadro) {
     [['    ', ''], [i ? ' '.repeat(casas) : String(n).padStart(casas), COR.borda], [i ? ' ┊ ' : ultimaMarca, COR.borda], ...p], { pre: 4 + casas + 3, ...(i && { junta: '' }) })));
   const colorido = (ls, lingua) => realca(ls.map(soTexto).join('\n'), lingua) ?? ls;
 
+  if (b.decisao) solta(b.decisao.frase, b.decisao.aprova ? COR.fraco : COR.aviso);
   if (vivo) { // clicou enquanto ele escreve: mostra o fim do que já chegou
     const { alvo: arq, conteudo } = parcial(b.nome, b.rascunho);
     const ls = conteudo.split('\n');

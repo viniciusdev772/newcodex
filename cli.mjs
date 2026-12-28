@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Ponto de entrada: argumentos, login e o modo exec. A conversa em tela cheia fica em tui.mjs.
+import { createInterface } from 'node:readline/promises';
 import { text as leTudo } from 'node:stream/consumers';
 import { parseArgs, styleText } from 'node:util';
 import path from 'node:path';
@@ -11,7 +12,9 @@ import { conecta } from './mcp.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp-config.mjs';
 import { abreNavegador, autorizador } from './mcp-login.mjs';
 import { memoria } from './memoria.mjs';
+import { JUIZ, juizDe } from './decide.mjs';
 import { comPrazo } from './objetivo.mjs';
+import * as openrouter from './openrouter.mjs';
 import { modelos } from './rede.mjs';
 import { descobre } from './skills.mjs';
 import { Tui } from './tui.mjs';
@@ -25,6 +28,7 @@ const AJUDA = `Uso:
   newcodex mcp                 servidores MCP: list, add, remove, login, logout, import
   newcodex login [--nova]      entra com o ChatGPT (--nova: outra conta)
   newcodex logout              sai da conta
+  newcodex openrouter          gasto da chave; login [--codigo] conecta (--codigo: sem navegador aqui), logout sai
 
 Opções:
   -a, --auto            não pergunta, salvo ação destrutiva ou fora do projeto
@@ -49,6 +53,7 @@ const { values: op, positionals } = parseArgs({
     rapido: { type: 'boolean', short: 'r' },
     pasta: { type: 'string', short: 'C' },
     nova: { type: 'boolean', default: false },
+    codigo: { type: 'boolean', default: false },
     ajuda: { type: 'boolean', short: 'h' },
     help: { type: 'boolean' },
     versao: { type: 'boolean', short: 'v' },
@@ -94,6 +99,7 @@ const ui = {
     for (const l of linhas.slice(-8)) linha(`  ${l.slice(0, 200)}`, nome === 'erro' ? 'red' : 'dim');
   },
   uso() {},
+  decidiu(_, d) { linha(`  ${d.frase}${d.aprova ? ' · aprovado' : d.barra ? ' · barrado' : ''}`, 'dim'); },
   aprova: async (_, perigo) => (perigo ? 'non-interactive session: destructive or out-of-project actions are blocked. Use a safer way or report it.'
     : 'non-interactive session; this needs the --auto flag.'),
   // Do time sai uma linha por ação; o texto de cada agente vai para o líder, que responde no fim.
@@ -128,8 +134,10 @@ function centralMcp(gancho, avisa) {
 
 async function escolheModelo(avisa) {
   const config = leJson(CONFIG);
-  const lista = await modelos().catch((e) => { avisa(`não consegui listar os modelos: ${e.message}`); return []; });
+  const falhou = (e) => { avisa(`não consegui listar os modelos: ${e.message}`); return []; };
+  const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], openrouter.modelosDeLa().catch(falhou)])).flat();
   const slug = op.modelo ?? config.modelo;
+  if (openrouter.deLa(op.modelo) && !openrouter.chave()) throw new Error(`${op.modelo} é do OpenRouter. Conecte com "newcodex openrouter login".`);
   const modelo = lista.find((m) => m.slug === slug) ?? (op.modelo || !lista.length ? slug && { slug, esforcos: [] } : lista[0]);
   if (!modelo) throw new Error('Nenhum modelo disponível para esta conta.');
   const esforco = op.esforco ?? config.esforco;
@@ -139,7 +147,7 @@ async function escolheModelo(avisa) {
   return {
     lista, modelo, esforco: op.esforco || modelo.esforcos.includes(esforco) ? esforco : undefined,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
-    planejando: op.plano, agentes: config.agentes, desativadas: config.skillsDesligadas,
+    decidir: config.decidir, planejando: op.plano, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, memoria: config.memoria === false ? null : memoria() },
     rapido: op.rapido ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, detalhes: config.detalhes, sugerir: config.sugerir,
   };
@@ -148,7 +156,7 @@ async function escolheModelo(avisa) {
 async function exec(pedido) {
   if (!pedido || pedido === '-') pedido = await leTudo(process.stdin);
   if (!pedido.trim()) throw new Error('Faltou o pedido. Ex.: newcodex exec "explique este projeto"');
-  if (!conta().refresh_token) throw new Error('Você não está conectado. Rode "newcodex login".');
+  if (!conta().refresh_token && !openrouter.chave()) throw new Error('Você não está conectado. Rode "newcodex login" (ChatGPT) ou "newcodex openrouter login".');
   const controle = new AbortController();
   process.on('SIGINT', () => controle.abort());
   const escolha = await escolheModelo(ui.aviso);
@@ -160,7 +168,7 @@ async function exec(pedido) {
   const objetivo = op.objetivo ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   try {
-    await sessao.turno(pedido, { ...escolha, objetivo, mcp, ui, auto: () => op.auto, sinal: controle.signal });
+    await sessao.turno(pedido, { ...escolha, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, auto: () => op.auto, sinal: controle.signal });
   } finally {
     sessao.fecha(); // conexão ou servidor MCP aberto não deixaria o programa terminar
     mcp.fecha();
@@ -169,12 +177,28 @@ async function exec(pedido) {
   if (v) linha(`\n· conferência: ${{ done: 'objetivo cumprido', blocked: 'depende de você', prazo: 'o prazo acabou', missing: 'ficou faltando' }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
   if (v && v.estado !== 'done') process.exitCode = 2; // para um script saber que não terminou
   const g = sessao.gasto;
-  linha(`\n· ${g.pedidos} chamadas, ${g.entrada} tokens enviados (${g.entrada - g.cache} fora do cache), ${g.saida} gerados`, 'dim');
+  linha(`\n· ${g.pedidos} chamadas, ${g.entrada} tokens enviados (${g.entrada - g.cache} fora do cache), ${g.saida} gerados${g.dolares ? `, ${openrouter.dolar(g.dolares)} no OpenRouter` : ''}`, 'dim');
   process.stdout.write(`${semCitacao(final).trim()}\n`);
 }
 
+/** newcodex openrouter [login|logout] */
+async function comandoOpenRouter(acao) {
+  if (acao === 'login') {
+    const pedeCodigo = async (url) => {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      try { return await rl.question(`Abra este endereço em qualquer navegador e autorize:\n${url}\n\nCódigo que a página mostrar: `); } finally { rl.close(); }
+    };
+    await openrouter.entra({ avisa: console.log, ...(op.codigo && { pedeCodigo }) });
+    return console.log(`OpenRouter conectado. Os modelos de lá estão em /modelo, e o ${JUIZ} passa a julgar os comandos de shell (/decisoes muda).\nLimite e revogação: ${openrouter.paginas().ajustes}`);
+  }
+  if (!openrouter.chave()) return console.log('OpenRouter não conectado. Rode "newcodex openrouter login".');
+  if (acao === 'logout') return console.log(`Chave apagada deste computador. Para revogar de vez, apague-a também em ${openrouter.sai()}`);
+  if (acao) throw new Error(`Não conheço "openrouter ${acao}". Use login, logout ou nada, para ver o gasto.`);
+  console.log(openrouter.resumoDoGasto(await openrouter.situacao()));
+}
+
 async function conversa(primeiro, retomar, avisos) {
-  if (!conta().refresh_token) {
+  if (!conta().refresh_token && !openrouter.chave()) {
     const email = await login({ nova: op.nova });
     console.log(`Conectado como ${email}. Você está usando o seu plano do ChatGPT.\nGerencie o uso em https://chatgpt.com/settings/usage`);
   }
@@ -195,7 +219,7 @@ async function principal() {
   const [cmd, ...resto] = positionals;
   const avisos = [];
   // Só ao abrir a conversa: um script com `exec` não pode mudar de versão no meio. E antes do chdir, que a versão nova refaz.
-  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'mcp', 'exec'].includes(cmd)) {
+  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'mcp', 'exec'].includes(cmd)) {
     const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
   }
@@ -206,6 +230,7 @@ async function principal() {
     return console.log(await logout() ? 'Você saiu da conta.'
       : 'Você saiu neste computador, mas a OpenAI não confirmou a revogação. Desconecte o app nas configurações do ChatGPT.');
   }
+  if (cmd === 'openrouter') return comandoOpenRouter(resto[0]);
   if (cmd === 'mcp') {
     return comandoMcp(cru.slice(1), {
       le: () => leJson(CONFIG).mcp, grava: (mcp) => gravaJson(CONFIG, { ...leJson(CONFIG), mcp }), autoriza: autorizador({ avisa: console.log }), escreve: console.log,

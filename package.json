@@ -1,7 +1,7 @@
 {
   "name": "newcodex",
-  "version": "0.5.0",
-  "description": "Agente de código no terminal que usa a sua assinatura do ChatGPT",
+  "version": "0.6.0",
+  "description": "Agente de código no terminal que usa a sua assinatura do ChatGPT ou os modelos do OpenRouter",
   "keywords": [
     "ai",
     "agent",
@@ -11,6 +11,7 @@
     "terminal",
     "chatgpt",
     "codex",
+    "openrouter",
     "mcp",
     "skills"
   ],

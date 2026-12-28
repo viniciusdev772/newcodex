@@ -102,6 +102,43 @@ test('todo quadro ocupa a tela exata em qualquer tamanho e estado', () => {
   }
 });
 
+test('lista comprida de modelos: digitar filtra, apagar volta, e nada encontrado não quebra', async () => {
+  const t = monta(110, 30);
+  t.lista = [...t.lista, ...Array.from({ length: 400 }, (_, i) => ({ slug: `autor${i % 7}/modelo-${i}`, esforcos: [], contexto: 1e6, preco: 'US$ 1 / 2 por milhão' }))];
+  await t.comando('/modelo');
+  for (const c of 'autor3 -45') t.evento({ texto: c });
+  assert.match(t.ve(), /Modelo: autor3 -45/);
+  assert.match(t.quadro.join('\n'), /autor3\/modelo-45 .*US\$ 1 \/ 2 por milhão · contexto de 1,0 mi/);
+  t.evento({ texto: 'zzz' });
+  assert.match(t.ve(), /nada com esse nome/);
+  t.evento({ tecla: 'enter' }); t.evento({ tecla: 'baixo' });
+  assert.equal(t.modelo.slug, 'm1');
+  for (let i = 0; i < 3; i++) t.evento({ tecla: 'volta' });
+  t.evento({ tecla: 'volta' }); t.evento({ tecla: 'volta' }); t.evento({ tecla: 'volta' }); t.evento({ texto: 'modelo-45' });
+  t.evento({ tecla: 'enter' }); await dorme(1);
+  assert.equal(t.modelo.slug, 'autor3/modelo-45');
+  assert.match(t.ve(), /OpenRouter US\$ 0,00/);
+  await t.comando('/modelo m2');
+  assert.equal(t.modelo.slug, 'm2');
+  await t.comando('/modelo nenhum-assim');
+  assert.match(t.ve(), /Modelo desconhecido: nenhum-assim/);
+});
+
+test('decisão no shell: marca de quem aprovou no resumo, notas só ao abrir, e motivo na pergunta', async () => {
+  const t = monta(110, 30);
+  t.controle = new AbortController(); t.inicio = Date.now();
+  const d = { nome: 'jev', aprova: true, frase: 'jev: dá para desfazer 95% · faz parte do pedido 93%' };
+  t.ui.ferramenta('$ npm test', false, chamada('shell')); t.ui.decidiu(chamada('shell'), d); t.ui.resultado('shell', 'ok\n[exit code 0]', chamada('shell'));
+  assert.match(t.ve(), /npm test +jev aprovou/);
+  assert.doesNotMatch(t.quadro.join('\n'), /desfazer 95%/);
+  clica(t, 5, linhaDe(t, 'npm test'));
+  assert.match(t.ve(), /desfazer 95%/);
+  t.ui.ferramenta('$ npx wrangler deploy', true, chamada('shell', '2')); t.ui.decidiu(chamada('shell', '2'), { ...d, aprova: false, barra: true });
+  t.ui.aprova(t.controle.signal, false, chamada('shell', '2')).catch(() => {});
+  assert.match(t.ve(), /O jev acha que isto não tem volta e foge do pedido\. Permitir\?/);
+  t.controle.abort();
+});
+
 test('rolagem: fica parada enquanto chega texto e volta a acompanhar no fim', () => {
   const t = monta(80, 20);
   for (let i = 0; i < 40; i++) t.poe('texto', `linha ${i}`);

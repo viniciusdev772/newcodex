@@ -149,13 +149,13 @@ async function descobre(url, desafio, publico, config, sinal) {
 }
 
 /** Ouve em 127.0.0.1 a volta do navegador. */
-async function escuta(porta) {
+export async function escuta(porta) {
   const srv = createServer();
   await new Promise((ok, erro) => srv.once('error', erro).listen(porta, '127.0.0.1', ok));
   return srv;
 }
 
-function retorno(srv, state, meta, sinal) {
+export function retorno(srv, state, meta, sinal) {
   return new Promise((ok, erro) => {
     const desiste = () => erro(new Error(sinal.reason?.name === 'TimeoutError' ? 'O login expirou.' : 'Login interrompido.'));
     if (sinal.aborted) return desiste();

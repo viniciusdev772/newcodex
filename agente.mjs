@@ -4,7 +4,8 @@ import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PASTA } from './auth.mjs';
-import { Registro, estima, textoDe, transcreve } from './compacta.mjs';
+import { RESUMIR, Registro, estima, textoDe, transcreve } from './compacta.mjs';
+import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
 import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, resume, validaArgs } from './ferramentas.mjs';
 import { Fotos } from './fotos.mjs';
@@ -12,6 +13,7 @@ import { Vigia, ambiente, pedeMemoria, regrasDeSubpasta, regrasDoProjeto } from 
 import { FERRAMENTAS_IMAGEM } from './imagem.mjs';
 import { FERRAMENTAS_MEMORIA } from './memoria.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
+import { deLa, pede } from './openrouter.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { Fio, erroDaResposta } from './rede.mjs';
@@ -58,6 +60,8 @@ const saidaDe = (c, output) => ({ type: `${c.type}_output`, call_id: c.call_id, 
 const aviso = (content) => ({ type: 'message', role: 'developer', content });
 const NEGADO = 'The user denied this action.';
 const INTERROMPIDO = 'Interrupted by the user before finishing.';
+/** Eventos de uma resposta, da OpenAI ou do OpenRouter, conforme o modelo. */
+const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (deLa(modelo.slug) ? pede(corpo, [...historico, ...extra], sinal, modelo) : fio.pede(corpo, historico, extra, sinal));
 
 export class Sessao {
   /**
@@ -80,7 +84,8 @@ export class Sessao {
     this.fotos = pai?.fotos ?? new Fotos(path.join(FOTOS, `${id}-${process.pid}`), ignoradas());
     this.fio = new Fio();
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
-    this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0 };
+    this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter cobra por uso
+    this.juiz = pai?.juiz ?? { falhas: 0 }; // o modelo de decisão
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
   }
@@ -195,36 +200,41 @@ export class Sessao {
     return [...fixas, ...(grandes ? adia(outras) : outras), ...adia(raras), { type: 'tool_search' }, ...web];
   }
 
-  async #responde({ modelo, esforco, rapido, mcp, ui, sinal }, extra = []) {
+  #soma(uso = {}) {
+    this.gasto.pedidos++;
+    this.gasto.entrada += uso.input_tokens ?? 0;
+    this.gasto.cache += uso.input_tokens_details?.cached_tokens ?? 0;
+    this.gasto.saida += uso.output_tokens ?? 0;
+    this.gasto.dolares += uso.cost ?? 0;
+    return uso;
+  }
+
+  async #responde({ modelo, esforco, rapido, mcp, ui, sinal, soTexto }, extra = []) {
     const corpo = {
       model: modelo.slug,
       tools: this.#ferramentas(mcp),
+      ...(soTexto && { tool_choice: 'none' }),
       parallel_tool_calls: true,
-      reasoning: { effort: esforco ?? modelo.padrao ?? 'medium', summary: 'auto' },
+      ...((modelo.esforcos?.length || !deLa(modelo.slug)) && { reasoning: { effort: esforco ?? modelo.padrao ?? 'medium', summary: 'auto' } }),
       ...(modelo.verbosidade && { text: { verbosity: modelo.verbosidade } }),
       ...(rapido && modelo.rapido && { service_tier: 'priority' }),
       prompt_cache_key: this.id,
       store: false,
     };
     const itens = [];
-    for await (const e of this.fio.pede(corpo, this.historico, extra, sinal)) {
+    for await (const e of conversaCom(this.fio, modelo, corpo, this.historico, extra, sinal)) {
       if (e.type === 'response.output_text.delta') ui.texto(e.delta);
       else if (e.type === 'response.reasoning_summary_text.delta') ui.raciocinio(e.delta);
       else if (e.type === 'response.reasoning_summary_part.added') { if (e.summary_index) ui.raciocinio('\n'); }
       else if (e.type === 'response.output_item.added') {
-        if (e.item.type === 'web_search_call') ui.aviso('pesquisando na web');
+        if (/web_search/.test(e.item.type)) ui.aviso('pesquisando na web');
         if (e.item.type === 'message') ui.mensagem();
         if (ehChamada(e.item)) ui.rascunha?.(e.item);
       } else if (e.type === 'response.function_call_arguments.delta' || e.type === 'response.custom_tool_call_input.delta') ui.rascunho?.(e.item_id, e.delta);
       else if (e.type === 'response.output_item.done') itens.push(e.item);
       else if (e.type === 'response.completed') {
         this.#confereModelo(modelo.slug, e.response.model, ui);
-        const uso = e.response.usage ?? {};
-        this.gasto.pedidos++;
-        this.gasto.entrada += uso.input_tokens ?? 0;
-        this.gasto.cache += uso.input_tokens_details?.cached_tokens ?? 0;
-        this.gasto.saida += uso.output_tokens ?? 0;
-        return { itens, uso };
+        return { itens, uso: this.#soma(e.response.usage ?? undefined) };
       } else if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
       else if (e.type === 'response.incomplete') throw new Error(`Resposta incompleta: ${e.response.incomplete_details?.reason ?? 'sem motivo'}`);
       else if (e.type === 'error') throw erroDaResposta(e.error ?? e);
@@ -233,7 +243,8 @@ export class Sessao {
   }
 
   #confereModelo(pedido, recebido, ui) {
-    if (!recebido || recebido.startsWith(pedido) || this.avisado === recebido) return;
+    if (/^(~|openrouter\/|typesafe\/)/.test(pedido)) return; // apelido ou roteador: responder com outro é o combinado
+    if (!recebido || recebido.startsWith(pedido.split(':')[0]) || this.avisado === recebido) return;
     this.avisado = recebido;
     ui.aviso(`você escolheu ${pedido}, mas o servidor informa que respondeu com ${recebido}`);
   }
@@ -249,7 +260,7 @@ export class Sessao {
         this.fio.esquece();
         if (e.code === 'previous_response_not_found' && n < TENTATIVAS) continue; // manda tudo de novo, sem esperar
         if (this.adiar && /tool_search|defer_loading/.test(`${e.param} ${e.message}`)) { this.adiar = false; continue; } // modelo antigo: vai tudo junto
-        if (e.code === 'subscription_sharing_unsupported_capability' && this.web && /tools|web_search/.test(`${e.param} ${e.message}`)) {
+        if (this.web && (e.code === 'subscription_sharing_unsupported_capability' ? /tools|web_search/ : /openrouter:web_search/).test(`${e.param} ${e.message}`)) {
           this.web = false;
           opcoes.ui.aviso('busca na web indisponível nesta conta; seguindo sem ela');
           continue;
@@ -271,11 +282,11 @@ export class Sessao {
     let ms;
     if (e.limite && paciente && passou < 8 * 864e5) { // até a cota semanal voltar
       ms = e.volta ? Math.max(e.volta - Date.now(), 0) + 30_000 : 600_000; // sem a hora certa, pergunta a cada 10 min
-      if (n === 1 || e.volta) ui.aviso(`limite de uso do plano: espero e retomo sozinho ${e.volta ? `às ${new Date(e.volta).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'quando ele voltar'}. Esc para`);
+      if (n === 1 || e.volta) ui.aviso(`limite de uso atingido: espero e retomo sozinho ${e.volta ? `às ${new Date(e.volta).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'quando ele voltar'}. Esc para`);
     } else if ((rede && passou < 12 * 36e5) || (e.temporario && n < (paciente ? 40 : 12))) { // o servidor respondeu e falhou: insistir pode gastar cota
-      ms = Math.min(60_000, 1000 * 2 ** Math.min(n - 1, 6));
+      ms = Math.max(e.espera ?? 0, Math.min(60_000, 1000 * 2 ** Math.min(n - 1, 6))); // `espera`: o servidor disse quanto
       // Uma noite sem internet não pode encher a conversa de avisos.
-      if (n <= 4 || n % 30 === 0) ui.aviso(`${e.message}; tentando de novo em ${ms / 1000}s${n >= 4 ? `, há ${Math.round(passou / 60_000)} min. Continuo tentando; Esc para` : ''}`);
+      if (n <= 4 || n % 30 === 0) ui.aviso(`${e.message}; tentando de novo em ${Math.ceil(ms / 1000)}s${n >= 4 ? `, há ${Math.round(passou / 60_000)} min. Continuo tentando; Esc para` : ''}`);
     } else throw e;
     // Em pedaços: depois de o computador dormir, um relógio longo demais acordaria tarde.
     for (const ate = Date.now() + ms; Date.now() < ate;) await dorme(Math.min(30_000, ate - Date.now()), undefined, { signal: sinal });
@@ -284,8 +295,8 @@ export class Sessao {
   // ---------- compactação ----------
 
   /**
-   * Troca o histórico por três coisas: o resumo nativo da OpenAI (guarda também o raciocínio), a ficha exata
-   * do harness, e o caminho da transcrição completa, onde o modelo procura o que faltar.
+   * Troca o histórico por três coisas: o resumo nativo da OpenAI (guarda também o raciocínio) ou, no OpenRouter, o que o
+   * modelo escrever; a ficha exata do harness; e o caminho da transcrição completa, onde o modelo procura o que faltar.
    */
   async compacta(opcoes, foco) {
     const antes = this.contexto;
@@ -294,13 +305,17 @@ export class Sessao {
     fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
     fs.writeFileSync(transcricao, transcreve(this.historico), { mode: 0o600 });
     let resumo;
+    let escrito = '';
+    const fora = deLa(opcoes.modelo.slug);
     try {
-      const mudo = { ...opcoes, ui: { ...opcoes.ui, texto() {}, raciocinio() {}, mensagem() {} } };
-      const extra = [...(foco ? [aviso(`When you summarize the conversation, keep every detail about: ${foco}`)] : []), { type: 'compaction_trigger' }];
-      resumo = (await this.#insiste(mudo, extra)).itens.find((i) => i.type === 'compaction');
+      const mudo = { ...opcoes, soTexto: fora, ui: { ...opcoes.ui, texto() {}, raciocinio() {}, mensagem() {}, rascunha() {}, rascunho() {} } };
+      const extra = [...(foco ? [aviso(`When you summarize the conversation, keep every detail about: ${foco}`)] : []), fora ? aviso(RESUMIR) : { type: 'compaction_trigger' }];
+      const { itens } = await this.#insiste(mudo, extra);
+      if (fora) escrito = textoDe(itens.findLast((i) => i.type === 'message')?.content).trim();
+      else resumo = itens.find((i) => i.type === 'compaction');
     } catch (e) {
       opcoes.sinal.throwIfAborted();
-      opcoes.ui.aviso(`o resumo da OpenAI falhou (${e.message}); compactei só com a ficha do harness`);
+      opcoes.ui.aviso(`o resumo do modelo falhou (${e.message}); compactei só com a ficha do harness`);
     }
     const velho = this.historico;
     this.historico = resumo ? [resumo] : [];
@@ -310,7 +325,7 @@ export class Sessao {
     this.registroBase = structuredClone(this.registro);
     this.#regrava();
     this.prepara(opcoes.modelo);
-    this.guarda(aviso(this.registro.ficha(transcricao, velho) +(this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '')));
+    this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '')));
     this.aposCompactar = this.historico.length;
     this.piso = this.contexto;
     return { antes, depois: this.contexto, transcricao };
@@ -409,6 +424,23 @@ export class Sessao {
     } finally { clearTimeout(t); }
   }
 
+  /** O que o modelo de decisão acha de um comando, ou null. Ele fora do ar não muda nada: vale a regra de sempre. */
+  async #consulta(comando, perguntaria, { decidir, objetivo, sinal, ui }) {
+    if (!decidir || this.juiz.falhas >= 3 || (!perguntaria && soLe(comando))) return null;
+    const tarefa = [objetivo?.texto, ...this.registro.pedidos.slice(-3)].filter(Boolean).join('\n---\n');
+    try {
+      const d = await decide({ comando, tarefa, perguntaria, modelo: decidir, sinal });
+      this.juiz.falhas = 0;
+      if (d) { this.gasto.decisoes++; this.gasto.dolares += d.custo; }
+      return d;
+    } catch (e) {
+      sinal.throwIfAborted();
+      const n = ++this.juiz.falhas;
+      if (n === 1 || n === 3) ui.aviso(`o modelo de decisão falhou (${e.message}); ${n === 3 ? 'não o consulto mais nesta conversa' : 'sigo sem ele neste comando'}`);
+      return null;
+    }
+  }
+
   async usa(chamada, opcoes) {
     const { ui, auto, sinal, vigia, mcp } = opcoes;
     let a;
@@ -422,8 +454,12 @@ export class Sessao {
     try {
       a = this.#analisa(chamada, mcp);
       this.#barra(a, chamada.name, opcoes.planejando);
-      const perguntar = a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave));
+      let perguntar = a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave));
+      // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
+      const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
+      if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       ui.ferramenta(a.f.mostra(a.args), perguntar, chamada, a.args);
+      if (decisao) ui.decidiu?.(chamada, decisao);
       if (perguntar) {
         const r = await this.#pergunta(opcoes, a.perigo, chamada);
         if (r === 'sempre' && !a.perigo) this.liberadas.add(a.chave);
@@ -503,15 +539,11 @@ export class Sessao {
     this.fioLeve ??= new Fio();
     let texto = '';
     const corpo = { model: modelo.slug, ...(modelo.esforcos?.includes(esforco) && { reasoning: { effort: esforco } }), store: false };
-    for await (const e of this.fioLeve.pede(corpo, [aviso(instrucoes), { type: 'message', role: 'user', content: conteudo }], [], sinal)) {
+    for await (const e of conversaCom(this.fioLeve, modelo, corpo, [aviso(instrucoes), { type: 'message', role: 'user', content: conteudo }], [], sinal)) {
       if (e.type === 'response.output_text.delta') texto += e.delta;
       else if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
       else if (e.type === 'response.completed') {
-        const uso = e.response.usage ?? {};
-        this.gasto.pedidos++;
-        this.gasto.entrada += uso.input_tokens ?? 0;
-        this.gasto.cache += uso.input_tokens_details?.cached_tokens ?? 0;
-        this.gasto.saida += uso.output_tokens ?? 0;
+        this.#soma(e.response.usage ?? undefined);
         return texto;
       }
     }

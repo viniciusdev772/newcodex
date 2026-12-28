@@ -91,6 +91,7 @@ PERFIS['gpt-6-sol'] = PERFIS['gpt-6.1-sol'];
 
 /** Perfil exato; senão, o mais novo da mesma família (gpt-6.4-sol usa o de 6.2-sol). */
 export function perfilDe(slug) {
+  slug = slug.replace(/^~?openai\//, ''); // os mesmos modelos, pelo OpenRouter
   if (PERFIS[slug]) return slug;
   if (slug.startsWith('gpt-5')) return 'gpt-5.6';
   const familia = slug.match(/astra|sol|terra|luna/)?.[0];

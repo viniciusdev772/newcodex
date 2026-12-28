@@ -14,6 +14,7 @@ const TEMPORARIOS = ['subscription_sharing_usage_unavailable', 'subscription_sha
 const ESFORCO = { luna: 'high' };
 
 const erroApi = (msg, extra) => Object.assign(new Error(msg), extra);
+const nossos = (itens) => itens.filter((i) => !i.de); // `de`: item que só um modelo do OpenRouter entende
 
 /** Quando a cota volta, se o servidor disser. O formato não está documentado para esta rota: aceita os dois do Codex. */
 function quandoVolta({ resets_at: em, resets_in_seconds: daqui } = {}) {
@@ -114,7 +115,7 @@ export class Fio {
       }
       if (ws) return yield* this.#porWs(ws, corpo, historico, extra, sinal);
     }
-    const r = await chama('/responses', { method: 'POST', body: JSON.stringify({ ...corpo, input: [...historico, ...extra], stream: true }), sinal });
+    const r = await chama('/responses', { method: 'POST', body: JSON.stringify({ ...corpo, input: [...nossos(historico), ...extra], stream: true }), sinal });
     yield* eventos(r.body);
   }
 
@@ -131,7 +132,7 @@ export class Fio {
     const continua = s && s.modelo === corpo.model && s.historico === historico && s.ate <= historico.length;
     let terminou = false;
     try {
-      ws.send(JSON.stringify({ type: 'response.create', ...corpo, ...(continua ? { previous_response_id: s.id, input: [...historico.slice(s.ate), ...extra] } : { input: [...historico, ...extra] }) }));
+      ws.send(JSON.stringify({ type: 'response.create', ...corpo, ...(continua ? { previous_response_id: s.id, input: [...nossos(historico.slice(s.ate)), ...extra] } : { input: [...nossos(historico), ...extra] }) }));
       this.#sabe = null;
       let itens = 0;
       for (;;) {

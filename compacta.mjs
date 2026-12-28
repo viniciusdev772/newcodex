@@ -108,6 +108,11 @@ If the task in progress is not finished, take the next step from where the last 
   }
 }
 
+/** Fora da OpenAI não há resumo nativo: o próprio modelo escreve o dele, só com o que a ficha não tem como saber. */
+export const RESUMIR = `The conversation is about to be compacted, and this summary will replace it. Write it for yourself, to go on without rereading everything.
+The harness adds an exact record by itself: the user's requests, files changed and read, commands and their results, denied actions, the plan and your notes. Do not repeat those.
+Write what that record cannot show: how the code involved works (path:line, names, exact values you will need), causes you found, approaches that failed and why, decisions and constraints, what is half done, and the precise next step. State only what you observed. Under 1200 words, text only, no tool calls.`;
+
 /** Histórico em texto corrido, para o modelo procurar detalhes depois. */
 export function transcreve(historico) {
   return historico.map((i) => {
