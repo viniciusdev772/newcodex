@@ -181,7 +181,9 @@ export function ultimosPassos(historico, n, cada, total) {
 export function estima(itens) {
   let n = 0;
   for (const i of itens) {
-    const c = i.content ?? i.output ?? i.arguments ?? i.input ?? '';
+    let c = i.content ?? i.output ?? i.arguments ?? i.input ?? i.tools ?? '';
+    // A busca de ferramentas guarda objetos, não texto: ao retomar uma conversa, isto derrubava o programa.
+    if (typeof c !== 'string' && (!Array.isArray(c) || c === i.tools)) c = JSON.stringify(c);
     if (typeof c === 'string') n += c.length / 3.3 + 8;
     else for (const p of c) n += p.type === 'input_image' ? 2500 : p.type === 'input_file' ? Math.min(150_000, (p.file_data?.length ?? 0) / 40) : (p.text ?? '').length / 3.3;
   }

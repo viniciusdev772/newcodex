@@ -15,6 +15,8 @@ const { PASTA, gravaJson } = await import('../src/provedores/auth.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
 const { Registro, copiaDe, estima } = await import('../src/agente/compacta.mjs');
 const { conecta } = await import('../src/mcp/mcp.mjs');
+const { Tela } = await import('../src/tela/tela.mjs');
+const { Tui } = await import('../src/tela/tui.mjs');
 assert.ok(PASTA.startsWith(raiz), 'o teste não pode tocar no login real');
 
 let n = 0;
@@ -164,6 +166,19 @@ test('trocar de modelo só acrescenta; o começo da conversa não muda', async (
   assert.deepEqual(p2[0].input.slice(0, p1[0].input.length), p1[0].input);
   assert.match(textos(p2[0]), /# Steps[\s\S]*# Judgment/);
   assert.equal(p1[0].reasoning.effort, 'high');
+});
+
+test('retomar conversa que usou a busca de ferramentas: conta e desenha sem cair', () => {
+  const s = new Sessao();
+  s.guarda({ type: 'message', role: 'user', content: 'use um time' }, { type: 'tool_search_call', call_id: null, execution: 'server', status: 'completed', arguments: { paths: ['team'] } },
+    { type: 'tool_search_output', call_id: null, execution: 'server', status: 'completed', tools: [{ type: 'namespace', name: 'team', tools: [{ name: 'spawn_agents', description: 'd'.repeat(3300) }] }] },
+    { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'feito' }] });
+  const tela = new Tui({ lista: [{ slug: 'm', contexto: 1e5, esforcos: [] }], modelo: { slug: 'm', contexto: 1e5, esforcos: [] }, salva() {} });
+  tela.tela = new Tela({ columns: 110, rows: 30, write: () => true });
+  tela.pede = () => {};
+  tela.retoma(s.id);
+  tela.desenha();
+  assert.ok(tela.sessao.contexto > 1000); // a definição carregada pela busca também ocupa contexto
 });
 
 test('estimativa não conta imagem em base64 como texto', () => {
