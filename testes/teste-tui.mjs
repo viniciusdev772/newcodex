@@ -533,7 +533,8 @@ test('modo plano: Shift+Tab, aprovação com time e texto que vira ajuste', asyn
   assert.deepEqual(await p, { acao: 'nao', texto: 'falta o teste' });
   assert.equal(t.planejando, true);
   p = t.ui.aprovaPlano(t.controle.signal, 'v2');
-  t.menu.desde = 1; t.evento({ texto: '2' });
+  assert.match(t.ve(), /Compactar e implementar +libera o contexto/);
+  t.menu.desde = 1; t.evento({ texto: '3' });
   assert.equal((await p).acao, 'time');
   assert.equal(t.planejando, false);
   t.controle = null;
@@ -542,6 +543,52 @@ test('modo plano: Shift+Tab, aprovação com time e texto que vira ajuste', asyn
   assert.deepEqual([t.planejar.esforco, t.esforco], ['high', 'low']);
   await assert.rejects(t.comando('/duplo high'), /dois valores/);
   await assert.rejects(t.comando('/duplo m9:high low'), /Modelo desconhecido/);
+});
+
+test('pergunta do agente: opções à vista, uma ou várias, resposta escrita, e o que você respondeu no resumo', async () => {
+  const t = monta(110, 34);
+  t.controle = new AbortController(); t.inicio = Date.now();
+  const q = { question: 'Qual banco usar?', options: [{ label: 'SQLite', detail: 'sem servidor' }, { label: 'Postgres' }] };
+  const c = chamada('ask_user');
+  t.ui.ferramenta('perguntar Qual banco usar?\nQual banco usar?\n  - SQLite', false, c, { questions: [q] });
+  const pede = (extra) => { const p = t.ui.perguntaUsuario(t.controle.signal, { ...q, ...extra }, { i: 0, n: 2 }, c); t.menu.desde = 1; return p; };
+  t.editor.insere('meu rascunho');
+  let p = pede();
+  assert.match(t.ve(), /1 de 2 · Qual banco usar\?[\s\S]*1\. SQLite +sem servidor[\s\S]*3\. Decida por mim/);
+  t.evento({ tecla: 'enter' });
+  assert.equal(await p, 'SQLite');
+  assert.equal(t.editor.texto, 'meu rascunho');
+  p = pede(); t.evento({ texto: '3' }); assert.equal(await p, null);
+  p = pede(); t.evento({ texto: 'o que já existe' }); t.evento({ tecla: 'enter' }); assert.equal(await p, 'o que já existe');
+  p = pede({ multiple: true });
+  t.evento({ texto: ' ' }); t.evento({ texto: '2' }); t.evento({ texto: '1' }); t.evento({ texto: '1' });
+  assert.match(t.ve(), /\[x\] SQLite[\s\S]*\[x\] Postgres/);
+  t.evento({ tecla: 'enter' });
+  assert.deepEqual((await p).sort(), ['Postgres', 'SQLite']);
+  t.ui.resultado('ask_user', 'Qual banco usar?\n-> SQLite', c);
+  assert.match(t.ve(), /✓ Perguntou Qual banco usar\? +SQLite +▸/);
+});
+
+test('/todo: acrescenta uma ou várias, aparece no painel na hora, risca, tira e manda fazer', async () => {
+  const t = monta(110, 34);
+  const contou = [];
+  const enviados = [];
+  t.sessao.mudaTarefas = (m, trabalhando) => contou.push([m, trabalhando]);
+  t.envia = (x) => enviados.push(x);
+  await t.comando('/todo'); assert.match(t.ve(), /Nenhuma tarefa/);
+  t.evento({ cola: '/todo - [ ] arrumar o login\n2. testar no celular' }); t.evento({ tecla: 'enter' });
+  assert.deepEqual(contou, [[[['poe', 'arrumar o login'], ['poe', 'testar no celular']], false]]);
+  assert.match(t.ve(), /Tarefas +0\/2[\s\S]*· arrumar o login/);
+  const escolhe = async (n) => { for (let i = 0; i < n; i++) t.evento({ tecla: 'baixo' }); t.evento({ tecla: 'enter' }); await dorme(1); };
+  await t.comando('/todo'); await escolhe(1); await escolhe(0);
+  assert.deepEqual(contou.at(-1)[0], [['feito', 'arrumar o login']]);
+  assert.match(t.ve(), /Tarefas +1\/2[\s\S]*✓ arrumar o login/);
+  await t.comando('/todo'); await escolhe(2); await escolhe(1);
+  assert.deepEqual(contou.at(-1)[0], [['tira', 'testar no celular']]);
+  await t.comando('/todo outra'); await t.comando('/todo'); await escolhe(0);
+  assert.deepEqual(enviados, ['Faça as tarefas abertas da lista.']);
+  t.tela.saida.columns = 90; t.tela.desenha = (l) => { t.quadro = l; }; t.desenha();
+  assert.match(t.quadro.join('\n'), /tarefas 1\/2/); // sem painel, a conta vai na caixa
 });
 
 test('skills, memória e MCP na tela: sugestão, lista, aprovação do projeto e pedido de dado', async () => {

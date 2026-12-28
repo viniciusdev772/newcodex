@@ -1,241 +1,247 @@
 # NewCodex
 
-Agente de código no terminal que usa a sua assinatura do ChatGPT e, se você quiser, os modelos do OpenRouter.
+[<kbd>🇧🇷 Leia em português</kbd>](https://github.com/viniciusdev772/newcodex/blob/main/README.pt-BR.md)
 
-*A terminal coding agent that runs on your ChatGPT plan or on OpenRouter models: MCP, skills, sub-agents, plan mode, hours-long goals, inline images. Interface in Brazilian Portuguese.*
+A coding agent for the terminal that runs on your ChatGPT plan and, if you want, on OpenRouter models.
 
-![A tela do NewCodex: arquivo criado, código colorido, plano e sugestão do próximo pedido](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
+![The NewCodex screen: a new file, syntax colors, the task list and a suggested next request](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
 
-> Projeto independente, sem vínculo com a OpenAI. Usa o fluxo público de login para apps de código aberto, que está em preview e pode mudar. Feito e testado no Windows 11 com o Windows Terminal; no macOS e no Linux, ainda não foi testado.
+> Independent project, not affiliated with OpenAI. It uses the public sign-in flow for open source apps, which is in preview and may change. **The interface is in Brazilian Portuguese**; the agent answers in the language you write in. Built and tested on Windows 11 with Windows Terminal; not yet tested on macOS or Linux.
 
 ```
 npm install -g newcodex
 ```
 
-Ao abrir a conversa, ele vê se há versão nova no npm, instala e reabre já nela. Sem internet, abre direto. `exec` nunca se atualiza, para um script não mudar de versão no meio, e um clone ligado por `npm link` também não. Para desligar, ponha `"atualizar": false` em `~/.newcodex/config.json`.
+When you open a conversation, it checks npm for a new version, installs it and reopens on it. With no internet, it just opens. `exec` never updates itself, so a script cannot change versions halfway, and neither does a clone linked with `npm link`. To turn it off, set `"atualizar": false` in `~/.newcodex/config.json`.
 
-Precisa do Node 24 ou mais novo e de um pacote só, o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), que colore o código. O `/desfazer` precisa do Git instalado, mesmo que o projeto não use Git.
+It needs Node 24 or newer and a single package, [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), which colors the code. `/desfazer` (undo) needs Git installed, even if your project does not use it.
 
 ```
-newcodex                       # conversa (no primeiro uso abre o login do ChatGPT)
-newcodex resume                # continua a última conversa desta pasta
-newcodex exec "pedido"         # faz um pedido e sai; aceita texto por pipe
-newcodex --auto                # só pergunta em ação destrutiva ou fora do projeto
-newcodex openrouter login      # conecta o OpenRouter
-newcodex --ajuda               # todas as opções
+newcodex                       # conversation (the first run opens the ChatGPT sign-in)
+newcodex resume                # continue the last conversation in this folder
+newcodex exec "request"        # do one request and exit; accepts piped text
+newcodex --auto                # ask only for destructive actions or ones outside the project
+newcodex openrouter login      # connect OpenRouter
+newcodex --ajuda               # every option
 ```
 
-Para mexer no código: clone, `npm install`, `npm link` e `npm test`.
+To work on the code: clone, `npm install`, `npm link` and `npm test`.
 
-Para lançar uma versão: `npm version patch` (ou `minor`), com tudo já em commit. Ele cria a tag e envia; o GitHub Actions testa no Windows e publica no npm, sem token e com a [procedência](https://docs.npmjs.com/generating-provenance-statements) registrada.
+To release: `npm version patch` (or `minor`) with everything committed. It creates and pushes the tag; GitHub Actions runs the tests on Windows and publishes to npm, with no token and with [provenance](https://docs.npmjs.com/generating-provenance-statements).
 
-## A tela
+## The screen
 
-| Tecla | O que faz |
+| Key | What it does |
 | --- | --- |
-| Roda do mouse, PgUp, PgDn | rola a conversa; Ctrl+Home e Ctrl+End vão ao começo e ao fim |
-| Clique numa ação | mostra o conteúdo dela; clique no título recolhe. Ctrl+O abre ou recolhe tudo |
-| Arrastar o mouse | copia o texto ao soltar, sem recuo, sem enfeite e sem as quebras que são só da tela |
-| Ctrl+E, ou clique no arquivo | abre as edições: lista de arquivos e diff numerado (← → troca, Esc volta) |
-| Enter / Shift+Enter, Alt+Enter ou Ctrl+J | envia / quebra a linha (Shift+Enter depende do terminal) |
-| Tab, com uma sugestão na caixa | aceita o próximo pedido sugerido, sem enviar; ↓ mostra outra, Esc dispensa |
-| ↑ com a caixa vazia | tira da fila o recado ainda não lido, para corrigir; sem fila, traz pedidos anteriores |
-| Shift+Tab | liga e desliga o modo plano |
-| Esc ou Ctrl+C | interrompe o agente |
-| `/` | lista os comandos; F1 mostra todas as teclas |
-| `@nome` | completa o caminho de um arquivo do projeto |
-| `!comando` | você roda o comando, e o agente vê o resultado |
-| Ctrl+V | cola texto ou imagem; Alt+V se o seu terminal não deixar a imagem passar |
+| Mouse wheel, PgUp, PgDn | scrolls the conversation; Ctrl+Home and Ctrl+End go to the start and the end |
+| Click an action | shows its content; click the title to collapse it. Ctrl+O opens or collapses everything |
+| Drag the mouse | copies the text on release, without indentation, decoration or on-screen line breaks |
+| Ctrl+E, or click a file | opens the edits: file list and numbered diff (← → switches, Esc goes back) |
+| Enter / Shift+Enter, Alt+Enter or Ctrl+J | sends / breaks the line (Shift+Enter depends on the terminal) |
+| Tab, with a suggestion in the box | accepts the suggested request without sending it; ↓ shows another, Esc dismisses it |
+| ↑ with an empty box | takes back a message the agent has not read yet; otherwise brings earlier requests |
+| Shift+Tab | turns plan mode on and off |
+| Esc or Ctrl+C | interrupts the agent |
+| `/` | lists the commands; F1 shows every key |
+| `@name` | completes the path of a project file |
+| `!command` | you run the command, and the agent sees the result |
+| Ctrl+V | pastes text or an image; Alt+V if your terminal does not let the image through |
 
-Dá para escrever enquanto o agente trabalha: ele lê o recado no próximo passo. Outros comandos: `/compactar`, `/contexto`, `/rapido`, `/status`, `/revisar`, `/iniciar`, `/copiar`, `/exportar`, `/tema`. O painel lateral aparece a partir de 100 colunas.
+You can write while the agent works: it reads the message on its next step. Other commands: `/compactar` (compact), `/contexto` (context limit), `/rapido` (fast mode), `/status`, `/revisar` (review), `/iniciar` (create AGENTS.md), `/copiar` (copy), `/exportar` (export), `/tema` (theme). The side panel shows up from 100 columns.
 
-Cada ação ocupa uma linha de resumo, sempre com o nome do arquivo ou o comando. Enquanto o modelo escreve um arquivo, a linha mostra quantas linhas já chegaram, e clicar nela mostra o texto chegando. Leituras seguidas viram uma linha só. O raciocínio aparece na linha de atividade; Ctrl+O mostra o texto dele na conversa.
+Each action takes one summary line, always with the file name or the command. While the model writes a file, the line shows how many lines have arrived, and clicking it shows the text coming in. Consecutive reads become one line. Reasoning appears in the activity line; Ctrl+O shows its text in the conversation.
 
-Código aparece colorido nas respostas, nos arquivos escritos e lidos, enquanto o modelo escreve, e nos diffs: 190 linguagens, mais as parecidas (`.shader`, `.usf`, `.vue`, `.gd`, `.unity`...). Acima de 300 mil caracteres, sem cor.
+Code is colored in answers, in files written and read, while the model writes, and in diffs: 190 languages, plus close relatives (`.shader`, `.usf`, `.vue`, `.gd`, `.unity`...). Above 300 thousand characters, no colors.
 
-Quando o agente termina, a caixa sugere até três próximos pedidos. O modelo da conversa lê seus pedidos, o código escrito, as saídas dos comandos, o que você negou e a última resposta, e escreve do seu jeito. É uma chamada à parte, de 2 a 6 mil tokens, que não entra na conversa. Digitar o começo de uma sugestão também a completa. `/sugestoes` desliga.
+When the agent finishes, the box suggests up to three next requests. The model of the conversation reads your requests, the code written, the command output, what you denied and the last answer, and writes the way you do. It is a separate call of 2 to 6 thousand tokens that stays out of the conversation. `/sugestoes` turns it off.
 
-As cores seguem o fundo do terminal, se ele souber responder; `/tema` escolhe na mão.
+Colors follow the terminal background, if it answers the question; `/tema` sets them by hand.
 
-As edições mostram tudo que mudou nos arquivos desde a primeira ação da conversa, inclusive o que você mesmo alterou.
+The edits show everything that changed in the files since the first action of the conversation, including what you changed yourself.
 
-## O harness
+## The harness
 
-Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
+Each rule answers a recurring complaint in the openai/codex issues.
 
-| Reclamação | O que o NewCodex faz |
+| Complaint | What NewCodex does |
 | --- | --- |
-| Para no meio ou diz "pronto" sem testar | Antes de encerrar, cobra uma vez cada: passo aberto no plano, código alterado sem nenhum comando depois, resposta vazia ou só de progresso |
-| Falta de `/undo` e `/rewind` | `/desfazer` volta arquivos e conversa, inclusive o que o shell apagou, e preserva o que você mudou depois |
-| Ação destrutiva não pedida | `rm -rf`, `git reset --hard`, `taskkill` e parecidos perguntam sempre, mesmo no modo automático |
-| Troca silenciosa de modelo | Avisa quando o servidor informa um modelo diferente do escolhido |
-| `AGENTS.md` de subpasta ignorado | Entregue ao modelo quando ele toca na pasta |
-| Insiste na mesma tentativa | Avisa o modelo na 3ª repetição idêntica e para na 8ª |
-| Gasto de cota | Prompt e ferramentas curtos, leituras em paralelo, saída longa em arquivo em vez de no contexto |
+| Stops halfway or says "done" without testing | Before finishing, it is held once to each of: an open step in the task list, code changed with no command run afterwards, an empty or progress-only answer |
+| No `/undo` or `/rewind` | `/desfazer` restores files and conversation, including what the shell deleted, and keeps what you changed later |
+| Destructive actions nobody asked for | `rm -rf`, `git reset --hard`, `taskkill` and the like always ask, even in automatic mode |
+| Silent model switch | Warns when the server reports a model other than the one you chose |
+| Subfolder `AGENTS.md` ignored | Handed to the model when it touches that folder |
+| Keeps trying the same thing | Warns the model on the 3rd identical repeat and stops on the 8th |
+| Quota usage | Short prompt and tools, parallel reads, long output kept in a file instead of the context |
 
-## Contexto e compactação
+## Context and compaction
 
-Usa o máximo do modelo, 872 mil tokens (o Codex usa 272 ou 500 mil por padrão), e compacta ao chegar em 90%. Acima de 272 mil a API cobra o dobro, e o plano pode gastar mais cota: `/contexto` baixa o limite e `/compactar` libera espaço na hora.
+It uses the model's maximum, 872 thousand tokens (Codex defaults to 272 or 500 thousand), and compacts at 90%. Above 272 thousand the API charges double, and your plan may burn quota faster: `/contexto` lowers the limit and `/compactar` frees space right away.
 
-A compactação deixa três coisas no lugar da conversa:
+Compaction leaves three things in place of the conversation:
 
-1. **O resumo nativo da OpenAI**, que guarda o raciocínio, mas perde valores exatos.
-2. **Uma ficha escrita pelo harness**, sem modelo no meio: seus pedidos palavra por palavra, arquivos mudados e lidos, comandos e seus códigos de saída, o que você negou, o plano e as últimas respostas.
-3. **O caminho da transcrição completa**, onde o agente procura o que faltar.
+1. **OpenAI's native summary**, which keeps the reasoning but loses exact values.
+2. **A record written by the harness**, with no model involved: your requests word for word, files changed and read, commands and exit codes, what you denied, the plan and the last answers.
+3. **The path to the full transcript**, where the agent looks up anything missing.
 
-A conversa vai por WebSocket, com HTTP de reserva. Medido em dezembro de 2026 nesta rota, ~97% do histórico sai do cache por WebSocket; por HTTP, quase só as ferramentas. Pelo mesmo motivo, o histórico nunca é reescrito: trocar de modelo só acrescenta uma mensagem.
+The conversation goes over WebSocket, with HTTP as a fallback. Measured in December 2026 on this route, about 97% of the history comes from the cache over WebSocket; over HTTP, little more than the tools does. For the same reason the history is never rewritten: switching models only adds a message.
 
-## Planejar com um modelo, implementar com outro
+## Plan with one model, implement with another
 
-Shift+Tab (ou `/plano`, ou `newcodex --plano`) liga o modo plano: o agente lê o código, não muda nada e apresenta um plano. Aí você escolhe implementar, implementar com um time, implementar sem perguntas, ou escreve o que mudar.
+Shift+Tab (or `/plano`, or `newcodex --plano`) turns plan mode on: the agent reads the code, changes nothing and presents a plan. Then you choose to implement, compact and implement, implement with a team, implement without questions, or write what to change. Compacting is for when the investigation has already filled the context: it goes away, and the approved plan stays whole.
 
-`/duplo high low` usa esforço alto para planejar e baixo para implementar. Também aceita modelos: `/duplo gpt-6.3-astra:high gpt-6-luna:low`. `/duplo off` volta a um só.
+`/duplo high low` uses high effort to plan and low effort to implement. It also takes models: `/duplo gpt-6.3-astra:high gpt-6-luna:low`. `/duplo off` goes back to one.
 
-No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando que não seja claramente de leitura pergunta, mesmo com o automático ligado.
+In plan mode, edits are refused by the harness, not just by the prompt. A command that is not clearly read-only asks first, even in automatic mode.
+
+## Questions and tasks
+
+**Questions.** When a choice is yours and the project does not answer it, the agent asks with options: Enter or the number picks, space marks several, and you can write another answer or leave it to the agent. It works outside plan mode too. In `exec`, or in a goal with no answer within 3 minutes, it takes the safest option and tells you at the end.
+
+**Tasks.** The list in the panel belongs to both of you. On long work the agent adds its own steps; with `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
 
 ## OpenRouter
 
-`/openrouter` (ou `newcodex openrouter login`) abre o [login oficial](https://openrouter.ai/docs/guides/overview/auth/oauth) no navegador. Você autoriza, e o NewCodex recebe uma chave da sua conta, sem ver a sua senha. Na página dá para pôr um limite de gasto e uma validade. Por SSH, `newcodex openrouter login --codigo` mostra o endereço e pede o código que a página der.
+`/openrouter` (or `newcodex openrouter login`) opens the [official sign-in](https://openrouter.ai/docs/guides/overview/auth/oauth) in the browser. You authorize it, and NewCodex gets a key for your account without ever seeing your password. On that page you can set a spending limit and an expiry. Over SSH, `newcodex openrouter login --codigo` prints the address and asks for the code the page gives you.
 
-Os cerca de 300 modelos de lá que aceitam ferramentas entram em `/modelo`, com o preço; digite para filtrar (`claude 5`, `grátis`). Dá para usar só o OpenRouter, sem ChatGPT, trocar de um para o outro no meio da conversa e misturar os dois no `/duplo`. O rodapé e o `/status` mostram quanto já custou. Ali cada chamada gasta os seus créditos, inclusive a sugestão do próximo pedido (`/sugestoes` desliga; em modelo grátis ela já não roda) e a busca na web.
+The roughly 300 models there that accept tools show up in `/modelo`, with prices; type to filter (`claude 5`). You can use OpenRouter alone, without ChatGPT, switch between them in the middle of a conversation, and mix both in `/duplo`. The footer and `/status` show what it has cost. There, every call spends your credits, including the suggested next request (`/sugestoes` turns it off; it does not run on free models) and web search.
 
-Fora da OpenAI não há resumo nativo na compactação: o próprio modelo escreve o dele, junto da ficha exata. O raciocínio cifrado de um modelo não passa para outro; o resto da conversa passa.
+Outside OpenAI there is no native summary for compaction: the model writes its own, next to the exact record. The encrypted reasoning of one model does not carry over to another; the rest of the conversation does.
 
-### Quem aprova os comandos
+### Who approves commands
 
-Com o OpenRouter conectado, um [modelo de decisão](https://openrouter.ai/docs/guides/features/decisions) julga os comandos de shell. Não é um modelo que conversa: ele responde só com probabilidades, em cerca de 0,3 segundo e por uma fração de centavo. São duas perguntas, da [receita oficial](https://openrouter.ai/docs/cookbook/coding-agents/auto-approve-permission-prompts-with-jev): dá para desfazer? Faz parte do que você pediu?
+With OpenRouter connected, a [decision model](https://openrouter.ai/docs/guides/features/decisions) judges shell commands. It is not a chat model: it answers only with probabilities, in about 0.3 seconds and for a fraction of a cent. It gets two questions, from the [official recipe](https://openrouter.ai/docs/cookbook/coding-agents/auto-approve-permission-prompts-with-jev): can this be undone? Is it part of what you asked for?
 
-| Situação | O que acontece |
+| Situation | What happens |
 | --- | --- |
-| Comando que pediria aprovação | Com 90% ou mais na primeira e 80% na segunda, roda sem perguntar. Senão, pergunta a você, com as notas à vista |
-| Modo automático | Ele não aprova nada. Só chama você quando o comando não tem volta **e** foge do pedido |
-| `rm`, `git push`, publicação, deploy, rede, credencial, caminho fora do projeto, código embutido (`node -e`, `$(...)`) | Nunca é aprovado por modelo, seja qual for a nota. Essa lista fixa é a barreira; a nota não é |
-| Modo plano, ou modelo de decisão fora do ar | Tudo como antes: você decide |
+| A command that would need approval | With 90% or more on the first and 80% on the second, it runs without asking. Otherwise it asks you, with the scores in sight |
+| Automatic mode | It approves nothing. It only calls you when a command cannot be undone **and** strays from the request |
+| `rm`, `git push`, publishing, deploys, network, credentials, paths outside the project, inline code (`node -e`, `$(...)`) | Never approved by a model, whatever the score. This fixed list is the barrier; the score is not |
+| Plan mode, or the decision model is down | As before: you decide |
 
-Script do `package.json` é lido antes: `npm run envia` conta como o que ele de fato roda. `make` e `.sh` são julgados pelo nome. A aprovação vale para aquela vez; nada vira regra.
+`package.json` scripts are read first: `npm run send` counts as what it really runs. `make` and `.sh` files are judged by name. An approval is for that one run; nothing becomes a rule.
 
-O padrão é o Jev, na versão mais nova. `/decisoes` troca por outro (há gratuitos) ou desliga. Para julgar, o comando e os seus três últimos pedidos vão para o OpenRouter, mesmo quando o modelo da conversa é o do ChatGPT. O que parece senha ou chave não é enviado.
+The default is Jev, always the newest version. `/decisoes` switches to another (some are free) or turns it off. To judge, the command and your last three requests go to OpenRouter, even when the conversation runs on a ChatGPT model. Anything that looks like a password or key is not sent.
 
-## Trabalho de horas
+## Work that takes hours
 
-`/objetivo 3h <o que precisa estar pronto>`, ou `newcodex exec --auto --objetivo "3h ..."`. O prazo é opcional. Cada regra responde a uma reclamação recorrente no Reddit e no GitHub sobre o Codex e o Claude Code.
+`/objetivo 3h <what must be ready>`, or `newcodex exec --auto --objetivo "3h ..."`. The deadline is optional. Each rule answers a recurring complaint on Reddit and GitHub about Codex and Claude Code.
 
-| Reclamação | O que acontece aqui |
+| Complaint | What happens here |
 | --- | --- |
-| Para no meio e diz que terminou | Uma conferência à parte compara o objetivo, item por item, com os arquivos mudados e os comandos rodados, e devolve o que falta. Até 12 vezes; para antes se não houver avanço |
-| Bate no limite de uso e fica parado | Espera a cota voltar e retoma sozinho |
-| Cai a internet | Tenta de novo por até 12 horas (vale também fora do objetivo) |
-| Faz uma pergunta e espera até de manhã | O modelo decide pelo mais seguro e anota. Aprovação sem resposta em 3 minutos é **negada**, e o trabalho segue sem ela |
-| O computador dorme | O Windows não suspende por inatividade enquanto ele trabalha. Fechar a tampa ainda suspende |
-| Esquece a tarefa ao compactar e responde mensagem velha | O pedido em andamento volta inteiro e marcado como tal, com as notas do agente e os últimos passos palavra por palavra |
-| Compacta em círculo e gasta a cota | Depois de compactar, há sempre 30 mil tokens de trabalho antes da próxima |
-| Deriva do pedido depois de horas | O pedido, os passos abertos e as notas voltam a cada 40 passos (vale também fora do objetivo) |
-| Mata comando demorado | Um comando pode levar até 8 horas; esperar não gasta cota |
+| Stops halfway and says it is finished | A separate check compares the goal, item by item, with the files changed and the commands run, and sends back what is missing. Up to 12 times; it stops earlier if there is no progress |
+| Hits the usage limit and sits there | Waits for the quota to return and resumes by itself |
+| The internet drops | Retries for up to 12 hours (outside goals too) |
+| Asks a question and waits until morning | The model takes the safest option and notes it. An approval with no answer in 3 minutes is **denied**, and the work goes on without it |
+| The computer sleeps | Windows does not suspend for inactivity while it works. Closing the lid still does |
+| Forgets the task when compacting and answers an old message | The request in progress comes back whole and marked as such, with the agent's notes and its last steps word for word |
+| Compacts in circles and burns quota | After compacting there are always 30 thousand tokens of work before the next one |
+| Drifts from the request after hours | The request, the open steps and the notes come back every 40 steps (outside goals too) |
+| Kills slow commands | A command can take up to 8 hours; waiting costs no quota |
 
-Esc interrompe. `/objetivo continuar` retoma, mesmo depois de fechar o programa (`newcodex resume`). No `exec`, a saída tem código 2 quando a conferência não confirma.
+Esc interrupts. `/objetivo continuar` resumes, even after closing the program (`newcodex resume`). In `exec`, the exit code is 2 when the check does not confirm.
 
-Trabalho longo gasta cota longa. Comece com um prazo, use Git e, se puder, uma pasta ou máquina sem nada que você não aceite perder: não há sandbox.
+Long work uses a lot of quota. Start with a deadline, use Git and, if you can, a folder or machine with nothing you cannot afford to lose: there is no sandbox.
 
-## Time de subagentes
+## Teams of sub-agents
 
-`/time <trabalho>`, ou a opção no fim do plano. O agente principal divide o trabalho, os subagentes rodam em paralelo (4 por vez; `"agentes": 6` no `config.json` muda) e ele responde às perguntas deles, confere o resultado e testa.
+`/time <work>`, or the option at the end of a plan. The main agent splits the work, the sub-agents run in parallel (4 at a time; `"agentes": 6` in `config.json` changes it), and it answers their questions, checks the result and tests.
 
-- Quem implementa só edita os arquivos que recebeu, e dois agentes não recebem o mesmo arquivo. O freio vale para as ferramentas de edição; um comando de shell passa por fora dele.
-- Quem explora só lê.
-- O painel mostra o que cada um faz e quanto gastou. Clique num agente para ver a conversa dele; o que você escrever ali vai para ele, e Esc volta.
-- `/desfazer` reverte também o que o time fez. Esc na conversa principal para todos.
+- An agent that implements only edits the files it was given, and two agents never get the same file. This applies to the editing tools; a shell command gets around it.
+- An agent that explores only reads.
+- The panel shows what each one is doing and how much it used. Click an agent to see its conversation; what you write there goes to it, and Esc goes back.
+- `/desfazer` also reverts what the team did. Esc in the main conversation stops everyone.
 
-Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente só sai mais barato.
+Each agent uses your quota. For a small task, or one in a single file, one agent is cheaper.
 
-## Imagens
+## Images
 
-**Colar.** Ctrl+V com um recorte de tela (Win+Shift+S) copiado põe `[Imagem 1]` no lugar do cursor: "deixe o botão igual ao da [Imagem 1]". Arrastar arquivos para a janela, copiá-los no Explorer ou colar o caminho faz o mesmo, com várias de uma vez.
+**Paste.** Ctrl+V with a screenshot copied (Win+Shift+S) puts `[Imagem 1]` at the cursor: "make the button look like the one in [Imagem 1]". Dragging files into the window, copying them in Explorer or pasting their path does the same, several at a time.
 
-- A etiqueta se comporta como uma letra: Backspace tira a imagem, e a seta para cima ou o `/desfazer` trazem o pedido com ela.
-- O modelo recebe também o caminho do arquivo, então dá para pedir "use a [Imagem 1] como logo".
-- Acima de 2048 pixels ela é reduzida, com o tamanho original informado. Foto de celular é endireitada e BMP vira PNG (os três, só no Windows). Arquivo que não é imagem de verdade é recusado antes de entrar na conversa.
-- No Windows Terminal, o Ctrl+V com imagem precisa da versão 1.25 ou mais nova. Nas anteriores e em outros terminais, use Alt+V. O Linux precisa do `wl-clipboard` ou do `xclip`. WSL, macOS e Linux ainda não foram testados de verdade.
+- The tag behaves like one letter: Backspace removes the image, and the up arrow or `/desfazer` brings the request back with it.
+- The model also gets the path of the file, so you can ask it to "use [Imagem 1] as the logo".
+- Above 2048 pixels it is reduced, and the original size is reported. Phone photos are straightened and BMP becomes PNG (all three only on Windows). A file that is not really an image is refused before it enters the conversation.
+- In Windows Terminal, Ctrl+V with an image needs version 1.25 or newer. In older versions and other terminals, use Alt+V. Linux needs `wl-clipboard` or `xclip`. WSL, macOS and Linux have not been tested for real yet.
 
-Texto colado com mais de 8 linhas ou mil caracteres vira `[Texto 1 · 80 linhas]` na caixa e vai inteiro para o agente.
+Pasted text over 8 lines or a thousand characters becomes `[Texto 1 · 80 linhas]` in the box and goes to the agent in full.
 
-**Ver.** Imagem lida, gerada ou renderizada ocupa uma linha de resumo; o clique mostra a figura dentro da conversa e o atalho "abrir no app". `/ver logo.png` mostra na hora. Aparece em qualquer terminal com 24 bits de cor, inclusive o do VS Code: o NewCodex desenha a imagem com blocos de texto coloridos. Quanto maior a janela, mais nítida. Onde o Sixel funciona de fato, como no Windows Terminal 1.22 ou mais novo, ela sai em pixels. `/imagens` escolhe na mão. PNG e SVG funcionam em qualquer sistema; JPEG, WebP, GIF e BMP, só no Windows.
+**View.** An image that was read, generated or rendered takes one summary line; a click shows it inside the conversation, with a shortcut to open it in your app. `/ver logo.png` shows it right away. It works in any terminal with 24-bit color, VS Code's included: NewCodex draws the image with colored text blocks. The bigger the window, the sharper it gets. Where Sixel really works, as in Windows Terminal 1.22 or newer, it comes out in pixels. `/imagens` sets it by hand. PNG and SVG work on any system; JPEG, WebP, GIF and BMP only on Windows.
 
-Na resposta, `![descrição](arquivo)` sozinho numa linha vira a própria figura, e links abrem com um clique: endereço da web no navegador, imagem e documento no app, e o resto (código, programa) só aparece selecionado na pasta, sem executar. SVG recém-criado abre como desenho, com o código embaixo. Desenho transparente que sumiria no fundo do terminal ganha um fundo só na prévia.
+In an answer, `![description](file)` alone on a line becomes the picture itself, and links open with a click: web addresses in the browser, images and documents in their app, and anything else (code, programs) is only selected in its folder, never run.
 
-**Gerar.** Peça normalmente: "gere uma textura de madeira em assets/madeira.png". A assinatura não libera geração de imagem para outros apps, então o NewCodex pede ao Codex oficial, que precisa estar instalado e conectado (`npm i -g @openai/codex`, `codex login`). Leva uns 20 segundos, gasta a cota de imagens do seu plano e aceita imagens de referência para editar. O Codex roda numa pasta vazia, só lendo e sem a sua configuração.
+**Generate.** Just ask: "generate a wood texture at assets/wood.png". The plan does not allow image generation for other apps, so NewCodex asks the official Codex, which must be installed and signed in (`npm i -g @openai/codex`, `codex login`). It takes about 20 seconds, uses your plan's image quota and accepts reference images to edit. Codex runs in an empty folder, read-only and without your configuration.
 
-**Desenhar por código.** Para ícone, logo e diagrama, o modelo pode escrever SVG ou HTML, renderizar pelo Chrome ou Edge, olhar o resultado e corrigir. Não gasta cota de imagem.
+**Draw with code.** For icons, logos and diagrams, the model can write SVG or HTML, render it with Chrome or Edge, look at the result and fix it. This uses no image quota.
 
 ## Skills
 
-Pastas com um `SKILL.md`, no [formato aberto](https://agentskills.io) que o Codex e o Claude Code usam. São lidas de `.agents/skills`, `.codex/skills` e `.claude/skills`, no projeto e na sua pasta pessoal, e de `~/.newcodex/skills`. Nome repetido aparece uma vez; a do projeto vence.
+Folders with a `SKILL.md`, in the [open format](https://agentskills.io) that Codex and Claude Code use. They are read from `.agents/skills`, `.codex/skills` and `.claude/skills`, in the project and in your home folder, and from `~/.newcodex/skills`. A repeated name shows up once; the project's wins.
 
-O modelo recebe a lista e abre a que servir. Você chama com `/nome argumentos` ou citando `$nome` no pedido. `/skills` lista, `/skills texto` filtra e `/skills desligar nome` tira da lista. Comandos embutidos no `SKILL.md` (`` !`comando` ``) não rodam sozinhos: passam pela aprovação.
+The model gets the list and opens the one that fits. You call one with `/name arguments` or by writing `$name` in a request. `/skills` lists them, `/skills text` filters and `/skills desligar name` takes one off the list. Commands embedded in a `SKILL.md` (`` !`command` ``) do not run by themselves: they go through approval.
 
-## Memória
+## Memory
 
-O agente guarda o que você corrige ou pede para lembrar, e recebe a lista no começo de cada conversa. São arquivos `.md` em `~/.newcodex/memoria`, um conjunto por projeto e um geral, que você pode editar. `/memoria` mostra, `/memoria esquecer nome` tira (o arquivo vai para `_esquecidas`) e `/memoria desligar` para de usar. O que parece senha ou chave é recusado.
+The agent keeps what you correct or ask it to remember, and gets the list at the start of each conversation. They are `.md` files in `~/.newcodex/memoria`, one set per project and a general one, and you can edit them. `/memoria` shows them, `/memoria esquecer name` removes one (the file goes to `_esquecidas`) and `/memoria desligar` stops using them. Anything that looks like a password or key is refused.
 
-Regras suas que valem sempre também podem ir em `~/.newcodex/AGENTS.md`. Nos projetos, `AGENTS.md` é lido sozinho; sem ele, vale o `CLAUDE.md`.
+Rules that always apply can also go in `~/.newcodex/AGENTS.md`. In projects, `AGENTS.md` is read automatically; without it, `CLAUDE.md` is.
 
 ## MCP
 
 ```
-newcodex mcp import                              # mostra o que você já tem no Codex e no Claude Code
+newcodex mcp import                              # shows what you already have in Codex and Claude Code
 newcodex mcp add unity --url http://localhost:8080/mcp
-newcodex mcp add outro --env CHAVE=valor -- npx -y pacote
-newcodex mcp login nome                          # servidor que pede login
+newcodex mcp add other --env KEY=value -- npx -y package
+newcodex mcp login name                          # a server that needs sign-in
 ```
 
-Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprova. Fica em `mcp`, no `~/.newcodex/config.json`, com as mesmas chaves do Codex (`enabled_tools`, `tool_timeout_sec`...).
+On screen, `/mcp` shows the state of each server, signs in, reconnects, imports and approves. The settings live under `mcp` in `~/.newcodex/config.json`, with the same keys as Codex (`enabled_tools`, `tool_timeout_sec`...).
 
-- Fala o protocolo 2026-07-28 e os anteriores, por processo, HTTP e SSE antigo: ferramentas, recursos, prompts (viram `/servidor:prompt`), pedidos de dado ao usuário e login OAuth.
-- **O `.mcp.json` de um projeto não liga nada sozinho.** Você vê o comando inteiro e aprova em `/mcp`; se ele mudar, pergunta de novo.
-- Toda chamada pede aprovação, até você escolher "Sempre" para aquela ferramenta.
-- Servidor com muitas ferramentas não pesa no contexto: elas são carregadas quando o modelo procura. Num teste com 60 ferramentas, a chamada caiu de 3.609 para 646 tokens.
+- Speaks protocol 2026-07-28 and earlier ones, over a process, HTTP and legacy SSE: tools, resources, prompts (they become `/server:prompt`), requests for user input and OAuth sign-in.
+- **A project's `.mcp.json` starts nothing by itself.** You see the whole command and approve it in `/mcp`; if it changes, you are asked again.
+- Every call asks for approval, until you choose "Sempre" (always) for that tool.
+- A server with many tools does not weigh on the context: they are loaded when the model looks for them. In a test with 60 tools, the call went from 3,609 to 646 tokens.
 
-## Prompts por modelo
+## Prompts per model
 
-`src/agente/prompts.mjs` tem um núcleo comum e um trecho para cada modelo. Modelo novo herda o da família: `gpt-6.4-sol` usa o de `gpt-6.2-sol`. O guia da OpenAI para o GPT-6.3 recomenda tirar instruções amplas, então prefira cortar a acrescentar.
+`src/agente/prompts.mjs` has a common core and a section for each model. A new model inherits its family's: `gpt-6.4-sol` uses the one for `gpt-6.2-sol`. OpenAI's guide for GPT-6.3 recommends removing broad instructions, so prefer cutting to adding.
 
-## Segurança
+## Security
 
-- Comandos e edições pedem aprovação, assim como leitura fora da pasta do projeto.
-- **Não há sandbox.** O freio reconhece comandos destrutivos pelo texto, e um comando disfarçado passa. O que roda usa as suas permissões.
-- Na pasta pessoal, `/desfazer` e as edições cobrem só o que o agente editar pelas ferramentas, não o que um comando mudar.
-- `/desfazer` vale enquanto o programa está aberto. Não cobre arquivos fora do projeto, ignorados pelo `.gitignore` ou grandes (acima de 10 MB; em projeto pesado o limite desce até 200 KB, com aviso).
-- Login, configuração e conversas ficam em `~/.newcodex`. As conversas guardam trechos dos arquivos lidos.
+- Commands and edits ask for approval, and so does reading outside the project folder.
+- **There is no sandbox.** The brake recognizes destructive commands by their text, and a disguised one gets through. Whatever runs has your permissions.
+- In your home folder, `/desfazer` and the edits cover only what the agent changes with its tools, not what a command changes.
+- `/desfazer` works while the program is open. It does not cover files outside the project, ignored by `.gitignore`, or large (over 10 MB; in a heavy project the limit drops to as low as 200 KB, with a warning).
+- Sign-in, settings and conversations live in `~/.newcodex`. Conversations keep excerpts of the files that were read.
 
-## Arquivos
+## Files
 
-O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização automática reabre por ele. O código fica em `src/` e os testes, em `testes/`.
+`cli.mjs` in the root is only the entry point and must stay there: the automatic update reopens through it. The code is in `src/` and the tests in `testes/`. Names and comments are in Portuguese.
 
-| Em `src/` | Papel |
+| In `src/` | Role |
 | --- | --- |
-| `cli.mjs` | argumentos, login e modo `exec` |
-| `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm |
-| **`agente/`** | **o que pensa e decide** |
-| `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
-| `compacta.mjs` | ficha exata, transcrição e estimativa de tokens |
-| `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
-| `harness.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar |
-| `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
-| `plano.mjs`, `equipe.mjs` | modo plano e time de subagentes |
-| `prompts.mjs`, `sugere.mjs` | system prompt por modelo e sugestão do próximo pedido |
-| **`provedores/`** | **de onde vêm os modelos** |
-| `auth.mjs`, `rede.mjs` | ChatGPT: login e token; Responses API por WebSocket ou HTTP, e catálogo |
-| `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
-| **`ferramentas/`** | **o que o modelo pode usar** |
-| `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
-| `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
-| `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
-| `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
-| `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
-| **`mcp/`** | **servidores MCP** |
-| `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente, login OAuth, configuração e aprovação |
-| **`tela/`** | **o terminal** |
-| `tui.mjs` | conversa, painel, visualizador, menus, mouse |
-| `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe, sobre o highlight.js |
-| `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
+| `cli.mjs` | arguments, sign-in and `exec` mode |
+| `atualiza.mjs`, `versao.mjs` | automatic update from npm |
+| **`agente/`** | **what thinks and decides** |
+| `agente.mjs` | the agent loop, retries and the conversation on disk |
+| `compacta.mjs` | exact record, transcript and token estimate |
+| `decide.mjs` | decision model for shell commands, and the list of what it can never approve |
+| `harness.mjs` | initial context, `AGENTS.md`, repeats and the check before finishing |
+| `objetivo.mjs` | work that takes hours: check, reminders, deadline and keeping the computer awake |
+| `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | plan mode and questions, task list, teams of sub-agents |
+| `prompts.mjs`, `sugere.mjs` | system prompt per model and the suggested next request |
+| **`provedores/`** | **where the models come from** |
+| `auth.mjs`, `rede.mjs` | ChatGPT: sign-in and token; Responses API over WebSocket or HTTP, and the catalog |
+| `openrouter.mjs` | OpenRouter: sign-in, catalog, calls and translating the conversation between the two |
+| **`ferramentas/`** | **what the model can use** |
+| `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |
+| `fotos.mjs` | file states for `/desfazer` and the edits |
+| `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
+| `colar.mjs` | clipboard, dragged files and long text become tags |
+| `skills.mjs`, `memoria.mjs` | skills and memory across conversations |
+| **`mcp/`** | **MCP servers** |
+| `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | client, OAuth sign-in, settings and approval |
+| **`tela/`** | **the terminal** |
+| `tui.mjs` | conversation, panel, viewer, menus, mouse |
+| `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors, on top of highlight.js |
+| `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
 
-O login segue o fluxo oficial [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) para apps locais e open source, que ainda está em preview.
+Sign-in follows the official [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) flow for local and open source apps, which is still in preview.

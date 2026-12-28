@@ -12,7 +12,7 @@ const VERBO = {
   generate_image: ['Gerando', 'Gerou'], render_image: ['Renderizando', 'Renderizou'],
   use_skill: ['Abrindo', 'Usou'], remember: ['Guardando na memória', 'Guardou na memória'], recall: ['Consultando', 'Consultou'], forget: ['Esquecendo', 'Esqueceu'],
   spawn_agents: ['Delegando a', 'Delegou a'], wait_agents: ['Esperando', 'Esperou'], message_agent: ['Escrevendo', 'Mandou mensagem'], stop_agent: ['Parando', 'Parou'],
-  ask_lead: ['Perguntando', 'Perguntou'], list_mcp_resources: ['Listando', 'Listou'], read_mcp_resource: ['Lendo', 'Leu'],
+  ask_lead: ['Perguntando', 'Perguntou'], ask_user: ['Perguntando', 'Perguntou'], list_mcp_resources: ['Listando', 'Listou'], read_mcp_resource: ['Lendo', 'Leu'],
 };
 const LEITURAS = ['read_file', 'list_dir', 'find_files', 'search'];
 const linha = (spans, marcas) => Object.assign(spans, marcas);
@@ -93,6 +93,7 @@ function resumoDaAcao(b, corpo, le) {
     return [[`+${n('+')}`, COR.ok], [' ', ''], [`−${n('-')}`, COR.erro]];
   }
   if (b.estado === 'rodando' || b.estado === 'pergunta') return b.andamento ? [[encurta(b.andamento, 40), COR.fraco]] : [];
+  if (b.nome === 'ask_user' && b.estado === 'ok') return [[encurta(b.saida.split('\n').filter((l) => l.startsWith('-> ')).map((l) => l.slice(3).replace('You decide.', 'o agente decide')).join(' · '), 60), COR.ok]];
   const linhas = b.imagem ? 'imagem' : b.saida ? plural(b.saida.split('\n').length, 'linha', 'linhas') : '';
   const partes = [!le && b.ms !== undefined && tempo(b.ms), linhas].filter(Boolean).join(' · ');
   return [...(b.codigo ? [[`código ${b.codigo}`, COR.erro], [' · ', COR.borda]] : []), [partes, COR.borda]];

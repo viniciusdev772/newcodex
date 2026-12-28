@@ -1,9 +1,10 @@
-// Modo plano: o agente só lê, apresenta um plano e espera você decidir como implementar.
+// Modo plano: o agente só lê, apresenta um plano e espera você decidir como implementar. E as perguntas com opções, em qualquer modo.
 import { LIDER } from './equipe.mjs';
+import { AUSENTE } from './objetivo.mjs';
 
 export const MODO = 'Plan mode is';
 export const PLANEJAR = `${MODO} ON. Investigate and design; do not change files or anything else until the user approves a plan.
-- Read the code the change touches, its callers and its tests. Settle by reading what reading can settle; ask the user only about choices that are theirs.
+- Read the code the change touches, its callers and its tests. Settle by reading what reading can settle; ask the user, with ask_user, only about choices that are theirs.
 - When you know what to do, call present_plan once. Write the plan in the user's language: the goal in one line, the approach and why, the changes file by file, the risks, and how the result will be checked. Say which parts are independent of each other and which files each one needs, since the user may hand them to a team. Keep it as short as the task allows.
 - For a question that needs no change, just answer it.`;
 export const IMPLEMENTAR = `${MODO} OFF. You can change files again.`;
@@ -13,7 +14,41 @@ const LEITURA = /^\s*(git\s+(status|log|diff|show|blame|ls-files)|ls|dir|cat|typ
 /** Comando que claramente só lê: no modo plano, com o automático ligado, dispensa pergunta. Na dúvida, pergunta. */
 export const soLe = (comando) => LEITURA.test(comando) && !CONTROLE.test(comando) && !/\s(--output|--ext-diff|--textconv|--pre|-o)\b/i.test(comando);
 
+const SOZINHO = 'Take the safest reversible option, go on with the work, and say in the final answer what you chose.';
+const texto = (v) => typeof v === 'string' && v.trim().length > 0;
+function confereQuestoes(questoes) {
+  if (questoes.length < 1 || questoes.length > 4) throw new Error('send 1 to 4 questions');
+  for (const q of questoes) {
+    if (!texto(q?.question)) throw new Error('each question needs "question"');
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || !q.options.every((o) => texto(o?.label))) throw new Error('each question needs 2 to 6 "options", each with a "label"');
+  }
+}
+
 export const FERRAMENTAS_PLANO = {
+  ask_user: {
+    interna: true, caminhos: () => [],
+    mostra: ({ questions: qs }) => `perguntar ${qs.map((q) => q?.question).join(' · ')}\n${qs.map((q) => `${q?.question}\n${(q?.options ?? []).map((o) => `  - ${o?.label}${o?.detail ? `: ${o.detail}` : ''}`).join('\n')}`).join('\n')}`,
+    descricao: 'Ask the user 1 to 4 questions with options and wait for the answers. Only for a choice that is theirs, that the project does not answer and that would be costly to undo. Never to confirm what they already asked. Put the option you recommend first and say so in its detail. They can also answer in their own words.',
+    parametros: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, multiple: { type: 'boolean', description: 'more than one option can be chosen' }, options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string', description: '1 to 5 words' }, detail: { type: 'string', description: 'one line: what it implies' } }, required: ['label'], additionalProperties: false } } }, required: ['question', 'options'], additionalProperties: false } } },
+    obrigatorios: ['questions'],
+    async executa({ questions }, { opcoes, sinal, chamada }) {
+      confereQuestoes(questions);
+      if (!opcoes.ui.perguntaUsuario) return `Nobody can answer in this session. ${SOZINHO}`;
+      const respostas = [];
+      for (const [i, q] of questions.entries()) {
+        const longe = opcoes.paciente ? AbortSignal.timeout(opcoes.ausente ?? AUSENTE) : null; // num objetivo, quem não responde está longe
+        try {
+          const r = await opcoes.ui.perguntaUsuario(longe ? AbortSignal.any([sinal, longe]) : sinal, q, { i, n: questions.length }, chamada);
+          respostas.push(`${q.question}\n-> ${r === null ? 'You decide.' : [r].flat().join('; ')}`);
+        } catch (e) {
+          if (sinal.aborted || !longe?.aborted) throw e;
+          opcoes.ui.aviso('ninguém respondeu à pergunta; o agente decide pelo mais seguro e conta no fim');
+          return [...respostas, `The user is away and did not answer the rest. ${SOZINHO}`].join('\n');
+        }
+      }
+      return respostas.join('\n');
+    },
+  },
   present_plan: {
     interna: true, caminhos: () => [],
     mostra: (a) => `apresentar o plano\n${a.plan}`,
@@ -31,6 +66,7 @@ export const FERRAMENTAS_PLANO = {
       Object.assign(opcoes, opcoes.normal, { planejando: false });
       sessao.registro.aprovado = plan;
       const extra = texto ? `\nThey added: ${texto}` : '';
+      if (acao === 'compacta') opcoes.compactaAntes = true;
       if (acao !== 'time') return `The user approved the plan. Implement all of it now, then check the result.${extra}`;
       sessao.liberadas.add('spawn_agents'); // já escolheu o time; perguntar de novo seria repetir a pergunta
       return `The user approved the plan and wants a team of sub-agents to implement it, led by you. Use the tools of the "team" namespace.${extra}\n\n${LIDER}`;

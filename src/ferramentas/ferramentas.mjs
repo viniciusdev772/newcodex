@@ -4,6 +4,7 @@ import { isUtf8 } from 'node:buffer';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
+import { comSeus } from '../agente/tarefas.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import * as patch from './patch.mjs';
 
@@ -289,8 +290,9 @@ function planeja({ steps }, ctx) {
   if (!steps.length || !steps.every((s) => typeof s?.step === 'string' && ESTADOS.includes(s.status))) {
     throw new Error(`each step needs "step" and "status" (${ESTADOS.join(', ')})`);
   }
-  ctx.turno.plano = steps;
-  return 'Plan updated.';
+  const plano = ctx.turno.plano = comSeus(steps, ctx.sessao?.registro.seus);
+  const voltou = plano.slice(steps.length).map((p) => p.step);
+  return `Plan updated.${voltou.length ? ` You left out items the user added; they are back on the list: ${voltou.join('; ')}` : ''}`;
 }
 
 const diffDe = (a, b) => [[a, '-'], [b, '+']].flatMap(([t, s]) => (t ? t.replace(/\r?\n$/, '').split(/\r?\n/).map((l) => `${s} ${l}`) : [])).join('\n');

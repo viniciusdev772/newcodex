@@ -20,6 +20,7 @@ import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjet
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
+import { avisaTarefas } from './tarefas.mjs';
 
 const BASE = Object.keys(FERRAMENTAS);
 const RECURSOS = {
@@ -89,6 +90,20 @@ export class Sessao {
     this.juiz = pai?.juiz ?? { falhas: 0 }; // o modelo de decisão
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
+    this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
+  }
+
+  /** A pessoa mexeu na lista. Com o agente trabalhando, ele fica sabendo no próximo passo: um aviso não pode cair entre uma chamada e a resposta dela. */
+  mudaTarefas(mudancas, trabalhando) {
+    this.novasTarefas.push(...mudancas);
+    if (!trabalhando && this.historico.length) this.#contaTarefas();
+  }
+
+  #contaTarefas() {
+    if (!this.novasTarefas.length) return false;
+    this.guarda(aviso(avisaTarefas(this.novasTarefas.splice(0))));
+    if (this.turnoAtual) this.turnoAtual.plano = this.registro.plano;
+    return true;
   }
 
   /** Sessões desta pasta, da mais nova para a mais velha. */
@@ -600,6 +615,7 @@ export class Sessao {
     };
     this.#situa(opcoes);
     recado(pedido);
+    this.#contaTarefas();
     this.registro.tarefa = this.registro.pedidos.length - 1; // na compactação, é a este pedido que ele volta, e não ao último recado
     if (opcoes.time) { this.liberadas.add('spawn_agents'); this.guarda(aviso(LIDER)); }
     if (objetivo) this.guarda(aviso(abreObjetivo(objetivo.texto)));
@@ -613,6 +629,13 @@ export class Sessao {
     try {
       for (let encheu = false; ;) {
         this.#situa(opcoes);
+        if (opcoes.compactaAntes) { // escolhido no fim do plano: a investigação sai, o plano aprovado fica
+          opcoes.compactaAntes = false;
+          opcoes.ui.aviso('compactando a conversa antes de implementar');
+          const feita = await this.compacta(opcoes, 'what you learned that is needed to implement the approved plan: files, lines, names and exact values');
+          opcoes.ui.compactou?.(feita);
+          this.guarda(aviso('The user approved the plan in the record and asked to implement it with a clean context. Nothing of it is done yet. Implement all of it now, then check the result.'));
+        }
         await this.#cabe(opcoes);
         if (Date.now() > fim && !vencido) {
           vencido = passos || 1;
@@ -648,7 +671,8 @@ export class Sessao {
         }
         const recados = opcoes.recados?.() ?? []; // o que você escreveu enquanto ele trabalhava
         recados.forEach(recado);
-        if (chamadas.length || recados.length) continue;
+        const mudouLista = this.#contaTarefas();
+        if (chamadas.length || recados.length || mudouLista) continue;
         if (this.equipe?.agentes.some((a) => ['na fila', 'trabalhando', 'perguntou'].includes(a.estado))) {
           // Ele parou de chamar ferramentas com gente ainda trabalhando: espera por ele, sem gastar uma chamada para mandar esperar.
           let chegou = await this.equipe.espera({ sinal: opcoes.sinal });

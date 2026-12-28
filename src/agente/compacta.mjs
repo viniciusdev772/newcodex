@@ -2,6 +2,7 @@
 // Aqui o harness anota os fatos, sem modelo no meio: o que foi pedido, mudado, lido, executado e negado.
 import * as patch from '../ferramentas/patch.mjs';
 import { objetivoEm } from './objetivo.mjs';
+import { comSeus, seusAbertos, tarefasEm } from './tarefas.mjs';
 
 const PEDIDOS = 24_000; // caracteres de pedidos do usuário que voltam palavra por palavra
 
@@ -13,13 +14,13 @@ const poeNoFim = (lista, x, max) => { lista.push(x); if (lista.length > max) lis
 
 export class Registro {
   constructor(dados = {}) {
-    Object.assign(this, { pedidos: [], mudados: {}, lidos: [], comandos: [], negados: [], respostas: [], plano: null, aprovado: null, skills: [], notas: [], objetivo: null, pausado: null, tarefa: null, vezes: 0, abertas: {} }, dados);
+    Object.assign(this, { pedidos: [], mudados: {}, lidos: [], comandos: [], negados: [], respostas: [], plano: null, seus: [], aprovado: null, skills: [], notas: [], objetivo: null, pausado: null, tarefa: null, vezes: 0, abertas: {} }, dados);
   }
 
   anota(i) {
     if (i.type === 'message') {
       const t = textoDe(i.content).trim();
-      if (i.role === 'developer') Object.assign(this, objetivoEm(t, this));
+      if (i.role === 'developer') Object.assign(this, objetivoEm(t, this), tarefasEm(t, this));
       if (i.role === 'developer') for (const [, nome] of t.matchAll(/^<skill name="([^"]+)">$/gm)) this.#skill(nome);
       if (i.role === 'user' && t) this.pedidos.push(t);
       if (i.role === 'assistant' && t && i.phase !== 'commentary') poeNoFim(this.respostas, corta(t, 2000), 3);
@@ -49,7 +50,8 @@ export class Registro {
     if (nome === 'read_file') { this.lidos = this.lidos.filter((p) => p !== a.path); poeNoFim(this.lidos, a.path, 80); }
     else if (nome === 'use_skill') this.#skill(a.name);
     else if (nome === 'update_plan') {
-      this.plano = a.steps;
+      this.plano = comSeus(a.steps, this.seus);
+      this.seus = seusAbertos(a.steps, this.seus);
       if (a.note && !this.notas.includes(a.note)) poeNoFim(this.notas, corta(a.note, 600), 60);
     }
     else if (nome === 'edit_file') muda(a.path, this.mudados[a.path] === 'created' ? 'created' : 'edited');
@@ -98,7 +100,7 @@ Written by the harness from the raw history. Where it differs from your summary,
     secao('Latest commands', this.comandos.map((c) => `- ${c.comando} -> ${c.fim}`));
     secao('Skills loaded earlier (their text is gone; load one again with use_skill if you still need it)', this.skills.length ? [this.skills.join(', ')] : []);
     secao('Plan the user approved', this.aprovado ? [this.aprovado] : []);
-    secao('Task list', (this.plano ?? []).map((p) => `- [${p.status}] ${p.step}`));
+    secao('Task list', (this.plano ?? []).map((p) => `- [${p.status}] ${p.step}${this.seus.includes(p.step) ? ' (added by the user)' : ''}`));
     secao('Your latest answers', this.respostas.map((r) => `---\n${r}`));
     secao('Your last steps before this point, verbatim (long outputs cut)', [ultimosPassos(historico, 16, 1200, 9000)].filter(Boolean));
     partes.push(`Full transcript up to here: ${transcricao}

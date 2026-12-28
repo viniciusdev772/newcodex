@@ -148,6 +148,70 @@ test('modo plano: nada muda antes da aprovação; planeja com um esforço e impl
   for (const c of ['git log; rm x', 'git diff --output=x', 'ls | rm', 'cat $(rm x)', 'git push', 'lsof', 'cat a > b', 'git show\nrm x']) assert.ok(!soLe(c), c);
 });
 
+test('compactar e implementar: a investigação sai, o plano aprovado fica, e o trabalho segue sozinho', async () => {
+  const roteiro = [[usa('read_file', { path: 'grande.txt' })], [usa('present_plan', { plan: 'plano: criar a.txt' })], [usa('write_file', { path: 'a.txt', content: 'ok' }), usa('shell', { command: 'echo ok' })], [fala('feito')]];
+  const pedidos = api((corpo) => (corpo.input.at(-1).type === 'compaction_trigger' ? [feito({ type: 'compaction', encrypted_content: 'resumo' })] : roteiro.shift()));
+  fs.writeFileSync('grande.txt', 'investigação '.repeat(500));
+  const s = new Sessao();
+  let compactou = 0;
+  await s.turno('faça', opcoes({ planejando: true, ui: ui({ aprovaPlano: async () => ({ acao: 'compacta' }), compactou: () => { compactou++; } }) }));
+  const depois = JSON.stringify(pedidos.at(-2).corpo.input);
+  assert.equal(compactou, 1);
+  assert.equal(fs.readFileSync('a.txt', 'utf8'), 'ok');
+  assert.match(depois, /Plan the user approved[\s\S]*plano: criar a\.txt[\s\S]*Implement all of it now/);
+  assert.doesNotMatch(depois, /(investigação ){200}/);
+  s.fecha();
+});
+
+test('pergunta com opções: as respostas voltam ao modelo; sem ninguém, ele decide; pedido torto é recusado', async () => {
+  const q = [{ question: 'Banco?', options: [{ label: 'SQLite' }, { label: 'Postgres' }] }, { question: 'Quais testes?', multiple: true, options: [{ label: 'a' }, { label: 'b' }] }];
+  const roda = async (questions, extra) => {
+    const pedidos = api((_, __, vez) => (vez === 1 ? [usa('ask_user', { questions })] : [fala('ok')]));
+    const s = new Sessao();
+    await s.turno('faça', opcoes(extra));
+    s.fecha();
+    return saidas(pedidos[1].corpo)[0];
+  };
+  const respostas = ['SQLite', ['a', 'b']];
+  const onde = [];
+  assert.equal(await roda(q, { ui: ui({ perguntaUsuario: async (_, __, o) => { onde.push(`${o.i}/${o.n}`); return respostas.shift(); } }) }), 'Banco?\n-> SQLite\nQuais testes?\n-> a; b');
+  assert.deepEqual(onde, ['0/2', '1/2']);
+  assert.match(await roda([q[0]], { ui: ui({ perguntaUsuario: async () => null }) }), /You decide/);
+  assert.match(await roda(q, {}), /Nobody can answer[\s\S]*safest reversible/);
+  assert.match(await roda([{ question: 'x', options: [] }], {}), /^Error: each question needs 2 to 6/);
+  assert.match(await roda([null], {}), /^Error: /);
+});
+
+test('lista de tarefas dos dois: o que você põe chega no próximo passo, sobrevive ao esquecimento do modelo, à retomada e à compactação', async () => {
+  const s = new Sessao();
+  const passo = (step, status) => ({ step, status });
+  const pedidos = api((_, __, vez) => {
+    if (vez === 1) s.mudaTarefas([['poe', 'Escrever o LEIAME']], true); // você digitou enquanto ele trabalhava
+    return [[usa('update_plan', { steps: [passo('fazer x', 'in_progress')] })], [usa('update_plan', { steps: [passo('fazer x', 'completed')] })], [fala('pronto')],
+      [usa('update_plan', { steps: [passo('fazer x', 'completed'), passo('escrever o leiame', 'completed')] })], [fala('agora sim')]][vez - 1] ?? [fala('fim')];
+  });
+  await s.turno('faça x', opcoes());
+  const entrada = pedidos[1].corpo.input.map((i) => i.type === 'message' ? textoDe(i.content) : i.type);
+  assert.ok(entrada.findIndex((t) => /- added: Escrever o LEIAME/.test(t)) > entrada.lastIndexOf('function_call_output'), 'o aviso não pode separar a chamada da resposta');
+  assert.match(saidas(pedidos[2].corpo)[1], /back on the list: Escrever o LEIAME/);
+  assert.match(doHarness(pedidos[3].corpo), /open steps: Escrever o LEIAME/); // ele disse "pronto" com o seu item aberto
+  assert.deepEqual([s.registro.seus, s.registro.plano.map((p) => p.status)], [[], ['completed', 'completed']]);
+
+  s.mudaTarefas([['poe', 'nova'], ['poe', 'errada'], ['tira', 'errada']], false); // parado: já fica na conversa
+  const r = Sessao.abre(s.id);
+  assert.deepEqual([r.registro.seus, r.registro.plano.at(-1)], [['nova'], passo('nova', 'pending')]);
+  assert.match(r.registro.ficha('t'), /- \[pending\] nova \(added by the user\)/);
+  r.mudaTarefas([['feito', 'nova']], false);
+  assert.deepEqual([r.registro.seus, r.registro.plano.at(-1).status], [[], 'completed']);
+  s.fecha(); r.fecha();
+  const vazia = new Sessao();
+  vazia.mudaTarefas([['poe', 'antes de tudo']], false); // conversa ainda sem começo
+  const primeiro = api(() => [fala('ok')]);
+  await vazia.turno('oi', opcoes());
+  assert.match(doHarness(primeiro[0].corpo), /- added: antes de tudo/);
+  vazia.fecha();
+});
+
 const time = (extra) => ({ namespace: 'team', ...extra });
 test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, e /desfazer volta tudo', async () => {
   fs.mkdirSync('a'); fs.mkdirSync('b');

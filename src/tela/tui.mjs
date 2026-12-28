@@ -9,6 +9,7 @@ import { textoDe, transcreve } from '../agente/compacta.mjs';
 import { JUIZ, juizDe } from '../agente/decide.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { INICIAR, REVISAR } from '../agente/prompts.mjs';
+import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { ETIQUETA, NOTA, areaDeTransferencia, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
@@ -32,7 +33,8 @@ const COMANDOS = [
   ['/esforco', 'troca o esforço de raciocínio'],
   ['/rapido', 'liga e desliga o modo rápido (~2x mais veloz, gasta mais cota)'],
   ['/plano', 'liga e desliga o modo plano: só lê, e propõe antes de mexer (Shift+Tab)'],
-  ['/duplo', 'um modelo e esforço para planejar, outro para implementar: /duplo high low'],
+  ['/todo', 'lista de tarefas: /todo corrigir o login acrescenta; sozinho, mostra, risca e manda fazer'],
+  ['/duplo','um modelo e esforço para planejar, outro para implementar: /duplo high low'],
   ['/objetivo', 'trabalha até cumprir, com você longe: /objetivo 3h migrar os testes; "continuar" retoma'],
   ['/time', 'divide um trabalho grande entre subagentes; sem pedido, mostra o time'],
   ['/skills', 'lista as skills; use com /nome ou $nome'],
@@ -206,6 +208,8 @@ export class Tui {
         if (b) { this.fecha(b, i.output, String(i.output).startsWith('Error:') ? 'erro' : 'ok'); b.ms = undefined; } // o tempo real não foi guardado
       } else if (i.type === 'compaction') this.poe('info', 'O começo da conversa foi compactado.');
     }
+    const { plano } = this.sessao.registro;
+    if (plano?.some((p) => p.status !== 'completed')) this.plano = plano;
     this.poe('info', 'Conversa retomada.');
     if (this.sessao.registro?.objetivo) this.poe('aviso', 'Um objetivo ficou pela metade nesta conversa. /objetivo continuar retoma dele.');
     this.propoe();
@@ -294,7 +298,7 @@ export class Tui {
       aviso: (t) => { c.aberto = null; this.poe('aviso', t, undefined, c); },
       ferramenta: (t, perguntar, chamada, args) => {
         c.aberto = null;
-        if (chamada.name === 'update_plan') this.plano = args.steps.map((s) => ({ ...s, step: limpa(s.step) }));
+        if (chamada.name === 'update_plan') this.plano = comSeus(args.steps, this.sessao.registro?.seus).map((s) => ({ ...s, step: limpa(s.step) }));
         if (semBloco.includes(chamada.name)) return this.pede();
         const b = this.novaAcao(t, chamada, { imagem: imagemDa(chamada.name, args) }, c);
         if (perguntar) this.muda(b, { estado: 'pergunta' });
@@ -322,6 +326,7 @@ export class Tui {
       aprova: (sinal, perigo, chamada) => this.naVez(sinal, () => this.pergunta(sinal, perigo, chamada, c)),
       ...(c === this && {
         aprovaPlano: (sinal, plano) => this.naVez(sinal, () => this.perguntaPlano(sinal, plano)),
+        perguntaUsuario: (sinal, q, onde, chamada) => this.naVez(sinal, () => this.perguntaUsuario(sinal, q, onde, chamada)),
         time: (equipe) => { this.equipe = equipe; this.pede(); },
         agente: (agente, pedido) => {
           const dele = this.conversas.get(agente.nome) ?? { agente, blocos: [], fase: '' };
@@ -659,7 +664,7 @@ export class Tui {
       };
       const aborta = () => { this.menu = null; this.editor.define(rascunho); erro(sinal.reason); };
       sinal?.addEventListener('abort', aborta, { once: true });
-      this.menu = { cor: COR.aviso, i: 0, desde: Date.now(), responde: (t) => fim(le(t)), escolhe: (item) => fim(item.valor), ...menu };
+      this.menu = { cor: COR.aviso, i: 0, desde: Date.now(), responde: (t) => fim(le(t)), escolhe: (item) => fim(menu.marcados?.size ? [...menu.marcados] : item.valor), ...menu };
       this.pede();
     });
   }
@@ -686,6 +691,23 @@ export class Tui {
     } finally { this.vendo = vendo; }
   }
 
+  /** O agente pergunta algo que é escolha sua. Devolve o texto escolhido ou escrito, uma lista, ou null para "decida por mim". */
+  async perguntaUsuario(sinal, q, { i, n }, chamada) {
+    this.vendo = null;
+    const b = this.blocos.findLast((x) => x.id === chamada.call_id);
+    if (b) this.muda(b, { estado: 'pergunta' }); // aberto por inteiro: a pergunta pode não caber no título
+    const marcados = q.multiple ? new Set() : undefined;
+    try {
+      return await this.#espera(sinal, {
+        titulo: `${n > 1 ? `${i + 1} de ${n} · ` : ''}${limpa(q.question).replace(/\s+/g, ' ')}`,
+        cor: COR.acento,
+        rodape: marcados ? 'Espaço ou número marca · Enter confirma · ou escreva sua resposta · Esc interrompe' : 'Enter ou número escolhe · ou escreva sua resposta · Esc interrompe',
+        itens: [...q.options.map((o) => ({ rotulo: limpa(o.label), detalhe: limpa(o.detail ?? ''), valor: o.label })), { rotulo: 'Decida por mim', detalhe: 'o agente escolhe e diz o que escolheu', valor: null }],
+        marcados,
+      });
+    } finally { if (b) this.muda(b, { estado: 'rodando' }); }
+  }
+
   /** Fim do modo plano: implementar aqui, com um time, ou ajustar. */
   async perguntaPlano(sinal, plano) {
     this.vendo = null;
@@ -696,6 +718,7 @@ export class Tui {
       rodape: 'Enter escolhe · ou escreva o que mudar no plano · roda do mouse relê · Esc interrompe',
       itens: [
         { rotulo: 'Implementar', detalhe: this.planejar ? `com ${this.modelo.slug} ${this.esforco ?? this.modelo.padrao}` : '', valor: { acao: 'aqui' } },
+        { rotulo: 'Compactar e implementar', detalhe: `libera o contexto da investigação (${mil(this.sessao.contexto ?? 0)} tokens) e mantém o plano`, valor: { acao: 'compacta' } },
         { rotulo: 'Implementar com um time', detalhe: 'subagentes em paralelo, conduzidos pelo agente; gasta mais cota', valor: { acao: 'time' } },
         { rotulo: 'Implementar sem perguntas', detalhe: 'liga o modo automático', valor: { acao: 'aqui', auto: true } },
         { rotulo: 'Continuar planejando', valor: { acao: 'nao' } },
@@ -771,6 +794,33 @@ export class Tui {
     this.guardaConfig();
     const nome = (x) => `${x.modelo.slug} ${x.esforco ?? x.modelo.padrao}`;
     this.poe('info', `Planejar com ${nome(planejar)}; implementar com ${nome(fazer)}. Shift+Tab liga o modo plano.`);
+  }
+
+  // ---------- tarefas ----------
+
+  /** Muda a lista na tela já, e conta ao agente. */
+  mudaTarefas(...mudancas) {
+    this.plano = mudaTarefas({ plano: this.plano, seus: [] }, mudancas).plano;
+    this.sessao.mudaTarefas(mudancas, Boolean(this.controle));
+    this.pede();
+  }
+
+  menuTarefas(arg, escolhe) {
+    const novas = this.expande(arg).split('\n').map((l) => limpa(l).replace(/^\s*(?:[-*•]|\d+[.)])\s+(?:\[[ x]\]\s*)?/, '').trim()).filter(Boolean);
+    if (novas.length) {
+      this.mudaTarefas(...novas.map((t) => ['poe', t]));
+      return this.avisa(this.controle ? 'Na lista: o agente vê no próximo passo' : 'Na lista: o agente vê no próximo pedido. /todo mostra e manda fazer');
+    }
+    if (!this.plano) return this.poe('info', 'Nenhuma tarefa. /todo e o que falta fazer, uma por linha: o agente vê, faz e marca. Em trabalho longo ele também põe as dele.');
+    const abertas = this.plano.filter((p) => p.status !== 'completed').length;
+    const item = (p) => [
+      ...(p.status === 'completed' ? [{ rotulo: 'Refazer', valor: 'poe' }] : [{ rotulo: 'Já está feita', valor: 'feito' }]),
+      { rotulo: 'Tirar da lista', valor: 'tira' },
+    ];
+    escolhe(`Tarefas ${this.plano.length - abertas}/${this.plano.length}`, [
+      ...(abertas && !this.controle ? [{ rotulo: 'Fazer as abertas agora', detalhe: `${abertas} ${abertas === 1 ? 'tarefa' : 'tarefas'}`, valor: null }] : []),
+      ...this.plano.map((p) => ({ rotulo: `${{ completed: '✓', in_progress: '▸' }[p.status] ?? '·'} ${p.step}`, detalhe: '', valor: p })),
+    ], 0, (p) => (p ? escolhe(encurta(p.step, 60), item(p), 0, (verbo) => this.mudaTarefas([verbo, p.step])) : this.envia('Faça as tarefas abertas da lista.')));
   }
 
   // ---------- OpenRouter ----------
@@ -988,6 +1038,7 @@ export class Tui {
         if (['auto', 'claro', 'escuro'].includes(arg)) return usa(arg);
         return escolhe('Tema', [['auto', 'segue a cor de fundo do terminal'], ['escuro', ''], ['claro', '']].map(([rotulo, detalhe]) => ({ rotulo, detalhe, valor: rotulo })), ['auto', 'escuro', 'claro'].indexOf(this.cores), usa);
       }
+      case '/todo': case '/tarefas': return this.menuTarefas(arg, escolhe);
       case '/openrouter': return parado() && this.menuOpenRouter(escolhe);
       case '/decisoes': return this.menuDecisoes(arg, escolhe, troca);
       case '/imagens': {
@@ -1025,7 +1076,7 @@ export class Tui {
         if (!r) return this.poe('info', 'Nada para desfazer desde que o programa abriu.');
         const i = this.blocos.findLastIndex((b) => b.tipo === 'usuario');
         if (i >= 0) this.blocos.splice(i);
-        this.plano = null;
+        this.plano = this.sessao.registro?.plano ?? null;
         this.esqueceProposta(); // ela falava do que acabou de ser desfeito
         const partes = [`Desfeito: ${r.pedido.replace(/\s+/g, ' ').slice(0, 80)}`, ...r.feitos.map((f) => `${fs.existsSync(path.join(this.sessao.fotos.git.cwd, f)) ? 'voltou' : 'removido'} ${f}`), ...r.pulados.map((f) => `mantido ${f}: mudou depois do pedido`)];
         if (r.semFoto) partes.push('os arquivos não voltaram: este pedido ficou sem foto');
@@ -1144,7 +1195,7 @@ export class Tui {
       const texto = this.editor.envia();
       this.iSug = 0;
       if (this.vendo && texto && !texto.startsWith('/')) return this.falaComAgente(texto);
-      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(objetivo|time|plano)\s/.test(texto))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
+      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(objetivo|time|plano|todo|tarefas)\s/.test(texto))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
       if (/^!\s*\S/.test(texto)) return this.roda(this.expande(texto.slice(1).trim()));
       return texto ? this.envia(texto) : undefined;
     }
@@ -1172,6 +1223,11 @@ export class Tui {
     if (m.desde && Date.now() - m.desde < 400) return;
     if (e.tecla === 'enter') return m.responde && this.editor.texto.trim() ? m.responde(this.editor.texto.trim()) : m.escolhe(m.itens[m.i]);
     if (!this.editor.texto && (e.tecla === 'cima' || e.tecla === 'baixo')) { m.i = (m.i + (e.tecla === 'cima' ? -1 : 1) + n) % n; return; }
+    if (m.marcados && !this.editor.texto && /^[1-9 ]$/.test(e.texto ?? '')) { // várias respostas: marca e desmarca
+      const { valor } = m.itens[e.texto === ' ' ? m.i : Number(e.texto) - 1] ?? {};
+      if (valor && !m.marcados.delete(valor)) m.marcados.add(valor);
+      return;
+    }
     if (!this.editor.texto && /^[1-9]$/.test(e.texto ?? '') && Number(e.texto) <= n) return m.escolhe(m.itens[Number(e.texto) - 1]);
     if (!m.responde) return;
     if (e.texto) this.editor.insere(e.texto);
@@ -1395,7 +1451,7 @@ export class Tui {
       linhas.push({ l: [] });
     }
     if (this.plano) {
-      linhas.push({ l: [['Plano', COR.forte], [`  ${this.plano.filter((p) => p.status === 'completed').length}/${this.plano.length}`, COR.borda]] });
+      linhas.push({ l: [['Tarefas', COR.forte], [`  ${this.plano.filter((p) => p.status === 'completed').length}/${this.plano.length}`, COR.borda]] });
       for (const p of this.plano) {
         const [s, cor, estilo] = { completed: ['✓', COR.ok, COR.fraco], in_progress: ['▸', COR.acento, COR.forte] }[p.status] ?? ['·', COR.fraco, ''];
         quebra([[p.step, estilo]], w - 2).forEach((l, i) => linhas.push({ l: [[i ? '  ' : `${s} `, cor], ...l] }));
@@ -1447,11 +1503,12 @@ export class Tui {
     if (!m) return [];
     const n = Math.max(1, Math.min(m.itens.length, 10, cabem));
     const de = Math.max(0, Math.min(m.i - Math.floor(n / 2), m.itens.length - n));
-    const rotulo = Math.min(48, Math.max(0, ...m.itens.map((x) => largura(x.rotulo))));
+    const nomeDe = (x) => `${m.marcados && x.valor ? `[${m.marcados.has(x.valor) ? 'x' : ' '}] ` : ''}${x.rotulo}`;
+    const rotulo = Math.min(48, Math.max(0, ...m.itens.map((x) => largura(nomeDe(x)))));
     const linhas = m.titulo ? [pinta([[` ${m.titulo}`, `${COR.forte};${m.cor}`], [m.filtro ? `: ${m.filtro}` : '', ''], [m.itens.length ? '' : '  nada com esse nome', COR.aviso], [m.itens.length > n ? `  ${m.i + 1}/${m.itens.length}` : '', COR.borda]], L)] : [];
     m.itens.slice(de, de + n).forEach((x, k) => {
       const atual = de + k === m.i;
-      const nome = encurta(x.rotulo, rotulo);
+      const nome = encurta(nomeDe(x), rotulo);
       const numero = m.desde ? `${de + k + 1}. ` : '';
       linhas.push(pinta([[atual ? ' ▸ ' : '   ', atual ? '' : m.cor], [`${numero}${nome}${' '.repeat(rotulo - largura(nome) + 2)}`, atual ? COR.forte : ''], [x.detalhe ?? '', atual ? '' : COR.fraco]], L, atual ? COR.selecao : ''));
     });
@@ -1464,7 +1521,7 @@ export class Tui {
     const d = this.editor.desenho(L - 6, altura);
     const dica = this.menu?.responde ? 'Escolha acima, ou escreva sua resposta' : this.vendo ? `Escreva para ${this.vendo.agente.nome}` : this.controle ? 'Escreva um recado; o agente lê no próximo passo' : 'Peça uma mudança, @arquivo, !comando ou / para comandos';
     const prazo = this.objetivo?.ms ? ` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
-    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático'].filter(Boolean).map((t) => ` ${t} `).join('·');
+    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático', L < 100 && this.plano && `tarefas ${this.plano.filter((x) => x.status === 'completed').length}/${this.plano.length}`].filter(Boolean).map((t) => ` ${t} `).join('·');
     const p = this.proposta;
     const total = this.propostas.length;
     let tab = p ? ` Tab aceita${!this.editor.texto && total > 1 ? ` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';
