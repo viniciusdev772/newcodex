@@ -148,7 +148,7 @@ async function escolheModelo(avisa) {
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     decidir: config.decidir, planejando: op.plano, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, memoria: config.memoria === false ? null : memoria() },
-    rapido: op.rapido ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, detalhes: config.detalhes, sugerir: config.sugerir,
+    rapido: op.rapido ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
   };
 }
 

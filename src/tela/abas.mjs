@@ -1,0 +1,86 @@
+// Abas: cada assunto com a tela inteira, em vez de tudo espremido num painel. Aqui só se monta o conteúdo; quem desenha é a Tui.
+// Uma linha é uma lista de trechos, como em blocos.mjs; `faz` é o que o clique nela executa.
+import { limpa } from '../ferramentas/ferramentas.mjs';
+import { GIRO, monta, tempo } from './blocos.mjs';
+import { COR, encurta, fatia, largura, markdown, quebra } from './texto.mjs';
+
+export const ABAS = [['conversa', 'Conversa'], ['terminais', 'Terminais'], ['time', 'Time'], ['tarefas', 'Tarefas'], ['edicoes', 'Edições']];
+const AO_VIVO = 12; // linhas do fim de um comando que ainda roda
+
+const linha = (spans, faz) => Object.assign(spans, { faz });
+const giro = () => GIRO[Math.floor(Date.now() / 100) % GIRO.length];
+const mil = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n));
+const inteiro = (ms) => tempo(Math.floor(ms / 1000) * 1000).replace(',0', '');
+const vazia = (texto, max) => quebra([[texto, COR.fraco]], max).map((l) => linha(l));
+
+/** Comandos de todas as conversas, inclusive os dos subagentes e os seus: os que rodam primeiro, depois do mais novo para o mais velho. */
+export function terminais(t) {
+  const todos = [t, ...t.conversas.values()].flatMap((c) => c.blocos.filter((b) => b.nome === 'shell' && b.rascunho === undefined && b.estado !== 'negado').map((b) => ({ b, de: c.agente?.nome ?? '' })));
+  const roda = ({ b }) => b.estado === 'rodando' || b.estado === 'pergunta';
+  return todos.reverse().sort((x, y) => roda(y) - roda(x) || y.b.inicio - x.b.inicio);
+}
+
+/** O número ao lado do nome da aba: [texto, cor], ou null. */
+export function contador(t, aba) {
+  if (aba === 'terminais') {
+    const todos = terminais(t);
+    const rodando = todos.filter(({ b }) => b.estado === 'rodando').length;
+    return rodando ? [`●${rodando}`, COR.acento] : todos.length ? [`${todos.length}`, COR.borda] : null;
+  }
+  if (aba === 'time' && t.equipe?.agentes.length) {
+    const { agentes } = t.equipe;
+    const espera = agentes.some((a) => a.estado === 'perguntou');
+    return [`${agentes.filter((a) => a.estado === 'pronto').length}/${agentes.length}`, espera ? COR.aviso : agentes.some((a) => a.estado === 'trabalhando') ? COR.acento : COR.borda];
+  }
+  if (aba === 'tarefas' && t.plano) return [`${t.plano.filter((p) => p.status === 'completed').length}/${t.plano.length}`, t.plano.every((p) => p.status === 'completed') ? COR.ok : COR.acento];
+  if (aba === 'edicoes' && t.edicoes.length) return [`${t.edicoes.length}`, COR.borda];
+  return null;
+}
+
+function abaTerminais(t, max) {
+  const lista = terminais(t);
+  if (!lista.length) return vazia('Nenhum comando ainda. Os que o agente, o time ou você (!comando) rodarem aparecem aqui, com a saída ao vivo.', max);
+  return lista.flatMap(({ b, de }) => {
+    const vivo = b.estado === 'rodando';
+    const aberto = b.naAba ?? vivo;
+    const dono = de ? `  ${encurta(de, 24)}` : '';
+    const [cab] = monta(b, max - largura(dono), false, Math.floor(Date.now() / 100) % GIRO.length);
+    const troca = () => t.muda(b, { naAba: !aberto });
+    const saida = aberto ? b.saida.split('\n').flatMap((l) => fatia(l.replaceAll('\t', '    '), max - 4)) : [];
+    const mostra = vivo && b.naAba === undefined ? saida.slice(-AO_VIVO) : saida;
+    return [linha([...cab.map(([s, e]) => [aberto ? s.replace(/^ {2}▸$/, '  ▾') : s, e]), [dono, COR.acento]], troca),
+      ...(aberto && vivo && !b.saida ? [linha([['    ', ''], ['sem saída até agora', COR.borda]])] : []),
+      ...(aberto && b.saida ? mostra.map((l) => linha([['    ', ''], [l, COR.fraco]])) : []),
+      ...(aberto ? [linha([])] : [])];
+  });
+}
+
+const ESTADO = { trabalhando: ['trabalhando', COR.acento], pronto: ['pronto', COR.ok], falhou: ['falhou', COR.erro], perguntou: ['perguntou ao líder', COR.aviso], parado: ['parado', COR.fraco], 'na fila': ['na fila', COR.fraco] };
+const SINAL = { pronto: '✓', falhou: '✗', perguntou: '?', parado: '■' };
+
+function abaTime(t, max) {
+  const agentes = t.equipe?.agentes ?? [];
+  if (!agentes.length) return vazia('Nenhum subagente nesta conversa. /time e o trabalho divide entre eles; no fim de um plano, há a opção de implementar com um time.', max);
+  return [linha([['Clique num agente para ver a conversa dele e escrever para ele', COR.borda]]), linha([]), ...agentes.flatMap((a) => {
+    const [estado, cor] = ESTADO[a.estado] ?? [a.estado, COR.fraco];
+    const abre = () => { const c = t.conversas.get(a.nome); if (c) t.abreAgente(c); };
+    const ms = a.ms + (a.estado === 'trabalhando' ? Date.now() - a.inicio : 0);
+    const dados = [estado, ms > 0 && inteiro(ms), a.gasto && `${mil(a.gasto)} tokens`, a.papel === 'explore' ? 'só lê' : a.arquivos?.length && `${a.arquivos.length} ${a.arquivos.length === 1 ? 'arquivo ou pasta' : 'arquivos ou pastas'}`].filter(Boolean).join(' · ');
+    const uma = (texto, estilo) => linha([['  ', ''], [encurta(limpa(texto).replace(/\s+/g, ' ').trim(), max - 2), estilo]], abre);
+    const agora = a.estado === 'trabalhando' && a.fazendo ? [uma(a.fazendo, '')] : a.estado === 'falhou' ? [uma(a.erro ?? '', COR.erro)] : a.resultado ? [uma(a.resultado, '')] : [];
+    return [linha([[`${SINAL[a.estado] ?? (a.estado === 'trabalhando' ? giro() : '·')} `, cor], [encurta(limpa(a.nome), 32), COR.forte], [`  ${dados}`, cor]], abre), uma(a.tarefa, COR.fraco), ...agora, linha([])];
+  })];
+}
+
+function abaTarefas(t, max) {
+  const aprovado = t.sessao.registro?.aprovado;
+  if (!t.plano && !aprovado) return vazia('Nenhuma tarefa. /todo e o que falta fazer, uma por linha: o agente vê, faz e marca. Em trabalho longo ele também põe as dele.', max);
+  const itens = (t.plano ?? []).flatMap((p) => {
+    const [s, cor, estilo] = { completed: ['✓', COR.ok, COR.fraco], in_progress: ['▸', COR.acento, COR.forte] }[p.status] ?? ['·', COR.fraco, ''];
+    return quebra([[p.step, estilo]], max - 2).map((l, i) => linha([[i ? '  ' : `${s} `, cor], ...l], () => t.mudaTarefas([p.status === 'completed' ? 'poe' : 'feito', p.step])));
+  });
+  return [...(itens.length ? [linha([['Clique risca ou reabre · /todo corrigir o login acrescenta · /todo tira e manda fazer', COR.borda]]), linha([]), ...itens] : []),
+    ...(aprovado ? [linha([]), linha([['Plano aprovado', COR.forte]]), linha([]), ...markdown(limpa(aprovado), max).map((l) => linha(l))] : [])];
+}
+
+export const conteudo = (t, aba, max) => ({ terminais: abaTerminais, time: abaTime, tarefas: abaTarefas })[aba](t, max);

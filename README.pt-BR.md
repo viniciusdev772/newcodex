@@ -4,7 +4,7 @@
 
 Agente de código no terminal que usa a sua assinatura do ChatGPT e, se você quiser, os modelos do OpenRouter.
 
-![A tela do NewCodex: arquivo criado, código colorido, plano e sugestão do próximo pedido](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
+![A tela do NewCodex na aba Terminais: dois comandos rodando com a saída ao vivo, um deles de um subagente, e os contadores das outras abas](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
 
 > Projeto independente, sem vínculo com a OpenAI. Usa o fluxo público de login para apps de código aberto, que está em preview e pode mudar. Feito e testado no Windows 11 com o Windows Terminal; no macOS e no Linux, ainda não foi testado.
 
@@ -40,6 +40,7 @@ Para lançar uma versão: `npm version patch` (ou `minor`), com tudo já em comm
 | Enter / Shift+Enter, Alt+Enter ou Ctrl+J | envia / quebra a linha (Shift+Enter depende do terminal) |
 | Tab, com uma sugestão na caixa | aceita o próximo pedido sugerido, sem enviar; ↓ mostra outra, Esc dispensa |
 | ↑ com a caixa vazia | tira da fila o recado ainda não lido, para corrigir; sem fila, traz pedidos anteriores |
+| Clique numa aba, Alt+1 a Alt+5, ou F3 | troca de aba; F3 vai para a próxima (no VS Code, o Alt+número costuma ser do editor) e Esc volta para a conversa |
 | Shift+Tab | liga e desliga o modo plano |
 | Esc ou Ctrl+C | interrompe o agente |
 | `/` | lista os comandos; F1 mostra todas as teclas |
@@ -47,7 +48,17 @@ Para lançar uma versão: `npm version patch` (ou `minor`), com tudo já em comm
 | `!comando` | você roda o comando, e o agente vê o resultado |
 | Ctrl+V | cola texto ou imagem; Alt+V se o seu terminal não deixar a imagem passar |
 
-Dá para escrever enquanto o agente trabalha: ele lê o recado no próximo passo. Outros comandos: `/compactar`, `/contexto`, `/rapido`, `/status`, `/revisar`, `/iniciar`, `/copiar`, `/exportar`, `/tema`. O painel lateral aparece a partir de 100 colunas.
+Dá para escrever enquanto o agente trabalha: ele lê o recado no próximo passo. Outros comandos: `/compactar`, `/contexto`, `/rapido`, `/status`, `/revisar`, `/iniciar`, `/copiar`, `/exportar`, `/tema`.
+
+As abas no topo dão a tela inteira a cada assunto, com os contadores sempre à vista:
+
+- **Conversa**.
+- **Terminais**: cada comando, do agente, do time e seu, com a saída ao vivo. Os que ainda rodam vêm primeiro; o clique abre ou recolhe.
+- **Time**: o que cada subagente faz ou entregou, o tempo e os tokens. Clique num deles para ver a conversa e escrever para ele.
+- **Tarefas**: a lista, em que o clique risca um item, e o plano que você aprovou.
+- **Edições**: os arquivos mudados, com o diff.
+
+Quando o agente precisa de uma aprovação ou resposta, a tela volta sozinha para a conversa e, depois, para a aba em que você estava. `/painel` mostra um resumo disso tudo ao lado da conversa, a partir de 100 colunas.
 
 Cada ação ocupa uma linha de resumo, sempre com o nome do arquivo ou o comando. Enquanto o modelo escreve um arquivo, a linha mostra quantas linhas já chegaram, e clicar nela mostra o texto chegando. Leituras seguidas viram uma linha só. O raciocínio aparece na linha de atividade; Ctrl+O mostra o texto dele na conversa.
 
@@ -97,7 +108,7 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 
 **Perguntas.** Quando a escolha é sua e o projeto não responde, o agente pergunta com opções: Enter ou o número escolhe, espaço marca várias, e dá para escrever outra resposta ou deixar com ele ("Decida por mim"). Vale também fora do modo plano. No `exec`, ou num objetivo sem resposta em 3 minutos, ele decide pelo mais seguro e conta no fim.
 
-**Tarefas.** A lista do painel é dos dois. Em trabalho longo o agente põe os passos dele; com `/todo corrigir o login` você põe os seus, um por linha, inclusive com ele trabalhando: ele vê no próximo passo. `/todo` sozinho mostra a lista, risca, tira e manda fazer. O que você pôs continua nela até estar feito, mesmo que o modelo esqueça, e ele é cobrado antes de encerrar. A lista volta com `newcodex resume`.
+**Tarefas.** A lista da aba Tarefas é dos dois. Em trabalho longo o agente põe os passos dele; com `/todo corrigir o login` você põe os seus, um por linha, inclusive com ele trabalhando: ele vê no próximo passo. `/todo` sozinho mostra a lista, risca, tira e manda fazer. O que você pôs continua nela até estar feito, mesmo que o modelo esqueça, e ele é cobrado antes de encerrar. A lista volta com `newcodex resume`.
 
 ## OpenRouter
 
@@ -148,7 +159,7 @@ Trabalho longo gasta cota longa. Comece com um prazo, use Git e, se puder, uma p
 
 - Quem implementa só edita os arquivos que recebeu, e dois agentes não recebem o mesmo arquivo. O freio vale para as ferramentas de edição; um comando de shell passa por fora dele.
 - Quem explora só lê.
-- O painel mostra o que cada um faz e quanto gastou. Clique num agente para ver a conversa dele; o que você escrever ali vai para ele, e Esc volta.
+- A aba Time mostra o que cada um faz e quanto gastou. Clique num agente para ver a conversa dele; o que você escrever ali vai para ele, e Esc volta.
 - `/desfazer` reverte também o que o time fez. Esc na conversa principal para todos.
 
 Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente só sai mais barato.
@@ -240,7 +251,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`mcp/`** | **servidores MCP** |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente, login OAuth, configuração e aprovação |
 | **`tela/`** | **o terminal** |
-| `tui.mjs` | conversa, painel, visualizador, menus, mouse |
+| `tui.mjs`, `abas.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe, sobre o highlight.js |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 

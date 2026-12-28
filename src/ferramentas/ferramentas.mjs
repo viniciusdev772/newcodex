@@ -68,7 +68,7 @@ export function mata(filho) {
   else try { process.kill(-filho.pid, 'SIGKILL'); } catch { /* já saiu */ }
 }
 
-export function shell({ command, timeout_s = 120 }, { sinal } = {}) {
+export function shell({ command, timeout_s = 120 }, { sinal, ui, chamada } = {}) {
   const args = !WINDOWS ? ['-c', command] : ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand',
     Buffer.from(`$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n${command}`, 'utf16le').toString('base64')];
   return new Promise((ok) => {
@@ -84,6 +84,7 @@ export function shell({ command, timeout_s = 120 }, { sinal } = {}) {
     for (const s of [filho.stdout, filho.stderr]) {
       s.setEncoding('utf8').on('data', (d) => {
         pedacos.push(d);
+        ui?.saida?.(chamada, d); // para acompanhar enquanto roda
         total += d.length;
         while (total > GUARDADO && pedacos.length > 1) total -= pedacos.shift().length; // guarda o fim
       });

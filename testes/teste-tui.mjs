@@ -187,6 +187,7 @@ test('aprovação: mostra o comando inteiro, protege o rascunho e ignora Enter a
 
 test('edições: painel, clique, diff e troca de arquivo', async () => {
   const t = monta();
+  t.painel = true;
   t.poe('usuario', 'x');
   t.edicoes = [{ path: 'src/a.mjs', tipo: 'M', mais: 2, menos: 1 }, { path: 'b.txt', tipo: 'A', mais: 5, menos: 0 }];
   assert.match(t.ve(), /Edições[\s\S]*~ src\/a\.mjs +\+2 −1[\s\S]*\+ b\.txt +\+5 −0/);
@@ -494,6 +495,7 @@ test('objetivo: várias linhas, prazo na caixa, pergunta antes de rodar sem perg
 
 test('time: painel, conversa de cada agente, recado para ele, e aprovações uma por vez', async () => {
   const t = monta(120, 34);
+  t.painel = true;
   t.controle = new AbortController(); t.inicio = Date.now();
   t.poe('usuario', 'pedido principal');
   const agentes = [{ nome: 'telas', papel: 'implement', tarefa: 'fazer telas', arquivos: ['src/ui'], estado: 'trabalhando', fazendo: '$ npm test', gasto: 12_000 }, { nome: 'dados', papel: 'explore', tarefa: 'ler dados', arquivos: [], estado: 'perguntou' }];
@@ -520,6 +522,70 @@ test('time: painel, conversa de cada agente, recado para ele, e aprovações uma
   t.evento({ tecla: 'esc' });
   assert.match(t.ve(), /pedido principal/);
   assert.ok(!t.controle.signal.aborted);
+});
+
+test('abas: clique, Alt+número e F3; contadores no topo; Esc volta sem interromper; pergunta traz de volta à conversa', async () => {
+  const t = monta(120, 34);
+  t.controle = new AbortController(); t.inicio = Date.now();
+  t.poe('usuario', 'pedido principal');
+  const aba = () => { t.ve(); return t.quadro[1]; };
+  assert.match(aba(), /^ 1 Conversa +2 Terminais +3 Time +4 Tarefas +5 Edições/);
+  // Terminais: os do agente, os do time e a saída chegando.
+  t.ui.ferramenta('$ npm run build', false, chamada('shell', 's1'));
+  t.ui.resultado('shell', 'compilou\n[exit code 0]', chamada('shell', 's1'));
+  t.ui.ferramenta('$ npm test', false, chamada('shell', 's2'));
+  t.ui.saida(chamada('shell', 's2'), 'ok 1\nprogresso 10%\rprogresso 90%'); t.ui.saida(chamada('shell', 's2'), '\r\nok \x1b[32m2\x1b[0m\n');
+  const agentes = [{ nome: 'telas', papel: 'implement', tarefa: 'fazer telas\nbonitas', arquivos: ['src/ui'], estado: 'trabalhando', fazendo: '$ lint', gasto: 12_000, inicio: Date.now(), ms: 0 }, { nome: 'dados', papel: 'explore', tarefa: 'ler dados', arquivos: [], estado: 'pronto', resultado: 'achei 3 tabelas', inicio: 0, ms: 65_000 }];
+  t.ui.time({ agentes, manda() {} });
+  const [a] = agentes.map((x) => t.ui.agente(x, x.tarefa));
+  a.ferramenta('$ lint', false, chamada('shell', 'a1'));
+  assert.match(aba(), /2 Terminais ●2 +3 Time 1\/2/);
+  t.evento({ tecla: 'alt+2' });
+  assert.match(t.ve(), /lint[\s\S]*telas[\s\S]*npm test[\s\S]*ok 1\n? +[\s\S]*progresso 90%[\s\S]*ok 2[\s\S]*npm run build/); // rodando antes, com a saída; o pronto, recolhido
+  assert.doesNotMatch(t.quadro.join('\n'), /progresso 10%|compilou|pedido principal/);
+  clica(t, 5, linhaDe(t, 'npm run build'));
+  assert.match(t.ve(), /npm run build[\s\S]*compilou/);
+  for (let i = 0; i < 60; i++) t.ui.saida(chamada('shell', 's2'), `linha ${i}\n`);
+  t.ve(); assert.match(t.quadro.join('\n'), /linha 59/); assert.doesNotMatch(t.quadro.join('\n'), /linha 40/); // só o fim, até clicar
+  clica(t, 5, linhaDe(t, 'npm test')); clica(t, 5, linhaDe(t, 'npm test')); // recolhe e abre inteiro
+  assert.match(t.ve(), /linha 10[^\d]/);
+  t.evento({ roda: 100 }); t.ve(); assert.ok(t.topoAba > 0 && t.topo === null); // rolar aqui não mexe na conversa
+  // Time: de cada um, o que faz ou o que entregou; o clique abre a conversa dele, e Esc volta para a aba.
+  t.evento({ tecla: 'f3' });
+  assert.match(t.ve(), /telas +trabalhando · 0s · 12 mil tokens · 1 arquivo ou pasta[\s\S]*fazer telas bonitas[\s\S]*\$ lint[\s\S]*✓ dados +pronto · 1m05s · só lê[\s\S]*achei 3 tabelas/);
+  clica(t, 5, linhaDe(t, 'fazer telas'));
+  assert.match(t.ve(), /← telas/);
+  t.evento({ tecla: 'esc' }); assert.match(t.ve(), /achei 3 tabelas/);
+  // Tarefas: a lista e o plano aprovado; clicar risca.
+  t.plano = [{ step: 'fazer x', status: 'completed' }, { step: 'fazer y', status: 'pending' }];
+  t.sessao.registro = { aprovado: '## Meu plano\n- parte um' };
+  const mudou = [];
+  t.sessao.mudaTarefas = (m) => mudou.push(m[0]);
+  t.evento({ tecla: 'alt+4' });
+  assert.match(t.ve(), /4 Tarefas 1\/2[\s\S]*✓ fazer x[\s\S]*· fazer y[\s\S]*Plano aprovado[\s\S]*parte um[\s\S]*Esc volta para a conversa/);
+  clica(t, 5, linhaDe(t, 'fazer y'));
+  assert.deepEqual(mudou, [['feito', 'fazer y']]);
+  assert.match(aba(), /Tarefas 2\/2/);
+  // Uma aprovação não pode ficar escondida atrás de uma aba.
+  t.ui.ferramenta('$ rm x', true, chamada('shell', 's3'));
+  const p = t.ui.aprova(t.controle.signal, false, chamada('shell', 's3'));
+  assert.match(t.ve(), /pedido principal[\s\S]*\$ rm x[\s\S]*Permitir esta ação/);
+  t.menu.desde = 1; t.evento({ tecla: 'enter' }); await p;
+  assert.equal(t.aba, 'tarefas');
+  t.evento({ tecla: 'esc' });
+  assert.match(t.ve(), /pedido principal/); assert.ok(!t.controle.signal.aborted);
+  clica(t, t.quadro[1].indexOf('Time'), 1); assert.equal(t.aba, 'time');
+  t.evento({ texto: 'um recado' }); t.evento({ tecla: 'enter' });
+  assert.deepEqual([t.aba, t.fila], ['conversa', ['um recado']]);
+  t.edicoes = [{ path: 'a.mjs', tipo: 'M', mais: 1, menos: 0 }];
+  t.evento({ tecla: 'alt+5' }); assert.ok(t.visor); t.evento({ tecla: 'esc' }); assert.equal(t.visor, null);
+  // Qualquer aba cabe em qualquer janela, cheia ou vazia.
+  for (const [c, r] of [[120, 30], [60, 14], [45, 10], [24, 8]]) for (const vazia of [false, true]) {
+    const j = monta(c, r);
+    if (!vazia) Object.assign(j, { equipe: t.equipe, conversas: t.conversas, blocos: t.blocos, plano: t.plano });
+    for (let i = 0; i < 4; i++) { j.abreAba(i); j.ve(); j.evento({ roda: 9 }); j.ve(); }
+  }
+  assert.deepEqual(new Decodificador().le('\x1b1\x1bOR\x1b[13~\x1b[49;3u'), [{ tecla: 'alt+1' }, { tecla: 'f3' }, { tecla: 'f3' }, { tecla: 'alt+1' }]);
 });
 
 test('modo plano: Shift+Tab, aprovação com time e texto que vira ajuste', async () => {
@@ -571,6 +637,7 @@ test('pergunta do agente: opções à vista, uma ou várias, resposta escrita, e
 
 test('/todo: acrescenta uma ou várias, aparece no painel na hora, risca, tira e manda fazer', async () => {
   const t = monta(110, 34);
+  t.painel = true;
   const contou = [];
   const enviados = [];
   t.sessao.mudaTarefas = (m, trabalhando) => contou.push([m, trabalhando]);
@@ -588,7 +655,7 @@ test('/todo: acrescenta uma ou várias, aparece no painel na hora, risca, tira e
   await t.comando('/todo outra'); await t.comando('/todo'); await escolhe(0);
   assert.deepEqual(enviados, ['Faça as tarefas abertas da lista.']);
   t.tela.saida.columns = 90; t.tela.desenha = (l) => { t.quadro = l; }; t.desenha();
-  assert.match(t.quadro.join('\n'), /tarefas 1\/2/); // sem painel, a conta vai na caixa
+  assert.match(stripVTControlCharacters(t.quadro[1]), /Tarefas 1\/2/); // estreito demais para o painel: a conta está na aba
 });
 
 test('skills, memória e MCP na tela: sugestão, lista, aprovação do projeto e pedido de dado', async () => {

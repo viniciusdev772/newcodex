@@ -6,8 +6,8 @@ import { fatia, grafemas, largura } from './texto.mjs';
 const [ETIQUETA_FIM, ETIQUETA_COMECO] = [new RegExp(`${ETIQUETA.source}$`), new RegExp(`^${ETIQUETA.source}`)];
 const [PALAVRA_ANTES, PALAVRA_DEPOIS] = [new RegExp(`(?:${ETIQUETA.source}|\\S*)\\s*$`), new RegExp(`^\\s*(?:${ETIQUETA.source}|\\S*)`)];
 
-const LETRAS = { A: 'cima', B: 'baixo', C: 'direita', D: 'esquerda', H: 'inicio', F: 'fim', Z: 'shift+tab', P: 'f1', Q: 'f2' };
-const NUMEROS = { 1: 'inicio', 3: 'apaga', 4: 'fim', 5: 'pgcima', 6: 'pgbaixo', 7: 'inicio', 8: 'fim', 12: 'f2' };
+const LETRAS = { A: 'cima', B: 'baixo', C: 'direita', D: 'esquerda', H: 'inicio', F: 'fim', Z: 'shift+tab', P: 'f1', Q: 'f2', R: 'f3' };
+const NUMEROS = { 1: 'inicio', 3: 'apaga', 4: 'fim', 5: 'pgcima', 6: 'pgbaixo', 7: 'inicio', 8: 'fim', 12: 'f2', 13: 'f3' };
 const CONTROLES = { '\r': 'enter', '\n': 'quebra', '\t': 'tab', '\x7f': 'volta', '\b': 'volta', '\x1b': 'esc', '\0': 'ctrl+espaço' };
 
 function teclaEstendida(codigo, mod) {
@@ -77,7 +77,7 @@ export class Decodificador {
       } else if ((m = s.match(/^\x1b\[[\x20-\x3f]*[\x40-\x7e]/))) {
         // sequência que não usamos
       } else if ((m = s.match(/^\x1b([\r\n])/))) saida.push({ tecla: 'quebra' });
-      else if ((m = s.match(/^\x1b([a-z\x7f])/))) saida.push({ tecla: m[1] === '\x7f' ? 'ctrl+w' : `alt+${m[1]}` });
+      else if ((m = s.match(/^\x1b([a-z\d\x7f])/))) saida.push({ tecla: m[1] === '\x7f' ? 'ctrl+w' : `alt+${m[1]}` });
       else if ((m = s.match(/^[^\x00-\x1f\x7f]+/))) saida.push({ texto: m[0] });
       else {
         m = [s[0]];

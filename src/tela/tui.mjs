@@ -17,6 +17,7 @@ import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
+import { ABAS, contador, conteudo } from './abas.mjs';
 import { GIRO, agrupa, contagem, marca, monta, parcial, tempo, titulo } from './blocos.mjs';
 import { linguaDe, prepara, realcaDiff } from './cores.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
@@ -54,7 +55,8 @@ const COMANDOS = [
   ['/exportar', 'salva a conversa inteira em Markdown nesta pasta'],
   ['/sugestoes', 'liga e desliga a sugestão do próximo pedido (Tab aceita)'],
   ['/tema', 'cores para fundo claro ou escuro'],
-  ['/imagens', 'como desenhar imagens: em blocos (qualquer terminal) ou Sixel (mais nítido)'],
+  ['/painel', 'liga e desliga o resumo do time, das tarefas e das edições ao lado da conversa'],
+  ['/imagens','como desenhar imagens: em blocos (qualquer terminal) ou Sixel (mais nítido)'],
   ['/ajuda', 'mostra as teclas'],
   ['/sair', 'fecha o NewCodex'],
 ];
@@ -78,7 +80,12 @@ const TECLAS = `**Conversa**
 - Escreva durante o trabalho para ajustar. Esc interrompe; \`/objetivo continuar\` retoma, mesmo depois de fechar o programa
 
 **Time**
-- Clique num agente no painel (ou \`/time\`) para ver a conversa dele. O que você escrever ali vai para ele; Esc volta
+- Clique num agente na aba Time (ou \`/time\`) para ver a conversa dele. O que você escrever ali vai para ele; Esc volta
+
+**Abas**
+- Clique no nome no topo, ou Alt+1 a Alt+5, ou F3 para a próxima (no VS Code, o Alt+número costuma ser do editor). Esc volta para a conversa
+- Terminais: cada comando do agente, do time e seu, com a saída ao vivo. Time: o que cada subagente faz. Tarefas: a lista de vocês dois e o plano aprovado
+- \`/painel\` mostra um resumo disso ao lado da conversa
 
 **Rolagem**
 - Roda do mouse, PgUp e PgDn. Ctrl+Home vai ao começo, Ctrl+End volta ao fim
@@ -112,6 +119,8 @@ export class Tui {
   conversas = new Map(); // subagentes: nome -> { agente, blocos, fase }
   equipe = null;
   vendo = null; // conversa de agente aberta na tela, ou null para a principal
+  aba = 'conversa';
+  topoAba = 0; // primeira linha visível de uma aba que não é a conversa
   planejando = false;
   propostas = []; // o que você talvez peça agora
   iProp = 0;
@@ -124,8 +133,8 @@ export class Tui {
    * `limite` é o contexto escolhido em /contexto. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
    * `planejar` é { modelo, esforco } do modo plano; `extras` é { skills, memoria }.
    */
-  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', detalhes = false }) {
-    Object.assign(this, { sugerir, decidir, imagens, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
+  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false }) {
+    Object.assign(this, { sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
     tema(cores === 'claro');
     this.tela = new Tela();
     this.decodificador = new Decodificador();
@@ -182,7 +191,7 @@ export class Tui {
   troca(sessao) {
     this.esqueceProposta();
     this.sessao?.fecha();
-    Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null });
+    Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
     sessao.fotos.tira().catch(() => {}); // a primeira foto é a demorada: adianta enquanto você digita
     this.listaArquivos();
   }
@@ -265,7 +274,7 @@ export class Tui {
       texto = texto.slice(0, codigo.index).trim();
       b.codigo = Number(codigo[1]);
     }
-    this.muda(b, { estado, saida: texto, rascunho: undefined, ms: Date.now() - b.inicio });
+    this.muda(b, { estado, saida: texto, bruto: undefined, rascunho: undefined, ms: Date.now() - b.inicio });
   }
 
   /** O que o agente chama. `c` guarda { blocos, fase, aberto }: esta tela, ou a conversa de um subagente. */
@@ -305,6 +314,14 @@ export class Tui {
       },
       decidiu: (chamada, decisao) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { decisao }); },
       andamento: (chamada, t) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { andamento: limpa(t) }); },
+      // Saída de um comando enquanto ele roda: só o fim dela; a inteira chega com o resultado.
+      saida: (chamada, t) => {
+        const b = c.blocos.findLast((x) => x.id === chamada.call_id);
+        if (b?.estado !== 'rodando') return;
+        b.bruto = ((b.bruto ?? '') + t).slice(-20_000);
+        // Barra de progresso reescreve a linha com \r: vale o último pedaço.
+        this.muda(b, { saida: limpa(b.bruto.split('\n').slice(-200).map((l) => l.replace(/\r+$/, '').split('\r').pop()).join('\n')).trimEnd() });
+      },
       resultado: (nome, saida, chamada) => {
         c.fase = 'Pensando';
         if (semBloco.includes(chamada.name) && nome !== 'erro') return;
@@ -538,8 +555,9 @@ export class Tui {
     if (this.controle) return this.poe('aviso', 'Espere o agente terminar para rodar um comando, ou interrompa com Esc.');
     await this.trabalha(async (sinal) => {
       this.sessao.prepara(this.modelo);
-      const b = this.novaAcao(`$ ${comando}`, { name: 'shell', call_id: `seu-${Date.now()}` }, { aberto: true }); // foi você que quis ver
-      const saida = await shell({ command: comando, timeout_s: 28_800 }, { sinal });
+      const chamada = { name: 'shell', call_id: `seu-${Date.now()}` };
+      const b = this.novaAcao(`$ ${comando}`, chamada, { aberto: true }); // foi você que quis ver
+      const saida = await shell({ command: comando, timeout_s: 28_800 }, { sinal, ui: this.ui, chamada });
       this.fecha(b, saida, 'ok');
       this.sessao.guarda({ type: 'message', role: 'user', content: `I ran this command myself, for your information:\n$ ${comando}\n\n${saida}` });
     });
@@ -650,6 +668,8 @@ export class Tui {
   #espera(sinal, menu, le = (t) => t) {
     const rascunho = this.editor.texto;
     const fase = this.fase;
+    const { aba } = this;
+    this.aba = 'conversa'; // é onde está o que você vai decidir; depois, volta para onde você estava
     this.editor.define('');
     this.topo = null;
     this.fase = 'Esperando você';
@@ -658,11 +678,12 @@ export class Tui {
       const fim = (r) => {
         sinal?.removeEventListener('abort', aborta);
         this.menu = null;
+        this.aba = aba;
         this.editor.define(rascunho);
         this.fase = fase;
         ok(r);
       };
-      const aborta = () => { this.menu = null; this.editor.define(rascunho); erro(sinal.reason); };
+      const aborta = () => { this.menu = null; this.aba = aba; this.editor.define(rascunho); erro(sinal.reason); };
       sinal?.addEventListener('abort', aborta, { once: true });
       this.menu = { cor: COR.aviso, i: 0, desde: Date.now(), responde: (t) => fim(le(t)), escolhe: (item) => fim(menu.marcados?.size ? [...menu.marcados] : item.valor), ...menu };
       this.pede();
@@ -770,7 +791,7 @@ export class Tui {
   // ---------- comandos ----------
 
   guardaConfig() {
-    this.salva({ modelo: this.modelo.slug, esforco: this.esforco, rapido: this.rapido, limite: this.limite, tema: this.cores, imagens: this.imagens, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir,
+    this.salva({ modelo: this.modelo.slug, esforco: this.esforco, rapido: this.rapido, limite: this.limite, tema: this.cores, imagens: this.imagens, painel: this.painel, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir,
       planejar: this.planejar && { modelo: this.planejar.modelo.slug, esforco: this.planejar.esforco }, skillsDesligadas: this.desativadas });
   }
 
@@ -1041,6 +1062,9 @@ export class Tui {
       case '/todo': case '/tarefas': return this.menuTarefas(arg, escolhe);
       case '/openrouter': return parado() && this.menuOpenRouter(escolhe);
       case '/decisoes': return this.menuDecisoes(arg, escolhe, troca);
+      case '/painel':
+        troca({ painel: !this.painel });
+        return this.avisa(this.painel ? 'Painel ligado (a partir de 100 colunas)' : 'Painel desligado; as abas mostram o mesmo');
       case '/imagens': {
         const usa = (imagens) => {
           troca({ imagens });
@@ -1101,6 +1125,19 @@ export class Tui {
 
   abreAgente(c) { Object.assign(this, { vendo: c, topo: null }); this.pede(); }
 
+  /** `qual` é o nome ou a posição da aba. As edições abrem o visualizador, que já é uma tela inteira. */
+  abreAba(qual) {
+    const aba = typeof qual === 'number' ? ABAS[qual]?.[0] : qual;
+    if (!aba) return;
+    this.visor = null;
+    if (aba === 'edicoes') return this.abreEdicoes();
+    Object.assign(this, { aba, topoAba: 0, vendo: null });
+    this.pede();
+  }
+
+  /** Uma aba que não é a conversa está à mostra? A conversa de um agente fica por cima dela. */
+  get naAba() { return this.aba !== 'conversa' && !this.vendo; }
+
   // ---------- visualizador de edições ----------
 
   async abreEdicoes(arquivo) {
@@ -1129,6 +1166,7 @@ export class Tui {
 
   rola(d) {
     if (this.visor) { this.visor.topo += d; return; } // o desenho limita
+    if (this.naAba) { this.topoAba += d; return; }
     const fim = Math.max(0, (this.total ?? 0) - this.altura);
     const novo = Math.max(0, (this.topo ?? fim) + d);
     this.topo = novo >= fim ? null : novo;
@@ -1166,7 +1204,9 @@ export class Tui {
       return this.guardaConfig();
     }
     if (t === 'ctrl+e' || t === 'f2') { if (this.visor) this.visor = null; else this.abreEdicoes(); return; }
-    if (t === 'f1') return this.comando('/ajuda');
+    if (/^alt\+[1-5]$/.test(t)) return this.abreAba(Number(t[4]) - 1);
+    if (t === 'f3') return this.abreAba((ABAS.findIndex(([id]) => id === this.aba) + 1) % (ABAS.length - 1)); // as edições têm o Ctrl+E
+    if (t === 'f1') { this.abreAba('conversa'); return this.comando('/ajuda'); }
     if ((t === 'alt+v' || t === 'ctrl+v') && !this.visor && !this.menu) return void this.colaImagem(t === 'ctrl+v');
     if (this.visor) {
       if (t === 'esc' || e.texto === 'q') this.visor = null;
@@ -1189,12 +1229,13 @@ export class Tui {
     if (t === 'tab') { if (this.proposta) this.editor.define(this.proposta); return; }
     if (t === 'baixo' && !this.editor.texto && this.proposta) { this.iProp = (this.iProp + 1) % this.propostas.length; return; }
     if (t === 'shift+tab') return this.alternaPlano();
-    if (t === 'esc') { if (this.vendo) return Object.assign(this, { vendo: null, topo: null }); if (this.controle) this.controle.abort(); else this.esqueceProposta(); return; }
+    if (t === 'esc') { if (this.vendo) return Object.assign(this, { vendo: null, topo: null }); if (this.naAba) return this.abreAba('conversa'); if (this.controle) this.controle.abort(); else this.esqueceProposta(); return; }
     if (t === 'enter') {
       if (this.colando.size) return void Promise.all(this.colando).then(() => { this.evento(e); this.pede(); }); // a imagem ainda está chegando: envia quando chegar
       const texto = this.editor.envia();
       this.iSug = 0;
       if (this.vendo && texto && !texto.startsWith('/')) return this.falaComAgente(texto);
+      if (texto && !(this.naAba && /^(\/(todo|tarefas|painel)\b|!)/.test(texto))) this.aba = 'conversa'; // a resposta aparece lá
       if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(objetivo|time|plano|todo|tarefas)\s/.test(texto))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
       if (/^!\s*\S/.test(texto)) return this.roda(this.expande(texto.slice(1).trim()));
       return texto ? this.envia(texto) : undefined;
@@ -1321,12 +1362,12 @@ export class Tui {
     if (this.visor) return this.#desenhaVisor(L, A);
     const caixa = this.#caixa(L, Math.max(1, Math.min(8, Math.floor(A / 3))));
     const menu = [...this.#desenhaFila(L), ...this.#desenhaMenu(L, Math.max(3, A - caixa.linhas.length - 6))];
-    this.y0 = A >= 20 ? 2 : 1; // com espaço de sobra, uma linha vazia separa o cabeçalho
+    this.y0 = A >= 30 ? 3 : A >= 14 ? 2 : 1; // cabeçalho, abas e um respiro; em janela muito baixa, as abas ficam só no teclado
     const altura = this.altura = Math.max(1, A - 2 - this.y0 - menu.length - caixa.linhas.length);
-    const painel = L >= 100 && (this.edicoes.length || this.plano || this.equipe) ? 38 : 0;
-    const corpo = this.#corpo(L - painel, altura);
+    const painel = this.painel && !this.naAba && L >= 100 && (this.edicoes.length || this.plano || this.equipe) ? 38 : 0;
+    const corpo = this.naAba ? this.#corpoDaAba(L, altura) : this.#corpo(L - painel, altura);
     const lado = painel ? this.#painel(painel, altura, L - painel) : [];
-    const quadro = [this.#cabecalho(L), ...(this.y0 > 1 ? [' '.repeat(L)] : []), ...corpo.map((l, i) => l + (lado[i] ?? '')), this.#atividade(L), ...menu, ...caixa.linhas, this.#rodape(L)];
+    const quadro = [this.#cabecalho(L), ...(this.y0 > 1 ? [this.#abas(L)] : []), ...(this.y0 > 2 ? [' '.repeat(L)] : []), ...corpo.map((l, i) => l + (lado[i] ?? '')), this.#atividade(L), ...menu, ...caixa.linhas, this.#rodape(L)];
     this.#mostra(quadro.slice(0, A), { x: caixa.x, y: this.y0 + altura + 1 + menu.length + caixa.y });
   }
 
@@ -1337,6 +1378,36 @@ export class Tui {
     const esquerda = this.vendo ? [[' ← ', COR.acento], [encurta(this.vendo.agente.nome, 32), COR.forte], [encurta(`  ${this.vendo.agente.estado} · Esc volta`, Math.max(0, L - 36 - larguraLinha(direita))), COR.fraco]] : [[' ◆ NewCodex ', `${COR.forte};${COR.acento}`], [encurtaCaminho(this.pasta, Math.max(0, L - 14 - larguraLinha(direita))), COR.fraco]];
     if (n) this.cliques.push({ y: 0, de: L - larguraLinha(direita), ate: L, faz: () => this.abreEdicoes() });
     return pinta(esquerda, L - larguraLinha(direita)) + pinta(direita);
+  }
+
+  #abas(L) {
+    const atual = this.vendo ? 'time' : this.aba;
+    const curto = L < 76; // sem os números do atalho
+    const spans = [];
+    let x = 0;
+    ABAS.forEach(([id, nome], i) => {
+      const n = contador(this, id);
+      const partes = [[curto ? ' ' : ` ${i + 1} `, COR.borda], [nome, id === atual ? `4;${COR.forte};${COR.acento}` : n ? '' : COR.fraco], ...(n ? [[` ${n[0]}`, n[1]]] : []), ['  ', '']];
+      const w = larguraLinha(partes);
+      if (x + w - 2 > L) return; // a que não cabe inteira fica de fora; o atalho dela continua valendo
+      this.cliques.push({ y: 1, de: x, ate: x + w - 1, faz: () => this.abreAba(id) });
+      spans.push(...partes);
+      x += w;
+    });
+    return pinta(spans, L);
+  }
+
+  #corpoDaAba(L, altura) {
+    const linhas = conteudo(this, this.aba, Math.max(10, L - 4));
+    this.topoAba = Math.max(0, Math.min(this.topoAba, linhas.length - altura));
+    const barra = this.#barra(altura, linhas.length, this.topoAba);
+    return barra.map((b, i) => {
+      const l = linhas[this.topoAba + i] ?? [];
+      const y = i + this.y0;
+      if (l.faz) this.cliques.push({ y, de: 0, ate: L - 1, faz: l.faz });
+      this.mapa[y] = { texto: ` ${l.map(([t]) => t).join('')}`, pre: 1, fim: L - 1, junta: l.junta };
+      return ` ${pinta(l, L - 2)}${b}`;
+    });
   }
 
   #corpo(L, altura) {
@@ -1414,7 +1485,7 @@ export class Tui {
     const linhas = [
       [['◆ NewCodex', `${COR.forte};${COR.acento}`]], [],
       [['Diga o que você quer fazer neste projeto.', '']], [],
-      ...[['/', 'comandos'], ['Ctrl+E', 'edições de arquivos'], ['Clique', 'ver o conteúdo de uma ação'], ['Arraste', 'copiar o texto'], ['Ctrl+V', 'colar texto ou imagem'],['F1', 'todas as teclas']].map(([t, d]) => [[t.padEnd(14), COR.acento], [d, COR.fraco]]),
+      ...[['/', 'comandos'], ['F3', 'abas: terminais, time, tarefas'], ['Ctrl+E', 'edições de arquivos'], ['Clique', 'ver o conteúdo de uma ação'], ['Arraste', 'copiar o texto'], ['Ctrl+V', 'colar texto ou imagem'],['F1', 'todas as teclas']].map(([t, d]) => [[t.padEnd(14), COR.acento], [d, COR.fraco]]),
     ];
     const cima = Math.max(0, Math.floor((altura - linhas.length) / 2));
     const lado = ' '.repeat(Math.max(1, Math.floor((L - 42) / 2)));
@@ -1474,14 +1545,14 @@ export class Tui {
   }
 
   #atividade(L) {
-    const direita = this.topo === null || this.parada ? [] : [['↓ há mais abaixo ', COR.acento]];
+    const direita = this.topo === null || this.parada || this.naAba ? [] : [['↓ há mais abaixo ', COR.acento]];
     const w = L - larguraLinha(direita);
     if (direita.length) this.cliques.push({ y: this.y0 + this.altura, de: w, ate: L, faz: () => { this.topo = null; } });
     let esquerda = [];
     if (this.colando.size) esquerda = [[' Lendo a imagem…', COR.fraco]];
     else if (this.recado?.ate > Date.now()) esquerda = [[` ${this.recado.texto}`, COR.ok]];
     else if (this.controle) {
-      const resto = ` ${tempo(Math.floor((Date.now() - this.inicio) / 1000) * 1000).replace(',0', '')} · Esc interrompe`;
+      const resto = ` ${tempo(Math.floor((Date.now() - this.inicio) / 1000) * 1000).replace(',0', '')} · Esc ${this.vendo ? 'volta' : this.naAba ? 'volta para a conversa' : 'interrompe'}`;
       esquerda = [[` ${GIRO[Math.floor(Date.now() / 100) % GIRO.length]} `, COR.acento], [encurta(this.#agora(), Math.max(8, w - 5 - largura(resto))), ''], [resto, COR.fraco]];
     }
     return pinta(esquerda, w) + pinta(direita);
@@ -1521,7 +1592,7 @@ export class Tui {
     const d = this.editor.desenho(L - 6, altura);
     const dica = this.menu?.responde ? 'Escolha acima, ou escreva sua resposta' : this.vendo ? `Escreva para ${this.vendo.agente.nome}` : this.controle ? 'Escreva um recado; o agente lê no próximo passo' : 'Peça uma mudança, @arquivo, !comando ou / para comandos';
     const prazo = this.objetivo?.ms ? ` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
-    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático', L < 100 && this.plano && `tarefas ${this.plano.filter((x) => x.status === 'completed').length}/${this.plano.length}`].filter(Boolean).map((t) => ` ${t} `).join('·');
+    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático'].filter(Boolean).map((t) => ` ${t} `).join('·');
     const p = this.proposta;
     const total = this.propostas.length;
     let tab = p ? ` Tab aceita${!this.editor.texto && total > 1 ? ` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';

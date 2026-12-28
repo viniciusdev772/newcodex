@@ -4,7 +4,7 @@
 
 A coding agent for the terminal that runs on your ChatGPT plan and, if you want, on OpenRouter models.
 
-![The NewCodex screen: a new file, syntax colors, the task list and a suggested next request](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
+![The NewCodex screen on the Terminais tab: two commands running with live output, one of them from a sub-agent, and the counters of the other tabs](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
 
 > Independent project, not affiliated with OpenAI. It uses the public sign-in flow for open source apps, which is in preview and may change. **The interface is in Brazilian Portuguese**; the agent answers in the language you write in. Built and tested on Windows 11 with Windows Terminal; not yet tested on macOS or Linux.
 
@@ -40,6 +40,7 @@ To release: `npm version patch` (or `minor`) with everything committed. It creat
 | Enter / Shift+Enter, Alt+Enter or Ctrl+J | sends / breaks the line (Shift+Enter depends on the terminal) |
 | Tab, with a suggestion in the box | accepts the suggested request without sending it; ↓ shows another, Esc dismisses it |
 | ↑ with an empty box | takes back a message the agent has not read yet; otherwise brings earlier requests |
+| Click a tab, Alt+1 to Alt+5, or F3 | switches tabs; F3 goes to the next one (in VS Code, Alt+number usually belongs to the editor) and Esc goes back to the conversation |
 | Shift+Tab | turns plan mode on and off |
 | Esc or Ctrl+C | interrupts the agent |
 | `/` | lists the commands; F1 shows every key |
@@ -47,7 +48,17 @@ To release: `npm version patch` (or `minor`) with everything committed. It creat
 | `!command` | you run the command, and the agent sees the result |
 | Ctrl+V | pastes text or an image; Alt+V if your terminal does not let the image through |
 
-You can write while the agent works: it reads the message on its next step. Other commands: `/compactar` (compact), `/contexto` (context limit), `/rapido` (fast mode), `/status`, `/revisar` (review), `/iniciar` (create AGENTS.md), `/copiar` (copy), `/exportar` (export), `/tema` (theme). The side panel shows up from 100 columns.
+You can write while the agent works: it reads the message on its next step. Other commands: `/compactar` (compact), `/contexto` (context limit), `/rapido` (fast mode), `/status`, `/revisar` (review), `/iniciar` (create AGENTS.md), `/copiar` (copy), `/exportar` (export), `/tema` (theme).
+
+The tabs at the top give each subject the whole screen, with counters always in sight:
+
+- **Conversa**: the conversation.
+- **Terminais**: every command, from the agent, the team and you, with its output live. The running ones come first; click to open or collapse.
+- **Time**: what each sub-agent is doing or delivered, its time and tokens. Click one to see its conversation and write to it.
+- **Tarefas**: the task list, where a click checks an item off, and the plan you approved.
+- **Edições**: the files changed, with diffs.
+
+When the agent needs an approval or an answer, the screen goes back to the conversation by itself, and then returns to your tab. `/painel` shows a summary of all this next to the conversation, from 100 columns.
 
 Each action takes one summary line, always with the file name or the command. While the model writes a file, the line shows how many lines have arrived, and clicking it shows the text coming in. Consecutive reads become one line. Reasoning appears in the activity line; Ctrl+O shows its text in the conversation.
 
@@ -97,7 +108,7 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 **Questions.** When a choice is yours and the project does not answer it, the agent asks with options: Enter or the number picks, space marks several, and you can write another answer or leave it to the agent. It works outside plan mode too. In `exec`, or in a goal with no answer within 3 minutes, it takes the safest option and tells you at the end.
 
-**Tasks.** The list in the panel belongs to both of you. On long work the agent adds its own steps; with `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
+**Tasks.** The list in the Tarefas tab belongs to both of you. On long work the agent adds its own steps; with `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
 
 ## OpenRouter
 
@@ -148,7 +159,7 @@ Long work uses a lot of quota. Start with a deadline, use Git and, if you can, a
 
 - An agent that implements only edits the files it was given, and two agents never get the same file. This applies to the editing tools; a shell command gets around it.
 - An agent that explores only reads.
-- The panel shows what each one is doing and how much it used. Click an agent to see its conversation; what you write there goes to it, and Esc goes back.
+- The Time tab shows what each one is doing and how much it used. Click an agent to see its conversation; what you write there goes to it, and Esc goes back.
 - `/desfazer` also reverts what the team did. Esc in the main conversation stops everyone.
 
 Each agent uses your quota. For a small task, or one in a single file, one agent is cheaper.
@@ -240,7 +251,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | **`mcp/`** | **MCP servers** |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | client, OAuth sign-in, settings and approval |
 | **`tela/`** | **the terminal** |
-| `tui.mjs` | conversation, panel, viewer, menus, mouse |
+| `tui.mjs`, `abas.mjs` | conversation, viewer, menus, mouse; the content of each tab |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors, on top of highlight.js |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
 

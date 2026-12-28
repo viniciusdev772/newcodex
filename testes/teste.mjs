@@ -168,6 +168,11 @@ test('shell: acentos, código de saída, tempo esgotado e processo em segundo pl
   // O processo de fundo roda em outra pasta para não prender a pasta temporária do teste.
   const fundo = process.platform === 'win32' ? 'Start-Process -NoNewWindow -WorkingDirectory C:\\ ping "-n 12 127.0.0.1"' : 'cd / && sleep 11 &';
   const [eco, saida3, lento, solto] = await Promise.all([{ command: 'echo "ação ✓"' }, { command: 'exit 3' }, { command: 'sleep 30', timeout_s: 2 }, { command: fundo }].map(cronometra));
+  const aoVivo = [];
+  const inteira = await shell({ command: process.platform === 'win32' ? "'um'; Start-Sleep -Milliseconds 700; 'dois'" : 'echo um; sleep 0.7; echo dois' }, { chamada: 'c', ui: { saida: (c, t) => aoVivo.push([c, t.trim(), Date.now()]) } });
+  assert.deepEqual(aoVivo.filter(([, t]) => t).map(([c, t]) => [c, t]), [['c', 'um'], ['c', 'dois']]);
+  assert.ok(aoVivo.at(-1)[2] - aoVivo[0][2] > 400, 'a primeira linha tem de chegar antes de o comando acabar');
+  assert.match(inteira, /um\s+dois\s+\[exit code 0\]/);
   assert.match(eco[0], /ação ✓\s+\[exit code 0\]/);
   assert.match(saida3[0], /exit code 3/);
   assert.match(lento[0], /timed out/);
