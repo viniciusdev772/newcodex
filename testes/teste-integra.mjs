@@ -214,6 +214,71 @@ test('lista de tarefas dos dois: o que você põe chega no próximo passo, sobre
 
 const time = (extra) => ({ namespace: 'team', ...extra });
 const agente = (name, role, task, extra) => ({ name, role, task, plan: [`passo de ${name}`], check: 'echo ok', ...extra });
+test('comandos em segundo plano: seguem enquanto o agente trabalha, avisam ao acabar, e morrem com a conversa', async () => {
+  const win = process.platform === 'win32';
+  const vivo = (arq) => { const a = fs.existsSync(arq) ? fs.readFileSync(arq, 'utf8').length : 0; return new Promise((ok) => { setTimeout(() => ok((fs.existsSync(arq) ? fs.readFileSync(arq, 'utf8').length : 0) > a), 700); }); };
+  fs.writeFileSync('bate.mjs', "import fs from 'node:fs'; console.log('ouvindo'); setInterval(() => fs.appendFileSync(process.argv[2], '.'), 100);");
+  fs.writeFileSync('curto.mjs', "console.log('começo'); setTimeout(() => { console.log('fim do build'); process.exit(3); }, 2600);");
+  const tela = [];
+  const pedidos = api((corpo, _, vez) => [
+    [usa('shell', { command: 'node bate.mjs um.txt', background: true }), usa('shell', { command: 'node nao-existe.mjs', background: true }), usa('shell', { command: 'node curto.mjs', timeout_s: 1 })],
+    [usa('background_command', { id: 'c1' }), usa('background_command', { id: 'c9' }), usa('background_command', { id: 'c2', wait_s: 20 }), usa('shell', { id: 'c2', wait_s: 20 })],
+    [usa('shell', { command: 'node curto.mjs', timeout_s: 1 })],
+    [usa('shell', { command: win ? 'Start-Sleep 3' : 'sleep 3' })],
+    [fala('pronto')],
+    [usa('background_command', { id: 'c1', stop: true })],
+    [fala('pronto de novo')],
+    [usa('shell', { command: 'node bate.mjs dois.txt', background: true })], [fala('servidor no ar')], [fala('deixei no ar, como pediu')],
+  ][vez - 1]);
+  const s = new Sessao();
+  await s.turno('grande', opcoes({ ui: ui({ resultado: (nome, r) => tela.push(`${nome} ${r}`) }) }));
+  const [servidor, errado, build] = saidas(pedidos[1].corpo);
+  assert.match(servidor, /ouvindo\s+\[running in the background as c1\. To wait for it, call the tool background_command with \{"id":"c1","wait_s":600\}[\s\S]*You are told when it ends\.\]$/);
+  assert.match(errado, /Cannot find module[\s\S]*\[exit code 1\]$/); // falhou logo: a resposta já diz
+  assert.match(build, /começo\s+\[still running after 1s, so it goes on in the background as c2/); // antes, morria aqui
+  const [lido, semId, esperado, trocado] = saidas(pedidos[2].corpo).slice(3);
+  assert.match(trocado, /missing argument command; to follow a background command, call the tool background_command/); // erro visto no modelo real
+  assert.match(lido, /^\(no new output\)\n\[c1: still running, \d+s so far\]$/);
+  assert.match(semId, /no background command "c9"\. c1 \(running\)/);
+  assert.match(esperado, /^fim do build\n\[c2: exit code 3\]$/);
+  assert.doesNotMatch(doHarness(pedidos[2].corpo), /Background command/); // o que ele já leu não volta como aviso
+  // A saída de um programa só chega em resultado de ferramenta, nunca com peso de instrução.
+  assert.match(saidas(pedidos[4].corpo).at(-1), /\[exit code 0\]\n\n\[harness\] Background command c3 \(node curto\.mjs\) ended: exit code 3\. End of its output:\ncomeço\nfim do build/);
+  assert.doesNotMatch(pedidos.map((p) => doHarness(p.corpo)).join(), /fim do build/);
+  assert.match(doHarness(pedidos[5].corpo), /Still running in the background: c1 \(node bate/);
+  assert.match(saidas(pedidos[6].corpo).at(-1), /\[c1: stopped by you\]$/);
+  assert.ok(tela.some((t) => /^shell começo\s+fim do build\s+\[exit code 3\]$/.test(t)), 'a tela recebe o resultado quando o comando acaba');
+  assert.equal(await vivo('um.txt'), false);
+  await s.turno('suba o servidor', opcoes());
+  assert.equal(await vivo('dois.txt'), true); // continua depois da resposta
+  s.fecha();
+  await new Promise((r) => { setTimeout(r, 1500); });
+  assert.equal(await vivo('dois.txt'), false);
+});
+
+test('comando em segundo plano que acaba quando o agente já respondia: ele fica sabendo antes de encerrar', async () => {
+  fs.writeFileSync('curto.mjs', 'setTimeout(() => {}, 1900);');
+  const pedidos = api(async (_, __, vez) => { if (vez === 2) await new Promise((r) => { setTimeout(r, 2500); }); return [[usa('shell', { command: 'node curto.mjs', background: true })], [fala('pronto')], [fala('pronto, e o build passou')]][vez - 1]; });
+  const s = new Sessao();
+  await s.turno('x', opcoes());
+  assert.match(doHarness(pedidos[2].corpo), /Background command c1 \(node curto\.mjs\) ended: exit code 0\. Read its output with background_command/);
+  assert.equal(pedidos.length, 3);
+  s.fecha();
+});
+
+test('plano: o último item em andamento é riscado pela resposta final, sem outra chamada; o pendente ainda é cobrado', async () => {
+  const passos = (...st) => ({ steps: st.map((status, i) => ({ step: `p${i}`, status })) });
+  let riscado;
+  let pedidos = api((_, __, vez) => [[usa('update_plan', passos('completed', 'in_progress'))], [fala('pronto')]][vez - 1]);
+  const s = new Sessao();
+  await s.turno('x', opcoes({ ui: ui({ plano: (p) => { riscado = p; } }) }));
+  assert.equal(pedidos.length, 2);
+  assert.deepEqual([riscado, s.registro.plano].map((p) => p.map((x) => x.status)), [['completed', 'completed'], ['completed', 'completed']]);
+  pedidos = api((_, __, vez) => [[usa('update_plan', passos('in_progress', 'pending'))], [fala('pronto')], [fala('p1 ficou para depois')]][vez - 1]);
+  await new Sessao().turno('y', opcoes());
+  assert.match(doHarness(pedidos[2].corpo), /open steps: p0; p1/);
+});
+
 test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, e /desfazer volta tudo', async () => {
   fs.mkdirSync('a'); fs.mkdirSync('b');
   fs.writeFileSync('a/x.txt', 'velho a'); fs.writeFileSync('b/y.txt', 'velho b');

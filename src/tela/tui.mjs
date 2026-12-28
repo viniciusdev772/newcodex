@@ -313,6 +313,8 @@ export class Tui {
         if (perguntar) this.muda(b, { estado: 'pergunta' });
       },
       decidiu: (chamada, decisao) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { decisao }); },
+      segundoPlano: (chamada) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { solto: true }); },
+      plano: (passos) => { this.plano = passos.map((s) => ({ ...s, step: limpa(s.step) })); this.pede(); },
       andamento: (chamada, t) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { andamento: limpa(t) }); },
       // Saída de um comando enquanto ele roda: só o fim dela; a inteira chega com o resultado.
       saida: (chamada, t) => {
@@ -544,7 +546,7 @@ export class Tui {
     for (const c of [this, ...this.conversas.values()]) {
       c.aberto = null;
       c.blocos = c.blocos.filter((b) => b.rascunho === undefined);
-      for (const b of c.blocos) if (b.estado === 'rodando' || b.estado === 'pergunta') this.muda(b, { estado: 'parado' });
+      for (const b of c.blocos) if ((b.estado === 'rodando' && !b.solto) || b.estado === 'pergunta') this.muda(b, { estado: 'parado' });
     }
     this.pede();
     return seguiu;
@@ -1537,7 +1539,7 @@ export class Tui {
   /** O que está acontecendo agora, em palavras: nunca só um "pensando" enquanto ele escreve um arquivo. */
   #agora() {
     const c = this.vendo ?? this;
-    const b = c.blocos.findLast((x) => x.estado === 'rodando');
+    const b = c.blocos.findLast((x) => x.estado === 'rodando' && !x.solto);
     if (!b) return c.fase ?? '';
     if (b.nome === 'wait_agents') return `Esperando o time · ${this.equipe?.agentes.filter((a) => a.estado === 'trabalhando').length ?? 0} trabalhando`;
     const n = b.rascunho === undefined ? 0 : parcial(b.nome, b.rascunho).conteudo.split('\n').length;

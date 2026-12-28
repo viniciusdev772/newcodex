@@ -8,6 +8,7 @@ import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, resume, validaArgs } fr
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
 import { FERRAMENTAS_MEMORIA } from '../ferramentas/memoria.mjs';
+import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { deLa, pede } from '../provedores/openrouter.mjs';
@@ -20,7 +21,7 @@ import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjet
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
-import { avisaTarefas } from './tarefas.mjs';
+import { avisaTarefas, soFaltaEste } from './tarefas.mjs';
 
 const BASE = Object.keys(FERRAMENTAS);
 const RECURSOS = {
@@ -90,6 +91,7 @@ export class Sessao {
     this.juiz = pai?.juiz ?? { falhas: 0 }; // o modelo de decisão
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
+    this.processos = new Processos(); // comandos em segundo plano
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
   }
 
@@ -132,6 +134,7 @@ export class Sessao {
   fecha() {
     this.fio.fecha();
     this.fioLeve?.fecha();
+    this.processos.para();
     this.#dispensa();
     if (this.pai) return;
     try { this.fotos.apaga(); } catch { /* foto ainda em andamento; limpaVelhos cuida depois */ }
@@ -343,7 +346,7 @@ export class Sessao {
     this.registroBase = structuredClone(this.registro);
     this.#regrava();
     this.prepara(opcoes.modelo);
-    this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '')));
+    this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '') + (this.processos.rodando.length ? `\n\n## Background commands\n${this.processos.resumo()}` : '')));
     this.aposCompactar = this.historico.length;
     this.piso = this.contexto;
     return { antes, depois: this.contexto, transcricao };
@@ -463,9 +466,10 @@ export class Sessao {
     const { ui, auto, sinal, vigia, mcp } = opcoes;
     let a;
     const conclui = (saida, falhou) => {
-      ui.resultado(falhou ? 'erro' : chamada.name, saida, chamada);
+      if (!emSegundoPlano(saida)) ui.resultado(falhou ? 'erro' : chamada.name, saida, chamada); // o que segue rodando conta à tela quando acabar
       const extra = vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou)
-        + (falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas).replace(/^(?=.)/, '\n\n'));
+        + (falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas).replace(/^(?=.)/, '\n\n'))
+        + this.processos.novidades(true).replace(/^(?=.)/, '\n\n[harness] ');
       if (!extra) return saida;
       return Array.isArray(saida) ? [...saida, { type: 'input_text', text: extra }] : saida + extra;
     };
@@ -491,7 +495,7 @@ export class Sessao {
         await this.#antesDeMudar(a, ui);
         sinal.throwIfAborted();
       }
-      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, turno: opcoes.turno, sessao: this, agente: this.agente, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
+      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
     } catch (e) {
       return sinal.aborted ? INTERROMPIDO : conclui(`Error: ${e.message}`, true);
     }
@@ -682,7 +686,9 @@ export class Sessao {
         const recados = opcoes.recados?.() ?? []; // o que você escreveu enquanto ele trabalhava
         recados.forEach(recado);
         const mudouLista = this.#contaTarefas();
-        if (chamadas.length || recados.length || mudouLista) continue;
+        const acabaram = this.processos.novidades();
+        if (acabaram) this.guarda(aviso(acabaram));
+        if (chamadas.length || recados.length || mudouLista || acabaram) continue;
         if (this.equipe?.agentes.some((a) => ['na fila', 'trabalhando', 'perguntou'].includes(a.estado))) {
           // Ele parou de chamar ferramentas com gente ainda trabalhando: espera por ele, sem gastar uma chamada para mandar esperar.
           let chegou = await this.equipe.espera({ sinal: opcoes.sinal });
@@ -693,11 +699,19 @@ export class Sessao {
           this.guarda(aviso(`Some of your agents had not finished. This is what came in:\n${chegou}`));
           continue;
         }
-        const falta = vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano);
+        // Depois da resposta final ninguém mais lê o resultado de um comando que ficou rodando: pergunta uma vez se era para ficar.
+        const soltos = turno.soltos ? [] : this.processos.rodando.filter((p) => p.turno === turno);
+        turno.soltos ||= soltos.length > 0;
+        const falta = [vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano), soltos.length && `Still running in the background: ${soltos.map((p) => `${p.id} (${p.command.slice(0, 200)})`).join('; ')}. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer. Then write the complete final answer again; it replaces the previous one.`].filter(Boolean).join('\n\n');
         if (falta && !vencido) {
           opcoes.ui.aviso('conferindo o que falta antes de encerrar');
           this.guarda(aviso(falta));
           continue;
+        }
+        if (soFaltaEste(turno.plano)) {
+          // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
+          for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';
+          opcoes.ui.plano?.(turno.plano);
         }
         if (!objetivo) return;
         if (vencido) return void (turno.veredito = { estado: 'prazo', itens: '' });
@@ -711,8 +725,10 @@ export class Sessao {
       }
     } catch (e) {
       this.#dispensa(); // interrompido ou com erro: ninguém fica mexendo nos arquivos sozinho
+      this.processos.para((p) => p.turno === turno); // o servidor de um pedido anterior continua
       throw e;
     } finally {
+      if (this.agente) this.processos.para(); // o líder não tem como ler nem parar os de um agente
       clearTimeout(semSono);
       sono?.();
       // Interrompido, o objetivo continua aberto na ficha, inclusive depois de fechar o programa: /objetivo continuar retoma dele.

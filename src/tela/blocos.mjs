@@ -92,7 +92,7 @@ function resumoDaAcao(b, corpo, le) {
     const n = (s) => corpo.filter((l) => l[0] === s).length;
     return [[`+${n('+')}`, COR.ok], [' ', ''], [`−${n('-')}`, COR.erro]];
   }
-  if (b.nome === 'shell' && b.estado === 'rodando') return [[[tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(',0', ''), b.saida && plural(b.saida.split('\n').length, 'linha', 'linhas')].filter(Boolean).join(' · '), COR.fraco]];
+  if (b.nome === 'shell' && b.estado === 'rodando') return [[[b.solto && 'em segundo plano', tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(',0', ''), b.saida && plural(b.saida.split('\n').length, 'linha', 'linhas')].filter(Boolean).join(' · '), COR.fraco]];
   if (b.estado === 'rodando' || b.estado === 'pergunta') return b.andamento ? [[encurta(b.andamento, 40), COR.fraco]] : [];
   if (b.nome === 'ask_user' && b.estado === 'ok') return [[encurta(b.saida.split('\n').filter((l) => l.startsWith('-> ')).map((l) => l.slice(3).replace('You decide.', 'o agente decide')).join(' · '), 60), COR.ok]];
   const linhas = b.imagem ? 'imagem' : b.saida ? plural(b.saida.split('\n').length, 'linha', 'linhas') : '';

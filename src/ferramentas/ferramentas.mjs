@@ -4,7 +4,7 @@ import { isUtf8 } from 'node:buffer';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
-import { comSeus } from '../agente/tarefas.mjs';
+import { comSeus, soFaltaEste } from '../agente/tarefas.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import * as patch from './patch.mjs';
 
@@ -68,18 +68,31 @@ export function mata(filho) {
   else try { process.kill(-filho.pid, 'SIGKILL'); } catch { /* já saiu */ }
 }
 
-export function shell({ command, timeout_s = 120 }, { sinal, ui, chamada } = {}) {
+/** Com `processos`, o que passa do prazo continua em segundo plano em vez de morrer: matar um build de minutos é jogar o trabalho fora. */
+export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno } = {}) {
+  const segue = Boolean(processos) && !processos.cheio;
+  if (background && !segue) throw new Error('too many background commands; stop one with background_command');
   const args = !WINDOWS ? ['-c', command] : ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand',
-    Buffer.from(`$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n${command}`, 'utf16le').toString('base64')];
+    Buffer.from(`$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n${command}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }`, 'utf16le').toString('base64')]; // sem o fim, toda falha chegaria ao modelo como código 1
   return new Promise((ok) => {
     const pedacos = [];
     let total = 0;
     const segundos = Math.min(Math.max(timeout_s, 1), 28_800);
     let motivo = '';
+    let solto; // o registro dele em segundo plano
     const filho = spawn(SHELL, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS });
     const para = (m) => { motivo ||= m; mata(filho); };
-    const prazo = setTimeout(() => para(`timed out after ${segundos}s, process killed`), segundos * 1000);
     const aborta = () => para('interrupted by the user');
+    const texto = () => stripVTControlCharacters(pedacos.join(''));
+    const solta = () => {
+      sinal?.removeEventListener('abort', aborta); // daqui em diante quem o para é a conversa
+      const { p, nota } = processos.poe({ command, texto, para, turno }, background ? 'running' : `still running after ${segundos}s, so it goes on`);
+      solto = p;
+      ui?.segundoPlano?.(chamada);
+      ok(`${resume(texto())}\n${nota}`);
+    };
+    // Em segundo plano, um instante antes de soltar: porta ocupada e comando errado aparecem já na resposta.
+    const prazo = setTimeout(segue ? solta : () => para(`timed out after ${segundos}s, process killed`), background ? 1500 : segundos * 1000);
     sinal?.addEventListener('abort', aborta, { once: true });
     for (const s of [filho.stdout, filho.stderr]) {
       s.setEncoding('utf8').on('data', (d) => {
@@ -94,7 +107,12 @@ export function shell({ command, timeout_s = 120 }, { sinal, ui, chamada } = {})
       sinal?.removeEventListener('abort', aborta);
       filho.stdout?.destroy();
       filho.stderr?.destroy();
-      ok(`${resume(stripVTControlCharacters(pedacos.join('')))}\n[${motivo || `exit code ${codigo}`}]`);
+      const dito = motivo || `exit code ${codigo}`;
+      if (solto?.fim !== undefined) return;
+      const saida = `${resume(texto())}\n[${dito}]`;
+      if (!solto) return ok(saida);
+      processos.acabou(solto, dito);
+      ui?.resultado?.('shell', saida, chamada);
     };
     filho.on('error', (e) => { motivo = `could not run: ${e.message}`; fim(); });
     filho.on('close', fim);
@@ -143,7 +161,8 @@ function le({ path: p, offset = 1, limit = 1000 }) {
   return trecho + (ini > 0 || ate < linhas.length || cortado ? `\n[lines ${ini + 1}-${ate} of ${linhas.length}${cortado ? '; cut by size, continue with offset' : ''}]` : '');
 }
 
-export function lista({ path: raiz = '.', depth = 2 }, _, maximo = 300) {
+export function lista({ path: raiz, depth = 2 }, _, maximo = 300) {
+  raiz ||= '.'; // o modelo às vezes manda ""
   const saida = [];
   const ignora = ignoradas();
   const anda = (dir, nivel) => {
@@ -293,7 +312,7 @@ function planeja({ steps }, ctx) {
   }
   const plano = ctx.turno.plano = comSeus(steps, ctx.sessao?.registro.seus);
   const voltou = plano.slice(steps.length).map((p) => p.step);
-  return `Plan updated.${voltou.length ? ` You left out items the user added; they are back on the list: ${voltou.join('; ')}` : ''}`;
+  return `Plan updated.${soFaltaEste(plano) ? ' Only the step in progress is left: when it is done, write the final answer, which completes it. Do not call update_plan again for that.' : ''}${voltou.length ? ` You left out items the user added; they are back on the list: ${voltou.join('; ')}` : ''}`;
 }
 
 const diffDe = (a, b) => [[a, '-'], [b, '+']].flatMap(([t, s]) => (t ? t.replace(/\r?\n$/, '').split(/\r?\n/).map((l) => `${s} ${l}`) : [])).join('\n');
@@ -313,8 +332,8 @@ export const FERRAMENTAS = {
     obrigatorios: ['path'],
   },
   list_dir: {
-    executa: lista, le: true, caminhos: (a) => [a.path ?? '.'],
-    mostra: (a) => `listar ${a.path ?? '.'}`,
+    executa: lista, le: true, caminhos: (a) => [a.path || '.'],
+    mostra: (a) => `listar ${a.path || '.'}`,
     descricao: 'Show a directory as a tree.',
     parametros: { path: P, depth: { type: 'integer', description: 'Default 2' } },
     obrigatorios: [],
@@ -385,14 +404,23 @@ Give about 3 context lines around each change. "*** Move to: path" after an Upda
   shell: {
     executa: shell, caminhos: () => [], perigo: (a) => perigoso(a.command),
     mostra: (a) => `$ ${a.command}`,
-    descricao: `Run a ${SHELL} command in the project directory, e.g. tests, builds, git. No stdin. Default timeout 120s, max 28800: for a long job set it high and wait, which costs nothing.`,
-    parametros: { command: P, timeout_s: { type: 'integer' } },
+    descricao: `Run a ${SHELL} command in the project directory, e.g. tests, builds, git. No stdin. After timeout_s (default 120, max 28800) it goes on in the background. Waiting costs nothing: for a job whose result you need next, set it high.`,
+    parametros: { command: P, timeout_s: { type: 'integer' }, background: { type: 'boolean', description: 'Return at once and keep it running: a server, a watcher, or a long job while you do other work' } },
     obrigatorios: ['command'],
+  },
+  background_command: {
+    executa: async (a, ctx) => { const { novo, estado } = await ctx.processos.le(a, ctx); return `${resume(novo.trimEnd()) || '(no new output)'}\n${estado}`; },
+    interna: true, caminhos: () => [],
+    mostra: (a) => `${a.stop ? 'parar' : a.wait_s ? 'esperar' : 'ler'} comando ${a.id}`,
+    descricao: 'Wait for, read or stop a command that shell left running in the background: returns its new output and state. Before the final answer, stop what the user did not ask to keep running.',
+    parametros: { id: txt('e.g. c1'), wait_s: { type: 'integer', description: 'Wait up to this long for it to end' }, stop: { type: 'boolean' } },
+    obrigatorios: ['id'],
   },
   update_plan: {
     executa: planeja, le: true, caminhos: () => [],
     mostra: (a) => `plano\n${a.steps.map((s) => `${{ completed: '✔', in_progress: '▸' }[s?.status] ?? '·'} ${s?.step}`).join('\n')}`,
-    descricao: 'Record the task list. Send every step each time; at most one in_progress.',
+    // Medido em 161 conversas: 41 de 52 vinham sozinhas, e 17 só para riscar o último item. O harness risca esse.
+    descricao: 'Record the task list of long work with several deliverables. Call it in the same step as your next tool calls, never alone. When you give the final answer, the step in progress is marked completed for you: do not call it just for that. Send every step each time; at most one in_progress.',
     parametros: { note: txt('On long work: one decision, constraint or rejected approach to keep, with why'), steps: { type: 'array', items: { type: 'object', properties: { step: P, status: { type: 'string', enum: ESTADOS } }, required: ['step', 'status'], additionalProperties: false } } },
     obrigatorios: ['steps'],
   },
@@ -408,7 +436,7 @@ export function validaArgs(nome, bruto) {
   for (const [k, { type }] of Object.entries(f.parametros)) {
     const v = dados?.[k];
     if (v === undefined || v === null) {
-      if (f.obrigatorios.includes(k)) throw new Error(`missing argument ${k}`);
+      if (f.obrigatorios.includes(k)) throw new Error(`missing argument ${k}${nome === 'shell' && dados?.id ? '; to follow a background command, call the tool background_command' : ''}`);
     } else if (type === 'integer' ? !Number.isInteger(v) : type === 'array' ? !Array.isArray(v) : typeof v !== type) {
       throw new Error(`argument ${k} must be ${type}`);
     } else args[k] = v;

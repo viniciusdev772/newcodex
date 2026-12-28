@@ -11,6 +11,9 @@ export const comSeus = (passos, seus = []) => [...passos, ...seus.filter((s) => 
 /** Itens da pessoa que ainda não foram feitos. */
 export const seusAbertos = (passos, seus) => seus.filter((s) => !passos.some((p) => igual(p.step, s) && p.status === 'completed'));
 
+/** Só falta o item em andamento? Com a resposta final dada, ele está feito, e o modelo não precisa de uma chamada só para dizer isso. */
+export const soFaltaEste = (plano) => { const abertos = (plano ?? []).filter((p) => p.status !== 'completed'); return abertos.length === 1 && abertos[0].status === 'in_progress'; };
+
 /** Aplica mudanças da pessoa, [['poe' | 'feito' | 'tira', texto]], e devolve { plano, seus }. */
 export function mudaTarefas({ plano, seus }, mudancas) {
   let passos = plano ?? [];

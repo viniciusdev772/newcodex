@@ -77,6 +77,7 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 | Reclamação | O que o NewCodex faz |
 | --- | --- |
 | Para no meio ou diz "pronto" sem testar | Antes de encerrar, cobra uma vez cada: passo aberto no plano, código alterado sem nenhum comando depois, resposta vazia ou só de progresso |
+| Fica preso enquanto um build ou servidor roda | Põe o comando em segundo plano, segue com o resto e é avisado quando ele acaba. Se algum ainda roda no fim, tem de esperar, parar ou contar a você. Esc para os do pedido atual; fechar a conversa para todos |
 | Falta de `/undo` e `/rewind` | `/desfazer` volta arquivos e conversa, inclusive o que o shell apagou, e preserva o que você mudou depois |
 | Ação destrutiva não pedida | `rm -rf`, `git reset --hard`, `taskkill` e parecidos perguntam sempre, mesmo no modo automático |
 | Troca silenciosa de modelo | Avisa quando o servidor informa um modelo diferente do escolhido |
@@ -149,7 +150,7 @@ O padrão é o Jev, na versão mais nova. `/decisoes` troca por outro (há gratu
 | Esquece a tarefa ao compactar e responde mensagem velha | O pedido em andamento volta inteiro e marcado como tal, com as notas do agente e os últimos passos palavra por palavra |
 | Compacta em círculo e gasta a cota | Depois de compactar, há sempre 30 mil tokens de trabalho antes da próxima |
 | Deriva do pedido depois de horas | O pedido, os passos abertos e as notas voltam a cada 40 passos (vale também fora do objetivo) |
-| Mata comando demorado | Um comando pode levar até 8 horas; esperar não gasta cota |
+| Mata comando demorado | Um comando pode levar até 8 horas, e esperar não gasta cota. O que passa do prazo continua em segundo plano em vez de morrer |
 
 Esc interrompe. `/objetivo continuar` retoma, mesmo depois de fechar o programa (`newcodex resume`). No `exec`, a saída tem código 2 quando a conferência não confirma.
 
@@ -250,6 +251,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
 | **`ferramentas/`** | **o que o modelo pode usar** |
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
+| `processos.mjs` | comandos em segundo plano |
 | `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |

@@ -550,6 +550,13 @@ test('abas: clique, Alt+número e F3; contadores no topo; Esc volta sem interrom
   clica(t, 5, linhaDe(t, 'npm test')); clica(t, 5, linhaDe(t, 'npm test')); // recolhe e abre inteiro
   assert.match(t.ve(), /linha 10[^\d]/);
   t.evento({ roda: 100 }); t.ve(); assert.ok(t.topoAba > 0 && t.topo === null); // rolar aqui não mexe na conversa
+  // Em segundo plano: diz que está, e continua aparecendo como rodando depois que o agente responde.
+  t.ui.ferramenta('$ servidor', false, chamada('shell', 's9')); t.ui.segundoPlano(chamada('shell', 's9'));
+  const guardado = t.controle; t.controle = null; await t.trabalha(async () => {}); t.controle = guardado;
+  assert.equal(t.blocos.find((b) => b.id === 's9').estado, 'rodando');
+  t.topoAba = 0; assert.match(t.ve(), /servidor +em segundo plano · 0s/);
+  t.ui.resultado('shell', 'parado\n[stopped by you]', chamada('shell', 's9'));
+  for (const id of ['s2', 'a1']) for (const c of [t, ...t.conversas.values()]) { const b = c.blocos.find((x) => x.id === id); if (b) b.estado = 'rodando'; } // o fim do trabalho os parou
   // Time: de cada um, o que faz ou o que entregou; o clique abre a conversa dele, e Esc volta para a aba.
   t.evento({ tecla: 'f3' });
   assert.match(t.ve(), /telas +trabalhando · 0s · 12 mil tokens · 1 arquivo ou pasta · 4 passos · com cópia da conversa[\s\S]*fazer telas bonitas[\s\S]*\$ lint[\s\S]*✓ dados +pronto · 1m05s · só lê *\n[\s\S]*achei 3 tabelas/); // sem plano nem cópia, nada a mais

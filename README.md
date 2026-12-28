@@ -77,6 +77,7 @@ Each rule answers a recurring complaint in the openai/codex issues.
 | Complaint | What NewCodex does |
 | --- | --- |
 | Stops halfway or says "done" without testing | Before finishing, it is held once to each of: an open step in the task list, code changed with no command run afterwards, an empty or progress-only answer |
+| Stuck while a build or a server runs | It puts the command in the background, goes on with other work and is told when it ends. If one is still running at the end, it has to wait for it, stop it or tell you. Esc stops the ones of the current request; closing the conversation stops all |
 | No `/undo` or `/rewind` | `/desfazer` restores files and conversation, including what the shell deleted, and keeps what you changed later |
 | Destructive actions nobody asked for | `rm -rf`, `git reset --hard`, `taskkill` and the like always ask, even in automatic mode |
 | Silent model switch | Warns when the server reports a model other than the one you chose |
@@ -149,7 +150,7 @@ The default is Jev, always the newest version. `/decisoes` switches to another (
 | Forgets the task when compacting and answers an old message | The request in progress comes back whole and marked as such, with the agent's notes and its last steps word for word |
 | Compacts in circles and burns quota | After compacting there are always 30 thousand tokens of work before the next one |
 | Drifts from the request after hours | The request, the open steps and the notes come back every 40 steps (outside goals too) |
-| Kills slow commands | A command can take up to 8 hours; waiting costs no quota |
+| Kills slow commands | A command can take up to 8 hours, and waiting costs no quota. One that passes its time limit goes on in the background instead of dying |
 
 Esc interrupts. `/objetivo continuar` resumes, even after closing the program (`newcodex resume`). In `exec`, the exit code is 2 when the check does not confirm.
 
@@ -250,6 +251,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | `openrouter.mjs` | OpenRouter: sign-in, catalog, calls and translating the conversation between the two |
 | **`ferramentas/`** | **what the model can use** |
 | `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |
+| `processos.mjs` | commands in the background |
 | `fotos.mjs` | file states for `/desfazer` and the edits |
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |

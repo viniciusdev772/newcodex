@@ -113,6 +113,9 @@ test('encerra sem cobrança quando testou, só mexeu em texto, perguntou ou foi 
   const m = (text, phase) => [{ phase, content: [{ text }] }];
   const v = (...reg) => { const x = new Vigia(); for (const r of reg) x.registra(...r); return x; };
   assert.equal(v(['edit_file', '1', ['a.js'], 'ok'], ['shell', '2', [], 'ok']).falta(m('pronto')), null);
+  const solto = ['shell', '2', [], 'x\n[running in the background as c1. Do not start it again. You are told when it ends.]'];
+  assert.match(v(['edit_file', '1', ['a.js'], 'ok'], solto).falta(m('pronto')), /ran nothing/); // começar um comando não é ver o resultado dele
+  assert.equal(v(['edit_file', '1', ['a.js'], 'ok'], solto, ['background_command', '3', [], 'ok\n[c1: exit code 0]']).falta(m('pronto')), null);
   assert.equal(v(['edit_file', '1', ['README.md'], 'ok']).falta(m('pronto')), null);
   assert.equal(v(['edit_file', '1', ['a.js'], 'ok']).falta(m('Qual das duas opções?')), null);
   assert.equal(v(['edit_file', '1', ['a.js'], 'Error', true]).falta(m('não deu')), null);

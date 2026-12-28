@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FERRAMENTAS, SHELL, dentro, lista } from '../ferramentas/ferramentas.mjs';
+import { emSegundoPlano } from '../ferramentas/processos.mjs';
 import { PASTA } from '../provedores/auth.mjs';
+import { soFaltaEste } from './tarefas.mjs';
 
 const leRegra = (arq) => fs.readFileSync(arq, 'utf8').slice(0, 32_000);
 /** O arquivo de regras de uma pasta: AGENTS.md ou, na falta dele, o CLAUDE.md. */
@@ -83,7 +85,8 @@ export class Vigia {
     this.#vezes.set(chave, { saida, n });
     if (n === 3 || n === 4) avisos.push(`This exact call has returned the same result ${n} times. Repeating it will not help: change the approach or explain the blocker.`);
     if (n >= 8) this.travado = true;
-    if (nome === 'shell') this.semTeste.clear();
+    // Um comando que ainda roda não provou nada; vale quando o resultado dele for lido.
+    if (nome === 'shell' ? !emSegundoPlano(saida) : nome === 'background_command' && /: exit code -?\d+\]$/.test(saida)) this.semTeste.clear();
     if (f?.edita && !falhou) {
       this.#vezes.clear(); // depois de uma edição, repetir o mesmo teste é o certo
       for (const c of caminhos) {
@@ -112,7 +115,7 @@ export class Vigia {
     }
     // Negativa do usuário e pergunta para ele são motivos legítimos para parar.
     if (this.negou || /\?\s*$/.test(texto)) return null;
-    const abertos = (plano ?? []).filter((p) => p.status !== 'completed');
+    const abertos = soFaltaEste(plano) ? [] : (plano ?? []).filter((p) => p.status !== 'completed');
     const pedidos = [];
     if (abertos.length && !this.#cobrou.has('plano')) {
       this.#cobrou.add('plano');
