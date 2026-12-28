@@ -155,11 +155,15 @@ Long work uses a lot of quota. Start with a deadline, use Git and, if you can, a
 
 ## Teams of sub-agents
 
-`/time <work>`, or the option at the end of a plan. The main agent splits the work, the sub-agents run in parallel (4 at a time; `"agentes": 6` in `config.json` changes it), and it answers their questions, checks the result and tests.
+The main agent does the work alone by default and delegates only large, independent parts; if you say how many agents you want, it follows. `/time <work>`, or the option at the end of a plan, asks for a team. The sub-agents run in parallel (4 at a time; `"agentes": 6` in `config.json` changes it), and the main agent answers their questions, checks the result and tests.
+
+Each agent gets its own plan from the main one: the goal, what is already known, the steps in order, the limits and how to check the result. The harness adds, with no model involved, your requests (very long ones cut), the approved plan, the main agent's notes and decisions, the actions you denied, the files already changed, what the other agents are doing, and the path to the main transcript, to search when a detail is missing.
+
+The main agent can also copy the conversation to a given agent (messages whole, long tool output cut). That costs the conversation again for each such agent: a new connection does not reuse the prompt cache on the ChatGPT route (measured: 0%).
 
 - An agent that implements only edits the files it was given, and two agents never get the same file. This applies to the editing tools; a shell command gets around it.
 - An agent that explores only reads.
-- The Time tab shows what each one is doing and how much it used. Click an agent to see its conversation; what you write there goes to it, and Esc goes back.
+- The Time tab shows what each one is doing, how much it used, how many steps its plan has and whether it got a copy of the conversation. Click an agent to see its conversation, which starts with the request and plan it received; what you write there goes to it, and Esc goes back.
 - `/desfazer` also reverts what the team did. Esc in the main conversation stops everyone.
 
 Each agent uses your quota. For a small task, or one in a single file, one agent is cheaper.

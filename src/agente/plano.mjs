@@ -1,5 +1,5 @@
 // Modo plano: o agente só lê, apresenta um plano e espera você decidir como implementar. E as perguntas com opções, em qualquer modo.
-import { LIDER } from './equipe.mjs';
+import { LIDER, texto } from './equipe.mjs';
 import { AUSENTE } from './objetivo.mjs';
 
 export const MODO = 'Plan mode is';
@@ -15,7 +15,6 @@ const LEITURA = /^\s*(git\s+(status|log|diff|show|blame|ls-files)|ls|dir|cat|typ
 export const soLe = (comando) => LEITURA.test(comando) && !CONTROLE.test(comando) && !/\s(--output|--ext-diff|--textconv|--pre|-o)\b/i.test(comando);
 
 const SOZINHO = 'Take the safest reversible option, go on with the work, and say in the final answer what you chose.';
-const texto = (v) => typeof v === 'string' && v.trim().length > 0;
 function confereQuestoes(questoes) {
   if (questoes.length < 1 || questoes.length > 4) throw new Error('send 1 to 4 questions');
   for (const q of questoes) {

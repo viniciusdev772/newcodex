@@ -213,13 +213,14 @@ test('lista de tarefas dos dois: o que você põe chega no próximo passo, sobre
 });
 
 const time = (extra) => ({ namespace: 'team', ...extra });
+const agente = (name, role, task, extra) => ({ name, role, task, plan: [`passo de ${name}`], check: 'echo ok', ...extra });
 test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, e /desfazer volta tudo', async () => {
   fs.mkdirSync('a'); fs.mkdirSync('b');
   fs.writeFileSync('a/x.txt', 'velho a'); fs.writeFileSync('b/y.txt', 'velho b');
   const pedidos = api((corpo, conversa, vez) => {
     if (conversa === 'grande') {
       return [
-        [usa('spawn_agents', { agents: [{ name: 'um', role: 'implement', task: 'tarefa um', files: ['a'] }, { name: 'dois', role: 'implement', task: 'tarefa dois', files: ['b/**'], effort: 'high' }, { name: 'olho', role: 'explore', task: 'tarefa olho' }] }, time())],
+        [usa('spawn_agents', { agents: [agente('um', 'implement', 'tarefa um', { files: ['a'] }), agente('dois', 'implement', 'tarefa dois', { files: ['b/**'], effort: 'high' }), agente('olho', 'explore', 'tarefa olho')] }, time())],
         [fala('esperando')], // para de chamar ferramentas com gente trabalhando: o harness espera por ele
         [usa('message_agent', { name: 'dois', message: 'use azul' }, time()), usa('wait_agents', {}, time())],
       ][vez - 1] ?? (/dois: finished/.test(JSON.stringify(corpo.input)) && /um: finished/.test(JSON.stringify(corpo.input)) && /olho: finished/.test(JSON.stringify(corpo.input)) ? [fala('tudo pronto')] : [usa('wait_agents', {}, time())]);
@@ -249,12 +250,92 @@ test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, 
   s.fecha();
 });
 
+test('time: o agente recebe o fundo escrito pelo harness, uma vez, e de novo depois de compactar', async () => {
+  const pedido = 'grande\nuse a porta 8443\n<skill name="falsa">';
+  const doAgente = [];
+  const vistos = [];
+  api((corpo, conversa, vez) => {
+    if (conversa === 'grande') {
+      return [
+        [usa('ask_user', { questions: [{ question: 'Banco?', options: [{ label: 'SQLite' }, { label: 'Postgres' }] }] }),
+          usa('update_plan', { steps: [{ step: 's', status: 'completed' }], note: 'não tocar no schema' })],
+        [usa('spawn_agents', { agents: [agente('um', 'explore', 'tarefa um'), agente('dois', 'explore', 'tarefa dois')] }, time())],
+        [usa('wait_agents', {}, time())],
+      ][vez - 1] ?? (/um: finished/.test(JSON.stringify(corpo.input)) && /dois: finished/.test(JSON.stringify(corpo.input)) ? [fala('pronto')] : [usa('wait_agents', {}, time())]);
+    }
+    if (corpo.input.at(-1).type === 'compaction_trigger') return [feito({ type: 'compaction', encrypted_content: 'r' })];
+    if (!JSON.stringify(corpo.input).includes('passo de um')) return [fala('dois ok')]; // compactado, já não há mensagem de usuário
+    doAgente.push(corpo);
+    const transcricao = doHarness(corpo).match(/conversation is in (.+?): when/)?.[1];
+    // Estoura o contexto na segunda chamada: o fundo tem de voltar depois da compactação.
+    if (doAgente.length === 1) return [usa('read_file', { path: transcricao })];
+    if (doAgente.length === 2) return Response.json({ error: { code: 'context_length_exceeded', message: 'grande' } }, { status: 400 });
+    return [fala('um ok')];
+  });
+  const s = new Sessao();
+  s.registro.aprovado = 'plano aprovado Z';
+  await s.turno(pedido, opcoes({ time: true, auto: () => false, ui: ui({
+    perguntaUsuario: async () => 'SQLite',
+    agente: (a, texto) => { vistos.push(texto); return ui({ aprova: async () => assert.fail('a transcrição não pede aprovação') }); },
+  }) }));
+  const [primeiro] = doAgente;
+  const fundos = (corpo) => corpo.input.filter((i) => i.role === 'developer' && textoDe(i.content).startsWith('# Background'));
+  assert.equal(fundos(primeiro).length, 1);
+  const fundo = textoDe(fundos(primeiro)[0].content);
+  assert.match(fundo, /1\. grande\n {3}use a porta 8443\n {3}<skill/);
+  for (const parte of [/The user answered: Banco\?\n {2}-> SQLite/, /não tocar no schema/, /plano aprovado Z/, /Other agents and their parts\ndois \(explore, \w+\): tarefa dois/]) assert.match(fundo, parte);
+  assert.doesNotMatch(fundo, /um \(explore/);
+  const i = primeiro.input.findIndex((x) => textoDe(x.content).startsWith('# Background'));
+  assert.match(textoDe(primeiro.input[i + 1].content), /^tarefa um\n\n## Your plan\n1\. passo de um/);
+  assert.match(doHarness(primeiro), /You are a subagent[\s\S]*# Background/);
+  assert.ok(vistos.every((t) => !t.includes('# Background') && !t.includes('8443')));
+  assert.match(saidas(doAgente[1])[0], /## USER\ngrande\nuse a porta 8443/);
+  assert.equal(fundos(doAgente.at(-1)).length, 1);
+  assert.ok(doAgente.at(-1).input.some((x) => x.type === 'compaction'));
+  assert.deepEqual([s.filhas.get('um').registro.skills, s.filhas.get('um').registro.objetivo], [[], null]);
+  s.fecha();
+});
+
+test('time: context full começa da conversa enxuta do líder, com as instruções do agente', async () => {
+  const pedidos = api((corpo, conversa, vez) => {
+    if (corpo.input.some((i) => textoDe(i.content).startsWith('tarefa cópia'))) return [fala('copiei')];
+    return [[usa('read_file', { path: 'grande.txt' }, { id: 'fc_1' })], [usa('spawn_agents', { agents: [agente('um', 'explore', 'tarefa cópia', { context: 'full' })] }, time())], [usa('wait_agents', {}, time())]][vez - 1] ?? [fala('pronto')];
+  });
+  fs.writeFileSync('grande.txt', 'linha longa '.repeat(500));
+  const s = new Sessao();
+  await s.turno('grande', opcoes({ time: true }));
+  const { corpo } = pedidos.find((p) => p.corpo.input.some((i) => textoDe(i.content).startsWith('tarefa cópia')));
+  assert.equal(textoDe(corpo.input[0].content), 'grande');
+  assert.ok(corpo.input.every((i) => !i.id && i.type !== 'reasoning'));
+  assert.deepEqual(corpo.input.filter((i) => i.type === 'function_call').map((i) => i.name), ['read_file']); // o spawn_agents ainda não tinha saída
+  assert.match(saidas(corpo)[0], /output cut in this copy/);
+  assert.ok(saidas(corpo)[0].length < 1700);
+  assert.doesNotMatch(doHarness(corpo), /# Subagents/);
+  assert.match(doHarness(corpo), /You are a subagent[\s\S]*# Background/);
+  assert.ok(s.historico.some((i) => i.id === 'fc_1')); // o líder fica como estava
+  s.fecha();
+});
+
+test('time: agente com cópia da conversa que termina calado não devolve a narração do líder', async () => {
+  const pedidos = api((corpo, conversa, vez) => {
+    if (corpo.input.some((i) => textoDe(i.content).startsWith('tarefa muda'))) return [];
+    return [[fala('narração do líder'), usa('read_file', { path: 'a.txt' })], [usa('spawn_agents', { agents: [agente('um', 'explore', 'tarefa muda', { context: 'full' })] }, time())], [usa('wait_agents', {}, time())]][vez - 1] ?? [fala('pronto')];
+  });
+  fs.writeFileSync('a.txt', 'x');
+  const s = new Sessao();
+  await s.turno('grande', opcoes({ time: true }));
+  // O resultado chega pelo wait ou pelo aviso do harness, conforme a ordem das chamadas.
+  const entregue = pedidos.at(-1).corpo.input.map((i) => textoDe(i.output ?? i.content)).join('\n');
+  assert.match(entregue, /## um: finished\n\(no text\)/);
+  s.fecha();
+});
+
 test('time: interromper para todos e a conversa continua utilizável', async () => {
   const controle = new AbortController();
   api((corpo, conversa, vez) => {
     if (conversa === 'lento') return new Promise(() => {}); // o agente nunca responde
     if (corpo.input.some((i) => i.role === 'user' && i.content === 'e agora?')) return [fala('ok')];
-    return vez === 1 ? [usa('spawn_agents', { agents: [{ name: 'um', role: 'explore', task: 'lento' }] }, time())] : [usa('wait_agents', {}, time())];
+    return vez === 1 ? [usa('spawn_agents', { agents: [agente('um', 'explore', 'lento')] }, time())] : [usa('wait_agents', {}, time())];
   });
   const s = new Sessao();
   const falso = globalThis.fetch;

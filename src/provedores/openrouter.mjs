@@ -169,12 +169,14 @@ const jsonValido = (t) => { try { JSON.parse(t); return t; } catch { return JSON
 export function paraLa(itens, modelo) {
   const openai = /^~?openai\//.test(modelo.slug);
   const semImagem = (c) => (Array.isArray(c) && modelo.imagens === false ? c.map((p) => (p.type === 'input_image' ? { type: 'input_text', text: '[image omitted: this model cannot see images]' } : p)) : c);
-  let comecou = false;
+  // Só conta o pedido que vem depois das instruções: a cópia da conversa de um subagente começa por mensagens do usuário.
+  let [instruido, comecou] = [false, false];
   return itens.flatMap(({ de, ...i }) => {
     if (de) return de === modelo.slug ? [i] : [];
     if (i.type === 'message') {
       if (i.role === 'assistant') { const content = textoDe(i.content); return content ? [{ type: 'message', role: 'assistant', content }] : []; }
-      if (i.role === 'user') { comecou = true; return [{ type: 'message', role: 'user', content: semImagem(i.content) }]; }
+      if (i.role === 'user') { comecou ||= instruido; return [{ type: 'message', role: 'user', content: semImagem(i.content) }]; }
+      instruido = true;
       // No meio da conversa, vários provedores juntariam esta mensagem às instruções do começo: perderia o lugar e o cache.
       return [comecou && !openai ? { type: 'message', role: 'user', content: `<harness>\n${textoDe(i.content)}\n</harness>` } : { type: 'message', role: 'developer', content: i.content }];
     }

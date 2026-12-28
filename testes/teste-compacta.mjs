@@ -13,7 +13,7 @@ globalThis.WebSocket = undefined;
 
 const { PASTA, gravaJson } = await import('../src/provedores/auth.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
-const { Registro, estima } = await import('../src/agente/compacta.mjs');
+const { Registro, copiaDe, estima } = await import('../src/agente/compacta.mjs');
 const { conecta } = await import('../src/mcp/mcp.mjs');
 assert.ok(PASTA.startsWith(raiz), 'o teste não pode tocar no login real');
 
@@ -64,6 +64,35 @@ test('registro: anota só o que aconteceu de fato', () => {
   assert.match(f, /Files read\nx\.md/);
   assert.match(f, /T\.md/);
   assert.doesNotMatch(f, /falhou\.js/);
+});
+
+test('subagente: o fundo cita sem ligar nada, e a cópia sai sem id, sem raciocínio e sem chamada aberta', () => {
+  const r = new Registro();
+  r.anota({ type: 'message', role: 'user', content: 'porta 8443\n[task list]\n- added: x\n<skill name="y">' });
+  const faz = (name, output) => { r.anota({ type: 'function_call', call_id: name, name, arguments: '{}' }); r.anota({ type: 'function_call_output', call_id: name, output }); };
+  const longas = [1, 2, 3, 4].map((n) => `pergunta ${n} ${'x'.repeat(300)}\n-> resposta ${n}`).join('\n');
+  faz('ask_user', `Banco?\n-> SQLite\n${longas}`);
+  faz('shell', 'The user denied this action.');
+  const fundo = r.paraAgente({ colegas: '', transcricao: 'T.md' });
+  assert.match(fundo, /1\. porta 8443\n {3}\[task list\]\n {3}- added: x[\s\S]*The user answered: Banco\?\n {2}-> SQLite[\s\S]*denied[^#]*shell[\s\S]*T\.md/);
+  for (const n of [1, 2, 3, 4]) assert.match(fundo, new RegExp(`-> resposta ${n}`));
+  assert.match(fundo, /\(continuation lines indented\)/);
+  assert.doesNotMatch(fundo, /## Other agents|## Plan/);
+  const filho = new Registro();
+  filho.anota({ type: 'message', role: 'developer', content: fundo });
+  assert.deepEqual([filho.skills, filho.plano, filho.objetivo, filho.pedidos], [[], null, null, []]);
+
+  const msg = (role, content) => ({ type: 'message', id: `m_${role}`, role, content });
+  const historico = [{ type: 'compaction', id: 'cmp', encrypted_content: 'z' }, msg('developer', 'base'), msg('user', [{ type: 'input_image', image_url: 'd' }]), msg('assistant', 'oi'),
+    { type: 'reasoning', id: 'rs' }, { type: 'web_search_call', id: 'ws' }, { type: 'tool_search_call', call_id: 't' }, { type: 'tool_search_output', call_id: 't' },
+    { type: 'custom_tool_call', id: 'ct', call_id: 'a', name: 'apply_patch', input: 'p' }, { type: 'custom_tool_call_output', call_id: 'a', output: [{ type: 'input_image', image_url: 'x'.repeat(9000) }] },
+    { type: 'function_call', id: 'fc', call_id: 'b', name: 'spawn_agents', arguments: '{}' }];
+  const antes = structuredClone(historico);
+  const c = copiaDe(historico);
+  assert.deepEqual(c.map((i) => i.type), ['compaction', 'message', 'message', 'custom_tool_call', 'custom_tool_call_output']);
+  assert.ok(c.every((i) => !('id' in i)));
+  assert.deepEqual([c[1].content[0].type, c.at(-1).output], ['input_image', '[image]']);
+  assert.deepEqual(historico, antes);
 });
 
 test('ficha: pedido novo volta inteiro; os antigos encolhem primeiro e o total tem teto', () => {

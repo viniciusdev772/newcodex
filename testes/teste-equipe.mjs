@@ -13,8 +13,9 @@ function falso(maximo) {
   const equipe = new Equipe({ maximo, roda: (agente, pedido, ctx) => new Promise((ok, erro) => chamadas.push({ agente, pedido, ...ctx, ok, erro })) });
   return { equipe, chamadas };
 }
-const ex = (name) => ({ name, role: 'explore', task: `tarefa ${name}` });
-const im = (name, ...files) => ({ name, role: 'implement', task: `tarefa ${name}`, files });
+const base = (name) => ({ name, task: `tarefa ${name}`, plan: ['passo'], check: 'conferir' });
+const ex = (name) => ({ ...base(name), role: 'explore' });
+const im = (name, ...files) => ({ ...base(name), role: 'implement', files });
 const vezes = (texto, parte) => texto.split(parte).length - 1;
 
 test('terminou antes de alguém esperar; dois juntos; cada um uma vez', async () => {
@@ -103,6 +104,9 @@ test('pergunta com o líder esperando e sem esperar; wait nunca trava com todos 
   const espera = equipe.espera({ nomes: ['b'] }); // pergunta de não citado também acorda
   const q1 = FERRAMENTAS_AGENTE.ask_lead.executa({ question: 'qual?' }, { equipe, agente: chamadas[0].agente, sinal: chamadas[0].sinal });
   assert.match(await espera, /a: asks[\s\S]*qual\?/);
+  equipe.agentes[0].conversa.at(-1).texto = 'qual?\n## Plan';
+  assert.match(equipe.resumo(), /question: qual\? ## Plan/); // pergunta em uma linha: não abre seção no fundo dos colegas
+  assert.ok(FERRAMENTAS_LIDER.spawn_agents.parametros.agents.items.required.includes('files'));
   assert.match(await equipe.espera(), /Waiting for your answer[\s\S]*a/); // b está na fila atrás de quem pergunta
   equipe.manda('a', 'este');
   assert.equal(await q1, 'este');
@@ -162,6 +166,31 @@ test('validação: tudo ou nada, limite de 12', () => {
   assert.equal(equipe.agentes.length, 0);
   equipe.cria(Array.from({ length: 12 }, (_, i) => ex(`e${i}`)));
   assert.throws(() => equipe.cria([ex('mais')]), /limit of 12/);
+  equipe.para();
+});
+
+test('pedido composto: plano próprio, validação, aprovação, retomada e lista de colegas', async () => {
+  const { equipe, chamadas } = falso(1);
+  for (const ruim of [{ plan: undefined }, { plan: [] }, { plan: ['a', ' '] }, { plan: 'a' }, { check: '' }, { check: undefined }, { known: 1 }, { limits: ['x'] }, { context: 'tudo' }]) {
+    assert.throws(() => equipe.cria([ex('ok'), { ...ex('torto'), ...ruim }]), /torto/, JSON.stringify(ruim));
+  }
+  assert.equal(equipe.agentes.length, 0);
+  const cheio = { ...ex('b'), known: 'x.js:3 falha', plan: ['ler\x07', ' medir '], limits: 'não mudar a API', check: 'npm test passa', context: 'full' };
+  const [a, b] = equipe.cria([{ ...ex('a'), known: null, limits: ' ', context: null, files: null }, cheio]);
+  assert.deepEqual([b.tarefa, b.plano, b.copia, a.copia], ['tarefa b', ['ler�', 'medir'], true, false]);
+  assert.equal(b.conversa[0].texto, 'tarefa b\n\n## Already known\nx.js:3 falha\n\n## Your plan\n1. ler�\n2. medir\n\n## Limits\nnão mudar a API\n\n## How to check it\nnpm test passa');
+  assert.equal(a.conversa[0].texto, 'tarefa a\n\n## Your plan\n1. passo\n\n## How to check it\nconferir');
+  assert.equal(equipe.resumo(a), 'b (explore, queued): tarefa b');
+  const [so] = falso().equipe.cria([ex('so')]);
+  assert.equal(equipe.resumo(so).split('\n').length, 2);
+  assert.match(FERRAMENTAS_LIDER.spawn_agents.mostra({ agents: [cheio] }), /b \(explore\) com cópia da conversa tarefa b\n {4}1\. ler.\n {4}2\. {2}medir/);
+  await tic();
+  assert.equal(chamadas[0].pedido, a.conversa[0].texto);
+  equipe.para('b'); // parado antes de começar: o pedido inteiro vai na retomada
+  equipe.manda('b', 'vai');
+  chamadas[0].ok('fim');
+  await tic();
+  assert.equal(chamadas[1].pedido, `${b.conversa[0].texto}\n\nvai`);
   equipe.para();
 });
 

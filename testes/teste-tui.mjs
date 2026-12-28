@@ -535,7 +535,7 @@ test('abas: clique, Alt+número e F3; contadores no topo; Esc volta sem interrom
   t.ui.resultado('shell', 'compilou\n[exit code 0]', chamada('shell', 's1'));
   t.ui.ferramenta('$ npm test', false, chamada('shell', 's2'));
   t.ui.saida(chamada('shell', 's2'), 'ok 1\nprogresso 10%\rprogresso 90%'); t.ui.saida(chamada('shell', 's2'), '\r\nok \x1b[32m2\x1b[0m\n');
-  const agentes = [{ nome: 'telas', papel: 'implement', tarefa: 'fazer telas\nbonitas', arquivos: ['src/ui'], estado: 'trabalhando', fazendo: '$ lint', gasto: 12_000, inicio: Date.now(), ms: 0 }, { nome: 'dados', papel: 'explore', tarefa: 'ler dados', arquivos: [], estado: 'pronto', resultado: 'achei 3 tabelas', inicio: 0, ms: 65_000 }];
+  const agentes = [{ nome: 'telas', papel: 'implement', tarefa: 'fazer telas\nbonitas', arquivos: ['src/ui'], estado: 'trabalhando', fazendo: '$ lint', gasto: 12_000, inicio: Date.now(), ms: 0, plano: ['a', 'b', 'c', 'd'], copia: true }, { nome: 'dados', papel: 'explore', tarefa: 'ler dados', arquivos: [], estado: 'pronto', resultado: 'achei 3 tabelas', inicio: 0, ms: 65_000 }];
   t.ui.time({ agentes, manda() {} });
   const [a] = agentes.map((x) => t.ui.agente(x, x.tarefa));
   a.ferramenta('$ lint', false, chamada('shell', 'a1'));
@@ -552,7 +552,9 @@ test('abas: clique, Alt+número e F3; contadores no topo; Esc volta sem interrom
   t.evento({ roda: 100 }); t.ve(); assert.ok(t.topoAba > 0 && t.topo === null); // rolar aqui não mexe na conversa
   // Time: de cada um, o que faz ou o que entregou; o clique abre a conversa dele, e Esc volta para a aba.
   t.evento({ tecla: 'f3' });
-  assert.match(t.ve(), /telas +trabalhando · 0s · 12 mil tokens · 1 arquivo ou pasta[\s\S]*fazer telas bonitas[\s\S]*\$ lint[\s\S]*✓ dados +pronto · 1m05s · só lê[\s\S]*achei 3 tabelas/);
+  assert.match(t.ve(), /telas +trabalhando · 0s · 12 mil tokens · 1 arquivo ou pasta · 4 passos · com cópia da conversa[\s\S]*fazer telas bonitas[\s\S]*\$ lint[\s\S]*✓ dados +pronto · 1m05s · só lê *\n[\s\S]*achei 3 tabelas/); // sem plano nem cópia, nada a mais
+  agentes[1].plano = ['ler'];
+  assert.match(t.ve(), /só lê · 1 passo *\n/);
   clica(t, 5, linhaDe(t, 'fazer telas'));
   assert.match(t.ve(), /← telas/);
   t.evento({ tecla: 'esc' }); assert.match(t.ve(), /achei 3 tabelas/);

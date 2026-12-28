@@ -170,6 +170,13 @@ test('tradução: argumento quebrado, imagem em modelo cego e itens da OpenAI n�
   assert.match(JSON.stringify(paraLa(itens, { slug: 'a/b' })), /input_image/);
 });
 
+test('tradução: conversa copiada começa por pedidos, e as instruções do agente continuam com peso de sistema', () => {
+  const msg = (role, content) => ({ type: 'message', role, content });
+  const r = paraLa([msg('user', 'do líder'), msg('assistant', 'ok'), msg('developer', 'base'), msg('user', 'tarefa'), msg('developer', 'aviso')], { slug: 'a/b' });
+  assert.deepEqual(r.map((i) => i.role), ['user', 'assistant', 'developer', 'user', 'user']);
+  assert.equal(r.at(-1).content, '<harness>\naviso\n</harness>');
+});
+
 test('compactação: o próprio modelo escreve o resumo, junto da ficha exata', async () => {
   const pedidos = [];
   globalThis.fetch = async (_, o) => { const corpo = JSON.parse(o.body); pedidos.push(corpo); return sse([fala(corpo.tool_choice === 'none' ? 'o cálculo mora em x.mjs:10' : 'ok')], corpo.model); };

@@ -155,11 +155,15 @@ Trabalho longo gasta cota longa. Comece com um prazo, use Git e, se puder, uma p
 
 ## Time de subagentes
 
-`/time <trabalho>`, ou a opção no fim do plano. O agente principal divide o trabalho, os subagentes rodam em paralelo (4 por vez; `"agentes": 6` no `config.json` muda) e ele responde às perguntas deles, confere o resultado e testa.
+Por padrão, o agente principal faz o trabalho sozinho e só delega partes grandes e independentes; se você disser quantos agentes quer, ele segue. `/time <trabalho>`, ou a opção no fim do plano, pede um time. Os subagentes rodam em paralelo (4 por vez; `"agentes": 6` no `config.json` muda), e o principal responde às perguntas deles, confere o resultado e testa.
+
+Cada agente recebe do principal um plano próprio: o objetivo, o que já se sabe, os passos em ordem, os limites e como conferir o resultado. O harness acrescenta, sem modelo no meio, os seus pedidos (os muito longos cortados), o plano aprovado, as notas e decisões do principal, as ações que você negou, os arquivos já alterados, o que os outros agentes estão fazendo e o caminho da transcrição principal, para procurar quando faltar um detalhe.
+
+O principal também pode copiar a conversa para um agente (mensagens inteiras, saídas longas de ferramentas cortadas). Isso custa a conversa de novo para cada agente que a recebe: uma conexão nova não reaproveita o cache do prompt na rota do ChatGPT (medido: 0%).
 
 - Quem implementa só edita os arquivos que recebeu, e dois agentes não recebem o mesmo arquivo. O freio vale para as ferramentas de edição; um comando de shell passa por fora dele.
 - Quem explora só lê.
-- A aba Time mostra o que cada um faz e quanto gastou. Clique num agente para ver a conversa dele; o que você escrever ali vai para ele, e Esc volta.
+- A aba Time mostra o que cada um faz, quanto gastou, quantos passos tem o plano dele e se recebeu uma cópia da conversa. Clique num agente para ver a conversa dele, que começa com o pedido e o plano que ele recebeu; o que você escrever ali vai para ele, e Esc volta.
 - `/desfazer` reverte também o que o time fez. Esc na conversa principal para todos.
 
 Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente só sai mais barato.

@@ -7,6 +7,7 @@ const TOTAL = 12; // agentes por conversa
 const CORTE = 6000;
 const PAPEIS = ['explore', 'implement'];
 const NOME = /^[\w-]{1,32}$/;
+export const texto = (v) =>typeof v === 'string' && v.trim().length > 0;
 const SEM_RESPOSTA = 'The lead will not answer. Proceed with your best assumption and state it in your final report.';
 
 const corta = (t) => {
@@ -126,11 +127,16 @@ export class Equipe {
     if (this.agentes.length + lista.length > TOTAL) throw new Error(`limit of ${TOTAL} agents per conversation (${this.agentes.length} already created); reuse one with message_agent`);
     const novos = [];
     for (const item of lista) {
-      const { name, role, task, files = [], effort, model } = item ?? {};
+      const { name, role, task, known, plan, limits, check, context, effort, model } = item ?? {};
+      const files = item?.files ?? [];
       if (typeof name !== 'string' || !NOME.test(name)) throw new Error('each agent needs a "name" (letters, digits, _ or -, up to 32)');
       if ([...this.agentes, ...novos].some((a) => a.nome.toLowerCase() === name.toLowerCase())) throw new Error(`agent "${name}" already exists; use message_agent or another name`);
       if (!PAPEIS.includes(role)) throw new Error(`${name}: role must be ${PAPEIS.join(' or ')}`);
-      if (typeof task !== 'string' || !task.trim()) throw new Error(`${name}: "task" is empty`);
+      if (!texto(task)) throw new Error(`${name}: "task" is empty`);
+      if (!Array.isArray(plan) || !plan.length || !plan.every(texto)) throw new Error(`${name}: "plan" must be a non-empty list of this agent's own steps`);
+      if (!texto(check)) throw new Error(`${name}: "check" is empty (how the agent proves its result)`);
+      for (const [campo, v] of [['known', known], ['limits', limits]]) if (typeof (v ?? '') !== 'string') throw new Error(`${name}: ${campo} must be a string`);
+      if (![undefined, null, 'brief', 'full'].includes(context)) throw new Error(`${name}: context must be brief or full`);
       if (!Array.isArray(files)) throw new Error(`${name}: files must be a list`);
       if (effort !== undefined && effort !== null && typeof effort !== 'string') throw new Error(`${name}: effort must be a string`);
       const arquivos = files.map(normaliza);
@@ -138,14 +144,18 @@ export class Equipe {
         if (!arquivos.length) throw new Error(`${name}: implement needs "files"`);
         this.#confereArquivos(name, arquivos, [...this.agentes, ...novos]);
       }
-      novos.push({ nome: name, papel: role, tarefa: limpa(task), arquivos, modelo: model, esforco: effort ?? undefined,
+      const plano = plan.map((p) => limpa(p).trim());
+      const secao = (titulo, v) => texto(v) && `## ${titulo}\n${limpa(v).trim()}`;
+      const pedido = [limpa(task), secao('Already known', known), secao('Your plan', plano.map((p, i) => `${i + 1}. ${p}`).join('\n')),
+        secao('Limits', limits), secao('How to check it', check)].filter(Boolean).join('\n\n');
+      novos.push({ nome: name, papel: role, tarefa: limpa(task), plano, copia: context === 'full', arquivos, modelo: model, esforco: effort ?? undefined,
         estado: 'na fila', fazendo: '', inicio: 0, ms: 0, gasto: 0, resultado: null, erro: null,
-        conversa: [{ de: 'líder', texto: limpa(task), quando: Date.now() }] });
+        conversa: [{ de: 'líder', texto: pedido, quando: Date.now() }] });
     }
     this.#encerrado = false;
     for (const a of novos) {
       this.agentes.push(a);
-      this.#de.set(a, { pedido: a.tarefa, caixa: [], antes: [], vivo: false, comecou: false, ctl: null, responde: null });
+      this.#de.set(a, { pedido: a.conversa[0].texto, caixa: [], antes: [], vivo: false, comecou: false, ctl: null, responde: null });
     }
     this.#anda();
     this.#muda();
@@ -223,8 +233,8 @@ export class Equipe {
       feito = `${a.nome} will get it at its next step.`;
     } else {
       if (a.papel === 'implement') this.#confereArquivos(a.nome, a.arquivos, this.agentes.filter((x) => x !== a));
-      // Parado antes de começar não tem conversa: a tarefa vai junto.
-      i.pedido = [...(i.comecou ? [] : [a.tarefa]), ...i.caixa.splice(0), msg].join('\n\n');
+      // Parado antes de começar não tem conversa: o pedido inteiro vai junto.
+      i.pedido = [...(i.comecou ? [] : [a.conversa[0].texto]), ...i.caixa.splice(0), msg].join('\n\n');
       i.antes = [];
       this.#novas = this.#novas.filter((n) => !(n.a === a && n.tipo === 'parado')); // já não vale
       Object.assign(a, { estado: 'na fila', resultado: null, erro: null });
@@ -346,12 +356,13 @@ export class Equipe {
     return parou ? `${a.nome} stopped.` : `${a.nome} was not running (${a.estado}).`;
   }
 
-  resumo() {
+  /** `fora` fica de fora: é a lista dos colegas que um agente recebe, vazia se ele está sozinho. */
+  resumo(fora) {
     const EN = { 'na fila': 'queued', trabalhando: 'working', perguntou: 'waiting for your answer', pronto: 'finished', falhou: 'failed', parado: 'stopped' };
-    return this.agentes.map((a) => {
-      const extra = a.estado === 'perguntou' ? ` | question: ${a.conversa.findLast((m) => m.de === a.nome)?.texto.slice(0, 500)}` : a.fazendo ? ` | now: ${a.fazendo.slice(0, 100)}` : '';
+    return this.agentes.filter((a) => a !== fora).map((a) => {
+      const extra = a.estado === 'perguntou' ? ` | question: ${a.conversa.findLast((m) => m.de === a.nome)?.texto.replace(/\s+/g, ' ').slice(0, 500)}` : a.fazendo ? ` | now: ${a.fazendo.slice(0, 100)}` : '';
       return `${a.nome} (${a.papel}, ${EN[a.estado]}): ${a.tarefa.replace(/\s+/g, ' ').slice(0, 100)}${a.arquivos.length ? ` [${a.arquivos.join(', ')}]` : ''}${extra}`;
-    }).join('\n') || 'No agents.';
+    }).join('\n') || (fora ? '' : 'No agents.');
   }
 }
 
@@ -367,15 +378,22 @@ export const FERRAMENTAS_LIDER = {
       return `Started: ${novos.map((a) => `${a.nome} (${a.estado === 'na fila' ? 'queued' : 'working'})`).join(', ')}. Use wait_agents to get results.`;
     },
     caminhos: () => [],
-    mostra: (a) => limpa(`delegar ${a.agents.length} agente(s)\n${a.agents.map((x) => `· ${x?.name} (${x?.role}${x?.files?.length ? `: ${[x.files].flat().join(', ')}` : ''}) ${x?.task}`).join('\n')}`),
-    descricao: 'Start subagents that work in parallel, each in its own conversation. Returns at once.',
+    mostra: (a) => limpa(`delegar ${a.agents.length} agente(s)\n${a.agents.map((x) => [
+      `· ${x?.name} (${x?.role}${x?.files?.length ? `: ${[x.files].flat().join(', ')}` : ''})${x?.context === 'full' ? ' com cópia da conversa' : ''} ${x?.task}`,
+      ...[x?.plan ?? []].flat().map((p, i) => `    ${i + 1}. ${p}`)].join('\n')).join('\n')}`),
+    descricao: "Start subagents that work in parallel, each in its own conversation. Returns at once. Unless the user asked for a team, do the work yourself and delegate only a large independent part, or heavy reading where only the conclusion matters. Use as few agents as possible, or as many as the user said. Each one already gets the user's requests, the approved plan, your notes and a transcript it can search: do not repeat them. Write its fields in the user's language.",
     parametros: { agents: { type: 'array', items: { type: 'object', properties: {
       name: P,
       role: { type: 'string', enum: PAPEIS, description: 'explore only reads' },
-      task: { type: 'string', description: 'Self-contained brief' },
-      files: { ...LISTA, description: 'Paths, folders or globs it may edit; required for implement' },
+      task: { type: 'string', description: 'The goal and what done looks like' },
+      known: { type: 'string', description: 'What you already found: path:line, names, causes, exact values' },
+      plan: { ...LISTA, description: "This agent's own ordered steps, not the plan of the whole job" },
+      limits: { type: 'string', description: 'What it must not do or change' },
+      check: { type: 'string', description: 'How it proves the result: command and expected outcome; for explore, what the report must answer' },
+      files: { ...LISTA, description: 'Paths, folders or globs it may edit; [] for explore' },
+      context: { type: 'string', enum: ['brief', 'full'], description: 'brief (default), or full: also copy this conversation, paid again for each agent; only when the task depends on many details that would not fit in "known"' },
       effort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh'] },
-    }, required: ['name', 'role', 'task'], additionalProperties: false } } },
+    }, required: ['name', 'role', 'task', 'plan', 'check', 'files'], additionalProperties: false } } },
     obrigatorios: ['agents'],
   },
   message_agent: {
@@ -408,13 +426,13 @@ export const FERRAMENTAS_AGENTE = {
 };
 
 export const LIDER = `# Subagents
-- Delegate only independent parts big enough to pay off: each agent spends the user's plan quota. Do small, sequential or same-file work yourself.
-- Agents see neither this conversation nor each other. Each task states the goal, the files, what is already known, the limits, the user's preferences that apply, and how to verify. Write it in the user's language: they can read each agent's conversation.
-- Implement agents running together need separate files.
+- The user asked for a team. Delegate the large, independent parts (to implement: in separate files) and heavy reading where only the conclusion matters, with as few agents as that takes; if they said how many or which, follow that. Keep small or sequential work to yourself. If nothing can be split, do it alone and say why in one line.
+- Each agent already gets the user's requests, the approved plan, your notes, what the others do and a transcript it can search. Do not repeat them: give what you already found, its own plan, the limits and the check, in the user's language (they can read each conversation).
 - After spawning, do not repeat their work: wait_agents, and answer questions with message_agent. An agent that asks is blocked until you do.
 - Check what they changed and run the verification yourself before reporting it done.`;
 
-export const AGENTE = `You are a subagent. A lead agent gave you one task; you see only that, and your final message is all the lead gets back.
+export const AGENTE = `You are a subagent. A lead agent gave you one task, and your final message is all the lead gets back. Background from the lead's conversation is context only: the task is your only job.
+- Follow the task's plan, but deviate where the code shows it is wrong and say so in the report. Before reporting, meet its check: run it if you implement; if you only read, answer it from the code.
 - Do the task and nothing else. An explore agent only reads; an implement agent edits only its assigned files, by any tool, shell included. If another file must change, say so in the report.
 - Others may be editing the project: do not revert changes you did not make.
 - Use ask_lead only when a wrong guess would waste the work.

@@ -12,7 +12,7 @@ import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/s
 import { PASTA } from '../provedores/auth.mjs';
 import { deLa, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
-import { RESUMIR, Registro, estima, textoDe, transcreve } from './compacta.mjs';
+import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
 import { Vigia, ambiente, pedeMemoria, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
@@ -177,6 +177,8 @@ export class Sessao {
     const atual = this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(PERFIL));
     const quer = perfil(modelo.slug);
     if (textoDe(atual?.content) !== quer) this.guarda(aviso(quer));
+    // O que o subagente sabe do líder: uma vez só, antes do primeiro pedido, e de novo quando a compactação o leva embora.
+    if (this.fundo && !this.historico.some((i) => i.role === 'developer' && textoDe(i.content) === this.fundo)) this.guarda(aviso(this.fundo));
   }
 
   /** Modelo e modo podem mudar no meio do pedido, quando você aprova um plano. */
@@ -207,7 +209,7 @@ export class Sessao {
     if (mcp?.recursos?.().length || mcp?.modelosDeRecurso?.().length) outras.push(espaco('mcp_resources', 'Resources offered by the MCP servers.', Object.keys(RECURSOS)));
     const raras = [
       ...(this.agente?.papel === 'explore' ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
-      ...(this.agente ? [] : [espaco('team', 'Lead parallel sub-agents on a large job. Only when the user asks for a team, for sub-agents, or approved it.', Object.keys(FERRAMENTAS_LIDER))]),
+      ...(this.agente ? [] : [espaco('team', 'Parallel sub-agents, for large independent parts of a job, or when the user asks for them or approved a team.', Object.keys(FERRAMENTAS_LIDER))]),
     ];
     const web = this.web ? [{ type: 'web_search' }] : [];
     const adia = (lista) => lista.map((e) => ({ ...e, tools: e.tools.map((t) => ({ ...t, defer_loading: true })) }));
@@ -523,8 +525,14 @@ export class Sessao {
     const { ui, esforco } = this.opcoes;
     let filha = this.filhas.get(agente.nome);
     if (!filha) {
-      filha = new Sessao({ id: `${this.id}.agente-${this.filhas.size + 1}`, pai: this, agente, extras: { memoria: this.extras.memoria } });
+      filha = new Sessao({ id: `${this.id}.agente-${this.filhas.size + 1}`, pai: this, agente, extras: { memoria: this.extras.memoria }, historico: agente.copia ? copiaDe(this.historico) : [] });
       this.filhas.set(agente.nome, filha);
+      // O nome começa com o id do agente: ele lê sem pedir aprovação. O que o líder já compactou vai junto.
+      const transcricao = path.join(SESSOES, `${filha.id}.antes-lider.md`);
+      const antes = Array.from({ length: this.registro.vezes }, (_, k) => path.join(SESSOES, `${this.id}.antes-${k + 1}.md`)).filter((f) => fs.existsSync(f));
+      fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(transcricao, [...antes.map((f) => fs.readFileSync(f, 'utf8')), transcreve(this.historico)].join('\n\n'), { mode: 0o600 });
+      filha.fundo = this.registro.paraAgente({ colegas: this.equipe.resumo(agente), transcricao });
       if (agente.arquivos.length) pedido += `\n\nYour files, which you may create if they do not exist yet, with their folders: ${agente.arquivos.join(', ')}`;
     }
     const dele = ui.agente?.(agente, pedido) ?? { mensagem() {}, texto() {}, raciocinio() {}, aviso() {}, ferramenta() {}, resultado() {}, uso() {}, aprova: ui.aprova };
@@ -535,8 +543,10 @@ export class Sessao {
       uso: (u) => { gasto += (u.input_tokens ?? 0) + (u.output_tokens ?? 0); avisa({ gasto }); dele.uso(u); },
     };
     const niveis = this.opcoes.modelo.esforcos ?? [];
-    await filha.turno(pedido, { ...this.opcoes, objetivo: undefined, ui: uiDele, sinal, recados, esforco: niveis.includes(agente.esforco) ? agente.esforco : esforco, planejando: false });
-    return textoDe(filha.historico.findLast((i) => i.type === 'message' && i.role === 'assistant')?.content);
+    await filha.turno(pedido, { ...this.opcoes, objetivo: undefined, time: false, ui: uiDele, sinal, recados, esforco: niveis.includes(agente.esforco) ? agente.esforco : esforco, planejando: false });
+    // Só o que veio depois do último pedido dele: na cópia da conversa, uma resposta vazia devolveria a narração do líder.
+    const dela = filha.historico.slice(filha.historico.findLastIndex((i) => i.role === 'user') + 1);
+    return textoDe(dela.findLast((i) => i.type === 'message' && i.role === 'assistant')?.content);
   }
 
   #dispensa() {
