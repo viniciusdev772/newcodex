@@ -12,6 +12,8 @@ Agente de código no terminal que usa a sua assinatura do ChatGPT.
 npm install -g newcodex
 ```
 
+Ao abrir a conversa, ele vê se há versão nova no npm, instala e reabre já nela. Sem internet, abre direto. `exec` nunca se atualiza, para um script não mudar de versão no meio, e um clone ligado por `npm link` também não. Para desligar, ponha `"atualizar": false` em `~/.newcodex/config.json`.
+
 Precisa do Node 24 ou mais novo e de um pacote só, o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), que colore o código. O `/desfazer` precisa do Git instalado, mesmo que o projeto não use Git.
 
 ```
@@ -189,6 +191,7 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, plano e freio |
 | `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |
 | `cli.mjs` | argumentos, login e modo `exec` |
+| `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm |
 | `tui.mjs` | a tela: conversa, painel, visualizador, menus, mouse |
 | `blocos.mjs` | como cada ação, resposta e resumo vira linhas |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |

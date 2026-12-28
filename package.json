@@ -1,14 +1,31 @@
 {
   "name": "newcodex",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Agente de código no terminal que usa a sua assinatura do ChatGPT",
-  "keywords": ["ai", "agent", "coding-agent", "cli", "tui", "terminal", "chatgpt", "codex", "mcp", "skills"],
+  "keywords": [
+    "ai",
+    "agent",
+    "coding-agent",
+    "cli",
+    "tui",
+    "terminal",
+    "chatgpt",
+    "codex",
+    "mcp",
+    "skills"
+  ],
   "license": "MIT",
   "author": "ViniciusDev (https://github.com/viniciusdev772)",
   "homepage": "https://github.com/viniciusdev772/newcodex#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/viniciusdev772/newcodex.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/viniciusdev772/newcodex.git"
+  },
   "bugs": "https://github.com/viniciusdev772/newcodex/issues",
-  "files": ["*.mjs", "!teste*.mjs"],
+  "files": [
+    "*.mjs",
+    "!teste*.mjs"
+  ],
   "type": "module",
   "engines": {
     "node": ">=24"

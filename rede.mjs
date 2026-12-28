@@ -2,9 +2,10 @@
 // Medido nesta rota (dez/2026): por WebSocket ~97% do histórico sai do cache; por HTTP, quase só as ferramentas.
 import { setTimeout as espera } from 'node:timers/promises';
 import { token } from './auth.mjs';
+import { VERSAO } from './versao.mjs';
 
 const API = 'https://api.openai.com/v1';
-const AGENTE = 'newcodex/0.4.0';
+const AGENTE = `newcodex/${VERSAO}`;
 const USO = 'https://chatgpt.com/settings/usage';
 const SILENCIO = 300_000; // sem nenhum evento por este tempo, a conexão é dada como morta
 const TEMPORARIOS = ['subscription_sharing_usage_unavailable', 'subscription_sharing_user_unavailable', 'server_error', 'server_is_overloaded',

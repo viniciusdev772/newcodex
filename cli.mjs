@@ -5,6 +5,7 @@ import { parseArgs, styleText } from 'node:util';
 import path from 'node:path';
 import { PASTA, conta, gravaJson, leJson, login, logout } from './auth.mjs';
 import { Sessao, limpaVelhos } from './agente.mjs';
+import { atualiza } from './atualiza.mjs';
 import { limpa, semCitacao } from './ferramentas.mjs';
 import { conecta } from './mcp.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp-config.mjs';
@@ -14,6 +15,7 @@ import { comPrazo } from './objetivo.mjs';
 import { modelos } from './rede.mjs';
 import { descobre } from './skills.mjs';
 import { Tui } from './tui.mjs';
+import { VERSAO } from './versao.mjs';
 
 const CONFIG = path.join(PASTA, 'config.json');
 const AJUDA = `Uso:
@@ -31,7 +33,8 @@ Opções:
   -m, --modelo <nome>   modelo desta execução
   -e, --esforco <nível> esforço de raciocínio desta execução
   -r, --rapido          respostas ~2x mais velozes, com mais gasto de cota
-  -C, --pasta <pasta>   pasta do projeto`;
+  -C, --pasta <pasta>   pasta do projeto
+  -v, --versao          mostra a versão`;
 
 const cru = process.argv.slice(2); // `mcp` tem opções próprias e um "--" que o parseArgs comeria
 const { values: op, positionals } = parseArgs({
@@ -48,6 +51,8 @@ const { values: op, positionals } = parseArgs({
     nova: { type: 'boolean', default: false },
     ajuda: { type: 'boolean', short: 'h' },
     help: { type: 'boolean' },
+    versao: { type: 'boolean', short: 'v' },
+    version: { type: 'boolean' },
   },
 });
 
@@ -168,25 +173,34 @@ async function exec(pedido) {
   process.stdout.write(`${semCitacao(final).trim()}\n`);
 }
 
-async function conversa(primeiro, retomar) {
+async function conversa(primeiro, retomar, avisos) {
   if (!conta().refresh_token) {
     const email = await login({ nova: op.nova });
     console.log(`Conectado como ${email}. Você está usando o seu plano do ChatGPT.\nGerencie o uso em https://chatgpt.com/settings/usage`);
   }
-  const avisos = [];
+  const de = process.env.NEWCODEX_ATUALIZADO;
+  delete process.env.NEWCODEX_ATUALIZADO; // não passa para os comandos que o agente rodar
   const escolha = await escolheModelo((t) => avisos.push(t));
   let tui; // a central só o usa depois de aberto
   const central = centralMcp({ pergunta: (...a) => tui.perguntaMcp(...a), andamento: (nome, t) => tui.avisa(`${nome}: ${limpa(t)}`) }, (t) => tui.poe('aviso', t));
   tui = new Tui({ ...escolha, central, mcp: central.liga(), auto: op.auto, salva: (campos) => gravaJson(CONFIG, { ...leJson(CONFIG), ...campos }) });
   tui.abre({ primeiro, retomar });
+  if (de) tui.poe('info', `NewCodex atualizado: ${limpa(de)} → ${VERSAO}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
   for (const t of avisos) tui.poe('aviso', t);
 }
 
 async function principal() {
   if (op.ajuda || op.help) return console.log(AJUDA);
+  if (op.versao || op.version) return console.log(VERSAO);
+  const [cmd, ...resto] = positionals;
+  const avisos = [];
+  // Só ao abrir a conversa: um script com `exec` não pode mudar de versão no meio. E antes do chdir, que a versão nova refaz.
+  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'mcp', 'exec'].includes(cmd)) {
+    const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
+    if (codigo !== undefined) process.exit(codigo);
+  }
   if (op.pasta) process.chdir(op.pasta);
   limpaVelhos();
-  const [cmd, ...resto] = positionals;
   if (cmd === 'login') return console.log(`Conectado como ${await login({ nova: op.nova })}. Uso do plano: https://chatgpt.com/settings/usage`);
   if (cmd === 'logout') {
     return console.log(await logout() ? 'Você saiu da conta.'
@@ -199,8 +213,8 @@ async function principal() {
   }
   if (cmd === 'exec') return exec(resto.join(' '));
   if (!process.stdin.isTTY || !process.stdout.isTTY) return exec(positionals.join(' '));
-  if (cmd === 'resume') return conversa(resto.join(' '), true);
-  return conversa(positionals.join(' '), false);
+  if (cmd === 'resume') return conversa(resto.join(' '), true, avisos);
+  return conversa(positionals.join(' '), false, avisos);
 }
 
 principal().catch((e) => {

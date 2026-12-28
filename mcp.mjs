@@ -8,10 +8,11 @@ import { createInterface } from 'node:readline';
 import { setTimeout as espera } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { limpa, mata } from './ferramentas.mjs';
+import { VERSAO } from './versao.mjs';
 
 const NOVA = '2026-07-28';
 const ANTIGAS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const CLIENTE = { name: 'newcodex', version: '0.4.0' };
+const CLIENTE = { name: 'newcodex', version: VERSAO };
 const SONDA = 2000; // servidor antigo por stdio pode ignorar `server/discover`: depois disto tenta também o `initialize`
 const TETO = 50e6; // um evento SSE maior que isto é defeito ou ataque
 const RODADAS = 10; // voltas de `input_required` por pedido
