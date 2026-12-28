@@ -1,6 +1,6 @@
 {
   "name": "newcodex",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Agente de código no terminal que usa a sua assinatura do ChatGPT ou os modelos do OpenRouter",
   "keywords": [
     "ai",
