@@ -6,6 +6,7 @@ import { limpa, mata } from './ferramentas/ferramentas.mjs';
 import { lanca } from './mcp/mcp.mjs';
 import { PASTA, gravaJson, leJson } from './provedores/auth.mjs';
 import { VERSAO } from './versao.mjs';
+import { tr } from './idioma.mjs';
 
 const REGISTRO = 'https://registry.npmjs.org/';
 const FALHOU = path.join(PASTA, 'atualizacao.json');
@@ -38,7 +39,7 @@ function npm(args) {
     p.on('error', erro).on('close', (codigo) => {
       clearTimeout(prazo);
       if (codigo === 0) ok(saida[0].trim());
-      else erro(new Error(saida[1].split('\n').find((l) => /npm error (?!A complete)/.test(l))?.replace(/^.*npm error\s*(code\s*)?/, '').trim() || `npm saiu com ${codigo}`));
+      else erro(new Error(saida[1].split('\n').find((l) => /npm error (?!A complete)/.test(l))?.replace(/^.*npm error\s*(code\s*)?/, '').trim() || tr`npm saiu com ${codigo}`));
     });
   });
 }
@@ -67,18 +68,18 @@ export async function atualiza(args, { liga = true, avisa = () => {}, aqui = AQU
   const comando = 'npm install -g newcodex@latest';
   try {
     const falha = leJson(arquivo);
-    if (falha.versao === nova && Date.now() - falha.quando < 864e5) return void avisa(`Há a versão ${nova}, mas a instalação automática falhou hoje (${falha.motivo}). Tente à mão: ${comando}`);
-    avisa(`Atualizando o NewCodex: ${versao} → ${nova}…`, true);
+    if (falha.versao === nova && Date.now() - falha.quando < 864e5) return void avisa(tr`Há a versão ${nova}, mas a instalação automática falhou hoje (${falha.motivo}). Tente à mão: ${comando}`);
+    avisa(tr`Atualizando o NewCodex: ${versao} → ${nova}…`, true);
     // Instalação local de um projeto, npx, pnpm ou bun: só avisa, porque o npm global instalaria em outro lugar.
     const global = await roda(['root', '-g']);
-    if (real(path.join(global, 'newcodex')) !== real(aqui)) return void avisa(`Há a versão ${nova}. Esta cópia não veio do npm global; atualize por onde a instalou.`);
+    if (real(path.join(global, 'newcodex')) !== real(aqui)) return void avisa(tr`Há a versão ${nova}. Esta cópia não veio do npm global; atualize por onde a instalou.`);
     await roda(['install', '-g', `newcodex@${nova}`, '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-online']);
   } catch (e) {
     const motivo = limpa(e.message).slice(0, 200);
     // Recém-publicada: por alguns minutos parte dos servidores do npm ainda não a tem. Não é falha; a próxima abertura tenta.
-    if (/ETARGET|E404|No matching version/.test(motivo)) return void avisa(`A versão ${nova} acabou de sair e ainda está chegando ao npm. Ela entra na próxima vez que você abrir.`);
+    if (/ETARGET|E404|No matching version/.test(motivo)) return void avisa(tr`A versão ${nova} acabou de sair e ainda está chegando ao npm. Ela entra na próxima vez que você abrir.`);
     try { gravaJson(arquivo, { versao: nova, quando: Date.now(), motivo }); } catch { /* só perde a memória da falha */ }
-    return void avisa(`Não consegui instalar a versão ${nova} (${motivo}). Seguindo com a ${versao}. À mão: ${comando}`);
+    return void avisa(tr`Não consegui instalar a versão ${nova} (${motivo}). Seguindo com a ${versao}. À mão: ${comando}`);
   }
   return (await abre(args, versao)) ?? undefined;
 }

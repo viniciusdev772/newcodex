@@ -6,6 +6,7 @@ import path from 'node:path';
 import { PASTA } from '../provedores/auth.mjs';
 import { limpa } from './ferramentas.mjs';
 import { frontmatter, inicio } from './skills.mjs';
+import { tr } from '../idioma.mjs';
 
 const TIPOS = ['user', 'feedback', 'project', 'reference'];
 const ESCOPOS = ['project', 'general'];
@@ -171,7 +172,7 @@ export const FERRAMENTAS_MEMORIA = {
       return `${r.substituiu ? 'Updated' : 'Saved'} ${r.escopo} memory ${r.nome}.`;
     },
     caminhos: () => [],
-    mostra: (a) => limpa(`lembrar ${a.name} (${a.scope === 'general' ? 'geral' : 'projeto'})\n${a.description}\n${a.content}`),
+    mostra: (a) => limpa(tr`lembrar ${a.name} (${a.scope === 'general' ? tr`geral` : tr`projeto`})\n${a.description}\n${a.content}`),
     descricao: 'Save a note for future sessions, or replace the one with the same name.',
     parametros: {
       name: txt('Short slug, e.g. commit-style'),
@@ -184,7 +185,7 @@ export const FERRAMENTAS_MEMORIA = {
   },
   recall: {
     executa: (a, ctx) => ctx.memoria.le(a.name), le: true, caminhos: () => [],
-    mostra: (a) => limpa(`consultar memória ${a.name}`),
+    mostra: (a) => limpa(tr`consultar memória ${a.name}`),
     descricao: 'Read one memory from the index.',
     parametros: { name: { type: 'string' } },
     obrigatorios: ['name'],
@@ -195,7 +196,7 @@ export const FERRAMENTAS_MEMORIA = {
       return `Forgot ${r.escopo} memory ${r.nome}.`;
     },
     caminhos: () => [],
-    mostra: (a) => limpa(`esquecer memória ${a.name}`),
+    mostra: (a) => limpa(tr`esquecer memória ${a.name}`),
     descricao: 'Remove a memory that is wrong or no longer wanted.',
     parametros: { name: { type: 'string' } },
     obrigatorios: ['name'],

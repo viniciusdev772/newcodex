@@ -3,6 +3,7 @@
 import { setTimeout as espera } from 'node:timers/promises';
 import { VERSAO } from '../versao.mjs';
 import { token } from './auth.mjs';
+import { tr } from '../idioma.mjs';
 
 const API = 'https://api.openai.com/v1';
 const AGENTE = `newcodex/${VERSAO}`;
@@ -28,11 +29,11 @@ function quandoVolta({ resets_at: em, resets_in_seconds: daqui } = {}) {
 
 export function erroDaResposta(erro, status, requisicao) {
   const { code, message, param } = erro ?? {};
-  if (code === 'subscription_sharing_usage_limit_exceeded') return erroApi(`Limite de uso do seu plano (ou deste app) atingido. Veja em ${USO}`, { code, limite: true, volta: quandoVolta(erro) });
-  if (code === 'subscription_sharing_user_not_eligible') return erroApi('Seu plano ou workspace do ChatGPT não permite uso em outros apps.', { code });
+  if (code === 'subscription_sharing_usage_limit_exceeded') return erroApi(tr`Limite de uso do seu plano (ou deste app) atingido. Veja em ${USO}`, { code, limite: true, volta: quandoVolta(erro) });
+  if (code === 'subscription_sharing_user_not_eligible') return erroApi(tr`Seu plano ou workspace do ChatGPT não permite uso em outros apps.`, { code });
   const temporario = TEMPORARIOS.includes(code) || status >= 500 || (status === 429 && !code);
   return erroApi([status && `HTTP ${status}`, code, message, param && `(${param})`, requisicao && `[${requisicao}]`].filter(Boolean).join(' ')
-    || 'erro desconhecido da API', { code, param, status, temporario });
+    || tr`erro desconhecido da API`, { code, param, status, temporario });
 }
 
 async function chama(caminho, { sinal, ...opcoes } = {}) {
@@ -127,7 +128,7 @@ export class Fio {
     const ws = new WebSocket(`${API.replace('https', 'wss')}/responses`, { headers: { authorization: `Bearer ${await token()}`, 'user-agent': AGENTE } });
     await new Promise((ok, erro) => {
       const prazo = AbortSignal.any([sinal, AbortSignal.timeout(10_000)]);
-      const desiste = () => { ws.close(); erro(new Error('WebSocket não abriu')); };
+      const desiste = () => { ws.close(); erro(new Error(tr`WebSocket não abriu`)); };
       prazo.addEventListener('abort', desiste, { once: true });
       ws.addEventListener('open', () => { prazo.removeEventListener('abort', desiste); ok(); }, { once: true });
       ws.addEventListener('error', desiste, { once: true });
@@ -180,7 +181,7 @@ export class Fio {
         }
         const e = fila.shift();
         sinal.throwIfAborted();
-        if (e.caiu) throw erroApi('a conexão caiu', { temporario: true });
+        if (e.caiu) throw erroApi(tr`a conexão caiu`, { temporario: true });
         if (e.type === 'response.output_item.done') itens++;
         if (e.type === 'error') throw erroDaResposta(e.error ?? e, e.status);
         if (/^response\.(completed|failed|incomplete)$/.test(e.type)) {

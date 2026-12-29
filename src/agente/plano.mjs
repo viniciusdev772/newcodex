@@ -1,6 +1,7 @@
 // Modo plano: o agente só lê, apresenta um plano e espera você decidir como implementar. E as perguntas com opções, em qualquer modo.
 import { LIDER, texto } from './equipe.mjs';
 import { AUSENTE } from './objetivo.mjs';
+import { tr } from '../idioma.mjs';
 
 export const MODO = 'Plan mode is';
 export const PLANEJAR = `${MODO} ON. Investigate and design; do not change files or anything else until the user approves a plan.
@@ -26,7 +27,7 @@ function confereQuestoes(questoes) {
 export const FERRAMENTAS_PLANO = {
   ask_user: {
     interna: true, caminhos: () => [],
-    mostra: ({ questions: qs }) => `perguntar ${qs.map((q) => q?.question).join(' · ')}\n${qs.map((q) => `${q?.question}\n${(q?.options ?? []).map((o) => `  - ${o?.label}${o?.detail ? `: ${o.detail}` : ''}`).join('\n')}`).join('\n')}`,
+    mostra: ({ questions: qs }) => tr`perguntar ${qs.map((q) => q?.question).join(' · ')}\n${qs.map((q) => `${q?.question}\n${(q?.options ?? []).map((o) => `  - ${o?.label}${o?.detail ? `: ${o.detail}` : ''}`).join('\n')}`).join('\n')}`,
     descricao: 'Ask the user 1 to 4 questions with options and wait for the answers. When they did not ask you to, use it for a choice that is theirs and that the project does not answer, rather than to confirm what they already asked. Put the option you recommend first and say so in its detail. They can also answer in their own words.',
     parametros: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, multiple: { type: 'boolean', description: 'more than one option can be chosen' }, options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string', description: '1 to 5 words' }, detail: { type: 'string', description: 'one line: what it implies' } }, required: ['label'], additionalProperties: false } } }, required: ['question', 'options'], additionalProperties: false } } },
     obrigatorios: ['questions'],
@@ -41,7 +42,7 @@ export const FERRAMENTAS_PLANO = {
           respostas.push(`${q.question}\n-> ${r === null ? 'You decide.' : [r].flat().join('; ')}`);
         } catch (e) {
           if (sinal.aborted || !longe?.aborted) throw e;
-          opcoes.ui.aviso('ninguém respondeu à pergunta; o agente decide pelo mais seguro e conta no fim');
+          opcoes.ui.aviso(tr`ninguém respondeu à pergunta; o agente decide pelo mais seguro e conta no fim`);
           return [...respostas, `The user is away and did not answer the rest. ${SOZINHO}`].join('\n');
         }
       }
@@ -50,7 +51,7 @@ export const FERRAMENTAS_PLANO = {
   },
   present_plan: {
     interna: true, caminhos: () => [],
-    mostra: (a) => `apresentar o plano\n${a.plan}`,
+    mostra: (a) => tr`apresentar o plano\n${a.plan}`,
     descricao: 'Plan mode only: show the finished plan to the user, who approves it, asks for changes, or hands it to a team of sub-agents.',
     parametros: { plan: { type: 'string', description: 'Markdown' } },
     obrigatorios: ['plan'],

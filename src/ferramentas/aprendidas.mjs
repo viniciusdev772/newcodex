@@ -7,6 +7,7 @@ import { textoDe } from '../agente/compacta.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
 import { limpa } from './ferramentas.mjs';
 import { chaveDe, temCredencial } from './memoria.mjs';
+import { tr } from '../idioma.mjs';
 
 const NOME = /^[a-z0-9][a-z0-9-]{2,49}$/;
 const CORPO = 6000; // caracteres: ela entra inteira no contexto quando é usada
@@ -76,7 +77,7 @@ export function aprendidas({ pasta = process.cwd(), raiz = path.join(PASTA, 'apr
   const anota = (escopo, nome, campos) => { const f = ficha(escopo); f[nome] = campos && { ...f[nome], ...campos }; fs.mkdirSync(dirs[escopo], { recursive: true, mode: 0o700 }); gravaJson(fichaDe(escopo), f); };
   const nomes = (escopo) => { try { return fs.readdirSync(dirs[escopo]).filter((n) => NOME.test(n) && fs.existsSync(path.join(dirs[escopo], n, 'SKILL.md'))); } catch { return []; } };
   const lista = () => ESCOPOS.flatMap((escopo) => { const f = ficha(escopo); return nomes(escopo).map((nome) => ({ nome, escopo, arquivo: path.join(dirs[escopo], nome, 'SKILL.md'), usos: 0, ...f[nome] })); });
-  const acha = (nome) => { const s = lista().find((x) => x.nome === nome); if (!s) throw new Error(`não há nada aprendido chamado ${limpa(nome)}`); return s; };
+  const acha = (nome) => { const s = lista().find((x) => x.nome === nome); if (!s) throw new Error(tr`não há nada aprendido chamado ${limpa(nome)}`); return s; };
   const versoes = ({ escopo, nome }) => { const d = path.join(dirs[escopo], '.versoes', nome); try { return fs.readdirSync(d).sort().map((n) => path.join(d, n)); } catch { return []; } };
   const arquiva = ({ escopo, nome }) => {
     const destino = path.join(dirs[escopo], '.arquivo', `${nome}-${Date.now()}`);

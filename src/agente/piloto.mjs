@@ -1,8 +1,9 @@
-// O piloto do /tela: um modelo rápido, numa conexão só dele, que olha e age cerca de uma vez por segundo.
+// O piloto do /window: um modelo rápido, numa conexão só dele, que olha e age cerca de uma vez por segundo.
 // Medido em dez/2026 na rota do ChatGPT: a primeira palavra leva ~1 s, seja qual for o tamanho da resposta. Então o ganho está em
 // não esperar mais nada além dela: contexto curto, ação feita enquanto o resto ainda chega, e tecla segurada entre uma volta e outra.
 import { ACOES, confere, frase } from '../ferramentas/janela.mjs';
 import { textoDe } from './compacta.mjs';
+import { tr } from '../idioma.mjs';
 
 const VOLTAS = 150;
 const MINUTOS = 10;
@@ -65,7 +66,7 @@ export async function pilota({ tela, objetivo, modelo, rapido, conversa, esquece
         if (parou) return;
         try {
           for (const a of confere([bruta])) {
-            andamento(`${feitas + 1} ${feitas ? 'ações' : 'ação'} · ${frase(a).split('\n')[0]}`);
+            andamento(`${feitas + 1} ${feitas ? tr`ações` : tr`ação`} · ${frase(a).split('\n')[0]}`);
             parou = await tela.uma(a, estado, { sinal, confirma }) ?? '';
             if (parou) return;
             feitas++;
@@ -87,9 +88,9 @@ export async function pilota({ tela, objetivo, modelo, rapido, conversa, esquece
             if (say) tela.diz(say);
           }
         } else if (e.type === 'response.completed') { completa = true; soma(e.response.usage ?? undefined); }
-        else if (e.type === 'response.failed' || e.type === 'error') throw new Error((e.response?.error ?? e.error ?? e).message ?? 'a resposta falhou');
+        else if (e.type === 'response.failed' || e.type === 'error') throw new Error((e.response?.error ?? e.error ?? e).message ?? tr`a resposta falhou`);
       }
-      if (!completa) throw new Error('a conexão terminou antes da resposta');
+      if (!completa) throw new Error(tr`a conexão terminou antes da resposta`);
     } catch (e) { erro = e; }
     await fila;
     sinal.throwIfAborted();

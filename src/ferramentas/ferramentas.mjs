@@ -10,6 +10,7 @@ import { PASTA } from '../provedores/auth.mjs';
 import { procura } from './busca.mjs';
 import { contemPastaPessoal } from './fotos.mjs';
 import * as patch from './patch.mjs';
+import { tr } from '../idioma.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const VISIVEL = 20_000; // caracteres de comando ou busca que o modelo vê; o resto fica em arquivo
@@ -333,28 +334,28 @@ const P = { type: 'string' };
 export const FERRAMENTAS = {
   read_file: {
     executa: le, le: true, caminhos: (a) => [a.path],
-    mostra: (a) => `ler ${a.path}${a.offset > 1 ? ` (linha ${a.offset})` : ''}`,
+    mostra: (a) => tr`ler ${a.path}${a.offset > 1 ? tr` (linha ${a.offset})` : ''}`,
     descricao: 'Read a UTF-8 text file (first 1000 lines by default), or view an image or PDF.',
     parametros: { path: P, offset: { type: 'integer', description: 'First line, 1-based' }, limit: { type: 'integer' } },
     obrigatorios: ['path'],
   },
   list_dir: {
     executa: lista, le: true, caminhos: (a) => [a.path || '.'],
-    mostra: (a) => `listar ${a.path || '.'}`,
+    mostra: (a) => tr`listar ${a.path || '.'}`,
     descricao: 'Show a directory as a tree.',
     parametros: { path: P, depth: { type: 'integer', description: 'Default 2' } },
     obrigatorios: [],
   },
   find_files: {
     executa: achaArquivos, le: true, caminhos: () => [],
-    mostra: (a) => `achar ${a.glob}`,
+    mostra: (a) => tr`achar ${a.glob}`,
     descricao: 'Find project files by path or name. Respects .gitignore.',
     parametros: { glob: txt('e.g. src/**/*.ts or *.md') },
     obrigatorios: ['glob'],
   },
   search: {
     executa: busca, le: true, caminhos: (a) => (a.path ? [a.path] : []),
-    mostra: (a) => `buscar ${a.pattern}${a.path || a.glob ? ` em ${[a.path, a.glob].filter(Boolean).join(' ')}` : ''}`,
+    mostra: (a) => tr`buscar ${a.pattern}${a.path || a.glob ? tr` em ${[a.path, a.glob].filter(Boolean).join(' ')}` : ''}`,
     descricao: 'Search project file contents, line by line, with a JavaScript regex. Respects .gitignore.',
     parametros: { pattern: P, path: txt('Search only this file or directory'), glob: txt('Limit to matching files'), context: { type: 'integer', description: 'Lines around each match, max 10' }, ignore_case: { type: 'boolean' } },
     obrigatorios: ['pattern'],
@@ -362,7 +363,7 @@ export const FERRAMENTAS = {
   apply_patch: {
     executa: aplicaPatch, edita: true, livre: 'patch',
     caminhos: (a) => patch.le(a.patch).flatMap((o) => [o.path, o.destino].filter(Boolean)),
-    mostra: (a) => `editar ${[...new Set(patch.le(a.patch).map((o) => o.path))].join(', ')}\n${a.patch}`,
+    mostra: (a) => tr`editar ${[...new Set(patch.le(a.patch).map((o) => o.path))].join(', ')}\n${a.patch}`,
     descricao: `Edit one or more files atomically. Input is the raw patch, no JSON:
 *** Begin Patch
 *** Update File: path
@@ -378,40 +379,40 @@ Give about 3 context lines around each change. "*** Move to: path" after an Upda
   },
   edit_file: {
     executa: edita, edita: true, caminhos: (a) => [a.path],
-    mostra: (a) => `editar ${a.path}\n${diffDe(a.old_text, a.new_text)}`,
+    mostra: (a) => tr`editar ${a.path}\n${diffDe(a.old_text, a.new_text)}`,
     descricao: 'Replace old_text with new_text in a file. old_text must match exactly and be unique unless replace_all.',
     parametros: { path: P, old_text: P, new_text: P, replace_all: { type: 'boolean' } },
     obrigatorios: ['path', 'old_text', 'new_text'],
   },
   write_file: {
     executa: escreve, edita: true, caminhos: (a) => [a.path],
-    mostra: (a) => `escrever ${a.path}\n${diffDe('', a.content)}`,
+    mostra: (a) => tr`escrever ${a.path}\n${diffDe('', a.content)}`,
     descricao: 'Create a file, or replace the whole content of a file you have already read.',
     parametros: { path: P, content: P },
     obrigatorios: ['path', 'content'],
   },
   move_file: {
     executa: move, edita: true, caminhos: (a) => [a.from, a.to],
-    mostra: (a) => `mover ${a.from} para ${a.to}`,
+    mostra: (a) => tr`mover ${a.from} para ${a.to}`,
     descricao: 'Move or rename a file or directory, binary files included. Never overwrites.',
     parametros: { from: P, to: P }, obrigatorios: ['from', 'to'],
   },
   copy_file: {
     executa: copia, edita: true, caminhos: (a) => [a.from, a.to],
-    mostra: (a) => `copiar ${a.from} para ${a.to}`,
+    mostra: (a) => tr`copiar ${a.from} para ${a.to}`,
     descricao: 'Copy a file or directory. Never overwrites.',
     parametros: { from: P, to: P }, obrigatorios: ['from', 'to'],
   },
   delete_file: {
     executa: apaga, edita: true, caminhos: (a) => [a.path],
-    mostra: (a) => `apagar ${a.path}`,
+    mostra: (a) => tr`apagar ${a.path}`,
     descricao: 'Delete one file or one empty directory.',
     parametros: { path: P }, obrigatorios: ['path'],
   },
   shell: {
     executa: shell, caminhos: () => [], perigo: (a) => perigoso(a.command),
     // Um vão enorme no meio empurraria para fora da tela a parte que você precisa ver antes de aprovar.
-    mostra: (a) => `$ ${a.command.replace(/\s{60,}/g, (v) => `\n… ${v.length} espaços e linhas em branco …\n`)}`,
+    mostra: (a) => `$ ${a.command.replace(/\s{60,}/g, (v) => tr`\n… ${v.length} espaços e linhas em branco …\n`)}`,
     descricao: `Run a ${SHELL} command in the project directory, e.g. tests, builds, git. No stdin. After timeout_s (default 120, max 28800) it goes on in the background. Waiting costs nothing: for a job whose result you need next, set it high.`,
     parametros: { command: P, timeout_s: { type: 'integer' }, background: { type: 'boolean', description: 'Return at once and keep it running: a watcher, a long job while you do other work, and always for a server (not Start-Process or &, whose children survive the stop)' } },
     obrigatorios: ['command'],
@@ -419,7 +420,7 @@ Give about 3 context lines around each change. "*** Move to: path" after an Upda
   background_command: {
     executa: async (a, ctx) => { const { novo, estado } = await ctx.processos.le(a, ctx); return `${resume(novo.trimEnd(), visivel(ctx.inteiro)) || '(no new output)'}\n${estado}`; },
     interna: true, caminhos: () => [],
-    mostra: (a) => `${a.stop ? 'parar' : a.wait_s ? 'esperar' : 'ler'} comando ${a.id}`,
+    mostra: (a) => tr`${a.stop ? tr`parar` : a.wait_s ? tr`esperar` : tr`ler`} comando ${a.id}`,
     descricao: 'Wait for, read or stop a command that shell left running in the background: returns its new output and state. Before the final answer, stop what the user did not ask to keep running.',
     parametros: { id: txt('e.g. c1'), wait_s: { type: 'integer', description: 'Wait up to this long for it to end' }, stop: { type: 'boolean' } },
     obrigatorios: ['id'],
@@ -428,7 +429,7 @@ Give about 3 context lines around each change. "*** Move to: path" after an Upda
   // sozinha: não pergunta, mas também não roda junto das vizinhas, porque pode mudar o que elas leem.
   run_program: {
     executa: ({ code }, ctx) => ctx.programa(code), interna: true, sozinha: true, livre: 'code', caminhos: () => [],
-    mostra: (a) => `programa\n${a.code}`,
+    mostra: (a) => tr`programa\n${a.code}`,
     descricao: `Run a program that calls other tools; only what it prints comes back. Input is raw JavaScript, no JSON, with top-level await. It has only tools.<name>(args) for the tools here, tools.<namespace>.<name>(args) for MCP tools, text(value) to print and sleep(ms).
 const files = (await tools.find_files({ glob: 'src/**/*.js' })).split('\\n').filter(Boolean);
 for (const path of files) if ((await tools.read_file({ path })).includes('TODO')) text(path);
@@ -436,7 +437,7 @@ Use it when a loop, filter or join over several calls gives a smaller result, or
   },
   update_plan: {
     executa: planeja, le: true, caminhos: () => [],
-    mostra: (a) => `plano\n${a.steps.map((s) => `${{ completed: '✔', in_progress: '▸' }[s?.status] ?? '·'} ${s?.step}`).join('\n')}`,
+    mostra: (a) => tr`plano\n${a.steps.map((s) => `${{ completed: '✔', in_progress: '▸' }[s?.status] ?? '·'} ${s?.step}`).join('\n')}`,
     // Medido em 161 conversas: 41 de 52 vinham sozinhas, e 17 só para riscar o último item. O harness risca esse.
     descricao: 'Record the task list of long work with several deliverables. Call it in the same step as your next tool calls, never alone. When you give the final answer, the step in progress is marked completed for you: do not call it just for that. Send every step each time; at most one in_progress.',
     parametros: { note: txt('On long work: one decision, constraint or rejected approach to keep, with why'), steps: { type: 'array', items: { type: 'object', properties: { step: P, status: { type: 'string', enum: ESTADOS } }, required: ['step', 'status'], additionalProperties: false } } },

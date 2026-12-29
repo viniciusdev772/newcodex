@@ -7,6 +7,7 @@ import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { tr } from '../idioma.mjs';
 
 const EMISSOR = 'https://auth.openai.com';
 const TOKEN_URL = `${EMISSOR}/api/accounts/oauth/token`;
@@ -28,7 +29,7 @@ export function leJson(arquivo, padrao = {}) {
     return JSON.parse(fs.readFileSync(arquivo, 'utf8'));
   } catch (e) {
     if (e.code === 'ENOENT') return padrao;
-    throw new Error(`Não consegui ler ${arquivo}: ${e.message}`);
+    throw new Error(tr`Não consegui ler ${arquivo}: ${e.message}`);
   }
 }
 
@@ -66,15 +67,15 @@ export async function validaIdToken(jwt, { clientId, nonce, chaves }) {
   const jwk = chaves.find((k) => k.kid === kid);
   const ok = alg === 'RS256' && jwk && verify('RSA-SHA256', Buffer.from(`${cab}.${corpo}`),
     createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(assinatura, 'base64url'));
-  if (!ok) throw new Error('Assinatura do ID token inválida.');
+  if (!ok) throw new Error(tr`Assinatura do ID token inválida.`);
   const c = JSON.parse(Buffer.from(corpo, 'base64url'));
   if (c.iss !== EMISSOR || ![c.aud].flat().includes(clientId) || c.nonce !== nonce || !(c.exp * 1000 > Date.now())) {
-    throw new Error('ID token não corresponde a este login.');
+    throw new Error(tr`ID token não corresponde a este login.`);
   }
   return c;
 }
 
-function abreNavegador(url) {
+export function abreNavegador(url) {
   // rundll32 recebe a URL como argumento puro: sem cmd.exe no meio, o "&" não quebra nada.
   const [cmd, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
     : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
@@ -90,9 +91,10 @@ async function abreEscuta() {
   return srv;
 }
 
-function esperaRetorno(srv, state) {
+function esperaRetorno(srv, state, sinal) {
   return new Promise((ok, erro) => {
-    const prazo = setTimeout(() => erro(new Error('O login expirou (10 min). Rode "newcodex login" de novo.')), 600_000);
+    sinal?.addEventListener('abort', () => { clearTimeout(prazo); erro(new Error(tr`Login interrompido.`)); }, { once: true });
+    const prazo = setTimeout(() => erro(new Error(tr`O login expirou (10 min). Rode "newcodex login" de novo.`)), 600_000);
     srv.on('request', (req, res) => {
       const url = new URL(req.url, 'http://127.0.0.1');
       const p = url.searchParams;
@@ -100,14 +102,15 @@ function esperaRetorno(srv, state) {
       if (url.pathname !== '/auth/callback' || p.get('state') !== state) return res.writeHead(404).end();
       clearTimeout(prazo);
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' })
-        .end(p.has('code') ? 'Pronto! Pode fechar esta aba e voltar ao terminal.' : 'Login não concluído. Volte ao terminal.');
+        .end(p.has('code') ? tr`Pronto! Pode fechar esta aba e voltar ao terminal.` : tr`Login não concluído. Volte ao terminal.`);
       if (p.has('code')) ok(p);
-      else erro(new Error(p.get('error') === 'access_denied' ? 'Você recusou a autorização no navegador.' : `Login falhou: ${p.get('error')}`));
+      else erro(new Error(p.get('error') === 'access_denied' ? tr`Você recusou a autorização no navegador.` : tr`Login falhou: ${p.get('error')}`));
     });
   });
 }
 
-export async function login({ nova = false, avisa = console.log } = {}) {
+/** `avisa` recebe a frase e, à parte, o endereço. */
+export async function login({ nova = false, avisa = console.log, abre = abreNavegador, sinal } = {}) {
   let salvo = conta();
   // O host_id identifica esta máquina e precisa existir antes do primeiro login.
   if (!salvo.host_id) gravaJson(ARQUIVO, salvo = { ...salvo, host_id: `urn:uuid:${randomUUID()}` });
@@ -130,14 +133,14 @@ export async function login({ nova = false, avisa = console.log } = {}) {
       code_challenge_method: 'S256',
       code_challenge: createHash('sha256').update(verificador).digest('base64url'),
     });
-    const retorno = esperaRetorno(srv, state);
-    avisa(`Abrindo o navegador para "Continue with ChatGPT". Se não abrir, use este endereço:\n${url}\n`);
-    abreNavegador(url);
+    const retorno = esperaRetorno(srv, state, sinal);
+    avisa(tr`Abrindo o navegador para "Continue with ChatGPT". Se não abrir, use este endereço:\n${url}\n`, url);
+    abre(url);
     const p = await retorno;
 
     const client_id = registro.client_id ?? p.get('client_id');
     if (!client_id || (p.has('client_id') && p.get('client_id') !== client_id)) {
-      throw new Error('A OpenAI devolveu um registro inesperado. Tente "newcodex login --nova".');
+      throw new Error(tr`A OpenAI devolveu um registro inesperado. Tente "newcodex login --new".`);
     }
     const t = await postForm(TOKEN_URL, {
       grant_type: 'authorization_code', client_id, code: p.get('code'), code_verifier: verificador, redirect_uri, resource: RECURSO,
@@ -145,12 +148,12 @@ export async function login({ nova = false, avisa = console.log } = {}) {
     const { keys } = await (await fetch(`${EMISSOR}/.well-known/jwks.json`, { signal: AbortSignal.timeout(20_000) })).json();
     const id = await validaIdToken(t.id_token, { clientId: client_id, nonce, chaves: keys });
     if (registro.sub && registro.sub !== id.sub) {
-      throw new Error('Você entrou com outra conta. Para trocar de conta use "newcodex login --nova".');
+      throw new Error(tr`Você entrou com outra conta. Para trocar de conta use "newcodex login --new".`);
     }
     const base = { host_id: salvo.host_id, client_id, sub: id.sub, email: id.email };
     if (!(t.scope ?? '').split(' ').includes(ESCOPO_PLANO)) {
       gravaJson(ARQUIVO, { ...base, sem_plano: true });
-      throw new Error('Login feito, mas sem permissão para usar o seu plano. Rode "newcodex login" de novo e autorize o uso do plano.');
+      throw new Error(tr`Login feito, mas sem permissão para usar o seu plano. Rode "newcodex login" de novo e autorize o uso do plano.`);
     }
     gravaJson(ARQUIVO, { ...base, ...camposDoToken(t) });
     return id.email;
@@ -186,11 +189,11 @@ export async function token(recusado) {
   const serve = (c) => c.access_token && c.access_token !== recusado && c.expira - Date.now() > 300_000;
   let c = conta();
   if (serve(c)) return c.access_token;
-  if (!c.refresh_token) throw new Error('Você não está conectado. Rode "newcodex login".');
+  if (!c.refresh_token) throw new Error(tr`Você não está conectado. Rode "newcodex login".`);
   return comTrava(async () => {
     c = conta(); // outro terminal pode ter renovado enquanto esperávamos
     if (serve(c)) return c.access_token;
-    if (!c.refresh_token) throw new Error('Você não está conectado. Rode "newcodex login".');
+    if (!c.refresh_token) throw new Error(tr`Você não está conectado. Rode "newcodex login".`);
     try {
       const t = await postForm(TOKEN_URL, {
         grant_type: 'refresh_token', client_id: c.client_id, refresh_token: c.refresh_token, resource: RECURSO,
@@ -201,7 +204,7 @@ export async function token(recusado) {
       if (!SESSAO_MORTA.includes(e.codigo)) throw e;
       const { access_token, refresh_token, expira, ...resto } = c;
       gravaJson(ARQUIVO, resto);
-      throw new Error('Sua sessão do ChatGPT terminou. Rode "newcodex login".');
+      throw new Error(tr`Sua sessão do ChatGPT terminou. Rode "newcodex login".`);
     }
   });
 }

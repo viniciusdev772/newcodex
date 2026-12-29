@@ -24,7 +24,9 @@ Lançar versão: `npm version patch` (ou `minor`) com tudo commitado. O `postver
 
 ## Convenções
 
-- Nomes, comentários, testes e commits em português. O que a pessoa lê na tela também; o que o **modelo** lê (prompts, descrições e erros de ferramenta, avisos `[harness]`) é em inglês.
+- Nomes, comentários, testes e commits em português. O que o **modelo** lê (prompts, descrições e erros de ferramenta, avisos `[harness]`) é em inglês.
+- O que a **pessoa** lê é escrito em português dentro de tr`...` (`src/idioma.mjs`) e traduzido em `src/idiomas/en.json` e `es.json`: a chave é o próprio texto, com `{0}`, `{1}` no lugar dos valores. Texto novo ou mudado exige as duas traduções; `testes/teste-idioma.mjs` diz o que falta. Nunca use tr em estado interno (`'rodando'`, `'na fila'`) nem em constante de módulo: para tabelas há `porIdioma(() => ...)`.
+- Comandos `/` e opções da linha de comando são sempre em inglês (`src/tela/comandos.mjs`). Os nomes antigos em português são apelidos que continuam funcionando.
 - `// ponytail:` marca uma simplificação deliberada, com o limite conhecido dela.
 - `README.md` (inglês) e `README.pt-BR.md` dizem a mesma coisa: mude os dois juntos. A seção "Files" descreve cada arquivo de `src/`.
 - Não mova `cli.mjs` da raiz (a atualização automática das versões já instaladas reabre por ele) nem renomeie `publica.yml` (o Trusted Publishing do npm confia nesse nome).
@@ -32,7 +34,7 @@ Lançar versão: `npm version patch` (ou `minor`) com tudo commitado. O `postver
 
 ## Arquitetura
 
-**O laço.** `Sessao.turno()` em `src/agente/agente.mjs` é o centro: chama o modelo, executa as ferramentas, entrega os recados escritos no meio do trabalho, compacta quando enche e só encerra depois das cobranças do `Vigia` (`harness.mjs`). Com `/objetivo`, também depois de uma conferência independente. As regras ficam em módulos vizinhos que não chamam a API (`harness`, `objetivo`, `tarefas`, `plano`, `equipe`), para serem testadas sozinhas.
+**O laço.** `Sessao.turno()` em `src/agente/agente.mjs` é o centro: chama o modelo, executa as ferramentas, entrega os recados escritos no meio do trabalho, compacta quando enche e só encerra depois das cobranças do `Vigia` (`harness.mjs`). Com `/goal`, também depois de uma conferência independente. As regras ficam em módulos vizinhos que não chamam a API (`harness`, `objetivo`, `tarefas`, `plano`, `equipe`), para serem testadas sozinhas.
 
 **O agente não conhece o terminal.** Tudo sai pelo objeto `ui` (`aprova`, `ferramenta`, `resultado`, `aviso`…). Há duas implementações: a do modo `exec`, em `src/cli.mjs`, e a de tela cheia, em `src/tela/tui.mjs`. Método novo precisa valer nas duas ou ser chamado com `?.`.
 
@@ -44,14 +46,16 @@ Lançar versão: `npm version patch` (ou `minor`) com tudo commitado. O `postver
 - `interna`: só mexe em coisa do NewCodex; não pergunta nem tira foto.
 - `caminhos(args)`: onde mexe. `mostra(args)`: o que a pessoa vê antes de aprovar. `perigo(args)`: pergunta até no automático.
 
-**Um caminho só para permissões.** Chamada direta, de subagente ou de dentro de um `run_program` passa por `#faz()`: `#analisa` (validação, caminhos, perigo), `#barra` (modo plano, papel do subagente), modelo de decisão (`decide.mjs`), aprovação, foto para o `/desfazer` (`fotos.mjs`) e execução. Não crie atalho por fora. Não há sandbox: `PERIGOS`, `catastrofe` e a lista fixa de `decide.mjs` reconhecem comandos pelo texto, e nota de modelo nunca passa por cima deles.
+**Um caminho só para permissões.** Chamada direta, de subagente ou de dentro de um `run_program` passa por `#faz()`: `#analisa` (validação, caminhos, perigo), `#barra` (modo plano, papel do subagente), modelo de decisão (`decide.mjs`), aprovação, foto para o `/undo` (`fotos.mjs`) e execução. Não crie atalho por fora. Não há sandbox: `PERIGOS`, `catastrofe` e a lista fixa de `decide.mjs` reconhecem comandos pelo texto, e nota de modelo nunca passa por cima deles.
 
 **Subagentes** são outras `Sessao`, com `pai` e `agente`, que dividem com a do líder as fotos, o gasto e as permissões. `equipe.mjs` cuida de quem roda, espera e pergunta, e de não dar o mesmo arquivo a dois.
 
 **Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` traduz a conversa para lá. A escolha é pelo slug do modelo (`deLa`).
 
+**Primeira vez.** `src/tela/boasvindas.mjs` cuida de idioma e conta antes da conversa (`newcodex setup` abre de novo). O idioma vem de `--lang`, da configuração ou do sistema, nessa ordem.
+
 **Tela.** Uma linha é uma lista de trechos `[texto, estilo SGR]`. `texto.mjs` tem as funções puras, `blocos.mjs` e `abas.mjs` transformam conteúdo em linhas, `tela.mjs` redesenha só o que mudou e `tui.mjs` junta tudo com teclado e mouse.
 
 ## Testes
 
-Nada sai para a rede nem toca no login real. Os testes que usam `~/.newcodex` trocam `HOME` e `USERPROFILE` por uma pasta temporária **antes** de importar `src/` com `await import(...)`, porque `PASTA` (`auth.mjs`) é calculada ao carregar o módulo. Os que chamam o modelo põem `globalThis.WebSocket = undefined` e trocam `fetch` por respostas SSE falsas. Siga esse começo ao criar um arquivo de teste.
+Nada sai para a rede nem toca no login real. Os testes que usam `~/.newcodex` trocam `HOME` e `USERPROFILE` por uma pasta temporária **antes** de importar `src/` com `await import(...)`, porque `PASTA` (`auth.mjs`) é calculada ao carregar o módulo. Os que chamam o modelo põem `globalThis.WebSocket = undefined` e trocam `fetch` por respostas SSE falsas. Siga esse começo ao criar um arquivo de teste. O idioma nos testes é o português, salvo quando o teste chama `usaIdioma`.

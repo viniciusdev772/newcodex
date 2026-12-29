@@ -1,0 +1,96 @@
+// Os comandos de barra: em inglês em qualquer idioma, como nos outros agentes de terminal. A descrição é que muda com o idioma.
+import { porIdioma, tr } from '../idioma.mjs';
+
+export const COMANDOS = porIdioma(() => [
+  ['/diff', tr`vê o que mudou nos arquivos (Ctrl+E)`],
+  ['/undo', tr`volta arquivos e conversa para antes do último pedido`],
+  ['/model', tr`troca o modelo; digite para filtrar`],
+  ['/openrouter', tr`conecta o OpenRouter: modelos de outras empresas, pagos por uso`],
+  ['/decisions', tr`um modelo de decisão (Jev) aprova comando rotineiro no seu lugar; precisa do OpenRouter`],
+  ['/effort', tr`troca o esforço de raciocínio`],
+  ['/fast', tr`liga e desliga o modo rápido (~2x mais veloz, gasta mais cota)`],
+  ['/plan', tr`liga e desliga o modo plano: só lê, e propõe antes de mexer (Shift+Tab)`],
+  ['/todo', tr`lista de tarefas: /todo corrigir o login acrescenta; sozinho, mostra, risca e manda fazer`],
+  ['/dual', tr`um modelo e esforço para planejar, outro para implementar: /dual high low`],
+  ['/goal', tr`trabalha até cumprir, com você longe: /goal 3h migrar os testes; "continuar" retoma`],
+  ['/team', tr`divide um trabalho grande entre subagentes; sem pedido, mostra o time`],
+  ['/skills', tr`lista as skills; use com /nome ou $nome`],
+  ['/mcp', tr`servidores MCP: aprovar, entrar, religar, importar`],
+  ['/memory', tr`o que o agente lembra entre conversas`],
+  ['/learned', tr`o que o agente aprendeu a fazer sozinho: ver, desfazer, apagar, desligar`],
+  ['/learn', tr`guarda agora o que esta conversa ensinou: /learn como rodar os testes`],
+  ['/auto', tr`liga e desliga a execução sem perguntas; ação destrutiva ou fora do projeto ainda pergunta`],
+  ['/bypass', tr`sem permissões: não pergunta nada, nem o destrutivo, e vale para o time`],
+  ['/compact', tr`resume a conversa para liberar contexto; aceita um foco: /compact o login`],
+  ['/context', tr`escolhe quanto contexto usar antes de compactar`],
+  ['/status', tr`mostra contexto, cache, consumo e servidores MCP`],
+  ['/review', tr`procura problemas nas suas mudanças ainda sem commit`],
+  ['/init', tr`cria ou melhora o AGENTS.md do projeto`],
+  ['/paste', tr`cola a imagem copiada (Ctrl+V ou Alt+V)`],
+  ['/view', tr`mostra uma imagem do projeto aqui: /view logo.png`],
+  ['/window', tr`deixa o agente ver e usar uma janela que você escolhe, com mouse e teclado; de novo, desliga`],
+  ['/new', tr`começa uma conversa nova`],
+  ['/resume', tr`abre uma conversa anterior desta pasta`],
+  ['/copy', tr`copia a última resposta`],
+  ['/export', tr`salva a conversa inteira em Markdown nesta pasta`],
+  ['/suggestions', tr`liga e desliga a sugestão do próximo pedido (Tab aceita)`],
+  ['/theme', tr`cores para fundo claro ou escuro`],
+  ['/panel', tr`liga e desliga o resumo do time, das tarefas e das edições ao lado da conversa`],
+  ['/images', tr`como desenhar imagens: em blocos (qualquer terminal) ou Sixel (mais nítido)`],
+  ['/help', tr`mostra as teclas`],
+  ['/language', tr`troca o idioma da tela: /language en`],
+  ['/exit', tr`fecha o NewCodex`],
+]);
+
+// Os nomes de antes, em português, e os que a mão já digita vindo de outros agentes. Funcionam, mas não aparecem na lista.
+const APELIDOS = {
+  edicoes: 'diff', desfazer: 'undo', modelo: 'model', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo',
+  rewind: 'undo', clear: 'new', quit: 'exit', agents: 'team', idioma: 'language', lang: 'language',
+};
+/** O nome de verdade de um comando. `ehSkill` diz se há uma skill com o nome digitado: ela vale mais que um apelido. */
+export const canonico = (nome, ehSkill = () => false) => (Object.hasOwn(APELIDOS, nome.slice(1)) && !ehSkill(nome.slice(1)) ? `/${APELIDOS[nome.slice(1)]}` : nome);
+
+const PALAVRAS = { ligar: 'on', desligar: 'off', esquecer: 'forget', continuar: 'continue', continua: 'continue', continue: 'continue', claro: 'light', escuro: 'dark', blocos: 'blocks' };
+/** A primeira palavra de um argumento, também como era em português. */
+export const palavra = (arg) => arg.replace(/^\p{L}+(?=\s|$)/u, (p) => PALAVRAS[p.toLowerCase()] ?? p);
+
+export const TECLAS = porIdioma(() => [
+  tr`**Conversa**`,
+  tr`- Enter envia. Shift+Enter, Alt+Enter ou Ctrl+J quebra a linha (Shift+Enter depende do terminal)`,
+  tr`- Quando o agente termina, a caixa sugere o próximo pedido: Tab aceita (e você ainda pode editar), seta para baixo mostra outra`,
+  tr`- No que você escreve: arrastar o mouse, Shift com as setas ou Ctrl+A seleciona; Ctrl+C copia, Ctrl+X recorta, e digitar ou colar troca o selecionado. Um clique põe o cursor ali`,
+  tr`- Seta para cima traz pedidos anteriores, ou tira da fila o recado que o agente ainda não leu`,
+  tr`- Esc ou Ctrl+C interrompe o agente. Ctrl+C sem nada escrito sai`,
+  tr`- Você pode escrever enquanto o agente trabalha: ele recebe o recado no próximo passo`,
+  tr`- \`@\` completa nomes de arquivo. \`!comando\` roda no seu terminal e mostra o resultado ao agente`,
+  tr`- \`/nome\` ou \`$nome\` usa uma skill`,
+  tr`- Shift+Tab troca a permissão de tudo, inclusive do time e com uma pergunta aberta: pergunta → plano → automático → sem permissões. Vale depois de um instante parado no modo`,
+  '',
+  tr`**Imagens e texto colado**`,
+  tr`- Ctrl+V cola texto ou imagem. Se o seu terminal não deixar a imagem passar, Alt+V. Arrastar o arquivo para cá, ou colar o caminho dele, também anexa`,
+  tr`- Cada imagem vira uma etiqueta, como \`[Imagem 1]\`: cite-a no texto ("deixe igual à [Imagem 1]"). Apagar a etiqueta tira a imagem`,
+  tr`- Texto comprido vira \`[Texto 1 · 80 linhas]\` na caixa, e vai inteiro para o agente`,
+  '',
+  tr`**Trabalho de horas**`,
+  tr`- \`/goal 3h <texto>\` só encerra quando uma conferência à parte confirma tudo, ou no prazo. Espera a internet e o limite de uso voltarem, não deixa o computador dormir e não fica parado numa pergunta`,
+  tr`- Escreva durante o trabalho para ajustar. Esc interrompe; \`/goal continue\` retoma, mesmo depois de fechar o programa`,
+  '',
+  tr`**Time**`,
+  tr`- Clique num agente na aba Time (ou \`/team\`) para ver a conversa dele. O que você escrever ali vai para ele; Esc volta`,
+  '',
+  tr`**Abas**`,
+  tr`- Clique no nome no topo, ou Alt+1 a Alt+5, ou F3 para a próxima (no VS Code, o Alt+número costuma ser do editor). Esc volta para a conversa`,
+  tr`- Terminais: cada comando do agente, do time e seu, com a saída ao vivo. Time: o que cada subagente faz. Tarefas: a lista de vocês dois e o plano aprovado`,
+  tr`- \`/panel\` mostra um resumo disso ao lado da conversa`,
+  '',
+  tr`**Rolagem**`,
+  tr`- Roda do mouse, PgUp e PgDn. Ctrl+Home vai ao começo, Ctrl+End volta ao fim`,
+  '',
+  tr`**Detalhes**`,
+  tr`- Clique em uma ação para ver o conteúdo dela; clique de novo no título para recolher`,
+  tr`- Ctrl+E abre as edições de arquivos. Ctrl+O abre ou fecha tudo de uma vez, inclusive o raciocínio`,
+  '',
+  tr`**Copiar**`,
+  tr`- Arraste com o mouse: ao soltar, o texto já está copiado, sem recuo nem enfeite`,
+  tr`- \`/copy\` copia a última resposta e \`/export\` salva a conversa`,
+].join('\n'));

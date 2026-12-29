@@ -8,6 +8,7 @@ import path from 'node:path';
 import { textoDe } from '../agente/compacta.mjs';
 import { SAIDAS, SHELL } from './ferramentas.mjs';
 import { FOTO, destino } from './imagem.mjs';
+import { tr } from '../idioma.mjs';
 
 const executa = promisify(execFile);
 const WINDOWS = process.platform === 'win32';
@@ -15,7 +16,9 @@ const WSL = process.platform === 'linux' && /microsoft/i.test(os.release());
 const LADO = 2048; // maior que isso só pesa: os modelos reduzem do lado deles
 const MAXIMO = 15e6;
 
-export const ETIQUETA = /\[(?:Imagem \d+|Texto \d+ · \d+ linhas)\]/;
+// Em qualquer idioma: a conversa pode ser retomada em outro.
+export const ETIQUETA = /\[(?:(?:Imagem|Imagen|Image) \d+|(?:Texto|Text) \d+ · \d+ (?:linhas|líneas|lines))\]/;
+export const EH_IMAGEM = /^\[Ima/;
 /** Parte do pedido que explica uma etiqueta. Vai para o modelo e fica no registro; na tela ela vira uma linha clicável. */
 export const NOTA = new RegExp(`^Attachment (${ETIQUETA.source}): ([\\s\\S]*)$`);
 /** O que a pessoa escreveu, sem as notas das etiquetas nem as imagens. */
@@ -59,11 +62,11 @@ const guarda = (png) => {
 /** O que está copiado: { arquivos, texto }. A imagem copiada é salva e entra em `arquivos`. `roda(comando, args)` devolve a saída em Buffer. */
 export async function areaDeTransferencia({ sistema = WSL ? 'wsl' : process.platform, remoto = Boolean(process.env.SSH_CONNECTION || process.env.SSH_TTY),
   roda = async (cmd, args) => (await executa(cmd, args, { encoding: 'buffer', maxBuffer: 200e6, windowsHide: true, timeout: 15_000 })).stdout } = {}) {
-  if (remoto) throw new Error('Por SSH não dá para ler o que está copiado no seu computador. Copie o arquivo para esta máquina e cole o caminho dele.');
+  if (remoto) throw new Error(tr`Por SSH não dá para ler o que está copiado no seu computador. Copie o arquivo para esta máquina e cole o caminho dele.`);
   if (sistema === 'win32' || sistema === 'wsl') {
     let saida;
     try { saida = await roda(sistema === 'wsl' ? 'powershell.exe' : SHELL, ['-NoProfile', '-NonInteractive', '-STA', '-Command', LE]); } catch (e) {
-      throw new Error(e.killed ? 'O Windows demorou demais para entregar o que está copiado. Tente de novo.' : 'Não consegui ler a área de transferência.');
+      throw new Error(e.killed ? tr`O Windows demorou demais para entregar o que está copiado. Tente de novo.` : tr`Não consegui ler a área de transferência.`);
     }
     const itens = saida.toString('latin1').split(/\r?\n/).filter(Boolean).map((l) => [l[0], Buffer.from(l.slice(1), 'base64')]);
     const [imagem] = itens.filter(([t]) => t === 'I');
@@ -85,7 +88,7 @@ export async function areaDeTransferencia({ sistema = WSL ? 'wsl' : process.plat
     if (t.length) return { arquivos: [], texto: t.toString('utf8') };
     if (cmd === 'xclip') return { arquivos: [], texto: '' };
   }
-  throw new Error('Para colar imagens no Linux, instale o wl-clipboard (Wayland) ou o xclip (X11).');
+  throw new Error(tr`Para colar imagens no Linux, instale o wl-clipboard (Wayland) ou o xclip (X11).`);
 }
 
 // ---------- imagem pronta para o modelo ----------
@@ -120,16 +123,16 @@ $w=$f.PixelWidth;$h=$f.PixelHeight; if($g -eq 90 -or $g -eq 270){$w,$h=$h,$w}
 export async function prepara(arquivo) {
   const nome = path.basename(arquivo);
   const { size } = fs.statSync(arquivo);
-  if (size > 50e6) throw new Error(`${nome} tem mais de 50 MB.`);
+  if (size > 50e6) throw new Error(tr`${nome} tem mais de 50 MB.`);
   const dados = fs.readFileSync(arquivo);
   const tipo = size > 24 ? formato(dados) : null;
-  if (!tipo) throw new Error(`${nome} não é uma imagem que eu saiba abrir (PNG, JPEG, WebP, GIF ou BMP).`);
+  if (!tipo) throw new Error(tr`${nome} não é uma imagem que eu saiba abrir (PNG, JPEG, WebP, GIF ou BMP).`);
   let [w, h] = tipo === 'png' ? [dados.readUInt32BE(16), dados.readUInt32BE(20)] : [];
   let envia = arquivo;
   let visto = '';
   const fim = { png: Buffer.from('IEND'), jpeg: Buffer.from([0xff, 0xd9]) }[tipo];
   const cortada = Boolean(fim) && dados.lastIndexOf(fim) < 0; // download pela metade: o Windows ainda aproveita; a API recusaria
-  if (cortada && !WINDOWS) throw new Error(`${nome} está incompleta ou corrompida.`);
+  if (cortada && !WINDOWS) throw new Error(tr`${nome} está incompleta ou corrompida.`);
   // PNG diz o tamanho no começo; nos outros, o peso do arquivo decide.
   if (cortada || tipo === 'bmp' || size > 5e6 || (w ? Math.max(w, h) > LADO : size > 1e6)) {
     // ponytail: no Mac e no Linux vai do tamanho que está; sips ou ImageMagick se alguém reclamar.
@@ -143,10 +146,10 @@ export async function prepara(arquivo) {
         const [ow, oh, nw, nh] = stdout.trim().split(' ').map(Number);
         [w, h] = [ow, oh];
         if (nw !== ow) visto = `, shown to you at ${nw}x${nh}`; // para o modelo converter coordenadas
-      } catch { throw new Error(`Não consegui abrir ${nome}; o arquivo pode estar corrompido.`); }
-    } else if (tipo === 'bmp') throw new Error(`${nome} é BMP, que os modelos não aceitam. Converta para PNG.`);
+      } catch { throw new Error(tr`Não consegui abrir ${nome}; o arquivo pode estar corrompido.`); }
+    } else if (tipo === 'bmp') throw new Error(tr`${nome} é BMP, que os modelos não aceitam. Converta para PNG.`);
   }
-  if (fs.statSync(envia).size > MAXIMO) throw new Error(`${nome} é grande demais para enviar.`);
+  if (fs.statSync(envia).size > MAXIMO) throw new Error(tr`${nome} é grande demais para enviar.`);
   return { arquivo, envia, tamanho: w ? `${w}×${h}` : '', nota: `${w ? `${w}x${h} pixels${visto}, ` : ''}saved at ${arquivo}` };
 }
 
@@ -155,4 +158,12 @@ export function parte({ envia, imagem }) {
   if (imagem) return imagem;
   const dados = fs.readFileSync(envia);
   return { type: 'input_image', image_url: `data:image/${formato(dados)};base64,${dados.toString('base64')}` };
+}
+
+/** Copia para a área de transferência. No Windows, por ele mesmo: funciona em qualquer terminal; o OSC 52 depende do terminal. */
+export async function copiaTexto(texto) {
+  if (process.platform !== 'win32') return void process.stdout.write(`\x1b]52;c;${Buffer.from(texto).toString('base64')}\x07`);
+  const p = promisify(execFile)('powershell', ['-NoProfile', '-Command', '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); Set-Clipboard -Value ([Console]::In.ReadToEnd())'], { windowsHide: true, timeout: 15_000 });
+  p.child.stdin.on('error', () => {}).end(texto);
+  await p;
 }

@@ -1,10 +1,11 @@
-// Foto dos arquivos antes e depois de cada turno, para o /desfazer cobrir também o que o shell fez.
+// Foto dos arquivos antes e depois de cada turno, para o /undo cobrir também o que o shell fez.
 // Usa o Git só como depósito, num repositório nosso e temporário: o do usuário não é tocado.
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { tr } from '../idioma.mjs';
 
 const LIMITES = [10e6, 1e6, 200e3]; // por arquivo; desce um degrau enquanto a foto não couber em TOTAL
 const TOTAL = 200e6; // soma dos arquivos de uma foto
@@ -94,7 +95,7 @@ export class Fotos {
   async #tira() {
     await (this.pronto ??= this.#prepara());
     const mudados = this.pontual ? this.tocados : new Set([...lista(await roda(['ls-files', '-omdz', '--exclude-standard'], this.git)), ...this.versionados]);
-    if (mudados.size > MAXIMO) throw new Error(`mais de ${MAXIMO} arquivos no projeto`);
+    if (mudados.size > MAXIMO) throw new Error(tr`mais de ${MAXIMO} arquivos no projeto`);
     const tamanho = new Map();
     for (const f of mudados) {
       if (f.endsWith('/') || this.fora.has(f)) continue; // barra no fim: outro repositório dentro deste
@@ -103,7 +104,7 @@ export class Fotos {
     }
     const cabe = (limite) => [...tamanho.values()].reduce((s, t) => (t <= limite ? s + t : s), 0) <= TOTAL;
     const limite = LIMITES.find((l) => l <= this.limite && cabe(l));
-    if (!limite) throw new Error(`mais de ${TOTAL / 1e6} MB só em arquivos pequenos`);
+    if (!limite) throw new Error(tr`mais de ${TOTAL / 1e6} MB só em arquivos pequenos`);
     this.limite = limite;
     const guarda = [];
     for (const par of tamanho) {

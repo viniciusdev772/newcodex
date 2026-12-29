@@ -8,6 +8,7 @@ import { abreNavegador, escuta, retorno } from '../mcp/mcp-login.mjs';
 import { VERSAO } from '../versao.mjs';
 import { PASTA, gravaJson, leJson } from './auth.mjs';
 import { eventos } from './rede.mjs';
+import { local, tr } from '../idioma.mjs';
 
 const SITE = 'https://openrouter.ai';
 const API = `${SITE}/api/v1`;
@@ -28,29 +29,29 @@ export const paginas = () => ({ ajustes: `${SITE}/keys/${sha(chave())}`, registr
 export function erroDeLa({ error, error_type } = {}, status = Number(error?.code) || undefined, cabecalhos = new Headers()) {
   const meta = error?.metadata ?? {};
   const tipo = error_type ?? meta.error_type;
-  const bruto = [error?.message ?? 'erro desconhecido', meta.provider_name && `[${meta.provider_name}]`, typeof meta.raw === 'string' && meta.raw.slice(0, 300)].filter(Boolean).join(' ');
+  const bruto = [error?.message ?? tr`erro desconhecido`, meta.provider_name && `[${meta.provider_name}]`, typeof meta.raw === 'string' && meta.raw.slice(0, 300)].filter(Boolean).join(' ');
   const texto = limpa(bruto).replaceAll(chave() || '\0', '***').slice(0, 600);
   const erro = (msg, extra) => Object.assign(new Error(msg), { status, code: tipo, ...extra });
   const falta = Number(cabecalhos.get('retry-after')) * 1000 || Math.max(0, Number(cabecalhos.get('x-ratelimit-reset')) - Date.now()) || 0;
-  if (status === 401 || tipo === 'authentication') return erro('O OpenRouter recusou a sua chave: ela foi revogada ou venceu. Conecte de novo com /openrouter ou "newcodex openrouter login".');
+  if (status === 401 || tipo === 'authentication') return erro(tr`O OpenRouter recusou a sua chave: ela foi revogada ou venceu. Conecte de novo com /openrouter ou "newcodex openrouter login".`);
   if (status === 402 || tipo === 'payment_required') {
     if (meta.limit_source === 'openrouter_in_flight_budget') return erro(`OpenRouter: ${texto}`, { temporario: true, espera: falta });
-    return erro(meta.limit_source === 'openrouter_key_limit' ? `A chave do OpenRouter chegou ao limite de gasto dela. Mude em ${SITE}/keys` : `Créditos do OpenRouter insuficientes. Adicione em ${CREDITOS} (${texto})`);
+    return erro(meta.limit_source === 'openrouter_key_limit' ? tr`A chave do OpenRouter chegou ao limite de gasto dela. Mude em ${SITE}/keys` : tr`Créditos do OpenRouter insuficientes. Adicione em ${CREDITOS} (${texto})`);
   }
   if (status === 403 && meta.limit_usd !== undefined) {
     const volta = Date.parse(meta.resets_at ?? '');
-    return erro(`Limite de gasto do OpenRouter atingido: ${texto}`, volta ? { limite: true, volta } : {});
+    return erro(tr`Limite de gasto do OpenRouter atingido: ${texto}`, volta ? { limite: true, volta } : {});
   }
-  if (status === 429 && cabecalhos.get('x-should-retry') !== 'false' && falta > 600_000) return erro(`Limite de pedidos do OpenRouter atingido: ${texto}`, { limite: true, volta: Date.now() + falta });
+  if (status === 429 && cabecalhos.get('x-should-retry') !== 'false' && falta > 600_000) return erro(tr`Limite de pedidos do OpenRouter atingido: ${texto}`, { limite: true, volta: Date.now() + falta });
   if (tipo === 'context_length_exceeded' || /context.{0,12}(length|window)|prompt is too long|too many (input )?tokens/i.test(texto)) return erro(`OpenRouter: ${texto}`, { code: 'context_length_exceeded' });
   const temporario = cabecalhos.get('x-should-retry') !== 'false' && (PASSAGEIROS.includes(tipo) || status === 408 || status === 429 || status >= 500 || (!status && !tipo && error?.code === 'server_error'));
-  if (status === 429 && temporario) return erro(`${meta.provider_name ? `o provedor ${limpa(meta.provider_name)}` : 'o OpenRouter'} está limitando pedidos agora`, { temporario, espera: falta });
+  if (status === 429 && temporario) return erro(tr`${meta.provider_name ? tr`o provedor ${limpa(meta.provider_name)}` : tr`o OpenRouter`} está limitando pedidos agora`, { temporario, espera: falta });
   return erro(`OpenRouter: ${[status && `HTTP ${status}`, texto].filter(Boolean).join(' ')}`, { temporario, espera: falta });
 }
 
 export async function chama(caminho, { corpo, sinal } = {}) {
   const key = chave();
-  if (!key) throw new Error('O OpenRouter não está conectado. Use /openrouter ou rode "newcodex openrouter login".');
+  if (!key) throw new Error(tr`O OpenRouter não está conectado. Use /openrouter ou rode "newcodex openrouter login".`);
   const r = await fetch(API + caminho, {
     method: corpo ? 'POST' : 'GET', signal: sinal, redirect: 'error', // redirecionamento levaria a chave junto
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'user-agent': `newcodex/${VERSAO}` },
@@ -77,7 +78,7 @@ export async function entra({ sinal, avisa = () => {}, abre = abreNavegador, ped
     try {
       const url = pagina({ callback_url: `http://localhost:${srv.address().port}/callback`, state });
       const volta = retorno(srv, state, {}, AbortSignal.any([sinal, AbortSignal.timeout(600_000)].filter(Boolean)));
-      avisa(`Abrindo o OpenRouter no navegador. Ali você pode dar um limite de gasto à chave. Se não abrir, use este endereço:\n${url}`);
+      avisa(tr`Abrindo o OpenRouter no navegador. Ali você pode dar um limite de gasto à chave. Se não abrir, use este endereço:\n${url}`, url);
       abre(url);
       code = await volta;
     } finally {
@@ -85,14 +86,14 @@ export async function entra({ sinal, avisa = () => {}, abre = abreNavegador, ped
       srv.closeAllConnections();
     }
   }
-  if (!code) throw new Error('Login interrompido: faltou o código.');
+  if (!code) throw new Error(tr`Login interrompido: faltou o código.`);
   const r = await fetch(`${API}/auth/keys`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.any([sinal, AbortSignal.timeout(20_000)].filter(Boolean)),
     body: JSON.stringify({ code, code_verifier: verificador, code_challenge_method: 'S256' }),
   });
   const dados = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`O OpenRouter não aceitou o código (${limpa(dados.error?.message ?? r.status).slice(0, 200)}). Ele vale 10 minutos e uma vez só; tente de novo.`);
-  if (!/^[\x21-\x7e]+$/.test(dados.key ?? '')) throw new Error('O OpenRouter respondeu sem uma chave válida.');
+  if (!r.ok) throw new Error(tr`O OpenRouter não aceitou o código (${limpa(dados.error?.message ?? r.status).slice(0, 200)}). Ele vale 10 minutos e uma vez só; tente de novo.`);
+  if (!/^[\x21-\x7e]+$/.test(dados.key ?? '')) throw new Error(tr`O OpenRouter respondeu sem uma chave válida.`);
   gravaJson(ARQUIVO, { key: dados.key });
 }
 
@@ -106,20 +107,20 @@ export function sai() {
 /** Gasto e limite da chave, em dólares. */
 export const situacao = async () => (await (await chama('/key', { sinal: AbortSignal.timeout(15_000) })).json()).data;
 
-export const dolar = (n) => `US$ ${n.toLocaleString('pt-BR', n >= 1 || !n ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumSignificantDigits: 2 })}`;
-export const resumoDoGasto = (k) => [`Esta chave gastou ${dolar(k.usage_daily ?? 0)} hoje, ${dolar(k.usage_monthly ?? 0)} no mês e ${dolar(k.usage ?? 0)} ao todo.`,
-  k.limit === null || k.limit === undefined ? 'Sem limite de gasto.' : `Limite de ${dolar(k.limit)}; restam ${dolar(k.limit_remaining ?? 0)}.`,
-  k.expires_at && `Vence em ${new Date(k.expires_at).toLocaleDateString('pt-BR')}.`, `Mudar o limite ou revogar: ${paginas().ajustes}`].filter(Boolean).join('\n');
+export const dolar = (n) => `US$ ${n.toLocaleString(local(), n >= 1 || !n ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumSignificantDigits: 2 })}`;
+export const resumoDoGasto = (k) => [tr`Esta chave gastou ${dolar(k.usage_daily ?? 0)} hoje, ${dolar(k.usage_monthly ?? 0)} no mês e ${dolar(k.usage ?? 0)} ao todo.`,
+  k.limit === null || k.limit === undefined ? tr`Sem limite de gasto.` : tr`Limite de ${dolar(k.limit)}; restam ${dolar(k.limit_remaining ?? 0)}.`,
+  k.expires_at && tr`Vence em ${new Date(k.expires_at).toLocaleDateString(local())}.`, tr`Mudar o limite ou revogar: ${paginas().ajustes}`].filter(Boolean).join('\n');
 
 // ---------- catálogo ----------
 
 const lista = async (filtro) => (await (await chama(`/models?${filtro}`, { sinal: AbortSignal.timeout(20_000) })).json()).data;
-const milhao = (p) => (Number(p) * 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+const milhao = (p) => (Number(p) * 1e6).toLocaleString(local(), { maximumFractionDigits: 3 });
 
 export function precoDe({ prompt, completion, request } = {}) {
-  if (Number(prompt) < 0) return 'preço do modelo que ele escolher';
-  if (!Number(prompt) && !Number(completion)) return Number(request) ? `${dolar(Number(request))} por chamada` : 'grátis, com limite diário';
-  return `US$ ${milhao(prompt)}${Number(completion) ? ` / ${milhao(completion)}` : ''} por milhão`;
+  if (Number(prompt) < 0) return tr`preço do modelo que ele escolher`;
+  if (!Number(prompt) && !Number(completion)) return Number(request) ? tr`${dolar(Number(request))} por chamada` : tr`grátis, com limite diário`;
+  return tr`US$ ${milhao(prompt)}${Number(completion) ? ` / ${milhao(completion)}` : ''} por milhão`;
 }
 
 /** Modelos que aceitam ferramentas, do mais usado para o menos. Vazio sem login. */

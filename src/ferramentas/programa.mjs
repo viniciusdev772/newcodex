@@ -304,7 +304,7 @@ export async function roda(codigo, { prepara, sinal, ocioso = OCIOSO, maximo = M
 // ---------- rodapé ----------
 
 const NOMES = 20;
-const ARQUIVOS = 200; // ponytail: numa mudança de milhares de arquivos a ficha guarda estes; o /desfazer cobre todos
+const ARQUIVOS = 200; // ponytail: numa mudança de milhares de arquivos a ficha guarda estes; o /undo cobre todos
 const SO_DADOS = /\.(md|txt|rst|adoc|log|csv|tsv|jsonl|xml|meta|png|jpe?g|webp|gif|svg)$/i; // passando do limite, são os que ficam de fora; package.json e .yml mandam rodar coisas, então não entram
 const cita = (s) => (/^[^"\\;()[\]\s]([^"\n;()[\]]*[^"\n;()[\]\s])?$/.test(s) ? s : JSON.stringify(s));
 const descita = (s) => (s?.startsWith('"') ? JSON.parse(s) : s);

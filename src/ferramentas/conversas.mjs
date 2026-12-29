@@ -6,6 +6,7 @@ import { setImmediate as respira } from 'node:timers/promises';
 import { textoDe } from '../agente/compacta.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { limpa } from './ferramentas.mjs';
+import { tr } from '../idioma.mjs';
 
 const SESSOES = path.join(PASTA, 'sessoes');
 const GRANDE = 400_000; // caracteres numa linha: é imagem ou arquivo, não conversa
@@ -86,7 +87,7 @@ export async function procuraConversas({ query, id, around }, { atual, pasta = S
 export const FERRAMENTAS_CONVERSAS = {
   search_sessions: {
     executa: (a, { sessao, sinal }) => procuraConversas(a, { atual: (sessao.pai ?? sessao).id, sinal }), le: true, caminhos: () => [],
-    mostra: (a) => limpa(a.id ? `ler conversa anterior ${a.id.slice(0, 16)}` : a.query ? `procurar nas conversas anteriores: ${a.query}` : 'ver as últimas conversas'),
+    mostra: (a) => limpa(a.id ? tr`ler conversa anterior ${a.id.slice(0, 16)}` : a.query ? tr`procurar nas conversas anteriores: ${a.query}` : tr`ver as últimas conversas`),
     descricao: 'Earlier conversations in this project: search by keywords, read one by id, or no arguments for the latest. Look here when the user refers to past work.',
     parametros: { query: { type: 'string' }, id: { type: 'string' }, around: { type: 'integer', description: 'Message number' } },
     obrigatorios: [],

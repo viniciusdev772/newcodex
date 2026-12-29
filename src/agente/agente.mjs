@@ -28,18 +28,19 @@ import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
+import { local, tr } from '../idioma.mjs';
 
 const BASE = Object.keys(FERRAMENTAS);
 const DE_PROGRAMA = BASE.filter((n) => !['run_program', 'update_plan'].includes(n)); // o que um programa pode chamar, além do MCP
 const RECURSOS = {
   list_mcp_resources: {
-    le: true, caminhos: () => [], mostra: () => 'listar recursos MCP',
+    le: true, caminhos: () => [], mostra: () => tr`listar recursos MCP`,
     descricao: 'List the resources (documents, scenes, tables...) that MCP servers offer.', parametros: {}, obrigatorios: [],
     executa: (_, { mcp }) => [...mcp.recursos().map((r) => `${r.servidor} ${r.uri} ${r.nome}${r.descricao ? `: ${r.descricao}` : ''}`),
       ...mcp.modelosDeRecurso().map((r) => `${r.servidor} ${r.uriTemplate} (template) ${r.nome}${r.descricao ? `: ${r.descricao}` : ''}`)].join('\n') || 'No resources.',
   },
   read_mcp_resource: { // pergunta: o endereço pedido vai para o servidor
-    caminhos: () => [], mostra: (a) => `ler recurso ${a.server} ${a.uri}`,
+    caminhos: () => [], mostra: (a) => tr`ler recurso ${a.server} ${a.uri}`,
     descricao: 'Read one MCP resource.', parametros: { server: { type: 'string' }, uri: { type: 'string' } }, obrigatorios: ['server', 'uri'],
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
@@ -93,7 +94,7 @@ export class Sessao {
     this.regrasVistas = new Set();
     this.web = true;
     this.liberadas = pai?.liberadas ?? new Set(); // ferramentas com "sempre" nesta sessão
-    this.turnos = []; // ponytail: só na memória, então /desfazer vale enquanto o programa está aberto
+    this.turnos = []; // ponytail: só na memória, então /undo vale enquanto o programa está aberto
     this.fotos = pai?.fotos ?? new Fotos(path.join(FOTOS, `${id}-${process.pid}`), ignoradas());
     this.fio = new Fio();
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
@@ -277,7 +278,7 @@ export class Sessao {
       else if (e.type === 'response.reasoning_summary_text.delta') ui.raciocinio(e.delta);
       else if (e.type === 'response.reasoning_summary_part.added') { if (e.summary_index) ui.raciocinio('\n'); }
       else if (e.type === 'response.output_item.added') {
-        if (/web_search/.test(e.item.type)) ui.aviso('pesquisando na web');
+        if (/web_search/.test(e.item.type)) ui.aviso(tr`pesquisando na web`);
         if (e.item.type === 'message') ui.mensagem();
         if (ehChamada(e.item)) ui.rascunha?.(e.item);
       } else if (e.type === 'response.function_call_arguments.delta' || e.type === 'response.custom_tool_call_input.delta') ui.rascunho?.(e.item_id, e.delta);
@@ -286,17 +287,17 @@ export class Sessao {
         this.#confereModelo(modelo.slug, e.response.model, ui);
         return { itens, uso: this.#soma(e.response.usage ?? undefined) };
       } else if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
-      else if (e.type === 'response.incomplete') throw new Error(`Resposta incompleta: ${e.response.incomplete_details?.reason ?? 'sem motivo'}`);
+      else if (e.type === 'response.incomplete') throw new Error(tr`Resposta incompleta: ${e.response.incomplete_details?.reason ?? tr`sem motivo`}`);
       else if (e.type === 'error') throw erroDaResposta(e.error ?? e);
     }
-    throw Object.assign(new Error('a conexão terminou antes da resposta'), { temporario: true });
+    throw Object.assign(new Error(tr`a conexão terminou antes da resposta`), { temporario: true });
   }
 
   #confereModelo(pedido, recebido, ui) {
     if (/^(~|openrouter\/|typesafe\/)/.test(pedido)) return; // apelido ou roteador: responder com outro é o combinado
     if (!recebido || recebido.startsWith(pedido.split(':')[0]) || this.avisado === recebido) return;
     this.avisado = recebido;
-    ui.aviso(`você escolheu ${pedido}, mas o servidor informa que respondeu com ${recebido}`);
+    ui.aviso(tr`você escolheu ${pedido}, mas o servidor informa que respondeu com ${recebido}`);
   }
 
   async #insiste(opcoes, extra) {
@@ -312,7 +313,7 @@ export class Sessao {
         if (this.adiar && /tool_search|defer_loading/.test(`${e.param} ${e.message}`)) { this.adiar = false; continue; } // modelo antigo: vai tudo junto
         if (this.web && (e.code === 'subscription_sharing_unsupported_capability' ? /tools|web_search/ : /openrouter:web_search/).test(`${e.param} ${e.message}`)) {
           this.web = false;
-          opcoes.ui.aviso('busca na web indisponível nesta conta; seguindo sem ela');
+          opcoes.ui.aviso(tr`busca na web indisponível nesta conta; seguindo sem ela`);
           continue;
         }
         if (e.code === 'subscription_sharing_unsupported_capability' && this.adiar) { this.adiar = false; continue; }
@@ -332,11 +333,11 @@ export class Sessao {
     let ms;
     if (e.limite && paciente && passou < 8 * 864e5) { // até a cota semanal voltar
       ms = e.volta ? Math.max(e.volta - Date.now(), 0) + 30_000 : 600_000; // sem a hora certa, pergunta a cada 10 min
-      if (n === 1 || e.volta) ui.aviso(`limite de uso atingido: espero e retomo sozinho ${e.volta ? `às ${new Date(e.volta).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'quando ele voltar'}. Esc para`);
+      if (n === 1 || e.volta) ui.aviso(tr`limite de uso atingido: espero e retomo sozinho ${e.volta ? tr`às ${new Date(e.volta).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })}` : tr`quando ele voltar`}. Esc para`);
     } else if ((rede && passou < 12 * 36e5) || (e.temporario && n < (paciente ? 40 : 12))) { // o servidor respondeu e falhou: insistir pode gastar cota
       ms = Math.max(e.espera ?? 0, Math.min(60_000, 1000 * 2 ** Math.min(n - 1, 6))); // `espera`: o servidor disse quanto
       // Uma noite sem internet não pode encher a conversa de avisos.
-      if (n <= 4 || n % 30 === 0) ui.aviso(`${e.message}; tentando de novo em ${Math.ceil(ms / 1000)}s${n >= 4 ? `, há ${Math.round(passou / 60_000)} min. Continuo tentando; Esc para` : ''}`);
+      if (n <= 4 || n % 30 === 0) ui.aviso(tr`${e.message}; tentando de novo em ${Math.ceil(ms / 1000)}s${n >= 4 ? tr`, há ${Math.round(passou / 60_000)} min. Continuo tentando; Esc para` : ''}`);
     } else throw e;
     // Em pedaços: depois de o computador dormir, um relógio longo demais acordaria tarde.
     for (const ate = Date.now() + ms; Date.now() < ate;) await dorme(Math.min(30_000, ate - Date.now()), undefined, { signal: sinal });
@@ -365,7 +366,7 @@ export class Sessao {
       else resumo = itens.find((i) => i.type === 'compaction');
     } catch (e) {
       opcoes.sinal.throwIfAborted();
-      opcoes.ui.aviso(`o resumo do modelo falhou (${e.message}); compactei só com a ficha do harness`);
+      opcoes.ui.aviso(tr`o resumo do modelo falhou (${e.message}); compactei só com a ficha do harness`);
     }
     const velho = this.historico;
     this.historico = resumo ? [resumo] : [];
@@ -388,7 +389,7 @@ export class Sessao {
     const limite = Math.min(maximo * 0.95, Math.max((opcoes.limite ?? maximo) * (opcoes.compactar ?? 0.9), this.piso ? this.piso + 30_000 : 0));
     // Sem nada novo desde a última compactação, compactar de novo giraria em falso.
     if (this.contexto < limite || this.historico.length <= (this.aposCompactar ?? 0)) return;
-    opcoes.ui.aviso('contexto quase cheio: compactando a conversa');
+    opcoes.ui.aviso(tr`contexto quase cheio: compactando a conversa`);
     const r = await this.compacta(opcoes);
     opcoes.ui.compactou?.(r);
   }
@@ -444,11 +445,11 @@ export class Sessao {
       this.base ??= foto;
       if (this.fotos.reduzida && !this.avisouLimite) {
         this.avisouLimite = true;
-        ui.aviso(`projeto grande: /desfazer cobre só arquivos de até ${this.fotos.limite / 1000} KB`);
+        ui.aviso(tr`projeto grande: /undo cobre só arquivos de até ${this.fotos.limite / 1000} KB`);
       }
       return foto;
     } catch (e) {
-      ui.aviso(`/desfazer não vai cobrir este turno: ${e.message}`);
+      ui.aviso(tr`/undo não vai cobrir este turno: ${e.message}`);
       return false;
     }
   }
@@ -472,19 +473,19 @@ export class Sessao {
     const esquece = pede && aoMudarPermissao?.(() => { if (!pede()) relogio.abort({ resposta: 'sim' }); });
     const t = paciente && setTimeout(() => relogio.abort(), ausente);
     const junto = AbortSignal.any([sinal, relogio.signal]);
-    // No /tela você está olhando a janela: pergunta na barra por cima dela e no terminal, e vale a primeira resposta.
+    // No /window você está olhando a janela: pergunta na barra por cima dela e no terminal, e vale a primeira resposta.
     tela?.pergunta(motivo, junto).then((resposta) => relogio.abort({ resposta }));
     try {
       return await ui.aprova(junto, perigo, chamada);
     } catch (e) {
       if (sinal.aborted || !relogio.signal.aborted) throw e;
       if (relogio.signal.reason?.resposta !== undefined) return relogio.signal.reason.resposta;
-      ui.aviso('ninguém respondeu; a ação não foi feita e o trabalho segue sem ela');
+      ui.aviso(tr`ninguém respondeu; a ação não foi feita e o trabalho segue sem ela`);
       return 'nothing: they are away, so this was not approved. Do not work around it. Use a safe alternative, or record it as blocked and go on with the rest.';
     } finally { esquece?.(); clearTimeout(t); relogio.abort(); }
   }
 
-  /** O piloto do /tela: conversa e conexão só dele, sem levar nem trazer o contexto desta. */
+  /** O piloto do /window: conversa e conexão só dele, sem levar nem trazer o contexto desta. */
   #pilota(objetivo, chamada, opcoes, confirma) {
     const modelo = opcoes.piloto ?? opcoes.modelo;
     return pilota({ tela: this.tela, objetivo, modelo, rapido: true, sinal: opcoes.sinal, confirma, recados: opcoes.recados,
@@ -504,7 +505,7 @@ export class Sessao {
     } catch (e) {
       sinal.throwIfAborted();
       const n = ++this.juiz.falhas;
-      if (n === 1 || n === 3) ui.aviso(`o modelo de decisão falhou (${e.message}); ${n === 3 ? 'não o consulto mais nesta conversa' : 'sigo sem ele neste comando'}`);
+      if (n === 1 || n === 3) ui.aviso(tr`o modelo de decisão falhou (${e.message}); ${n === 3 ? tr`não o consulto mais nesta conversa` : tr`sigo sem ele neste comando`}`);
       return null;
     }
   }
@@ -544,13 +545,13 @@ export class Sessao {
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
       const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
-      // A janela do /tela estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
+      // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
       if (!daTela && (perguntar || !this.tela?.daBarra)) await this.tela?.volta();
       ui.ferramenta(a.f.mostra(a.args), perguntar, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
       if (perguntar) {
-        const r = await this.#pergunta(opcoes, a.perigo, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(/^tela: /, ''),
+        const r = await this.#pergunta(opcoes, a.perigo, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
           () => pede() || (Boolean(decisao?.barra) && !semPermissoes()));
         if (r === 'sempre' && !a.perigo) this.liberadas.add(a.chave);
         else if (r !== 'sim' && r !== 'sempre') {
@@ -738,7 +739,7 @@ export class Sessao {
         return texto;
       }
     }
-    throw Object.assign(new Error('a conexão terminou antes da resposta'), { temporario: true });
+    throw Object.assign(new Error(tr`a conexão terminou antes da resposta`), { temporario: true });
   }
 
   /** O que você provavelmente vai pedir agora. Nunca lança: sem sugestão, a caixa só fica vazia. */
@@ -753,7 +754,7 @@ export class Sessao {
 
   /**
    * Guarda o que o último pedido ensinou, se ensinou algo. Conexão só dela: roda em segundo plano, com você já pedindo outra coisa.
-   * `foco` vem do /aprender: aí olha a conversa inteira, sem exigir sinal. Devolve { feitas, recusadas }, ou null se nem precisou olhar.
+   * `foco` vem do /learn: aí olha a conversa inteira, sem exigir sinal. Devolve { feitas, recusadas }, ou null se nem precisou olhar.
    */
   async aprende(modelo, { sinal, foco } = {}) {
     const { aprendidas, memoria: lembrancas } = this.extras;
@@ -839,7 +840,7 @@ export class Sessao {
         this.#situa(opcoes);
         if (opcoes.compactaAntes) { // escolhido no fim do plano: a investigação sai, o plano aprovado fica
           opcoes.compactaAntes = false;
-          opcoes.ui.aviso('compactando a conversa antes de implementar');
+          opcoes.ui.aviso(tr`compactando a conversa antes de implementar`);
           const feita = await this.compacta(opcoes, 'what you learned that is needed to implement the approved plan: files, lines, names and exact values');
           opcoes.ui.compactou?.(feita);
           this.guarda(aviso('The user approved the plan in the record and asked to implement it with a clean context. Nothing of it is done yet. Implement all of it now, then check the result.'));
@@ -847,7 +848,7 @@ export class Sessao {
         await this.#cabe(opcoes);
         if (Date.now() > fim && !vencido) {
           vencido = passos || 1;
-          opcoes.ui.aviso('prazo do objetivo esgotado: encerrando o que está aberto');
+          opcoes.ui.aviso(tr`prazo do objetivo esgotado: encerrando o que está aberto`);
           this.guarda(aviso('The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.'));
         }
         let r;
@@ -870,19 +871,19 @@ export class Sessao {
           const aMao = vigia.aMao(chamadas);
           if (aMao) {
             opcoes.ui.descarta?.(); // elas apareciam sendo escritas
-            opcoes.ui.aviso(`${aMao.grupo.length + 1} chamadas iguais de uma vez: rodou só a primeira, e pedi ao modelo um programa para as outras`);
+            opcoes.ui.aviso(tr`${aMao.grupo.length + 1} chamadas iguais de uma vez: rodou só a primeira, e pedi ao modelo um programa para as outras`);
             this.guarda(...aMao.grupo.map((c, i) => saidaDe(c, i ? 'Not run, like the previous one.' : aMao.texto)));
           }
           await this.#executa(aMao ? chamadas.filter((c) => !aMao.grupo.includes(c)) : chamadas, opcoes);
           if (turno.listaEm === turno.passo && turno.plano) this.registro.plano = structuredClone(turno.plano); // com o que o time já terminou
           opcoes.sinal.throwIfAborted();
           if (vigia.travado) {
-            if (!objetivo || travou) throw new Error('O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.');
+            if (!objetivo || travou) throw new Error(tr`O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.`);
             travou = true; // no objetivo, uma chance de largar o item que emperrou e seguir com os outros
             vigia.destrava();
             this.guarda(aviso('You repeated the same action 8 times with the same result. Stop doing it. Record this item as blocked, with why, and go on with the next one. If it happens again the run ends.'));
           }
-          if (vencido && passos - vencido > 15) throw new Error('O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.');
+          if (vencido && passos - vencido > 15) throw new Error(tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`);
           const volta = lembrete(++passos, { tarefa: objetivo?.texto ?? turno.pedido, plano: turno.plano, notas: this.registro.notas, ms: Date.now() - inicio });
           if (volta) this.guarda(aviso(volta));
         }
@@ -908,7 +909,7 @@ export class Sessao {
         turno.soltos ||= soltos.length > 0;
         const falta = [vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano), soltos.length && `Still running in the background: ${soltos.map((p) => `${p.id} (${p.command.slice(0, 200)})`).join('; ')}. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer. Then write the complete final answer again; it replaces the previous one.`].filter(Boolean).join('\n\n');
         if (falta && !vencido) {
-          opcoes.ui.aviso(`o NewCodex pediu ao agente para conferir antes de encerrar: ${[...vigia.motivos, ...(soltos.length ? ['comando ainda rodando'] : [])].join(' · ')}`);
+          opcoes.ui.aviso(tr`o NewCodex pediu ao agente para conferir antes de encerrar: ${[...vigia.motivos, ...(soltos.length ? [tr`comando ainda rodando`] : [])].join(' · ')}`);
           this.guarda(aviso(falta));
           continue;
         }
@@ -919,7 +920,7 @@ export class Sessao {
         }
         if (!objetivo) return;
         if (vencido) return void (turno.veredito = { estado: 'prazo', itens: '' });
-        opcoes.ui.aviso('conferindo o objetivo, item por item');
+        opcoes.ui.aviso(tr`conferindo o objetivo, item por item`);
         const v = await this.#confere(opcoes);
         // Faltar de novo sem ele ter feito nada no meio, ou depois de muitas voltas, é sinal de que não vai sair sozinho.
         const parado = v.estado === 'missing' && (passosNaUltima === passos || ++checagens >= CHECAGENS);
@@ -934,15 +935,15 @@ export class Sessao {
     } finally {
       if (this.tela) {
         this.tela.para();
-        const dito = opcoes.sinal.aborted ? 'Parado.' : textoDe(this.historico.findLast((i) => i.role === 'assistant')?.content);
-        this.tela.diz(dito.replace(/[*`#]/g, '') || 'Pronto.');
+        const dito = opcoes.sinal.aborted ? tr`Parado.` : textoDe(this.historico.findLast((i) => i.role === 'assistant')?.content);
+        this.tela.diz(dito.replace(/[*`#]/g, '') || tr`Pronto.`);
         if (!this.tela.daBarra) await this.tela.volta();
         this.tela.daBarra = false;
       }
       if (this.agente) this.processos.para(); // o líder não tem como ler nem parar os de um agente
       clearTimeout(semSono);
       sono?.();
-      // Interrompido, o objetivo continua aberto na ficha, inclusive depois de fechar o programa: /objetivo continuar retoma dele.
+      // Interrompido, o objetivo continua aberto na ficha, inclusive depois de fechar o programa: /goal continue retoma dele.
       if (objetivo && turno.veredito) this.guarda(aviso(FECHA_OBJETIVO));
       if (turno.antes) turno.depois = await this.fotos.tira().catch(() => null);
       this.turnos.push(turno);
@@ -957,7 +958,7 @@ export class Sessao {
     this.turnos.pop();
     if (this.base === t.antes && !this.turnos.some((x) => x.antes === t.antes)) this.base = null;
     this.historico = t.historico.slice(0, t.tamanho);
-    this.registro = new Registro(t.registro); // a cópia guardada é só dados: sem isto, o pedido depois do /desfazer caía
+    this.registro = new Registro(t.registro); // a cópia guardada é só dados: sem isto, o pedido depois do /undo caía
     this.registroBase = t.registroBase;
     this.aposCompactar = 0;
     this.fio.esquece();
@@ -970,7 +971,7 @@ export class Sessao {
   async edicoes() {
     if (!this.base) return [];
     this.agora = await this.fotos.tira();
-    return this.base ? this.fotos.resumo(this.base, this.agora) : []; // a base some se um /desfazer passou na frente
+    return this.base ? this.fotos.resumo(this.base, this.agora) : []; // a base some se um /undo passou na frente
   }
 
   /** Diff de um arquivo da lista de edicoes(). */

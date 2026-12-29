@@ -281,7 +281,7 @@ test('plano: o último item em andamento é riscado pela resposta final, sem out
   assert.match(doHarness(pedidos[2].corpo), /open steps: p0; p1/);
 });
 
-test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, e /desfazer volta tudo', async () => {
+test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, e /undo volta tudo', async () => {
   fs.mkdirSync('a'); fs.mkdirSync('b');
   fs.writeFileSync('a/x.txt', 'velho a'); fs.writeFileSync('b/y.txt', 'velho b');
   const pedidos = api((corpo, conversa, vez) => {
@@ -311,7 +311,7 @@ test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, 
   assert.match(textoDe(de('tarefa um')[0].input.find((i) => i.role === 'user').content), /may create if they do not exist yet, with their folders: a$/);
   assert.match(doHarness(de('grande')[0]), /# Subagents/);
   assert.equal(s.gasto.pedidos, pedidos.length);
-  assert.equal(Sessao.lista().length, 1); // conversa de agente não aparece em /retomar
+  assert.equal(Sessao.lista().length, 1); // conversa de agente não aparece em /resume
   await s.desfaz();
   assert.deepEqual([fs.readFileSync('a/x.txt', 'utf8'), fs.readFileSync('b/y.txt', 'utf8')], ['velho a', 'velho b']);
   s.fecha();

@@ -12,6 +12,7 @@ import { podeEditar } from '../agente/equipe.mjs';
 import { lanca } from '../mcp/mcp.mjs';
 import { SAIDAS, dentro, limpa, mata } from './ferramentas.mjs';
 import { mosaico, redimensiona, tamanhoEmCelulas } from './mosaico.mjs';
+import { tr } from '../idioma.mjs';
 
 const roda = promisify(execFile);
 export const FOTO = /\.(png|jpe?g|webp|gif|bmp)$/i;
@@ -70,7 +71,7 @@ async function gera({ prompt, path: destino, references = [] }, { sinal, ui, cha
   const limite = AbortSignal.any([sinal, AbortSignal.timeout(300_000)].filter(Boolean));
   limite.addEventListener('abort', para, { once: true });
   const inicio = Date.now();
-  const relogio = setInterval(() => ui?.andamento?.(chamada, `gerando há ${Math.round((Date.now() - inicio) / 1000)}s`), 1000);
+  const relogio = setInterval(() => ui?.andamento?.(chamada, tr`gerando há ${Math.round((Date.now() - inicio) / 1000)}s`), 1000);
   try {
     // O pedido vai pela entrada padrão: não passa por linha de comando nenhuma.
     p.stdin.on('error', () => {}).end(`Use the built-in image generation tool exactly once${references.length ? ', using the attached images as references or as the image to edit' : ''}. Do not run commands and do not write files. Then reply only: done.\n\nImage request:\n${prompt}`);
@@ -156,14 +157,14 @@ const P = { type: 'string' };
 export const FERRAMENTAS_IMAGEM = {
   generate_image: {
     executa: gera, edita: true, caminhos: (a) => [a.path], perigo: (a) => (a.references ?? []).some((r) => !dentro(String(r))),
-    mostra: (a) => `gerar ${a.path}\n${a.prompt}`,
+    mostra: (a) => tr`gerar ${a.path}\n${a.prompt}`,
     descricao: 'Create or edit a bitmap image with AI (photo, illustration, texture, sprite). Takes about 20 seconds and uses the user\'s image quota: one call per image wanted. For icons, logos and diagrams, prefer writing SVG.',
     parametros: { prompt: { ...P, description: 'What to draw: subject, style, composition, colors, background (say "transparent background" if wanted), exact text if any' }, path: { ...P, description: 'New .png file' }, references: { type: 'array', items: P, description: 'Existing images to edit or follow' } },
     obrigatorios: ['prompt', 'path'],
   },
   render_image: {
     executa: renderiza, caminhos: (a) => [a.path], perigo: (a) => Boolean(a.output && !dentro(a.output)) || !dentro(a.path),
-    mostra: (a) => `renderizar ${a.path}${a.output ? ` em ${a.output}` : ''}`,
+    mostra: (a) => tr`renderizar ${a.path}${a.output ? tr` em ${a.output}` : ''}`,
     descricao: 'Render an SVG or HTML file to PNG and look at the result, to check what you drew or to preview an HTML page for the user.',
     parametros: { path: P, output: { ...P, description: 'New .png file, only when the user wants a PNG. Omit it to look or preview' }, width: { type: 'integer' }, height: { type: 'integer' } },
     obrigatorios: ['path'],
@@ -332,7 +333,7 @@ let proxima = 0;
 export async function figura(arquivo, { colunas, linhas, celula, proporcao = 0.5, claro = false }) {
   const { size } = fs.statSync(arquivo);
   const [maxW, maxH] = celula ? [colunas * celula.w, linhas * celula.h] : [colunas * 16, linhas * 32]; // blocos: o dobro do que se mede
-  if (size > 50e6) throw new Error('imagem maior que 50 MB');
+  if (size > 50e6) throw new Error(tr`imagem maior que 50 MB`);
   let foto = arquivo;
   if (/\.svg$/i.test(arquivo)) await fotografa(arquivo, foto = temporario('.png'));
   const monta = (original, reduzida) => {
@@ -352,5 +353,5 @@ export async function figura(arquivo, { colunas, linhas, celula, proporcao = 0.5
     const dados = fs.readFileSync(saida);
     const [ow, oh, w, h] = [0, 4, 8, 12].map((i) => dados.readInt32LE(i));
     return monta({ w: ow, h: oh }, { w, h, bgra: dados.subarray(16) });
-  } catch { throw new Error('não consegui abrir esta imagem'); } finally { fs.rmSync(saida, { force: true }); }
+  } catch { throw new Error(tr`não consegui abrir esta imagem`); } finally { fs.rmSync(saida, { force: true }); }
 }

@@ -166,7 +166,7 @@ test('todo quadro ocupa a tela exata em qualquer tamanho e estado', () => {
 test('lista comprida de modelos: digitar filtra, apagar volta, e nada encontrado não quebra', async () => {
   const t = monta(110, 30);
   t.lista = [...t.lista, ...Array.from({ length: 400 }, (_, i) => ({ slug: `autor${i % 7}/modelo-${i}`, esforcos: [], contexto: 1e6, preco: 'US$ 1 / 2 por milhão' }))];
-  await t.comando('/modelo');
+  await t.comando('/model');
   for (const c of 'autor3 -45') t.evento({ texto: c });
   assert.match(t.ve(), /Modelo: autor3 -45/);
   assert.match(t.quadro.join('\n'), /autor3\/modelo-45 .*US\$ 1 \/ 2 por milhão · contexto de 1,0 mi/);
@@ -179,33 +179,33 @@ test('lista comprida de modelos: digitar filtra, apagar volta, e nada encontrado
   t.evento({ tecla: 'enter' }); await dorme(1);
   assert.equal(t.modelo.slug, 'autor3/modelo-45');
   assert.match(t.ve(), /OpenRouter US\$ 0,00/);
-  await t.comando('/modelo m2');
+  await t.comando('/model m2');
   assert.equal(t.modelo.slug, 'm2');
-  await t.comando('/modelo nenhum-assim');
+  await t.comando('/model nenhum-assim');
   assert.match(t.ve(), /Modelo desconhecido: nenhum-assim/);
 });
 
-test('/tela: você escolhe a janela e o modo; Esc desiste e fecha o ajudante; de novo, desliga', { skip: process.platform !== 'win32' }, async () => {
+test('/window: você escolhe a janela e o modo; Esc desiste e fecha o ajudante; de novo, desliga', { skip: process.platform !== 'win32' }, async () => {
   const t = monta(120, 30);
   const s = t.sessao = Object.assign(new Sessao(), { edicoes: async () => [] });
   let fechou = 0;
   const abre = () => ({ janelas: async () => [{ h: 1, titulo: 'Meu\x1b[31m jogo', exe: 'jogo' }, { h: 2, titulo: 'Outra', exe: 'x' }], escolhe: async (j) => { t.escolhida = j.h; }, fecha() { fechou++; }, volta() {}, diz(d) { t.barra = d; } });
   const menu = t.menuTela.bind(t);
   t.menuTela = (escolhe) => menu(escolhe, abre);
-  await t.comando('/tela');
+  await t.comando('/window');
   assert.match(t.ve(), /Que janela o agente pode ver e usar\?[\s\S]*Meu.*jogo[\s\S]*Outra/);
   t.evento({ tecla: 'enter' }); await dorme(1);
   assert.match(t.ve(), /Agir em "Meu.*[\s\S]*Perguntar antes de cada objetivo/);
   t.evento({ tecla: 'esc' });
   assert.deepEqual([fechou, s.tela, t.menu], [1, undefined, null]);
   for (const [tecla, livre] of [['1', false], ['2', true]]) {
-    await t.comando('/tela'); t.evento({ texto: '1' }); await dorme(1); t.evento({ texto: tecla }); await dorme(1);
+    await t.comando('/window'); t.evento({ texto: '1' }); await dorme(1); t.evento({ texto: tecla }); await dorme(1);
     assert.match(t.ve(), /vendo uma janela/);
     assert.deepEqual([t.escolhida, s.liberadas.has('screen'), s.liberadas.has('use_window')], [1, livre, livre]);
     const { envia } = t; let pedido; t.envia = (x) => { pedido = x; }; s.tela.aoRecado('pule'); t.envia = envia;
     assert.deepEqual([pedido, s.tela.daBarra, t.barra], ['pule', true, 'Você: pule']);
     t.controle = new AbortController(); s.tela.aoEsc(); assert.ok(t.controle.signal.aborted); t.controle = null;
-    await t.comando('/tela');
+    await t.comando('/window');
     assert.deepEqual([s.tela, s.liberadas.has('screen')], [undefined, false]);
     assert.doesNotMatch(t.ve(), /vendo uma janela/);
   }
@@ -329,18 +329,18 @@ test('@ completa arquivo pelo nome, recado e imagem entram no pedido', async () 
   assert.match(t.ve(), /veja src\/tela\.mjs[\s\S]*use tabs/);
 });
 
-test('/contexto e /rapido valem na próxima chamada e ficam salvos', async () => {
+test('/context e /fast valem na próxima chamada e ficam salvos', async () => {
   const t = monta();
   const salvos = [];
   t.salva = (c) => salvos.push(c);
   t.modelo = { slug: 'm1', esforcos: [], contexto: 872_000, rapido: true };
   t.controle = { signal: null };
-  await t.comando('/contexto 272');
-  await t.comando('/rapido');
+  await t.comando('/context 272');
+  await t.comando('/fast');
   assert.deepEqual([t.opcoes().limite, t.opcoes().rapido], [272_000, true]);
-  await t.comando('/contexto max');
+  await t.comando('/context max');
   assert.equal(t.opcoes().limite, undefined);
-  await t.comando('/contexto 900');
+  await t.comando('/context 900');
   assert.equal(t.blocos.at(-1).tipo, 'erro');
   assert.equal(salvos.length, 3);
 });
@@ -552,7 +552,7 @@ test('fila visível, e a seta para cima tira o recado para corrigir', () => {
   assert.equal(t.fila.length, 1);
 });
 
-test('o que você escreve durante /compactar ou !comando sai da fila quando termina; se parar, volta para a caixa', async () => {
+test('o que você escreve durante /compact ou !comando sai da fila quando termina; se parar, volta para a caixa', async () => {
   const t = monta();
   t.listaArquivos = t.atualizaEdicoes = t.propoe = () => {};
   const pedidos = [];
@@ -563,14 +563,14 @@ test('o que você escreve durante /compactar ou !comando sai da fila quando term
     turno: async (p, o) => { pedidos.push(p, ...o.recados()); },
   });
   const escreve = (texto) => { t.evento({ texto }); t.evento({ tecla: 'enter' }); };
-  escreve('/compactar'); await dorme(5);
+  escreve('/compact'); await dorme(5);
   escreve('a lâmina não corta'); escreve('e use tabs');
   assert.deepEqual([pedidos, t.fila], [[], ['a lâmina não corta', 'e use tabs']]);
   solta.ok(); await dorme(5);
   assert.deepEqual([pedidos, t.fila], [['a lâmina não corta', 'e use tabs'], []]);
   assert.match(t.ve(), /Conversa compactada[\s\S]*a lâmina não corta/);
 
-  escreve('/compactar'); await dorme(5);
+  escreve('/compact'); await dorme(5);
   escreve('ainda quero isto?');
   solta.falha(new Error('caiu')); await dorme(5);
   assert.deepEqual([pedidos.length, t.fila, t.editor.texto], [2, [], 'ainda quero isto?']);
@@ -588,7 +588,7 @@ test('tema segue o fundo do terminal; escolha manual vence', async () => {
   const escuro = COR.fraco;
   t.evento({ fundo: 'rgb:ffff/ffff/ffff' });
   assert.notEqual(COR.fraco, escuro);
-  await t.comando('/tema escuro');
+  await t.comando('/theme escuro');
   assert.equal(COR.fraco, escuro);
   t.evento({ fundo: 'rgb:ff/ff/ff' });
   assert.equal(COR.fraco, escuro);
@@ -641,7 +641,7 @@ test('sugestão: aparece na caixa vazia, Tab aceita sem enviar, seta troca, e di
   assert.equal(t.editor.texto, 'Venx');
   t.editor.define('');
   t.evento({ texto: '/mod' }); t.evento({ tecla: 'tab' });
-  assert.equal(t.editor.texto, '/modelo'); // a lista de comandos vem antes
+  assert.equal(t.editor.texto, '/model'); // a lista de comandos vem antes
   t.editor.define('');
   await propoe('pedido comprido '.repeat(9).trim());
   assert.match(t.ve(), /│ › pedido comprido .*… │/);
@@ -653,7 +653,7 @@ test('sugestão: aparece na caixa vazia, Tab aceita sem enviar, seta troca, e di
   await atrasada;
   assert.ok(pedidos.at(-1)[1].aborted);
   assert.deepEqual(t.propostas, []); // chegou depois de você já ter pedido outra coisa
-  await t.comando('/sugestoes');
+  await t.comando('/suggestions');
   const n = pedidos.length;
   await t.propoe();
   assert.equal(pedidos.length, n);
@@ -689,11 +689,11 @@ test('imagem: uma linha até clicar; aberta, reserva as linhas, recorta ao rolar
   assert.match(t.ve(), /Sumiu +│\n +300×300 · 1,5 KB +↗ abrir no app/);
   assert.equal(t.figuras.at(-1).f.id, 2);
   assert.doesNotMatch(t.quadro.join(), /!\[/);
-  await t.comando('/ver nao-existe.png');
+  await t.comando('/view nao-existe.png');
   assert.match(t.ve(), /Não achei uma imagem/);
 });
 
-test('imagem em blocos: é texto, então rola e recorta sozinha; janela menor não quebra; /imagens troca e guarda', async () => {
+test('imagem em blocos: é texto, então rola e recorta sozinha; janela menor não quebra; /images troca e guarda', async () => {
   const t = monta(100, 24);
   const salvos = [];
   t.salva = (c) => salvos.push(c.imagens);
@@ -713,7 +713,7 @@ test('imagem em blocos: é texto, então rola e recorta sozinha; janela menor n�
   t.tela.desenha = () => {};
   assert.doesNotThrow(() => t.desenha());
   t.tela.saida.columns = 100;
-  await t.comando('/imagens sixel');
+  await t.comando('/images sixel');
   assert.deepEqual([t.usaSixel, salvos.at(-1), b.figura], [true, 'sixel', undefined]);
 });
 
@@ -722,17 +722,17 @@ test('objetivo: várias linhas, prazo na caixa, pergunta antes de rodar sem perg
   let recebido;
   t.sessao.registro = { objetivo: null, pausado: null };
   t.sessao.turno = async (pedido, o) => { recebido = [pedido, o.objetivo, o.auto()]; t.ve(); t.caixa = t.quadro.find((l) => l.startsWith('╭')); t.sessao.turnos.push({ veredito: { estado: 'blocked', itens: 'a senha do banco' } }); };
-  t.evento({ cola: '/objetivo 2h migrar tudo\n- item um' });
+  t.evento({ cola: '/goal 2h migrar tudo\n- item um' });
   t.evento({ tecla: 'enter' });
   assert.match(t.ve(), /Você vai estar por perto[\s\S]*▸ Não: rodar sem perguntas/);
   t.evento({ tecla: 'enter' }); await dorme(5);
   assert.deepEqual(recebido, ['migrar tudo\n- item um', { texto: 'migrar tudo\n- item um', ms: 72e5 }, true]);
   assert.match(t.caixa, /objetivo até \d\d:\d\d ·+ automático/);
   assert.match(t.ve(), /Depende de você:[\s\S]*a senha do banco/);
-  await t.comando('/objetivo continuar');
+  await t.comando('/goal continue');
   assert.match(t.ve(), /Não há objetivo interrompido/);
   t.sessao.registro.pausado = 'o velho';
-  await t.comando('/objetivo continue'); await dorme(5);
+  await t.comando('/goal continue'); await dorme(5);
   assert.equal(recebido[1].texto, 'o velho');
 });
 
@@ -870,10 +870,10 @@ test('modo plano: Shift+Tab, aprovação com time e texto que vira ajuste', asyn
   assert.equal(t.bypass, true);
   t.bypass = false;
   t.modelo = { ...t.modelo, esforcos: ['low', 'high'] };
-  await t.comando('/duplo high low');
+  await t.comando('/dual high low');
   assert.deepEqual([t.planejar.esforco, t.esforco], ['high', 'low']);
-  await assert.rejects(t.comando('/duplo high'), /dois valores/);
-  await assert.rejects(t.comando('/duplo m9:high low'), /Modelo desconhecido/);
+  await assert.rejects(t.comando('/dual high'), /dois valores/);
+  await assert.rejects(t.comando('/dual m9:high low'), /Modelo desconhecido/);
 });
 
 test('Shift+Tab gira a permissão, só vale parado no modo, e solta as perguntas abertas que ela dispensa', async (ctx) => {
@@ -980,7 +980,7 @@ test('skills, memória e MCP na tela: sugestão, lista, aprovação do projeto e
   t.evento({ texto: 'rode $de' }); t.evento({ tecla: 'tab' });
   assert.equal(t.editor.texto, 'rode $deploy ');
   t.editor.define('');
-  await t.comando('/memoria');
+  await t.comando('/memory');
   assert.match(t.ve(), /sem-tabs +todas as pastas · Usa espaços/);
   t.evento({ tecla: 'enter' });
   assert.match(t.ve(), /texto inteiro da memória/);
@@ -1011,7 +1011,7 @@ test('skills, memória e MCP na tela: sugestão, lista, aprovação do projeto e
 test('comandos: sugestão com setas, menu de modelo e clique que abre uma ação', () => {
   const t = monta();
   t.evento({ texto: '/m' });
-  assert.match(t.ve(), /▸ \/modelo/);
+  assert.match(t.ve(), /▸ \/model/);
   t.evento({ tecla: 'enter' });
   assert.match(t.ve(), /Modelo[\s\S]*▸ m1/);
   t.evento({ tecla: 'baixo' }); t.evento({ tecla: 'enter' });

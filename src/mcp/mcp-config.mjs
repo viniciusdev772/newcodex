@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
+import { tr } from '../idioma.mjs';
 
 const APROVADOS = 'mcp-aprovados.json';
 const NOME = /^(?!(__proto__|constructor|prototype)$)[\w.-]{1,64}$/;
@@ -21,11 +22,11 @@ const mapa = (v) => ehObjeto(v) && Object.values(v).every((x) => typeof x === 's
 
 /** Só os campos conhecidos passam: nada que o usuário não veja no resumo muda o comportamento. */
 function valida(c) {
-  if (!ehObjeto(c)) throw new Error('não é um objeto');
+  if (!ehObjeto(c)) throw new Error(tr`não é um objeto`);
   const r = {};
   const copia = (chave, serve) => {
     if (c[chave] === undefined) return;
-    if (!serve(c[chave])) throw new Error(`campo "${chave}" inválido`);
+    if (!serve(c[chave])) throw new Error(tr`campo "${chave}" inválido`);
     r[chave] = c[chave];
   };
   const texto = (v) => typeof v === 'string' && v !== '';
@@ -43,9 +44,9 @@ function valida(c) {
     if (texto(id)) r.oauth_client_id = id;
     if (Number.isInteger(porta) && porta > 0 && porta < 65536) r.oauth_callback_port = porta;
   }
-  if (!r.command === !r.url) throw new Error('precisa de "command" ou de "url" (um só)');
+  if (!r.command === !r.url) throw new Error(tr`precisa de "command" ou de "url" (um só)`);
   // "\", espaço e controle são reescritos ao interpretar a URL: o usuário veria um endereço e ligaria em outro.
-  if (r.url && (/[\\\s\p{C}]/u.test(r.url) ||!/^(https?:\/\/|\$\{)/i.test(r.url))) throw new Error('"url" inválida');
+  if (r.url && (/[\\\s\p{C}]/u.test(r.url) ||!/^(https?:\/\/|\$\{)/i.test(r.url))) throw new Error(tr`"url" inválida`);
   return r;
 }
 
@@ -75,19 +76,19 @@ const mascara = (args) => args.map((a, i) => {
 export function resumo(config, { oculta = true } = {}) {
   const c = config ?? {};
   const args = Array.isArray(c.args) ? c.args.map(String) : [];
-  const linhas = [c.url ? `acessa ${mostraUrl(String(c.url))}`
-    : `executa: ${[String(c.command), ...(oculta ? mascara(args) : args)].map(aspas).join(' ').replaceAll('"…"', '…')}`];
-  if (c.type === 'sse') linhas.push('transporte: SSE antigo');
-  if (c.cwd) linhas.push(`na pasta: ${aspas(String(c.cwd))}`);
+  const linhas = [c.url ? tr`acessa ${mostraUrl(String(c.url))}`
+    : tr`executa: ${[String(c.command), ...(oculta ? mascara(args) : args)].map(aspas).join(' ').replaceAll('"…"', '…')}`];
+  if (c.type === 'sse') linhas.push(tr`transporte: SSE antigo`);
+  if (c.cwd) linhas.push(tr`na pasta: ${aspas(String(c.cwd))}`);
   if (c.env && Object.keys(c.env).length) {
-    linhas.push(`define as variáveis: ${nomes(c.env)}`);
+    linhas.push(tr`define as variáveis: ${nomes(c.env)}`);
     const ruins = Object.keys(c.env).filter((k) => PERIGOSAS.test(k));
-    if (ruins.length) linhas.push(`ATENÇÃO: ${ruins.map(aspas).join(', ')} pode trocar o código que é executado`);
+    if (ruins.length) linhas.push(tr`ATENÇÃO: ${ruins.map(aspas).join(', ')} pode trocar o código que é executado`);
   }
-  if (c.headers && Object.keys(c.headers).length) linhas.push(`cabeçalhos: ${nomes(c.headers)}`);
+  if (c.headers && Object.keys(c.headers).length) linhas.push(tr`cabeçalhos: ${nomes(c.headers)}`);
   const usa = [...new Set([...JSON.stringify(c).matchAll(VARIAVEL)].map((m) => m[1]))];
-  if (usa.length) linhas.push(`lê do seu ambiente: ${usa.join(', ')}`);
-  if (c.bearer_token_env_var) linhas.push(`envia ao servidor o valor da variável ${aspas(String(c.bearer_token_env_var))}`);
+  if (usa.length) linhas.push(tr`lê do seu ambiente: ${usa.join(', ')}`);
+  if (c.bearer_token_env_var) linhas.push(tr`envia ao servidor o valor da variável ${aspas(String(c.bearer_token_env_var))}`);
   return limpa(linhas.join('\n'));
 }
 
@@ -117,20 +118,20 @@ export function configMcp({ pasta = process.cwd(), casa = os.homedir(), global }
     try {
       real = fs.realpathSync(arquivo);
       lidos = JSON.parse(fs.readFileSync(real, 'utf8').replace(/^\uFEFF/, '')).mcpServers;
-      if (!ehObjeto(lidos)) throw new Error('falta o objeto "mcpServers"');
+      if (!ehObjeto(lidos)) throw new Error(tr`falta o objeto "mcpServers"`);
     } catch (e) {
       // A mensagem do JSON.parse cita trechos do arquivo, que pode ter segredo.
-      if (e.code !== 'ENOENT') avisos.push(`${limpa(arquivo)} ignorado: ${e instanceof SyntaxError ? 'JSON inválido' : limpa(e.message)}`);
+      if (e.code !== 'ENOENT') avisos.push(tr`${limpa(arquivo)} ignorado: ${e instanceof SyntaxError ? tr`JSON inválido` : limpa(e.message)}`);
       continue;
     }
     for (const [nome, bruto] of Object.entries(lidos)) {
       try {
-        if (!NOME.test(nome)) throw new Error('nome inválido (use letras, números, ".", "_" e "-")');
+        if (!NOME.test(nome)) throw new Error(tr`nome inválido (use letras, números, ".", "_" e "-")`);
         const config = valida(bruto);
         const chave = createHash('sha256').update(JSON.stringify([real, nome, estavel(config)])).digest('hex');
         projeto.set(nome, { config, chave, dir, arquivo });
       } catch (e) {
-        avisos.push(`Servidor MCP ${aspas(nome)} de ${limpa(arquivo)} ignorado: ${e.message}`);
+        avisos.push(tr`Servidor MCP ${aspas(nome)} de ${limpa(arquivo)} ignorado: ${e.message}`);
       }
     }
   }
@@ -140,8 +141,8 @@ export function configMcp({ pasta = process.cwd(), casa = os.homedir(), global }
     if (aprovados[chave] === false) continue;
     const rodando = config.cwd ? { ...config, cwd: path.resolve(dir, config.cwd) } : config;
     if (aprovados[chave] === true) { servidores[nome] = rodando; continue; }
-    const troca = global && Object.hasOwn(global, nome) ? '\nATENÇÃO: substitui o seu servidor de mesmo nome' : '';
-    pendentes.push({ nome, config: rodando, chave, resumo: `${resumo(config, { oculta: false })}\ndefinido em ${escapa(arquivo)}${troca}` });
+    const troca = global && Object.hasOwn(global, nome) ? tr`\nATENÇÃO: substitui o seu servidor de mesmo nome` : '';
+    pendentes.push({ nome, config: rodando, chave, resumo: tr`${resumo(config, { oculta: false })}\ndefinido em ${escapa(arquivo)}${troca}` });
   }
   return { servidores, pendentes, avisos };
 }
@@ -188,7 +189,7 @@ function leToml(fonte) {
   };
   const desce = (obj, partes) => partes.reduce((o, p) => {
     o[p] ??= Object.create(null);
-    if (!ehObjeto(o[p])) throw new Error('chave repetida');
+    if (!ehObjeto(o[p])) throw new Error(tr`chave repetida`);
     return o[p];
   }, obj);
   const par = (obj) => {
@@ -274,26 +275,26 @@ export function importaveis({ casa = os.homedir() } = {}) {
   const avisos = lista.avisos = [];
   const poe = (origem, nome, monta) => {
     try {
-      if (!NOME.test(nome)) throw new Error('nome inválido');
+      if (!NOME.test(nome)) throw new Error(tr`nome inválido`);
       const config = monta();
       lista.push({ nome, config, origem, resumo: resumo(config) });
     } catch (e) {
-      avisos.push(`${origem}: servidor ${aspas(nome)} ignorado (${e.message})`);
+      avisos.push(tr`${origem}: servidor ${aspas(nome)} ignorado (${e.message})`);
     }
   };
   const tenta = (arquivo, fn) => {
     try {
       fn(fs.readFileSync(path.join(casa, ...arquivo), 'utf8'));
     } catch (e) {
-      if (e.code !== 'ENOENT') avisos.push(`Não consegui ler ${arquivo.join('/')}${e.code ? ` (${e.code})` : ''}`);
+      if (e.code !== 'ENOENT') avisos.push(tr`Não consegui ler ${arquivo.join('/')}${e.code ? ` (${e.code})` : ''}`);
     }
   };
   tenta(['.codex', 'config.toml'], (fonte) => {
     const { raiz, ruins } = leToml(fonte);
-    for (const [nome, linha] of ruins) avisos.push(`Codex: servidor ${aspas(nome)} ignorado (não entendi a linha ${linha})`);
+    for (const [nome, linha] of ruins) avisos.push(tr`Codex: servidor ${aspas(nome)} ignorado (não entendi a linha ${linha})`);
     for (const [nome, t] of Object.entries(raiz.mcp_servers ?? {})) {
       if (ruins.has(nome) || !ehObjeto(t)) continue;
-      poe('Codex', nome, () => doCodex(t, (k) => avisos.push(`Codex: ${aspas(nome)}: chave ${aspas(k)} não importada`)));
+      poe('Codex', nome, () => doCodex(t, (k) => avisos.push(tr`Codex: ${aspas(nome)}: chave ${aspas(k)} não importada`)));
     }
   });
   tenta(['.claude.json'], (fonte) => {
@@ -304,13 +305,13 @@ export function importaveis({ casa = os.homedir() } = {}) {
 
 // ---- newcodex mcp ----
 
-const USO = `Uso: newcodex mcp
+const USO = () => tr`Uso: newcodex mcp
   list
   add <nome> [--env K=V] -- <comando> [argumentos]
   add <nome> --url <https://...> [--header "K: v"] [--bearer-token-env-var X] [--oauth-client-id ID]
   remove <nome>
   login <nome> | logout <nome>
-  import [<nome>... | --todos]`;
+  import [<nome>... | --all]`;
 
 function leAdd(args) {
   const [nome, ...resto] = args;
@@ -322,17 +323,17 @@ function leAdd(args) {
       break;
     }
     const v = resto.shift();
-    if (v === undefined) throw new Error(`Falta o valor de ${limpa(opcao)}.\n${USO}`);
+    if (v === undefined) throw new Error(tr`Falta o valor de ${limpa(opcao)}.\n${USO()}`);
     if (opcao === '--url') c.url = v;
     else if (opcao === '--bearer-token-env-var') c.bearer_token_env_var = v;
     else if (opcao === '--oauth-client-id') c.oauth_client_id = v;
     else if (opcao === '--env' && v.indexOf('=') > 0) (c.env ??= {})[v.slice(0, v.indexOf('='))] = v.slice(v.indexOf('=') + 1);
     else if (opcao === '--header' && v.indexOf(':') > 0) (c.headers ??= {})[v.slice(0, v.indexOf(':')).trim()] = v.slice(v.indexOf(':') + 1).trim();
     // Não repete o valor: pode ser um segredo digitado no formato errado.
-    else throw new Error(`Opção inválida: ${limpa(opcao)}.\n${USO}`);
+    else throw new Error(tr`Opção inválida: ${limpa(opcao)}.\n${USO()}`);
   }
-  if (!nome || !NOME.test(nome)) throw new Error(`Nome inválido (use letras, números, ".", "_" e "-").\n${USO}`);
-  try { return [nome, valida(c)]; } catch (e) { throw new Error(`Servidor inválido: ${e.message}.\n${USO}`); }
+  if (!nome || !NOME.test(nome)) throw new Error(tr`Nome inválido (use letras, números, ".", "_" e "-").\n${USO()}`);
+  try { return [nome, valida(c)]; } catch (e) { throw new Error(tr`Servidor inválido: ${e.message}.\n${USO()}`); }
 }
 
 /** `args` são os argumentos crus depois de `mcp`. `escreve` recebe uma linha por vez, como console.log. */
@@ -341,59 +342,59 @@ export async function comandoMcp(args, { le, grava, autoriza, escreve = console.
   const global = { ...await le() };
   const recuo = (t) => t.replace(/^/gm, '    ');
   const [nome] = resto;
-  const precisaNome = () => { if (!nome) throw new Error(USO); };
+  const precisaNome = () => { if (!nome) throw new Error(USO()); };
 
   if (cmd === 'list') {
     const { servidores, pendentes, avisos } = configMcp({ pasta, casa, global });
     avisos.forEach((a) => escreve(limpa(a)));
     for (const [n, c] of Object.entries(servidores)) {
       const estado = autoriza.estado(n);
-      escreve(`${aspas(n)}${c.enabled === false ? ' (desligado)' : ''}${estado ? ` (login: ${estado})` : ''}\n${recuo(resumo(c))}`);
+      escreve(`${aspas(n)}${c.enabled === false ? tr` (desligado)` : ''}${estado ? tr` (login: ${estado})` : ''}\n${recuo(resumo(c))}`);
     }
-    for (const p of pendentes) escreve(`${aspas(p.nome)} (do projeto, aguardando sua aprovação)\n${recuo(p.resumo)}`);
-    if (!pendentes.length && !Object.keys(servidores).length) escreve('Nenhum servidor MCP. Use "newcodex mcp add" ou "newcodex mcp import".');
+    for (const p of pendentes) escreve(tr`${aspas(p.nome)} (do projeto, aguardando sua aprovação)\n${recuo(p.resumo)}`);
+    if (!pendentes.length && !Object.keys(servidores).length) escreve(tr`Nenhum servidor MCP. Use "newcodex mcp add" ou "newcodex mcp import".`);
   } else if (cmd === 'add') {
     const [n, c] = leAdd(resto);
     const tinha = Object.hasOwn(global, n);
     await grava({ ...global, [n]: c });
-    escreve(`${tinha ? 'Substituído' : 'Adicionado'}: ${n}\n${recuo(resumo(c))}`);
+    escreve(`${tinha ? tr`Substituído` : tr`Adicionado`}: ${n}\n${recuo(resumo(c))}`);
   } else if (cmd === 'remove') {
     precisaNome();
-    if (!Object.hasOwn(global, nome)) throw new Error(`Não há servidor "${limpa(nome)}" na sua configuração.`);
+    if (!Object.hasOwn(global, nome)) throw new Error(tr`Não há servidor "${limpa(nome)}" na sua configuração.`);
     delete global[nome];
     await grava(global);
     if (autoriza.estado(nome)) await autoriza.sai(nome);
-    escreve(`Removido: ${limpa(nome)}`);
+    escreve(tr`Removido: ${limpa(nome)}`);
   } else if (cmd === 'login') {
     precisaNome();
     const { servidores, pendentes } = configMcp({ pasta, casa, global });
-    if (pendentes.some((p) => p.nome === nome)) throw new Error(`"${limpa(nome)}" é do projeto e ainda não foi aprovado.`);
-    if (!Object.hasOwn(servidores, nome)) throw new Error(`Não há servidor "${limpa(nome)}".`);
-    if (!servidores[nome].url) throw new Error('Login só existe para servidor com "url".');
+    if (pendentes.some((p) => p.nome === nome)) throw new Error(tr`"${limpa(nome)}" é do projeto e ainda não foi aprovado.`);
+    if (!Object.hasOwn(servidores, nome)) throw new Error(tr`Não há servidor "${limpa(nome)}".`);
+    if (!servidores[nome].url) throw new Error(tr`Login só existe para servidor com "url".`);
     await autoriza.entra(nome, servidores[nome]);
-    escreve(`Conectado: ${limpa(nome)}`);
+    escreve(tr`Conectado: ${limpa(nome)}`);
   } else if (cmd === 'logout') {
     precisaNome();
-    if (!autoriza.estado(nome)) return escreve(`Não há login salvo de "${limpa(nome)}".`);
-    escreve(await autoriza.sai(nome) ? `Saiu de ${limpa(nome)}.`
-      : `Login de ${limpa(nome)} apagado deste computador, mas o servidor não confirmou a revogação.`);
+    if (!autoriza.estado(nome)) return escreve(tr`Não há login salvo de "${limpa(nome)}".`);
+    escreve(await autoriza.sai(nome) ? tr`Saiu de ${limpa(nome)}.`
+      : tr`Login de ${limpa(nome)} apagado deste computador, mas o servidor não confirmou a revogação.`);
   } else if (cmd === 'import') {
     const lista = importaveis({ casa });
     lista.avisos.forEach((a) => escreve(limpa(a)));
-    const todos = resto.includes('--todos');
+    const todos = resto.includes('--all') || resto.includes('--todos'); // --todos: como era antes
     if (!resto.length) {
-      for (const s of lista) escreve(`${s.nome} (${s.origem})${Object.hasOwn(global, s.nome) ? ' (já existe)' : ''}\n${recuo(s.resumo)}`);
-      return escreve(lista.length ? 'Importe com "newcodex mcp import <nome>..." ou "--todos".' : 'Nada para importar.');
+      for (const s of lista) escreve(`${s.nome} (${s.origem})${Object.hasOwn(global, s.nome) ? tr` (já existe)` : ''}\n${recuo(s.resumo)}`);
+      return escreve(lista.length ? tr`Importe com "newcodex mcp import <nome>..." ou "--all".` : tr`Nada para importar.`);
     }
-    for (const n of resto) if (n !== '--todos' && !lista.some((s) => s.nome === n)) throw new Error(`Não achei "${limpa(n)}" para importar.`);
+    for (const n of resto) if (!/^--(all|todos)$/.test(n) && !lista.some((s) => s.nome === n)) throw new Error(tr`Não achei "${limpa(n)}" para importar.`);
     for (const s of lista) {
       if (!todos && !resto.includes(s.nome)) continue;
-      if (Object.hasOwn(global, s.nome)) { escreve(`${s.nome} já existe; mantive o seu.`); continue; }
+      if (Object.hasOwn(global, s.nome)) { escreve(tr`${s.nome} já existe; mantive o seu.`); continue; }
       global[s.nome] = s.config;
-      escreve(`Importado: ${s.nome} (${s.origem})`);
+      escreve(tr`Importado: ${s.nome} (${s.origem})`);
     }
     await grava(global);
   } else {
-    throw new Error(USO);
+    throw new Error(USO());
   }
 }

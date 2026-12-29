@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dentro, limpa } from '../ferramentas/ferramentas.mjs';
+import { tr } from '../idioma.mjs';
 
 const TOTAL = 12; // agentes por conversa
 const CORTE = 6000;
@@ -381,8 +382,8 @@ export const FERRAMENTAS_LIDER = {
       return `Started: ${novos.map((a) => `${a.nome} (${a.estado === 'na fila' ? 'queued' : 'working'})`).join(', ')}. Use wait_agents to get results.`;
     },
     caminhos: () => [],
-    mostra: (a) => limpa(`delegar ${a.agents.length} agente(s)\n${a.agents.map((x) => [
-      `· ${x?.name} (${x?.role}${x?.files?.length ? `: ${[x.files].flat().join(', ')}` : ''})${x?.context === 'full' ? ' com cópia da conversa' : ''} ${x?.task}`,
+    mostra: (a) => limpa(tr`delegar ${a.agents.length} agente(s)\n${a.agents.map((x) => [
+      `· ${x?.name} (${x?.role}${x?.files?.length ? `: ${[x.files].flat().join(', ')}` : ''})${x?.context === 'full' ? tr` com cópia da conversa` : ''} ${x?.task}`,
       ...[x?.plan ?? []].flat().map((p, i) => `    ${i + 1}. ${p}`)].join('\n')).join('\n')}`),
     descricao: "Start subagents that work in parallel, each in its own conversation. Returns at once. Unless the user asked for a team, do the work yourself and delegate only a large independent part, or heavy reading where only the conclusion matters. Use as few agents as possible, or as many as the user said. Each one already gets the user's requests, the approved plan, your notes and a transcript it can search: do not repeat them. Write its fields in the user's language.",
     estrita: true, // a API garante o formato; em troca, todo campo é obrigatório e o opcional aceita null
@@ -403,19 +404,19 @@ export const FERRAMENTAS_LIDER = {
   },
   message_agent: {
     executa: ({ name, message }, ctx) => ctx.equipe.manda(name, message), le: true, caminhos: () => [],
-    mostra: (a) => limpa(`mensagem para ${a.name}: ${a.message}`),
+    mostra: (a) => limpa(tr`mensagem para ${a.name}: ${a.message}`),
     descricao: 'Send a message to an agent: read at its next step, answers its question, or resumes a finished one with a new request.',
     parametros: { name: P, message: P }, obrigatorios: ['name', 'message'],
   },
   wait_agents: {
     executa: ({ names, timeout_s }, ctx) => ctx.equipe.espera({ nomes: names, sinal: ctx.sinal, prazo: timeout_s * 1000 }), le: true, caminhos: () => [],
-    mostra: (a) => limpa(`esperar ${a.names?.join(', ') || 'os agentes'}`),
+    mostra: (a) => limpa(tr`esperar ${a.names?.join(', ') || tr`os agentes`}`),
     descricao: 'Block until any agent finishes, fails or asks something. Each result is delivered once.',
     parametros: { names: LISTA, timeout_s: { type: 'integer' } }, obrigatorios: [],
   },
   stop_agent: {
     executa: ({ name }, ctx) => ctx.equipe.dispensa(name), le: true, caminhos: () => [],
-    mostra: (a) => limpa(`parar ${a.name}`),
+    mostra: (a) => limpa(tr`parar ${a.name}`),
     descricao: 'Stop an agent.',
     parametros: { name: P }, obrigatorios: ['name'],
   },
@@ -424,7 +425,7 @@ export const FERRAMENTAS_LIDER = {
 export const FERRAMENTAS_AGENTE = {
   ask_lead: {
     executa: ({ question }, ctx) => ctx.equipe.pergunta(ctx.agente.nome, question, ctx.sinal), le: true, caminhos: () => [],
-    mostra: (a) => limpa(`perguntar ao líder: ${a.question}`),
+    mostra: (a) => limpa(tr`perguntar ao líder: ${a.question}`),
     descricao: 'Ask the lead a question and wait for the answer.',
     parametros: { question: P }, obrigatorios: ['question'],
   },

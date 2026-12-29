@@ -81,7 +81,7 @@ test('lê, filtra e edita; só o que imprime volta, com o rodapé, e a tela só 
   await s.desfaz();
   assert.deepEqual([fs.readFileSync('a10.txt', 'utf8'), fs.existsSync('b; (1).js')], ['velho', false]);
   api(() => [fala('ok?')]);
-  await s.turno('e agora?', opcoes()); // depois do /desfazer, a conversa continua
+  await s.turno('e agora?', opcoes()); // depois do /undo, a conversa continua
   assert.deepEqual(s.registro.pedidos, ['e agora?']);
   s.fecha();
 });
@@ -482,7 +482,7 @@ test('programa que acaba com erro: o comando que ele largou para; a mudança por
   const mcp = mcpFalso(async (_, nome, __, sinal) => { if (nome === 'get') return ''; await new Promise((ok) => { setTimeout(ok, 1500); }); terminou = !sinal.aborted; return ''; });
   let r = await turno("tools.shell({ command: 'node lento.mjs' }).catch(() => {}); await sleep(1000); throw new Error('acabei');"); // sem parar o comando, estoura o prazo do teste
   assert.match(r.saida, /^Error: acabei\n/);
-  // O `get` antes já tira a foto do /desfazer: sem isso, a mudança ainda não teria começado.
+  // O `get` antes já tira a foto do /undo: sem isso, a mudança ainda não teria começado.
   r = await turno("await tools.mcp_unity.get({}); tools.mcp_unity.rename({}).catch(() => {}); await sleep(300); throw new Error('acabei');", { mcp });
   assert.deepEqual([terminou, /^Error: acabei\n/.test(r.saida)], [true, true]);
 });

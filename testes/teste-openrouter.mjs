@@ -212,6 +212,7 @@ test('exec: programa e resultado legíveis, sem cor de diff no código nem o rod
   process.env.FORCE_COLOR = '1';
   process.stderr.write = (t) => { saida += t; return true; };
   try {
+    process.env.LANG = process.env.LC_ALL = 'pt_BR.UTF-8'; // a tela segue o idioma do sistema
     await import('../src/cli.mjs');
     for (let i = 0; i < 200 && !/tokens enviados|Erro:/.test(saida); i++) await new Promise((ok) => { setTimeout(ok, 20); });
   } finally {
