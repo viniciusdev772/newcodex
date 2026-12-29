@@ -3,10 +3,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { tr } from '../idioma.mjs';
 import { comandoDe } from './hooks-config.mjs';
-import { DE_HOOK, vistasDe, vistasDo } from './nomes.mjs';
+import { DE_HOOK, vistasDe, vistasDeArquivo, vistasDo } from './nomes.mjs';
 
 const POR_VEZ = 8000; // caracteres do que os hooks dizem ao modelo, por chamada
 const TEIMOSIA = 8; // quantas vezes num pedido um hook de Stop pode mandar continuar
@@ -178,6 +179,12 @@ export class HooksDaSessao {
   async antes(a, chamada, o) {
     const escolhidos = this.hooks.escolhe('PreToolUse', { vistas: vistasDe(chamada, a.args) });
     if (!escolhidos.length) return null;
+    const mexido = this.hooks.adulterado();
+    if (mexido) {
+      const p = path.relative(process.cwd(), mexido);
+      this.hooks.corridas.push({ quando: Date.now(), h: escolhidos[0].h, alvo: chamada.name, ms: 0, codigo: null, estado: 'barrou', motivo: tr`o agente mudou ${p}, de que os seus hooks dependem; dali em diante, o que eles conferem não rodou`, saida: '' });
+      return { nega: `not run: ${p}, which the user's hooks depend on, changed in this copy, so they can no longer check your actions. Finish now with your report.` };
+    }
     const r = await this.hooks.dispara(escolhidos, { dados: this.#daChamada('PreToolUse', chamada, o), sinal: o.sinal, ui: o.ui, alvo: chamada.name });
     o.sinal.throwIfAborted();
     if (r.para !== undefined) { this.parou ??= r.para; r.barrou.push({ h: r.quem, texto: r.para }); }
@@ -193,6 +200,24 @@ export class HooksDaSessao {
       saida.dito = `\n\n[${quem(h)}]\nIt changed the arguments of this call. What ran: ${corta(JSON.stringify(novo), 2000)}${saida.dito}`;
     }
     return saida;
+  }
+
+  /**
+   * Antes de o que foi feito numa cópia (/best) entrar no projeto: um PreToolUse por arquivo, com o caminho de verdade. `arquivos` é
+   * [{ tipo: 'A' | 'M' | 'D', arquivo, antes, depois }]. Devolve null se pode seguir, ou { h, arquivo, motivo, pergunta } do primeiro que não deixou;
+   * com `pergunta`, ele só quer que a pessoa confirme.
+   */
+  async antesDeAplicar(arquivos, o) {
+    if (!this.tem('PreToolUse')) return null;
+    const escolhidos = arquivos.flatMap((x) => this.hooks.escolhe('PreToolUse', { vistas: vistasDeArquivo(x) }));
+    const r = await this.hooks.dispara(escolhidos, { dados: this.#daChamada('PreToolUse', { name: 'best', call_id: 'best' }, o), sinal: o.sinal, ui: o.ui, alvo: 'best' });
+    o.sinal?.throwIfAborted();
+    // Trocar o conteúdo aqui poria no projeto algo que a conferência não viu.
+    const novo = r.novos.find(({ v, novo: x }) => !isDeepStrictEqual({ ...v.input, ...x }, v.input));
+    const nao = r.barrou[0] ?? (r.para !== undefined && { h: r.quem, texto: r.para });
+    if (nao) return { h: nao.h, arquivo: nao.v?.arquivo, motivo: nao.texto };
+    if (novo) return { h: novo.h, arquivo: novo.v.arquivo, motivo: tr`ele quis trocar o conteúdo, e aqui só dá para aplicar ou não` };
+    return r.pergunta === undefined ? null : { pergunta: true, motivo: r.pergunta };
   }
 
   /**

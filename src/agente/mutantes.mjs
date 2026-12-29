@@ -114,14 +114,17 @@ export function amostra(todos, n) {
   return Array.from({ length: n }, (_, i) => primeiras[Math.floor((i * primeiras.length) / n)].m);
 }
 
-/** O último pedido que mudou código que não é teste: { turno, agora, todos } com as mudanças possíveis nele, ou null. */
-export async function alvos({ fotos, turnos }) {
+/** O último pedido que mudou código que não é teste: { turno, agora, todos } com as mudanças possíveis nele, ou null. `aoPular(path)`: um que seria, mas é de uma pasta acrescentada. */
+export async function alvos({ fotos, turnos }, aoPular = () => {}) {
   const agora = await fotos.tira();
+  const pulados = new Set();
   for (const turno of turnos.toReversed()) {
     if (!turno.antes || !turno.depois || turno.antes === turno.depois) continue;
     const dele = new Set((await fotos.mudancas(turno.antes, turno.depois)).map((m) => m.path));
     // Comparado com o de agora, que é o que os testes de agora conferem. Uma linha que você mudou depois no mesmo arquivo entra junto. As pastas acrescentadas ficam de fora: a cópia só tem o projeto.
-    const mudou = (await fotos.mudancas(turno.antes, agora)).filter((m) => !['D', 'T'].includes(m.tipo) && dele.has(m.path) && !fotos.externo?.(m.path) && ehCodigo(m.path) && !ehTeste(m.path));
+    const codigo = (await fotos.mudancas(turno.antes, agora)).filter((m) => !['D', 'T'].includes(m.tipo) && dele.has(m.path) && ehCodigo(m.path) && !ehTeste(m.path));
+    const mudou = codigo.filter((m) => !fotos.externo?.(m.path));
+    for (const m of codigo) if (!mudou.includes(m) && !pulados.has(m.path)) { pulados.add(m.path); aoPular(m.path); }
     if (!mudou.length) continue;
     const pesos = await fotos.tamanhos(agora, mudou.slice(0, ARQUIVOS).map((m) => m.path));
     const lidos = mudou.slice(0, ARQUIVOS).filter((m) => (pesos.get(m.path) ?? Infinity) <= MAXIMO).map((m) => m.path);

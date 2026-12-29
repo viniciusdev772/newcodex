@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { arquivosDosScripts } from '../ferramentas/copias.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { escapa, estavel, pastasDoProjeto } from '../mcp/mcp-config.mjs';
@@ -123,6 +124,33 @@ export function decideHooks(hooks, sim, { lista = hooks, casa = os.homedir() } =
   for (const h of hooks) decididos[h.chave] = { sim: sim === true, arquivo: h.real };
   gravaJson(arquivo, decididos);
 }
+
+const DE_CHAMADA = ['PreToolUse', 'PostToolUse'];
+/**
+ * Os hooks de ferramenta ligados no projeto de verdade, para rodarem numa cópia dele: a pasta passa a ser a da cópia, e a aprovação já está dada.
+ * O caminho do arquivo que os define fica relativo: o que eles dizem chega ao modelo, que não deve saber onde está o projeto de verdade.
+ */
+// ponytail: o que o hook compara é o caminho dentro da cópia. Um que decide pelo caminho inteiro do projeto não o reconhece lá; as edições ainda
+// passam por ele com o caminho de verdade antes de entrar no projeto (antesDeAplicar), mas uma leitura ou um comando dentro da cópia, não.
+export function hooksParaCopia(lista, { topo, pasta }) {
+  topo = fs.realpathSync.native(topo);
+  const dela = (p) => { try { const r = path.relative(topo, fs.realpathSync.native(p)); return r === '..' || r.startsWith(`..${path.sep}`) || path.isAbsolute(r) ? null : r; } catch { return null; } };
+  return lista.filter((h) => h.estado === 'ligado' && DE_CHAMADA.includes(h.evento)).map((h) => ({ ...h, dir: path.join(pasta, dela(h.dir) ?? ''), arquivo: dela(h.arquivo) ?? h.arquivo }));
+}
+/** Os arquivos da cópia de que estes hooks dependem, até onde dá para saber: os das pastas de scripts e os que o comando dos que barram cita. Caminho -> conteúdo. */
+export function scriptsDaCopia(lista) {
+  const achados = new Map();
+  const le = (p) => { if (!achados.has(p) && fs.statSync(p, { throwIfNoEntry: false })?.isFile()) achados.set(p, fs.readFileSync(p)); };
+  for (const dir of new Set(lista.map((h) => h.dir))) for (const p of arquivosDosScripts(dir)) le(path.join(dir, p));
+  for (const h of lista.filter((x) => x.evento === 'PreToolUse')) {
+    for (const parte of [h.command.replace(/["']/g, ''), ...(h.args ?? [])].flatMap((c, i) => (i ? [c] : c.split(/\s+/)))) {
+      const rel = parte.replace(/^.*(?:CLAUDE|NEWCODEX)_PROJECT_DIR[}%]?[\\/]/, '');
+      for (const base of [h.dir, process.cwd()]) { const p = path.resolve(base, rel); if (rel && p.startsWith(h.dir + path.sep)) le(p); }
+    }
+  }
+  return achados;
+}
+export const temDeChamada = (lista) => lista.some((h) => h.estado === 'ligado' && DE_CHAMADA.includes(h.evento));
 
 export const comandoDe = (h) => [h.command, ...(h.args ?? []).map((a) => (a === '' || /[\s"]/.test(a) ? JSON.stringify(a) : a))].join(' ');
 

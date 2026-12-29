@@ -1,6 +1,7 @@
 // A linha de comando do `newcodex bench`: opções, pergunta antes de gastar e o que se lê no fim.
 import { createInterface } from 'node:readline/promises';
 import { limpa } from '../ferramentas/ferramentas.mjs';
+import { temDeChamada } from '../hooks/hooks-config.mjs';
 import { tr } from '../idioma.mjs';
 import { conclusao, corre, guardaTarefa, leModelos, leTarefas, mostraTempo, provaTarefa, resume, tabela, tarefaDoCommit, TAREFAS } from './bench.mjs';
 import { deLa } from '../provedores/openrouter.mjs';
@@ -75,6 +76,7 @@ export async function comandoBench([acao, ...resto], op, { prepara, escreve = co
       if (falta) throw new Error(tr`Não há tarefa chamada ${falta}. Há: ${tarefas.map((x) => x.name).join(', ')}`);
       tarefas = tarefas.filter((x) => quer.includes(x.name));
     }
+    if (op['add-dir']?.length) mostra(tr`Atenção: o bench trabalha em cópias só do projeto. O --add-dir foi ignorado: ${limpa(op['add-dir'].join(', '))}`);
     const [vezes, paralelo, minutos] = [inteiro('runs', op.runs, 3, 100), inteiro('parallel', op.parallel, 1, 8), inteiro('timeout', op.timeout, MINUTOS, 1440)];
     const orcamento = leOrcamento(op.budget ?? GASTO);
     const escolha = await prepara();
@@ -86,6 +88,7 @@ export async function comandoBench([acao, ...resto], op, { prepara, escreve = co
       tarefas, candidatos, vezes, paralelo, ms: minutos * 60_000, orcamento, rapido: escolha.rapido, desativadas: escolha.desativadas, agentes: escolha.agentes, sinal, saida: op.out,
       confirma: async (plano) => {
         mostra(limpa(plano));
+        if (temDeChamada(escolha.extras?.hooks?.lista ?? [])) mostra(tr`Os seus hooks não rodam nas cópias do bench, nem os que barram ações.`);
         if (op.yes) return true;
         if (!process.stdin.isTTY && confirma === pergunta) throw new Error(tr`Nada foi gasto. Num script, use --yes para rodar sem perguntar.`);
         return confirma(tr`Rodar? [s/N] `);

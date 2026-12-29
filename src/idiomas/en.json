@@ -1677,5 +1677,21 @@
  "depuração: olhar": "debugging: look",
  "Depurando": "Debugging",
  "Depurou": "Debugged",
- "parou em {0}": "stopped at {0}"
+ "parou em {0}": "stopped at {0}",
+ "Os seus hooks de PreToolUse e PostToolUse rodam em cada cópia, com a pasta dela, e os de PreToolUse conferem cada arquivo de novo, com o caminho de verdade, antes de a escolhida entrar no projeto. Um que decide pelo caminho inteiro do projeto só vale nessa segunda vez.": "Your PreToolUse and PostToolUse hooks run in each copy, with its folder, and the PreToolUse ones check every file again, with its real path, before the chosen attempt enters the project. One that decides by the project's full path only works that second time.",
+ "Tentativa {0}: o hook {1} \"{2}\" barrou uma ação": "Attempt {0}: the {1} hook \"{2}\" blocked an action",
+ "Tentativa {0}: o hook {1} \"{2}\" falhou, e o trabalho seguiu": "Attempt {0}: the {1} hook \"{2}\" failed, and the work went on",
+ "Um hook seu pede que você confirme: {0}. Aplicar a tentativa {1}?": "One of your hooks asks you to confirm: {0}. Apply attempt {1}?",
+ "Sim, aplicar": "Yes, apply",
+ "O /mutate só mexe no projeto: estes arquivos das pastas acrescentadas ficaram de fora: {0}{1}": "/mutate only works on the project: these files from the added folders were left out: {0}{1}",
+ "voltou junto, ao menos em parte, o que você tinha recusado no /diff: {0}": "also came back, at least in part, something you had rejected in /diff: {0}",
+ "ele quis trocar o conteúdo, e aqui só dá para aplicar ou não": "it wanted to change the content, and here it can only be applied or not",
+ "Nada foi aplicado: o hook \"{0}\", de {1}, barrou {2}: {3}": "Nothing was applied: the hook \"{0}\", from {1}, blocked {2}: {3}",
+ "a mudança": "the change",
+ "Nada foi aplicado: um hook seu pediu confirmação ({0})": "Nothing was applied: one of your hooks asked for confirmation ({0})",
+ "Atenção: o bench trabalha em cópias só do projeto. O --add-dir foi ignorado: {0}": "Warning: bench works on copies of the project only. --add-dir was ignored: {0}",
+ "Os seus hooks não rodam nas cópias do bench, nem os que barram ações.": "Your hooks do not run in the bench copies, not even the ones that block actions.",
+ "- Pastas acrescentadas, que contam como projeto: {0}": "- Added folders, which count as part of the project: {0}",
+ "! Uma pasta acrescentada ficou de fora desta vez: {0}": "! An added folder was left out this time: {0}",
+ "o agente mudou {0}, de que os seus hooks dependem; dali em diante, o que eles conferem não rodou": "the agent changed {0}, which your hooks depend on; from then on, what they check did not run"
 }

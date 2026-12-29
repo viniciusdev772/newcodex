@@ -198,7 +198,7 @@ export class AgendaNaTela {
       { rotulo: tr`Só ler e responder`, detalhe: tr`o que pediria a sua aprovação é negado`, valor: false },
       { rotulo: tr`Editar e rodar comandos sem perguntar`, detalhe: tr`como o /auto; ação destrutiva ou fora do projeto é negada`, valor: true },
     ], 0, (auto) => {
-      const tarefa = s.nova(quando, pedido, { auto, orcamento });
+      const tarefa = s.nova(quando, pedido, { auto, orcamento, pastas: t.sessao.pastas });
       t.poe('texto', s.descreve(tarefa, t.orcamento && mostraOrcamento(t.orcamento)));
       escolhe(tr`Registrar no sistema exatamente o que está acima?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, registrar`, valor: true }], 0, async (sim) => {
         if (!sim) return t.avisa(tr`Nada foi registrado`);

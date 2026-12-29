@@ -4,6 +4,8 @@ import { usaIdioma } from '../idioma.mjs';
 import { usaConta } from '../provedores/auth.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { descobre } from '../ferramentas/skills.mjs';
+import { Hooks } from '../hooks/hooks.mjs';
+import { comandoDe } from '../hooks/hooks-config.mjs';
 import { Sessao } from './agente.mjs';
 import { textoDe } from './compacta.mjs';
 
@@ -12,12 +14,23 @@ const diz = (m) => new Promise((ok) => { if (process.connected) process.send(m, 
 process.on('SIGINT', () => {}); // no Windows o Ctrl+C chega a todos do terminal: quem decide é o pai
 process.on('disconnect', () => { controle.abort(); setTimeout(() => process.exit(1), 5000).unref(); });
 
-async function roda({ id, pedido, fundo, isolada, nota, web, idioma, desativadas, orcamento, segredos, conta: dona, ...opcoes }) {
+/** O que a pessoa precisa saber dos hooks dela: quais barraram algo e quais falharam, com o último motivo de cada um. */
+function resumoDasCorridas(corridas) {
+  const por = new Map();
+  for (const { h, estado, motivo } of corridas) {
+    if (estado === 'ok' || motivo === 'interrupted') continue;
+    por.set(`${estado}\0${comandoDe(h)}`, { evento: h.evento, comando: comandoDe(h), motivo, barrou: estado === 'barrou' || h.falha === 'block' });
+  }
+  return [...por.values()];
+}
+
+async function roda({ id, pedido, fundo, isolada, nota, web, idioma, desativadas, orcamento, segredos, conta: dona, hooks, ...opcoes }) {
   if (dona) usaConta(dona); // a de quem pediu: a cópia fica em outra pasta
   usaIdioma(idioma);
   cofre.configura(segredos); // o que a pessoa decidiu em /secrets vale para os .env da cópia
-  const { skills } = descobre({ desativadas }); // as suas valem; o que o agente aprendeu, a memória, os hooks e o MCP ficam de fora
-  const sessao = new Sessao({ id, extras: { skills }, isolada });
+  const { skills } = descobre({ desativadas }); // as suas valem; o que o agente aprendeu, a memória e o MCP ficam de fora
+  // Os hooks vêm de quem abriu este processo: um arquivo de hooks da cópia, que o agente pode mudar, nunca é lido.
+  const sessao = new Sessao({ id, extras: { skills, ...(hooks?.length && { hooks: new Hooks({ lista: hooks }) }) }, isolada });
   sessao.web = web;
   sessao.fundo = fundo;
   let passos = 0;
@@ -42,6 +55,7 @@ async function roda({ id, pedido, fundo, isolada, nota, web, idioma, desativadas
   const daqui = sessao.historico.slice(sessao.historico.findLastIndex((i) => i.role === 'user') + 1);
   Object.assign(fim, { texto: textoDe(daqui.findLast((i) => i.type === 'message' && i.role === 'assistant')?.content), encerrou: Boolean(sessao.turnos.at(-1)?.conta.encerrou), gasto: sessao.gasto, passos });
   sessao.apaga();
+  if (hooks?.length) fim.hooks = resumoDasCorridas(sessao.extras.hooks.corridas);
   await diz({ fim });
   process.exit(0);
 }
