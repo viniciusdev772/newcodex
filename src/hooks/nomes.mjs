@@ -1,0 +1,79 @@
+// A mesma chamada de ferramenta nos nomes que os hooks já conhecem (Claude Code e Codex) e nos nossos. Só tradução, sem executar nada.
+import path from 'node:path';
+import * as patch from '../ferramentas/patch.mjs';
+
+/** Começo do que um hook diz numa mensagem à parte. É por ele que a ficha, a busca e as memórias sabem que não foi a pessoa que escreveu. */
+export const DE_HOOK = '[hook output]';
+export const ehDeHook = (i) => i?.type === 'message' && i.role === 'user' && Array.isArray(i.content) && i.content.length === 1 && String(i.content[0].text).startsWith(DE_HOOK);
+
+const cheio = (p) => path.resolve(p);
+const semVazios = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+/** Um arquivo por vista: um hook do Claude Code só olha `file_path`, e um patch mexe em vários. */
+function doPatch(texto) {
+  return patch.le(texto).flatMap((o) => {
+    const file_path = cheio(o.path);
+    if (o.acao === 'Add') return [escreve({ file_path, content: o.conteudo.join('\n') + (o.conteudo.length ? '\n' : '') })];
+    const edits = (o.partes ?? []).map((p) => ({ old_string: p.linhas.filter(([s]) => s !== '+').map(([, l]) => l).join('\n'), new_string: p.linhas.filter(([s]) => s !== '-').map(([, l]) => l).join('\n') }));
+    const junto = (k) => edits.map((e) => e[k]).join('\n');
+    return [edita({ file_path, old_string: junto('old_string'), new_string: junto('new_string'), ...(edits.length > 1 && { edits }) }),
+      ...(o.destino ? [escreve({ file_path: cheio(o.destino) })] : [])];
+  });
+}
+const edita = (input, volta) => ({ nomes: ['Edit', 'MultiEdit'], input, arquivo: input.file_path, volta });
+const escreve = (input, volta) => ({ nomes: ['Write'], input, arquivo: input.file_path, volta });
+const comando = (a) => ({
+  nomes: ['Bash', ...(process.platform === 'win32' ? ['PowerShell'] : [])], // no Windows o comando é de PowerShell, e lá o Claude Code o chama assim
+  input: semVazios({ command: a.command, timeout: a.timeout_s && a.timeout_s * 1000, run_in_background: a.background }),
+  volta: (n) => ({ ...a, command: n.command, timeout_s: n.timeout === undefined ? undefined : Math.ceil(n.timeout / 1000), background: n.run_in_background }),
+});
+
+const COMO = {
+  shell: (a) => [comando(a)],
+  run_before: (a) => [comando(a)],
+  read_file: (a) => [{ nomes: ['Read'], input: semVazios({ file_path: cheio(a.path), offset: a.offset, limit: a.limit }), volta: (n) => ({ path: n.file_path, offset: n.offset, limit: n.limit }) }],
+  write_file: (a) => [escreve({ file_path: cheio(a.path), content: a.content }, (n) => ({ path: n.file_path, content: n.content }))],
+  edit_file: (a) => [edita(semVazios({ file_path: cheio(a.path), old_string: a.old_text, new_string: a.new_text, replace_all: a.replace_all }),
+    (n) => ({ path: n.file_path, old_text: n.old_string, new_text: n.new_string, replace_all: n.replace_all }))],
+  apply_patch: (a) => doPatch(a.patch),
+  // No Claude Code isto seria um `rm` ou `mv`; aqui, quem protege um arquivo pelo caminho também precisa ficar sabendo.
+  delete_file: (a) => [edita({ file_path: cheio(a.path) })],
+  move_file: (a) => [edita({ file_path: cheio(a.from) }), escreve({ file_path: cheio(a.to) })],
+  copy_file: (a) => [escreve({ file_path: cheio(a.to) })],
+  find_files: (a) => [{ nomes: ['Glob'], input: { pattern: a.glob } }],
+  search: (a) => [{ nomes: ['Grep'], input: semVazios({ pattern: a.pattern, path: a.path && cheio(a.path), glob: a.glob, '-i': a.ignore_case }) }],
+  list_dir: (a) => [{ nomes: ['LS'], input: { path: cheio(a.path || '.') } }],
+  spawn_agents: (a) => a.agents.map((x) => ({ nomes: ['Agent', 'Task'], input: { description: x?.name, prompt: x?.task, subagent_type: x?.role } })),
+  use_skill: (a) => [{ nomes: ['Skill'], input: { skill: a.name } }],
+};
+
+/** Vistas de uma chamada: `outras` nos nomes dos outros agentes e `nossa` com o nosso. `volta` desfaz a tradução dos argumentos. */
+export function vistasDe({ name, namespace }, args) {
+  const igual = (n) => n;
+  if (namespace?.startsWith('mcp_')) {
+    const v = { nomes: [`mcp__${namespace.slice(4)}__${name}`], input: args, volta: igual };
+    return { outras: [v], nossa: v };
+  }
+  const nossa = { nomes: [name], input: name === 'apply_patch' ? { command: args.patch, ...args } : args, volta: name === 'apply_patch' ? (n) => ({ patch: n.command === args.patch ? n.patch ?? n.command : n.command }) : igual };
+  return { outras: (Object.hasOwn(COMO, name) ? COMO[name](args) : []).filter((v) => v.nomes.length), nossa };
+}
+
+/**
+ * O filtro é de quem escreveu o hook, na regra do Claude Code: vazio ou "*" é tudo; só letras, "|" e "," são nomes exatos; o resto é
+ * uma expressão regular. Devolve o nome que casou, ou undefined.
+ */
+export function casa(matcher, nomes) {
+  if (matcher === undefined || matcher === '' || matcher === '*') return nomes[0] ?? '';
+  if (/^[\w\s,|-]+$/.test(matcher)) { const lista = matcher.split(/[|,]/).map((x) => x.trim()); return nomes.find((n) => lista.includes(n)); }
+  const re = new RegExp(matcher);
+  return nomes.find((n) => re.test(n));
+}
+
+/** As vistas que um hook recebe, no dialeto que ele pediu: quem filtra por `Edit` recebe `file_path`; quem filtra por `edit_file`, os nossos argumentos. */
+export function vistasDo(h, { outras, nossa }) {
+  const usa = (lista) => lista.flatMap((v) => { const nome = casa(h.matcher, v.nomes); return nome === undefined ? [] : [{ ...v, nome }]; });
+  const deLa = usa(outras);
+  // No Codex, o patch inteiro vai em `command`, mesmo para quem filtra por Edit ou Write.
+  if (h.origem === 'codex' && nossa.nomes[0] === 'apply_patch' && (deLa.length || casa(h.matcher, nossa.nomes) !== undefined)) return [{ ...nossa, nome: 'apply_patch' }];
+  return deLa.length ? deLa : usa([nossa]);
+}

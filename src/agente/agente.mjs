@@ -16,6 +16,8 @@ import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
+import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
+import { ehDeHook } from '../hooks/nomes.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
@@ -113,6 +115,7 @@ export class Sessao {
     this.filhas = new Map(); // conversas dos subagentes, por nome
     this.processos = new Processos(); // comandos em segundo plano
     this.falhasDaEscolha = 0; // de /effort auto e /model auto, seguidas
+    this.hooks = extras.hooks ? new HooksDaSessao(this, extras.hooks) : null; // comandos da pessoa em pontos fixos
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
   }
 
@@ -135,7 +138,7 @@ export class Sessao {
     return fs.readdirSync(SESSOES).filter((f) => f.endsWith('.jsonl') && !f.includes('.agente-')).sort().reverse().flatMap((f) => {
       const linhas = leLinhas(path.join(SESSOES, f));
       if (linhas[0]?.cwd !== process.cwd()) return [];
-      const primeira = linhas[0].registro?.pedidos?.[0] ?? textoDe(linhas.find((i) => i.role === 'user')?.content);
+      const primeira = linhas[0].registro?.pedidos?.[0] ?? textoDe(linhas.find((i) => i.role === 'user' && !ehDeHook(i))?.content);
       return [{ id: f.slice(0, -6), titulo: primeira.replace(/\s+/g, ' ').slice(0, 70) }];
     });
   }
@@ -170,6 +173,7 @@ export class Sessao {
     this.fioEscolha?.fecha();
     this.programa?.abort();
     this.processos.para();
+    this.hooks?.fecha();
     this.#dispensa();
     if (this.pai) return;
     try { this.fotos.apaga(); } catch { /* foto ainda em andamento; limpaVelhos cuida depois */ }
@@ -368,6 +372,7 @@ export class Sessao {
   async compacta(opcoes, foco, escolhidas = []) {
     const ficam = guardadas(this.historico, escolhidas);
     if (ficam.length && escolhidas.reduce((s, p) => s + p.tokens, 0) > this.tetoDasPecas(opcoes)) throw new Error(tr`O que você escolheu manter não deixa espaço para trabalhar. Nada foi compactado: escolha menos.`);
+    const dosHooks = await this.hooks?.compacta(opcoes, foco);
     const antes = this.contexto;
     this.registro.vezes++;
     const transcricao = path.join(SESSOES, `${this.id}.antes-${this.registro.vezes}.md`);
@@ -378,7 +383,7 @@ export class Sessao {
     const fora = deLa(opcoes.modelo.slug);
     try {
       const mudo = { ...opcoes, soTexto: fora, ui: { ...opcoes.ui, texto() {}, raciocinio() {}, mensagem() {}, rascunha() {}, rascunho() {} } };
-      const extra = [...(foco ? [aviso(`When you summarize the conversation, keep every detail about: ${foco}`)] : []), fora ? aviso(RESUMIR) : { type: 'compaction_trigger' }];
+      const extra = [...(foco ? [aviso(`When you summarize the conversation, keep every detail about: ${foco}`)] : []), ...(dosHooks ? [dosHooks] : []), fora ? aviso(RESUMIR) : { type: 'compaction_trigger' }];
       const { itens } = await this.#insiste(mudo, extra);
       if (fora) escrito = textoDe(itens.findLast((i) => i.type === 'message')?.content).trim();
       else resumo = itens.find((i) => i.type === 'compaction');
@@ -396,6 +401,7 @@ export class Sessao {
     this.prepara(opcoes.modelo);
     this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '') + (this.processos.rodando.length ? `\n\n## Background commands\n${this.processos.resumo()}` : '')));
     this.guarda(...ficam);
+    if (this.hooks) { await this.hooks.recomeca(opcoes); this.guarda(...this.hooks.abertura); }
     this.aposCompactar = this.historico.length;
     this.piso = this.contexto;
     return { antes, depois: this.contexto, transcricao };
@@ -415,8 +421,19 @@ export class Sessao {
     // Sem nada novo desde a última compactação, compactar de novo giraria em falso.
     if (this.contexto < limite || this.historico.length <= (this.aposCompactar ?? 0)) return;
     opcoes.ui.aviso(tr`contexto quase cheio: compactando a conversa`);
-    const r = await this.compacta(opcoes);
-    opcoes.ui.compactou?.(r);
+    await this.#compactaSePuder(opcoes);
+  }
+
+  /** Um hook da pessoa pode barrar. Aí o trabalho segue como está, e só volto a tentar quando a conversa crescer mais. */
+  async #compactaSePuder(opcoes, foco) {
+    try {
+      const feita = await this.compacta(opcoes, foco); // fora do ?.(): dentro dele, sem `compactou`, nem rodaria
+      opcoes.ui.compactou?.(feita);
+    } catch (e) {
+      if (!e.hook) throw e;
+      this.piso = this.contexto;
+      opcoes.ui.aviso(e.message);
+    }
   }
 
   // ---------- ferramentas ----------
@@ -445,7 +462,8 @@ export class Sessao {
     const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || (this.extras.skills ?? []).some((s) => dentro(p, s.pasta));
     const fora = caminhos.some((p) => !dentro(p) && !(f.le && nosso(path.resolve(p))));
     // Perigo pergunta sempre, mesmo no modo automático e mesmo depois de um "sempre".
-    const perigo = Boolean(f.perigo?.(args) || (f.edita && fora));
+    // A nossa pasta também, mesmo com o projeto sendo a pasta pessoal: é nela que ficam os hooks, que rodam sozinhos.
+    const perigo = Boolean(f.perigo?.(args) || (f.edita && (fora || caminhos.some((p) => dentro(path.resolve(p), PASTA)))));
     const soOlha = Boolean(f.interna || f.olha?.(args));
     const muda = NO_SHELL.includes(chamada.name) ? !soLe(args.command) : !(f.le || soOlha);
     return { f, bruto, args, caminhos, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: NO_SHELL.includes(chamada.name) ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
@@ -553,36 +571,45 @@ export class Sessao {
   /** Confere, pergunta se for o caso, e faz. É o mesmo caminho para a chamada direta e para a que vem de um programa. */
   async #faz(chamada, opcoes) {
     const { ui, auto, sinal, vigia, mcp, programa } = opcoes;
-    let a;
+    let a, hook;
     const conclui = (saida, falhou) => {
       if (a?.f !== FERRAMENTAS.shell || !emSegundoPlano(saida)) ui.resultado(falhou ? 'erro' : chamada.name, a?.rodape ? saida + a.rodape : saida, chamada); // o que segue rodando conta à tela quando acabar
-      return { a, saida, falhou, avisos: vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou, Boolean(programa)) };
+      return { a, saida, falhou, avisos: vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou, Boolean(programa)) + (a?.ditos ?? '') + junta(hook?.dito) };
     };
+    /** O que um hook diz ao modelo vai junto do resultado; dentro de um programa, junto do resultado dele, porque o da chamada é dado do programa. */
+    const junta = (dito = '') => { if (!programa) return dito; programa.ditos = ((programa.ditos ?? '') + dito).slice(0, 10_000); return ''; };
     try {
-      a = this.#analisa(chamada, mcp);
-      this.#barra(a, chamada.name, opcoes.planejando);
-      // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
-      if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
+      const confere = () => {
+        a = this.#analisa(chamada, mcp);
+        this.#barra(a, chamada.name, opcoes.planejando);
+        // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
+        if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
+      };
+      confere();
+      hook = this.hooks?.tem('PreToolUse') ? await this.hooks.antes(a, chamada, opcoes) : null;
+      if (hook?.nega) { ui.ferramenta(a.f.mostra(a.args), false, chamada, a.args); throw new Error(hook.nega); }
+      if (hook?.nova) { chamada = hook.nova; confere(); } // trocada pelo hook, ela passa por tudo de novo
       // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
       const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(NO_SHELL.includes(chamada.name) && catastrofe(a.args.command));
-      const pede = () => Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave))));
+      const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
       let perguntar = pede();
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
-      const decisao = NO_SHELL.includes(chamada.name) && !a.perigo && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
+      const decisao = NO_SHELL.includes(chamada.name) && hook?.pergunta === undefined && !a.perigo && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
       if (!daTela && (perguntar || !this.tela?.daBarra)) await this.tela?.volta();
       ui.ferramenta(a.f.mostra(a.args), perguntar, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
+      if (hook?.pergunta !== undefined) { ui.aviso(tr`um hook seu pede que você confirme: ${hook.pergunta}`); ui.pedidoDeHook?.(chamada); }
       if (perguntar) {
-        const r = await this.#pergunta(opcoes, a.perigo, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
+        const r = await this.#pergunta(opcoes, a.perigo || hook?.pergunta !== undefined, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
           () => pede() || (Boolean(decisao?.barra) && !semPermissoes()));
         if (r === 'sempre' && !a.perigo) this.liberadas.add(a.chave);
         else if (r !== 'sim' && r !== 'sempre') {
           vigia.negou = true;
           if (programa) programa.negou = true;
-          return { a, falhou: true, saida: r ? `${NEGADO} They said: ${r}` : NEGADO };
+          return { a, falhou: true, saida: `${r ? `${NEGADO} They said: ${r}` : NEGADO}${hook?.pergunta === undefined ? '' : ` (One of the user's hooks asked for this confirmation: ${hook.pergunta})`}` };
         }
       }
       sinal.throwIfAborted();
@@ -594,9 +621,12 @@ export class Sessao {
       const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${a.f.mostra(a.args)}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
       const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.args.to] : a.caminhos : [];
       for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
+      const inicio = Date.now();
       const saida = await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
       if (editados.length) editou(editados);
-      return conclui(saida);
+      const r = conclui(saida);
+      if (this.hooks?.tem('PostToolUse')) r.avisos += junta(await this.hooks.depois(a, chamada, saida, opcoes, Date.now() - inicio).catch((e) => { ui.aviso(e.message); return ''; })); // a ação já aconteceu: daqui não sai erro dela
+      return r;
     } catch (e) {
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
     }
@@ -675,6 +705,7 @@ export class Sessao {
     } finally {
       clearTimeout(relogio);
       this.programa = undefined;
+      a.ditos = programa.ditos;
       a.rodape = rodape({ chamadas, falhas, naoFeitas: r?.naoFeitas, negado, mudados: nota.mudados });
     }
     sinal.throwIfAborted();
@@ -930,13 +961,19 @@ export class Sessao {
     const { modelo, esforco, planejando, planejar } = opcoes;
     const { objetivo } = opcoes;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
+    let ditos;
+    if (this.hooks) {
+      opcoes.ui = this.hooks.vigia(opcoes);
+      try { ({ ditos } = await this.hooks.abre(textoDe(pedido), opcoes)); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // recusado ou interrompido: nada foi enviado
+    }
     await this.#escolhe(pedido, opcoes);
-    const recado = (content) => {
+    const recado = (content, dito) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
-      this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto));
+      this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto), ...(dito ? [dito] : []));
     };
     this.#situa(opcoes);
-    recado(pedido);
+    if (this.hooks) this.guarda(...this.hooks.abertura);
+    recado(pedido, ditos);
     this.#contaTarefas();
     this.registro.tarefa = this.registro.pedidos.length - 1; // na compactação, é a este pedido que ele volta, e não ao último recado
     if (opcoes.time) { this.liberadas.add('spawn_agents'); this.guarda(aviso(LIDER)); }
@@ -973,8 +1010,7 @@ export class Sessao {
         if (opcoes.compactaAntes && !vencido) { // escolhido no fim do plano: a investigação sai, o plano aprovado fica
           opcoes.compactaAntes = false;
           opcoes.ui.aviso(tr`compactando a conversa antes de implementar`);
-          const feita = await this.compacta(opcoes, 'what you learned that is needed to implement the approved plan: files, lines, names and exact values');
-          opcoes.ui.compactou?.(feita);
+          await this.#compactaSePuder(opcoes, 'what you learned that is needed to implement the approved plan: files, lines, names and exact values');
           this.guarda(aviso('The user approved the plan in the record and asked to implement it with a clean context. Nothing of it is done yet. Implement all of it now, then check the result.'));
         }
         await this.#cabe(opcoes);
@@ -1006,6 +1042,7 @@ export class Sessao {
           await this.#executa(aMao ? chamadas.filter((c) => !aMao.grupo.includes(c)) : chamadas, opcoes);
           if (turno.listaEm === turno.passo && turno.plano) this.registro.plano = structuredClone(turno.plano); // com o que o time já terminou
           opcoes.sinal.throwIfAborted();
+          if (this.hooks?.parou) throw new Error(tr`Um hook seu encerrou o pedido: ${this.hooks.parou}`);
           if (vigia.travado) {
             if (!objetivo || travou) throw new Error(tr`O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.`);
             travou = true; // no objetivo, uma chance de largar o item que emperrou e seguir com os outros
@@ -1016,8 +1053,13 @@ export class Sessao {
           const volta = lembrete(++passos, { tarefa: objetivo?.texto ?? turno.pedido, plano: turno.plano, notas: this.registro.notas, ms: Date.now() - inicio });
           if (volta) this.guarda(aviso(volta));
         }
-        const recados = opcoes.recados?.() ?? []; // o que você escreveu enquanto ele trabalhava
-        recados.forEach(recado);
+        const recados = []; // o que você escreveu enquanto ele trabalhava
+        for (const r of opcoes.recados?.() ?? []) {
+          const { recusa, ditos: dele } = await this.hooks?.pedido(textoDe(r), opcoes) ?? {};
+          if (recusa !== undefined) { opcoes.ui.aviso(tr`Um hook seu recusou este recado, que não foi enviado: ${recusa}`); continue; }
+          recados.push(r);
+          recado(r, dele);
+        }
         vigia.falou ||= recados.length > 0 && !this.agente; // num subagente, quem manda recado é o líder
         const mudouLista = this.#contaTarefas();
         const acabaram = this.processos.novidades();
@@ -1042,6 +1084,8 @@ export class Sessao {
           this.guarda(aviso(falta));
           continue;
         }
+        const volta = await this.hooks?.fim(opcoes, { passos, resposta: this.#ultimaResposta, vencido: Boolean(vencido) });
+        if (volta) { this.guarda(volta); continue; }
         turno.prova = await this.#prova(turno, vigia);
         if (soFaltaEste(turno.plano)) {
           // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
@@ -1079,6 +1123,7 @@ export class Sessao {
       if (objetivo && turno.veredito && turno.veredito.estado !== 'orcamento') this.guarda(aviso(FECHA_OBJETIVO));
       if (turno.antes) turno.depois = await this.fotos.tira().catch(() => null);
       this.turnos.push(turno);
+      this.hooks?.espera(opcoes);
     }
   }
 
