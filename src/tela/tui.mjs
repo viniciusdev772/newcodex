@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Sessao } from '../agente/agente.mjs';
 import { textoDe, transcreve } from '../agente/compacta.mjs';
 import { JUIZ, juizDe } from '../agente/decide.mjs';
+import { comecou, leve } from '../agente/escolha.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { listaDe, notavel } from '../agente/comentarios.mjs';
 import { escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
@@ -76,10 +77,10 @@ export class Tui {
 
   /**
    * `limite` é o contexto escolhido em /context. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
-   * `planejar` é { modelo, esforco } do modo plano; `extras` é { skills, memoria }.
+   * `planejar` é { modelo, esforco } do modo plano; `escolher`, { modelo, esforco }, o que está em automático; `extras` é { skills, memoria }.
    */
-  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false, orcamento = null }) {
-    Object.assign(this, { orcamento, sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
+  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false, orcamento = null, escolher = {} }) {
+    Object.assign(this, { orcamento, escolher, base: modelo, sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
     tema(cores === 'claro');
     this.tela = new Tela();
     this.decodificador = new Decodificador();
@@ -135,6 +136,9 @@ export class Tui {
 
   troca(sessao) {
     this.esqueceProposta();
+    // No automático, cada conversa parte do modelo que você tinha, e a retomada segue com o que foi escolhido nela.
+    if (this.escolher.modelo) this.modelo = this.lista.find((m) => m.slug === sessao.modeloAuto) ?? this.base;
+    if (this.escolher.esforco) this.esforco = undefined;
     this.sessao?.fecha();
     Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
     sessao.fotos.tira().catch(() => {}); // a primeira foto é a demorada: adianta enquanto você digita
@@ -298,6 +302,7 @@ export class Tui {
         aprovaPlano: (sinal, plano) => this.naVez(sinal, () => this.perguntaPlano(sinal, plano)),
         perguntaUsuario: (sinal, q, onde, chamada) => this.naVez(sinal, () => this.perguntaUsuario(sinal, q, onde, chamada)),
         passouDoTeto: (sinal, onde) => this.naVez(sinal, () => this.perguntaTeto(sinal, onde)),
+        escolheu: (x) => this.escolheu(x),
         time: (equipe) => { this.equipe = equipe; this.pede(); },
         agente: (agente, pedido) => {
           const dele = this.conversas.get(agente.nome) ?? { agente, blocos: [], fase: '' };
@@ -310,6 +315,15 @@ export class Tui {
   }
 
   ui = this.uiDe(this);
+
+  /** /effort auto e /model auto decidiram. O que você fixou enquanto isso continua como você quis, a partir do próximo pedido. */
+  escolheu({ modelo, esforco }) {
+    const nome = () => `${this.modelo.slug} ${this.esforco ?? this.modelo.padrao ?? ''}`.trim();
+    const antes = nome();
+    Object.assign(this, this.escolher.modelo && { modelo }, this.escolher.esforco && { esforco });
+    if (nome() !== antes) this.poe('info', tr`Automático: ${nome()}`);
+    this.pede();
+  }
 
   /** Uma pergunta por vez: vários agentes podem querer aprovação ao mesmo tempo. */
   async naVez(sinal, fn) {
@@ -349,7 +363,7 @@ export class Tui {
   opcoes() {
     return {
       modelo: this.modelo, esforco: this.esforco, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
-      planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, decidir: juizDe(this.decidir), piloto: this.piloto(),
+      planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, escolher: { ...this.escolher, lista: this.lista }, decidir: juizDe(this.decidir), piloto: this.piloto(),
       auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
       aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
       orcamento: () => this.orcamento, sinal: this.controle.signal,
@@ -833,7 +847,7 @@ export class Tui {
   // ---------- comandos ----------
 
   guardaConfig() {
-    this.salva({ modelo: this.modelo.slug, esforco: this.esforco, rapido: this.rapido, limite: this.limite, tema: this.cores, imagens: this.imagens, painel: this.painel, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir,
+    this.salva({ modelo: (this.escolher.modelo ? this.base : this.modelo).slug, esforco: this.escolher.esforco ? undefined : this.esforco, escolher: this.escolher, rapido: this.rapido, limite: this.limite, tema: this.cores, imagens: this.imagens, painel: this.painel, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir,
       planejar: this.planejar && { modelo: this.planejar.modelo.slug, esforco: this.planejar.esforco }, skillsDesligadas: this.desativadas });
   }
 
@@ -862,7 +876,7 @@ export class Tui {
   }
 
   usaDuplo(planejar, fazer) {
-    Object.assign(this, { planejar, ...fazer });
+    Object.assign(this, { planejar, ...fazer, escolher: {} }); // os dois modos ficam como você disse
     this.guardaConfig();
     const nome = (x) => `${x.modelo.slug} ${x.esforco ?? x.modelo.padrao}`;
     this.poe('info', tr`Planejar com ${nome(planejar)}; implementar com ${nome(fazer)}. Shift+Tab liga o modo plano.`);
@@ -1247,16 +1261,29 @@ export class Tui {
         return escolhe(tr`Imagens`, [['auto', tr`automático`, tr`Sixel onde funciona de fato; blocos no resto`], ['blocos', tr`blocos`, tr`texto colorido: aparece em qualquer terminal`], ['sixel', 'Sixel', tr`pixels de verdade; no VS Code precisa ligar terminal.integrated.enableImages`]].map(([valor, rotulo, detalhe]) => ({ rotulo, detalhe, valor })), ['auto', 'blocos', 'sixel'].indexOf(this.imagens), usa);
       }
       case '/model': {
-        const usa = (modelo) => troca({ modelo, esforco: modelo.esforcos.includes(this.esforco) ? this.esforco : undefined });
+        const auto = () => {
+          if (openrouter.deLa(this.modelo.slug)) return this.poe('aviso', tr`O modelo automático é só para os do plano ChatGPT: no OpenRouter são centenas, cada um com um preço.`);
+          if (!this.escolher.modelo) this.base = this.modelo;
+          troca({ escolher: { ...this.escolher, modelo: true } });
+          return this.poe('info', comecou(this.sessao.historico) ? tr`Modelo automático a partir da próxima conversa. Esta continua com ${this.modelo.slug}: trocar no meio perderia o cache e o raciocínio.` : tr`Modelo automático: escolhido pelo primeiro pedido, vale até o fim da conversa. /model com um nome volta a fixar.`);
+        };
+        if (arg === 'auto') return auto();
+        const usa = (modelo) => (modelo ? troca({ modelo, escolher: { ...this.escolher, modelo: false }, esforco: modelo.esforcos.includes(this.esforco) ? this.esforco : undefined }) : auto());
         const exato = this.lista.find((m) => m.slug === arg);
         if (exato) return usa(exato);
         if (arg && !this.lista.some((m) => m.slug.includes(arg.toLowerCase()))) return this.poe('erro', tr`Modelo desconhecido: ${arg}`);
-        return escolhe(tr`Modelo`, modelosDe(), this.lista.findIndex((m) => m.slug === this.modelo.slug), usa, arg);
+        return escolhe(tr`Modelo`, [...modelosDe(), ...(openrouter.deLa(this.modelo.slug) ? [] : [{ rotulo: 'auto', detalhe: tr`escolhido pelo primeiro pedido de cada conversa`, valor: null }])], this.escolher.modelo ? this.lista.length : this.lista.findIndex((m) => m.slug === this.modelo.slug), usa, arg);
       }
       case '/effort': {
         const niveis = this.modelo.esforcos ?? [];
-        if (arg) return niveis.includes(arg) ? troca({ esforco: arg }) : this.poe('erro', tr`Este modelo aceita: ${niveis.join(', ')}`);
-        return escolhe(tr`Esforço de raciocínio`, [{ rotulo: tr`padrão (${this.modelo.padrao})`, detalhe: tr`sugerido para programar com este modelo`, valor: undefined }, ...niveis.map((n) => ({ rotulo: n, valor: n }))], niveis.indexOf(this.esforco) + 1, (esforco) => troca({ esforco }));
+        const usa = (esforco) => {
+          if (esforco !== 'auto') return troca({ esforco, escolher: { ...this.escolher, esforco: false } });
+          troca({ esforco: undefined, escolher: { ...this.escolher, esforco: true } });
+          this.sessao.falhasDaEscolha = 0;
+          return this.poe('info', tr`Esforço automático: antes de cada pedido, o ${leve(this.modelo, this.lista).modelo.slug} escolhe quanto pensar. /effort com um nível volta a fixar.`);
+        };
+        if (arg) return arg === 'auto' || niveis.includes(arg) ? usa(arg) : this.poe('erro', tr`Este modelo aceita: ${niveis.join(', ')}`);
+        return escolhe(tr`Esforço de raciocínio`, [{ rotulo: tr`padrão (${this.modelo.padrao})`, detalhe: tr`sugerido para programar com este modelo`, valor: undefined }, ...niveis.map((n) => ({ rotulo: n, valor: n })), { rotulo: 'auto', detalhe: tr`escolhido a cada pedido, conforme a dificuldade`, valor: 'auto' }], this.escolher.esforco ? niveis.length + 1 : niveis.indexOf(this.esforco) + 1, usa);
       }
       case '/budget': {
         if (arg) return this.usaOrcamento(leOrcamento(arg));
@@ -1803,9 +1830,11 @@ export class Tui {
   }
 
   #rodape(L) {
-    const { modelo, esforco } = this.planejando && this.planejar ? this.planejar : this; // quem responde agora
+    const duplo = this.planejando && this.planejar;
+    const { modelo, esforco } = duplo || this; // quem responde agora
+    const auto = !duplo && (this.escolher.modelo || this.escolher.esforco) ? [[' (auto)', COR.fraco]] : [];
     const rapido = this.rapido && modelo.rapido ? [[tr` rápido`, COR.aviso]] : [];
-    const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...rapido], [[openrouter.deLa(modelo.slug) ? `OpenRouter ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : tr`plano ChatGPT`, COR.fraco]]];
+    const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...auto, ...rapido], [[openrouter.deLa(modelo.slug) ? `OpenRouter ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : tr`plano ChatGPT`, COR.fraco]]];
     const limite = this.limite ?? this.modelo.contexto;
     const { contexto = 0, gasto } = this.sessao;
     if (contexto && limite) {
