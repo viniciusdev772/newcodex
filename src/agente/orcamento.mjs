@@ -60,6 +60,12 @@ export class Conta {
     return Boolean(l) && usado(menos(this.gasto, this.desde), l.tipo) >= l.valor;
   }
 
+  /** Falta pouco para o limite: já foi 85% dele. */
+  get perto() {
+    const l = this.encerrou ? null : this.#vale;
+    return Boolean(l) && usado(menos(this.gasto, this.desde), l.tipo) >= l.valor * 0.85;
+  }
+
   /** Mais um tanto igual, contado de agora: o que passou do limite não come o próximo. */
   renova() { this.desde = { ...this.gasto }; }
   libera() { this.#livre = this.limite(); }

@@ -106,7 +106,8 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/auto`, `/bypass` | pergunta menos, ou [não pergunta nada](#segurança) |
 | `/copy`, `/export` | copia a última resposta; salva a conversa em Markdown |
 | `/status` | contexto, cache, consumo e servidores |
-| `/language`, `/theme`, `/panel`, `/suggestions` | a tela |
+| `/account` | [várias contas](#várias-contas), como pessoal e trabalho |
+| `/language`, `/theme`, `/panel`, `/suggestions`, `/timestamps`, `/buddy` | a tela; o `/buddy` é um companheiro opcional ao lado da caixa, que reage a testes e perguntas, sem modelo no meio |
 | `/help`, `/exit` | todas as teclas; fecha |
 
 Uma skill se chama com `/nome` ou `$nome`. Se o nome dela também for de um comando, como `review` ou `plan`, use `$nome`.
@@ -205,6 +206,12 @@ O agente também usa programas que precisam de um terminal: `npm init`, `git reb
 ## Várias pastas
 
 `/add-dir ../api`, ou `--add-dir ../api`, põe outra pasta ou repositório na conversa: mesmas permissões, busca, `@`, `AGENTS.md`, `/diff` e `/undo`. Os comandos continuam começando na pasta do projeto, e as skills, hooks e servidores MCP da outra pasta não são carregados. `/timestamps on` mostra a hora de cada mensagem.
+
+## Várias contas
+
+`newcodex login --account work` acrescenta uma conta, e `/account` lista e troca. `/account use work here` faz uma pasta abrir sempre com aquela, e `--account work` vale para uma execução. Cada conta tem o próprio login, as próprias conversas e a própria chave do OpenRouter; memória, skills aprendidas e logins de MCP são de todas.
+
+Trocar começa uma conversa nova, porque o raciocínio guardado do modelo é da outra conta, e `/resume` reabre a antiga com a conta dela. Remover uma conta fecha o acesso às conversas dela. O NewCodex nunca troca sozinho: os termos da OpenAI proíbem contornar limites de uso.
 
 ## Gasto
 
@@ -466,6 +473,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | modo plano e perguntas, lista de tarefas, time de subagentes |
 | `prompts.mjs`, `sugere.mjs` | system prompt por modelo e sugestão do próximo pedido |
 | **`provedores/`** | **de onde vêm os modelos** |
+| `contas.mjs` | as contas guardadas e qual delas uma pasta usa |
 | `auth.mjs`, `rede.mjs` | ChatGPT: login e token; Responses API por WebSocket ou HTTP, e catálogo |
 | `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
 | **`ferramentas/`** | **o que o modelo pode usar** |
@@ -495,6 +503,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`tela/`** | **o terminal** |
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba; os menus da fila e da agenda |
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
+| `contas-tela.mjs`, `bichinho.mjs` | os menus do `/account`; o `/buddy` |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 

@@ -28,7 +28,7 @@ import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
 import { Lsp } from '../lsp/lsp.mjs';
-import { PASTA } from '../provedores/auth.mjs';
+import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
@@ -102,7 +102,7 @@ const INTERROMPIDO = 'Interrupted by the user before finishing.';
 const notaDeSegredo = ({ usa = [], novos = [] }) => (novos.length ? `\n${novos.map((n) => tr`! grava o valor real de ${n.nome} em ${n.path}, que hoje não o tem`).join('\n')}`
   : usa.length ? `\n${tr`* usa o valor real de ${usa.join(', ')}; o modelo só vê o nome`}` : '');
 /** Eventos de uma resposta, da OpenAI ou do OpenRouter, conforme o modelo. */
-const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (deLa(modelo.slug) ? pede(corpo, [...historico, ...extra], sinal, modelo) : fio.pede(corpo, historico, extra, sinal));
+const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (deLa(modelo.slug) ? pede(corpo, [...historico, ...extra], sinal, modelo, fio.conta) : fio.pede(corpo, historico, extra, sinal));
 
 export class Sessao {
   /**
@@ -131,7 +131,8 @@ export class Sessao {
     this.vistos = new Vistos(agente?.copia ? pai?.vistos : undefined); // com a conversa copiada, ele viu o que o líder viu
     if (!agente) this.revisao = new Revisao(this); // o que você viu e recusou no /diff
     this.lsp = pai?.lsp ?? new Lsp(extras.lsp); // servidores de linguagem: nenhum liga até alguém pedir
-    this.fio = new Fio();
+    this.conta = pai?.conta ?? contaEmUso(); // o raciocínio cifrado e o cache do servidor são dela
+    this.fio = new Fio(this.conta);
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
     this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter cobra por uso
     this.juiz = pai?.juiz ?? { falhas: 0 }; // o modelo de decisão
@@ -172,7 +173,7 @@ export class Sessao {
       const linhas = leLinhas(path.join(SESSOES, f));
       if (linhas[0]?.cwd !== process.cwd()) return [];
       const primeira = linhas[0].registro?.pedidos?.[0] ?? textoDe(linhas.find((i) => i.role === 'user' && !ehDeHook(i))?.content);
-      return [{ id: f.slice(0, -6), titulo: primeira.replace(/\s+/g, ' ').slice(0, 70) }];
+      return [{ id: f.slice(0, -6), titulo: primeira.replace(/\s+/g, ' ').slice(0, 70), conta: linhas[0].conta ?? PRINCIPAL }];
     });
   }
 
@@ -234,7 +235,7 @@ export class Sessao {
     this.tela?.fecha();
     this.fioPiloto?.fecha();
     this.tela = tela;
-    this.fioPiloto = tela && new Fio();
+    this.fioPiloto = tela && new Fio(this.conta);
     this.fioPiloto?.adianta(); // quando você pedir, ela já está aberta
     for (const n of Object.keys(FERRAMENTAS_TELA)) { this.liberadas.delete(n); if (tela?.solta) this.liberadas.add(n); }
   }
@@ -269,7 +270,7 @@ export class Sessao {
   #regrava() {
     fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
     const tmp = `${this.arquivo}.tmp`;
-    fs.writeFileSync(tmp, [{ cwd: process.cwd(), registro: this.registroBase, modelo: this.modeloAuto, ...(this.pastas.length && { pastas: this.pastas }) }, ...this.historico].map((i) => `${JSON.stringify(i)}\n`).join(''), { mode: 0o600 });
+    fs.writeFileSync(tmp, [{ cwd: process.cwd(), registro: this.registroBase, modelo: this.modeloAuto, conta: this.conta.id, ...(this.pastas.length && { pastas: this.pastas }) }, ...this.historico].map((i) => `${JSON.stringify(i)}\n`).join(''), { mode: 0o600 });
     fs.renameSync(tmp, this.arquivo);
   }
 
@@ -1070,7 +1071,7 @@ export class Sessao {
   get #ultimaResposta() { return textoDe(this.historico.findLast((i) => i.type === 'message' && i.role === 'assistant')?.content); }
 
   /** Uma pergunta curta fora da conversa. Conexão própria: na principal, ela tomaria o lugar da última resposta que o servidor guarda. `usou` recebe o consumo. */
-  async #aParte(modelo, instrucoes, conteudo, sinal, esforco = 'low', fio = (this.fioLeve ??= new Fio()), usou = () => {}) {
+  async #aParte(modelo, instrucoes, conteudo, sinal, esforco = 'low', fio = (this.fioLeve ??= new Fio(this.conta)), usou = () => {}) {
     let texto = '';
     const corpo = { model: modelo.slug, ...(modelo.esforcos?.includes(esforco) && { reasoning: { effort: esforco } }), store: false };
     for await (const e of conversaCom(fio, modelo, corpo, [aviso(instrucoes), { type: 'message', role: 'user', content: conteudo }], [], sinal)) {
@@ -1104,7 +1105,7 @@ export class Sessao {
       try {
         // A corrida garante o prazo: abrir a conexão e renovar o login não param com o sinal.
         r = leResposta(await Promise.race([
-          this.#aParte(quem.modelo, instrucao(possiveis, { escolher }), entrada, para, quem.esforco, this.fioEscolha ??= new Fio()),
+          this.#aParte(quem.modelo, instrucao(possiveis, { escolher }), entrada, para, quem.esforco, this.fioEscolha ??= new Fio(this.conta)),
           new Promise((_, nao) => { if (para.aborted) nao(para.reason); para.addEventListener('abort', () => nao(para.reason), { once: true }); }),
         ]), possiveis);
       } catch { /* sem rede, sem cota, demorou ou Esc */ } finally { clearTimeout(relogio); }
@@ -1153,7 +1154,7 @@ export class Sessao {
     const achados = sinais(itens, [...new Set(usadas)]);
     if (foco === undefined && !achados.length) return null;
     const conhecidas = skills.filter((s) => s.origem === 'aprendida').map((s) => ({ ...s, texto: usadas.includes(s.nome) && aprendidas.le(s.nome) }));
-    const fio = new Fio();
+    const fio = new Fio(this.conta);
     try {
       const texto = await this.#aParte(modelo, APRENDER, materia({ itens, achados, foco, conhecidas, memorias: lembrancas?.lista(), regras: regrasDoProjeto() }), AbortSignal.any([sinal, AbortSignal.timeout(120_000)].filter(Boolean)), 'medium', fio);
       const provas = provasDe(this.historico);

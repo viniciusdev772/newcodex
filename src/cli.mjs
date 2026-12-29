@@ -27,7 +27,8 @@ import { Hooks } from './hooks/hooks.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp/mcp-config.mjs';
 import { abreNavegador, autorizador } from './mcp/mcp-login.mjs';
 import { conecta } from './mcp/mcp.mjs';
-import { PASTA, conta, gravaJson, leJson, login, logout } from './provedores/auth.mjs';
+import { PASTA, conta, gravaJson, leJson, login, logout, usaConta } from './provedores/auth.mjs';
+import { entra as entraNaConta, qual } from './provedores/contas.mjs';
 import * as openrouter from './provedores/openrouter.mjs';
 import { modelos } from './provedores/rede.mjs';
 import { rodape } from './tela/blocos.mjs';
@@ -44,7 +45,8 @@ const AJUDA = () => [
   tr`  newcodex setup               abre de novo as boas-vindas: idioma e conta`,
   tr`  newcodex mcp                 servidores MCP: list, add, remove, login, logout, import`,
   tr`  newcodex bench               compara modelos e esforços no seu projeto; bench --help explica`,
-  tr`  newcodex login [--new]       entra com o ChatGPT (--new: outra conta)`,
+  tr`  newcodex login [--new]       entra com o ChatGPT (--new: outra conta no lugar desta)`,
+  tr`  newcodex login --account <nome>  guarda mais uma conta sua, como a do trabalho`,
   tr`  newcodex logout              sai da conta`,
   tr`  newcodex openrouter          gasto da chave; login [--code] conecta (--code: sem navegador aqui), logout sai`,
   '',
@@ -60,6 +62,7 @@ const AJUDA = () => [
   tr`      --budget <valor>  limite por pedido: 200k (tokens), 2usd ou off`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
   tr`      --add-dir <pasta> outra pasta ou repositório que faz parte da conversa; pode repetir`,
+  tr`      --account <nome>  usa esta conta sua só nesta execução`,
   tr`  -l, --lang <idioma>   idioma da tela nesta execução: en, pt ou es`,
   tr`  -v, --version         mostra a versão`,
 ].join('\n');
@@ -71,7 +74,7 @@ const { values: op, positionals } = parseArgs({
   args: cru[0] === 'mcp' ? ['mcp'] : cru,
   allowPositionals: true,
   options: {
-    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(), advisor: texto(), 'add-dir': { type: 'string', multiple: true },
+    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(), advisor: texto(), account: texto(), 'add-dir': { type: 'string', multiple: true },
     ...(cru[0] === 'bench' && OPCOES_BENCH),
     task: texto(), // só para o /schedule --os: a tarefa que o agendador do sistema chamou
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
@@ -211,7 +214,7 @@ async function escolheModelo(avisa) {
     conselheiro, destinos: config.destinos,
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {} },
-    orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, horas: config.horas, sugerir: config.sugerir,
+    orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, horas: config.horas, bichinho: config.bichinho, sugerir: config.sugerir,
   };
 }
 
@@ -316,6 +319,7 @@ async function principal() {
   if (cmd === 'exec' && op.task) {
     limpaVelhos();
     return executa(op.task, (t) => {
+      usaConta(qual({ pedida: op.account })); // a da pasta da tarefa, onde já estamos
       Object.assign(op, { auto: t.auto, bypass: false, budget: t.orcamento ?? 'off', goal: Boolean(t.objetivo) });
       return exec(`${t.objetivo?.ms ? `${t.objetivo.ms / 60_000}min ` : ''}${t.texto}`);
     });
@@ -326,6 +330,14 @@ async function principal() {
     try { const longo = fs.realpathSync.native(process.cwd()); if (!longo.startsWith('\\\\')) process.chdir(longo); } catch { /* fica o nome que veio */ }
   }
   limpaVelhos();
+  if (cmd === 'login' && op.account !== undefined) {
+    const { email, nova, repetida } = await entraNaConta(op.account, { nova: op.new });
+    console.log(tr`Conta "${op.account}" conectada como ${email}. Uso do plano: https://chatgpt.com/settings/usage`);
+    if (repetida) console.log(tr`É o mesmo e-mail da conta "${repetida}". Se queria outra, saia do ChatGPT no navegador e rode "newcodex login --new --account ${op.account}".`);
+    if (nova) console.log(tr`Para usar: "newcodex --account ${op.account}" uma vez, ou, dentro do NewCodex, /account use ${op.account} here para esta pasta abrir sempre com ela.`);
+    return;
+  }
+  usaConta(qual({ pedida: op.account }));
   if (cmd === 'login') return console.log(tr`Conectado como ${await login({ nova: op.new })}. Uso do plano: https://chatgpt.com/settings/usage`);
   if (cmd === 'logout') {
     return console.log(await logout() ? tr`Você saiu da conta.`

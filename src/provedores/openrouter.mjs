@@ -7,31 +7,32 @@ import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, limpa } from '../ferramentas/ferramentas.mjs';
 import { abreNavegador, escuta, retorno } from '../mcp/mcp-login.mjs';
 import { VERSAO } from '../versao.mjs';
-import { PASTA, gravaJson, leJson } from './auth.mjs';
+import { arquivoDe, contaEmUso, gravaJson, leJson } from './auth.mjs';
 import { eventos } from './rede.mjs';
 import { local, tr } from '../idioma.mjs';
 
 const SITE = 'https://openrouter.ai';
 const API = `${SITE}/api/v1`;
 // ponytail: arquivo só do usuário, como o login do ChatGPT; cofre do sistema (DPAPI, Keychain) se os dois mudarem juntos.
-const ARQUIVO = path.join(PASTA, 'openrouter.json');
+// Cada conta da pessoa tem a sua chave: a do trabalho não paga o que é pessoal.
+const arquivo = (conta = contaEmUso()) => arquivoDe(conta.id, 'openrouter');
 const CREDITOS = `${SITE}/settings/credits`;
 const PASSAGEIROS = ['rate_limit_exceeded', 'provider_overloaded', 'provider_unavailable', 'timeout', 'server'];
 
 /** Todo modelo de lá é "autor/modelo"; os do ChatGPT nunca têm barra. */
 export const deLa = (slug) => Boolean(slug?.includes('/'));
-export const chave = () => leJson(ARQUIVO).key;
+export const chave = (conta) => leJson(arquivo(conta)).key;
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 /** Páginas da sua chave no site. O endereço leva o hash dela, nunca a chave. */
 export const paginas = () => ({ ajustes: `${SITE}/keys/${sha(chave())}`, registros: `${SITE}/logs?api_key_hash=${sha(chave())}` });
 
 // ---------- chamadas e erros ----------
 
-export function erroDeLa({ error, error_type } = {}, status = Number(error?.code) || undefined, cabecalhos = new Headers()) {
+export function erroDeLa({ error, error_type } = {}, status = Number(error?.code) || undefined, cabecalhos = new Headers(), key = chave()) {
   const meta = error?.metadata ?? {};
   const tipo = error_type ?? meta.error_type;
   const bruto = [error?.message ?? tr`erro desconhecido`, meta.provider_name && `[${meta.provider_name}]`, typeof meta.raw === 'string' && meta.raw.slice(0, 300)].filter(Boolean).join(' ');
-  const texto = limpa(bruto).replaceAll(chave() || '\0', '***').slice(0, 600);
+  const texto = limpa(bruto).replaceAll(key || '\0', '***').slice(0, 600);
   const erro = (msg, extra) => Object.assign(new Error(msg), { status, code: tipo, ...extra });
   const falta = Number(cabecalhos.get('retry-after')) * 1000 || Math.max(0, Number(cabecalhos.get('x-ratelimit-reset')) - Date.now()) || 0;
   if (status === 401 || tipo === 'authentication') return erro(tr`O OpenRouter recusou a sua chave: ela foi revogada ou venceu. Conecte de novo com /openrouter ou "newcodex openrouter login".`);
@@ -50,8 +51,8 @@ export function erroDeLa({ error, error_type } = {}, status = Number(error?.code
   return erro(`OpenRouter: ${[status && `HTTP ${status}`, texto].filter(Boolean).join(' ')}`, { temporario, espera: falta });
 }
 
-export async function chama(caminho, { corpo, sinal } = {}) {
-  const key = chave();
+export async function chama(caminho, { corpo, sinal, conta } = {}) {
+  const key = chave(conta);
   if (!key) throw new Error(tr`O OpenRouter não está conectado. Use /openrouter ou rode "newcodex openrouter login".`);
   const r = await fetch(API + caminho, {
     method: corpo ? 'POST' : 'GET', signal: sinal, redirect: 'error', // redirecionamento levaria a chave junto
@@ -59,7 +60,7 @@ export async function chama(caminho, { corpo, sinal } = {}) {
     ...(corpo && { body: JSON.stringify(cofre.paraFora(corpo)) }),
   });
   if (r.ok) return r;
-  throw erroDeLa(await r.json().catch(() => ({})), r.status, r.headers);
+  throw erroDeLa(await r.json().catch(() => ({})), r.status, r.headers, key);
 }
 
 // ---------- login ----------
@@ -95,13 +96,13 @@ export async function entra({ sinal, avisa = () => {}, abre = abreNavegador, ped
   const dados = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(tr`O OpenRouter não aceitou o código (${limpa(dados.error?.message ?? r.status).slice(0, 200)}). Ele vale 10 minutos e uma vez só; tente de novo.`);
   if (!/^[\x21-\x7e]+$/.test(dados.key ?? '')) throw new Error(tr`O OpenRouter respondeu sem uma chave válida.`);
-  gravaJson(ARQUIVO, { key: dados.key });
+  gravaJson(arquivo(), { key: dados.key });
 }
 
 /** Esquece a chave aqui. Revogar de verdade só no site: a API não deixa a chave apagar a si mesma. */
 export function sai() {
   const { ajustes } = paginas();
-  gravaJson(ARQUIVO, {});
+  gravaJson(arquivo(), {});
   return ajustes;
 }
 
@@ -115,7 +116,7 @@ export const resumoDoGasto = (k) => [tr`Esta chave gastou ${dolar(k.usage_daily 
 
 // ---------- catálogo ----------
 
-const lista = async (filtro) => (await (await chama(`/models?${filtro}`, { sinal: AbortSignal.timeout(20_000) })).json()).data;
+const lista = async (filtro, conta) => (await (await chama(`/models?${filtro}`, { conta, sinal: AbortSignal.timeout(20_000) })).json()).data;
 const milhao = (p) => (Number(p) * 1e6).toLocaleString(local(), { maximumFractionDigits: 3 });
 
 export function precoDe({ prompt, completion, request } = {}) {
@@ -125,9 +126,9 @@ export function precoDe({ prompt, completion, request } = {}) {
 }
 
 /** Modelos que aceitam ferramentas, do mais usado para o menos. Vazio sem login. */
-export async function modelosDeLa() {
-  if (!chave()) return [];
-  return (await lista('supported_parameters=tools&sort=most-popular')).filter((m) => !m.id.endsWith(':batch') && m.context_length >= 32_000).map((m) => {
+export async function modelosDeLa(conta) {
+  if (!chave(conta)) return [];
+  return (await lista('supported_parameters=tools&sort=most-popular', conta)).filter((m) => !m.id.endsWith(':batch') && m.context_length >= 32_000).map((m) => {
     const niveis = m.reasoning?.supported_efforts;
     const esforcos = niveis === null ? ['low', 'medium', 'high'] : [...(niveis ?? [])].reverse(); // null: aceita qualquer um; ausente: não dá para escolher
     return {
@@ -207,9 +208,9 @@ function paraCa(i, volta, slug) {
 }
 
 /** Uma resposta, com os mesmos eventos da OpenAI. `itens` é a conversa inteira: esta API não guarda nada. */
-export async function* pede({ prompt_cache_key, tools, ...corpo }, itens, sinal, modelo) {
+export async function* pede({ prompt_cache_key, tools, ...corpo }, itens, sinal, modelo, conta) {
   const { planas, volta } = achata(tools);
-  const r = await chama('/responses', { sinal, corpo: {
+  const r = await chama('/responses', { sinal, conta, corpo: {
     ...corpo, stream: true, input: paraLa(itens, modelo),
     ...(tools && { tools: planas }),
     ...(prompt_cache_key && { session_id: prompt_cache_key }), // mantém a conversa no mesmo provedor, onde está o cache

@@ -106,7 +106,8 @@ Type `/` for the list. The names are in English in every language.
 | `/auto`, `/bypass` | asks less, or [asks nothing](#security) |
 | `/copy`, `/export` | copies the last answer; saves the conversation as Markdown |
 | `/status` | context, cache, usage and servers |
-| `/language`, `/theme`, `/panel`, `/suggestions` | the screen |
+| `/account` | [several accounts](#several-accounts), such as personal and work |
+| `/language`, `/theme`, `/panel`, `/suggestions`, `/timestamps`, `/buddy` | the screen; `/buddy` is an optional companion beside the box that reacts to tests and questions, with no model involved |
 | `/help`, `/exit` | every key; quits |
 
 A skill is called with `/name` or `$name`. If its name is also a command, as `review` or `plan`, use `$name`.
@@ -205,6 +206,12 @@ The agent can also run programs that need a terminal: `npm init`, `git rebase -i
 ## Several folders
 
 `/add-dir ../api`, or `--add-dir ../api`, makes another folder or repository part of the conversation: same permissions, search, `@`, `AGENTS.md`, `/diff` and `/undo`. Commands still start in the project folder, and the skills, hooks and MCP servers of the other folder are not loaded. `/timestamps on` shows when each message was sent.
+
+## Several accounts
+
+`newcodex login --account work` adds an account, and `/account` lists and switches them. `/account use work here` makes a folder always open with that one, and `--account work` applies to one run. Each account has its own sign-in, conversations and OpenRouter key; memory, learned skills and MCP sign-ins are shared.
+
+Switching starts a new conversation, because the model's stored reasoning belongs to the other account, and `/resume` reopens the old one with its own. Removing an account closes access to its conversations. NewCodex never switches by itself: OpenAI's terms forbid getting around usage limits.
 
 ## Spending
 
@@ -466,6 +473,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | plan mode and questions, task list, teams of sub-agents |
 | `prompts.mjs`, `sugere.mjs` | system prompt per model and the suggested next request |
 | **`provedores/`** | **where the models come from** |
+| `contas.mjs` | the saved accounts and which one a folder uses |
 | `auth.mjs`, `rede.mjs` | ChatGPT: sign-in and token; Responses API over WebSocket or HTTP, and the catalog |
 | `openrouter.mjs` | OpenRouter: sign-in, catalog, calls and translating the conversation between the two |
 | **`ferramentas/`** | **what the model can use** |
@@ -495,6 +503,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | **`tela/`** | **the terminal** |
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversation, viewer, menus, mouse; the content of each tab; the queue and schedule menus |
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
+| `contas-tela.mjs`, `bichinho.mjs` | the `/account` menus; `/buddy` |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
 
