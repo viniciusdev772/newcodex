@@ -15,14 +15,26 @@ const leRegra = (arq) => fs.readFileSync(arq, 'utf8').slice(0, 32_000);
 /** O arquivo de regras de uma pasta: AGENTS.md ou, na falta dele, o CLAUDE.md. */
 const regraDe = (pasta) => ['AGENTS.md', 'CLAUDE.md'].map((n) => path.join(pasta, n)).find((a) => fs.statSync(a, { throwIfNoEntry: false })?.isFile());
 
-/** As suas regras para todos os projetos e as deste, da raiz do repositório até a pasta atual; a mais específica vem por último. */
-export function regrasDoProjeto() {
+/**
+ * Quem segue um AGENTS.md velho contra o código quebra o projeto: a primeira frase, medida em 320 execuções, levou de 4% para 91% as
+ * escolhas que seguem o código (arXiv 2610.30571). O resto a limita a convenções: regra de trabalho, pedido da pessoa e migração valem.
+ */
+const CODIGO_VALE = `When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code. This is only about how the code is written: rules about how to work, a stated move to a new convention, and whatever the user asks for still apply.`;
+
+/** Os arquivos de regras do projeto, da raiz do repositório até a pasta atual. */
+function doProjeto() {
   const pastas = [process.cwd()];
   while (!fs.existsSync(path.join(pastas[0], '.git')) && path.dirname(pastas[0]) !== pastas[0]) pastas.unshift(path.dirname(pastas[0]));
-  const usar = fs.existsSync(path.join(pastas[0], '.git')) ? pastas : [process.cwd()];
+  return (fs.existsSync(path.join(pastas[0], '.git')) ? pastas : [process.cwd()]).map(regraDe).filter(Boolean);
+}
+
+/** As suas regras para todos os projetos e as deste, da raiz do repositório até a pasta atual; a mais específica vem por último. */
+export function regrasDoProjeto() {
+  const daqui = doProjeto();
   const suas = path.join(PASTA, 'AGENTS.md');
   return [...(fs.existsSync(suas) ? [`# The user's instructions for every project (${suas})\n${leRegra(suas)}`] : []),
-    ...usar.map(regraDe).filter(Boolean).map((a) => `# Project instructions (${a})\n${leRegra(a)}`)].join('\n\n');
+    ...(daqui.length ? [CODIGO_VALE] : []),
+    ...daqui.map((a) => `# Project instructions (${a})\n${leRegra(a)}`)].join('\n\n');
 }
 
 /** Retrato do ambiente, dado uma vez: poupa ao modelo as primeiras chamadas de reconhecimento. */
@@ -55,8 +67,9 @@ export function regrasDeSubpasta(caminhos, vistas) {
       try {
         const arq = regraDe(dir);
         if (!arq || vistas.has(arq)) continue;
+        const nota = vistas.size || doProjeto().length ? '' : `. ${CODIGO_VALE}`; // com regras na raiz, já foi dita no começo da conversa
         vistas.add(arq);
-        novas.push(`[Project instructions for everything under ${path.relative(raiz, dir)}/, from its ${path.basename(arq)}]\n${leRegra(arq)}`);
+        novas.push(`[Project instructions for everything under ${path.relative(raiz, dir)}/, from its ${path.basename(arq)}${nota}]\n${leRegra(arq)}`);
       } catch { /* sem permissão de leitura: a chamada já foi feita e o resultado dela vale mais que a regra */ }
     }
   }
