@@ -23,7 +23,10 @@ assert.ok(PASTA.startsWith(raiz), 'o teste não pode tocar no login real');
 const CHAVE = 'chave-falsa-51HabcdefGHIJKLMNopqrstuv';
 let n = 0;
 beforeEach(() => {
-  process.chdir(fs.mkdirSync(path.join(raiz, `p${n++}`), { recursive: true }));
+  const pasta = path.join(raiz, `p${n++}`); // não o que o mkdirSync devolve: no Windows ele vem como \\?\C:\..., e ali o `cd` do PowerShell falha
+  fs.mkdirSync(pasta);
+  process.chdir(pasta);
+  assert.ok(!process.cwd().startsWith('\\\\?'), process.cwd());
   for (const id of ['main', 'outra']) {
     gravaJson(arquivoDe(id), { client_id: 'c', access_token: `token-${id}`, refresh_token: 'r', expira: Date.now() + 3.6e6 });
     gravaJson(arquivoDe(id, 'openrouter'), { key: `chave-${id}` });
