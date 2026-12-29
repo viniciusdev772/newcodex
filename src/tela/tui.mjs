@@ -8,6 +8,7 @@ import { textoDe, transcreve } from '../agente/compacta.mjs';
 import { JUIZ, juizDe } from '../agente/decide.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { listaDe, notavel } from '../agente/comentarios.mjs';
+import { pecas } from '../agente/pecas.mjs';
 import { ENXUGAR, INICIAR, REVISAR } from '../agente/prompts.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
@@ -29,6 +30,7 @@ import { COR, colunas, ehClaro, encurta, encurtaCaminho, fatiaLinha, largura, la
 
 const ESTADO_MCP = porIdioma(() => ({ ligado: tr`ligado`, login: tr`precisa entrar`, falhou: tr`falhou`, desligado: tr`desligado` }));
 const USO = 'https://chatgpt.com/settings/usage';
+const linhaDe = (t) => limpa(t.slice(0, 400)).replace(/\s+/g, ' ').trim();
 const TODAS = new RegExp(ETIQUETA.source, 'g');
 /** Os trechos com as letras de `de` a `ate` na cor da seleção. */
 const destaca = (spans, de, ate) => {
@@ -978,6 +980,41 @@ export class Tui {
     } catch (e) { tela.fecha(); throw e; }
   }
 
+  compacta(foco, ficam) {
+    return this.trabalha(async () => {
+      this.fase = tr`Compactando a conversa`;
+      this.contaCompactacao(await this.sessao.compacta({ ...this.opcoes(), mcp: await this.mcp }, foco, ficam));
+      if (ficam?.length) this.poe('info', tr`Ficaram por inteiro: ${ficam.length}`);
+    });
+  }
+
+  /** /compact pick: as peças da conversa, para marcar as que ficam palavra por palavra. */
+  escolhePecas(usa) {
+    const itens = pecas(this.sessao.historico).map((p) => ({ rotulo: this.#nomeDaPeca(p), detalhe: `${tr`${mil(p.tokens)} tokens`}${p.nome ? ` · ${linhaDe(p.texto)}` : ''}`, valor: p }));
+    if (!itens.length) return this.poe('info', tr`Nada aqui para manter por inteiro. /compact sozinho compacta.`);
+    const maximo = this.sessao.tetoDasPecas({ modelo: this.modelo, limite: this.limite, compactar: this.compactar });
+    const marcados = new Set();
+    const soma = () => [...marcados].reduce((s, p) => s + p.tokens, 0);
+    const passou = () => soma() > maximo;
+    this.menu = {
+      get titulo() { return `${tr`Manter por inteiro: ${mil(soma())} de ${mil(maximo)} tokens`}${passou() ? tr` · não cabe, desmarque algo` : ''}`; },
+      get cor() { return passou() ? COR.erro : COR.acento; },
+      rodape: tr`Espaço ou número marca · ↑ ↓ rola · Enter compacta · Esc desiste`,
+      itens, i: 0, marcados, desde: Date.now(), fecha: true,
+      escolhe: () => { if (passou()) return; this.menu = null; return usa([...marcados]); },
+    };
+    this.pede();
+  }
+
+  #nomeDaPeca({ nome, mcp, args, texto }) {
+    if (!nome) return tr`resposta: ${linhaDe(texto)}`;
+    if (mcp) return `mcp ${linhaDe(`${nome} ${JSON.stringify(args)}`)}`;
+    try {
+      const f = FERRAMENTAS[nome];
+      return linhaDe(f.livre ? `${f.mostra({ [f.livre]: '' }).trim()}: ${args[f.livre].trim()}` : f.mostra(nome === 'read_file' ? { ...args, path: encurtaCaminho(args.path, 28) } : args));
+    } catch { return nome; } // argumentos que o modelo mandou errado
+  }
+
   async comando(texto) {
     const [, digitado, resto] = texto.match(/^(\/\S+)\s*([\s\S]*)$/);
     const nome = canonico(digitado, (n) => this.extras.skills?.some((s) => s.usuario && s.nome === n));
@@ -1082,8 +1119,7 @@ export class Tui {
       case '/compact':
         if (!parado()) return;
         if (!this.sessao.historico.some((i) => i.role === 'user')) return this.poe('info', tr`Não há conversa para compactar.`);
-        await this.trabalha(async () => { this.fase = tr`Compactando a conversa`; this.contaCompactacao(await this.sessao.compacta({ ...this.opcoes(), mcp: await this.mcp }, arg)); });
-        return;
+        return arg === 'pick' ? this.escolhePecas((ficam) => this.compacta('', ficam)) : this.compacta(arg);
       case '/context': {
         if (arg) {
           const n = arg === 'max' ? undefined : Number(arg.replace(/\D/g, '')) * (/\d{4}/.test(arg) ? 1 : 1000);

@@ -213,7 +213,6 @@
  "guarda agora o que esta conversa ensinou: /learn como rodar os testes": "guarda ahora lo que enseñó esta conversación: /learn cómo ejecutar las pruebas",
  "liga e desliga a execução sem perguntas; ação destrutiva ou fora do projeto ainda pergunta": "activa y desactiva la ejecución sin preguntas; una acción destructiva o fuera del proyecto aún pregunta",
  "sem permissões: não pergunta nada, nem o destrutivo, e vale para o time": "sin permisos: no pregunta nada, ni lo destructivo, y vale para el equipo",
- "resume a conversa para liberar contexto; aceita um foco: /compact o login": "resume la conversación para liberar contexto; acepta un foco: /compact el login",
  "escolhe quanto contexto usar antes de compactar": "elige cuánto contexto usar antes de compactar",
  "mostra contexto, cache, consumo e servidores MCP": "muestra contexto, caché, consumo y servidores MCP",
  "procura problemas nas suas mudanças ainda sem commit": "busca problemas en tus cambios aún sin commit",
@@ -905,5 +904,14 @@
  "Não dá para saber quais comentários são novos: esta pasta ficou sem foto.": "No se puede saber qué comentarios son nuevos: esta carpeta quedó sin foto.",
  "Nenhum pedido mudou arquivos desde que você abriu esta conversa.": "Ningún pedido cambió archivos desde que abriste esta conversación.",
  "O último pedido mudou arquivos demais para separar os comentários novos.": "El último pedido cambió demasiados archivos para separar los comentarios nuevos.",
- "Nada para enxugar: o último pedido que mudou arquivos não acrescentou linhas de comentário.": "Nada que recortar: el último pedido que cambió archivos no añadió líneas de comentario."
+ "Nada para enxugar: o último pedido que mudou arquivos não acrescentou linhas de comentário.": "Nada que recortar: el último pedido que cambió archivos no añadió líneas de comentario.",
+ "resume a conversa para liberar contexto; aceita um foco: /compact o login, ou /compact pick para marcar o que fica por inteiro": "resume la conversación para liberar contexto; acepta un foco: /compact el login, o /compact pick para marcar lo que queda entero",
+ "O que você escolheu manter não deixa espaço para trabalhar. Nada foi compactado: escolha menos.": "Lo que elegiste conservar no deja espacio para trabajar. No se compactó nada: elige menos.",
+ "Ficaram por inteiro: {0}": "Quedaron enteros: {0}",
+ "{0} tokens": "{0} tokens",
+ "Nada aqui para manter por inteiro. /compact sozinho compacta.": "No hay nada aquí para conservar entero. /compact solo compacta.",
+ "Manter por inteiro: {0} de {1} tokens": "Conservar entero: {0} de {1} tokens",
+ " · não cabe, desmarque algo": " · no cabe, desmarca algo",
+ "Espaço ou número marca · ↑ ↓ rola · Enter compacta · Esc desiste": "Espacio o número marca · ↑ ↓ desplaza · Enter compacta · Esc cancela",
+ "resposta: {0}": "respuesta: {0}"
 }
