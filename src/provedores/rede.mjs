@@ -20,7 +20,8 @@ const TEMPORARIOS = ['subscription_sharing_usage_unavailable', 'subscription_sha
 const ESFORCO = { luna: 'high' };
 
 const erroApi = (msg, extra) => Object.assign(new Error(msg), extra);
-const nossos = (itens) => itens.filter((i) => !i.de); // `de`: item que só um modelo do OpenRouter entende
+/** `de`: item que só um modelo do OpenRouter entende. `em`: a hora da mensagem, que é só para a pessoa. */
+const nossos = (itens) => itens.flatMap((i) => { if (i.de) return []; if (i.em === undefined) return [i]; const { em, ...resto } = i; return [resto]; });
 
 /** Quando a cota volta, se o servidor disser. O formato não está documentado para esta rota: aceita os dois do Codex. */
 function quandoVolta({ resets_at: em, resets_in_seconds: daqui } = {}) {

@@ -112,7 +112,7 @@ function resumoDaAcao(b, corpo, le, max) {
     const n = (s) => corpo.filter((l) => l[0] === s).length;
     return [[`+${n('+')}`, COR.ok], [' ', ''], [`−${n('-')}`, COR.erro]];
   }
-  if (b.nome === 'shell' && b.estado === 'rodando') return [[[b.solto && tr`em segundo plano`, tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(/[.,]0/, ''), b.saida && plural(b.saida.split('\n').length, tr`linha`, tr`linhas`)].filter(Boolean).join(' · '), COR.fraco]];
+  if ((b.nome === 'shell' || b.terminal) && b.estado === 'rodando') return [[[b.solto && tr`em segundo plano`, tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(/[.,]0/, ''), b.saida && plural(b.saida.split('\n').length, tr`linha`, tr`linhas`)].filter(Boolean).join(' · '), COR.fraco]];
   if (b.estado === 'rodando' || b.estado === 'pergunta') return b.andamento ? [[encurta(b.andamento, Math.min(40, max - 15)), COR.fraco]] : []; // 15: o começo do título e a seta
   if (b.nome === 'ask_user' && b.estado === 'ok') return [[encurta(b.saida.split('\n').filter((l) => l.startsWith('-> ')).map((l) => l.slice(3).replace('You decide.', tr`o agente decide`)).join(' · '), 60), COR.ok]];
   const linhas = b.chamadas ? plural(b.chamadas.n, tr`chamada`, tr`chamadas`) : b.imagem ? tr`imagem` : b.saida ? plural(b.saida.split('\n').length, tr`linha`, tr`linhas`) : '';
@@ -250,6 +250,31 @@ function resumo(b, max) {
   if (b.comentarios) saida.push(...quebra([[`${frase(b.comentarios)}${tr` · /trim tira os desnecessários`}`, COR.fraco]], max - 4).map((l, i) => linha([[i ? '    ' : '  · ', COR.fraco], ...l], { pre: 4, junta: l.junta })));
   return saida;
 }
+
+// ---------- a hora ----------
+
+export const CABE_HORA = 50; // colunas: mais estreito que isso, a hora tiraria lugar do texto
+
+/** A hora à direita: na primeira linha de um pedido, na última de uma resposta. `ate` diz onde o texto acaba: ela não entra no que você copia. */
+export function comHora(monta, b, max, hora) {
+  const w = larguraLinha([[hora, '']]);
+  const poe = (l) => {
+    const n = larguraLinha(l);
+    return Object.assign([...l, [' '.repeat(max - n - w), ''], [hora, COR.borda]], { ...marcasDe(l), ate: n });
+  };
+  const sobra = (l) => !l.figura && !l.fundo && larguraLinha(l) + 2 + w <= max;
+  let linhas = monta(b, max);
+  if (b.tipo === 'usuario') {
+    if (!sobra(linhas[0])) linhas = monta(b, max - w - 2); // o pedido inteiro quebra antes, e a hora cabe
+    return sobra(linhas[0]) ? [poe(linhas[0]), ...linhas.slice(1)] : linhas;
+  }
+  if (!linhas.length) return linhas;
+  return sobra(linhas.at(-1)) ? [...linhas.slice(0, -1), poe(linhas.at(-1))] : [...linhas, poe([])];
+}
+const marcasDe = (l) => Object.fromEntries(Object.entries(l).filter(([k]) => !/^\d+$/.test(k)));
+
+/** A data, onde o dia muda. */
+export const separador = (dia, max) => linha([[`── ${dia} `, COR.borda], ['─'.repeat(Math.max(0, Math.min(max, 60) - 4 - larguraLinha([[dia, '']]))), COR.borda]], { ate: 0 });
 
 /** Linhas de um bloco. `quadro` é o passo da animação. */
 export function monta(b, max, aberto, quadro) {

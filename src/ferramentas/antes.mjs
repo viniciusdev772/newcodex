@@ -7,6 +7,7 @@ import { tr } from '../idioma.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { apagaCopia, ligaDependencias } from './copias.mjs';
 import { dentro, perigoso, shell } from './ferramentas.mjs';
+import { pastas } from './pastas.mjs';
 
 export { apagaCopia };
 
@@ -42,9 +43,11 @@ async function executa({ command, with: com = [], timeout_s }, { sessao, turno, 
   const { fotos } = dono;
   if (fotos.pontual) throw new Error('not available in the home folder: only the files you edited are in the snapshot');
   for (const c of com) if (typeof c !== 'string' || !dentro(c) || !fs.statSync(c, { throwIfNoEntry: false })?.isFile()) throw new Error(`"with" takes existing files of the project: ${c}`);
+  const longe = com.find((c) => !dentro(c, fotos.git.cwd));
+  if (longe) throw new Error(`${longe} is in an added folder. The copy has only the current project, so "with" cannot take it`);
   return naCopia(fotos, antes, async ({ cwd, ligacoes }) => {
     const saida = await shell({ command, timeout_s }, { sinal, ui, chamada, inteiro, pasta: cwd });
-    return `[This ran on a temporary copy of the code as it was before the current request${com.length ? `, with your current ${com.join(', ')}` : ''}.${ligacoes.length ? ' Installed dependencies are shared with the project; a workspace package of this repository is the old one, like the rest of the copy.' : ''} Build output and other ignored files are not in it. Compare which checks fail, not only the exit code.]\n${saida}`;
+    return `[This ran on a temporary copy of the code as it was before the current request${com.length ? `, with your current ${com.join(', ')}` : ''}.${ligacoes.length ? ' Installed dependencies are shared with the project; a workspace package of this repository is the old one, like the rest of the copy.' : ''} Build output and other ignored files are not in it.${pastas().length ? ' Neither are the folders the user added: a relative path to one of them does not exist here, and an absolute one is the current version.' : ''} Compare which checks fail, not only the exit code.]\n${saida}`;
   }, { com, ui });
 }
 

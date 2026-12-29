@@ -6,6 +6,7 @@ import path from 'node:path';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { limpa, listaArquivos } from '../ferramentas/ferramentas.mjs';
+import { pastas } from '../ferramentas/pastas.mjs';
 import { tr } from '../idioma.mjs';
 import { chaveDe, linhaEm, linhasDe } from './protocolo.mjs';
 import { linguagemDe, linguagensDoProjeto, procuraServidor, raizDe, tabela } from './servidores.mjs';
@@ -80,8 +81,9 @@ export class Lsp {
   /** Vale oferecer a ferramenta aqui? Só se há servidor para uma linguagem do projeto. Olha pastas e o PATH; não liga nada. */
   serve() {
     if (this.config.enabled === false || contemPastaPessoal(process.cwd())) return false;
-    return linguagensDoProjeto(this.tabela).some(({ linguagem: l }) => !l.desligado && this.#procura(l, process.cwd()));
+    return linguagensDoProjeto(this.tabela).some(({ linguagem: l }) => !l.desligado && this.#emAlguma(l));
   }
+  #emAlguma(linguagem) { for (const r of [process.cwd(), ...pastas().map((p) => p.pasta)]) { const achado = this.#procura(linguagem, r); if (achado) return achado; } return null; }
 
   #procura(linguagem, raiz) {
     const chave = `${linguagem.id}\0${raiz}`;
@@ -343,7 +345,7 @@ export class Lsp {
       const suas = [...this.servidores].filter(([k]) => k.startsWith(`${linguagem.id}\0`));
       const [chave, s] = suas.find(([, v]) => v.vivo) ?? [`${linguagem.id}\0${raizDaqui}`];
       const queda = [...this.quedas].find(([k]) => k.startsWith(`${linguagem.id}\0`));
-      const achado = s?.achado ?? (linguagem.desligado ? null : this.#procura(linguagem, raizDaqui));
+      const achado = s?.achado ?? (linguagem.desligado ? null : this.#emAlguma(linguagem));
       const estado = linguagem.desligado ? 'desligado' : s?.vivo ? (s.ligado ? 'rodando' : 'ligando') : queda && (queda[1].n >= QUEDAS || queda[1].fica) ? 'caiu' : achado ? 'pronto' : 'falta';
       return { nome: linguagem.nome, id: linguagem.id, chave: s ? chave : queda?.[0] ?? chave, estado, motivo: queda?.[1].motivo, memoria: s?.memoria, instala: linguagem.instala, arquivos, comando: achado && [achado.programa, ...achado.args].join(' ') };
     });

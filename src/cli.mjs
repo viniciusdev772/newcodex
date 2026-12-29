@@ -10,11 +10,13 @@ import { frase, notavel } from './agente/comentarios.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
 import { leOrcamento } from './agente/orcamento.mjs';
+import { executa } from './agente/sistema.mjs';
 import { atualiza } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
 import { cofre } from './ferramentas/cofre.mjs';
+import { examina } from './ferramentas/pastas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { guarda } from './ferramentas/registros.mjs';
 import { descobre } from './ferramentas/skills.mjs';
@@ -54,6 +56,7 @@ const AJUDA = () => [
   tr`  -f, --fast            respostas ~2x mais velozes, com mais gasto de cota`,
   tr`      --budget <valor>  limite por pedido: 200k (tokens), 2usd ou off`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
+  tr`      --add-dir <pasta> outra pasta ou repositório que faz parte da conversa; pode repetir`,
   tr`  -l, --lang <idioma>   idioma da tela nesta execução: en, pt ou es`,
   tr`  -v, --version         mostra a versão`,
 ].join('\n');
@@ -65,8 +68,9 @@ const { values: op, positionals } = parseArgs({
   args: cru[0] === 'mcp' ? ['mcp'] : cru,
   allowPositionals: true,
   options: {
-    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(),
+    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(), 'add-dir': { type: 'string', multiple: true },
     ...(cru[0] === 'bench' && OPCOES_BENCH),
+    task: texto(), // só para o /schedule --os: a tarefa que o agendador do sistema chamou
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
     // Como eram em português: continuam valendo, para não quebrar o script de ninguém.
     plano: chave(), objetivo: chave('o'), modelo: texto(), esforco: texto(), rapido: chave('r'), pasta: texto(), nova: chave(), codigo: chave(), ajuda: chave(), versao: chave(),
@@ -191,9 +195,13 @@ async function escolheModelo(avisa) {
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {} },
-    orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
+    orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, horas: config.horas, sugerir: config.sugerir,
   };
 }
+
+const deOnde = process.cwd(); // o --add-dir é a partir de onde você escreveu, e não da pasta do -C
+/** As pastas do --add-dir, conferidas. Uma que não serve para tudo: seguir sem ela faria o agente trabalhar pela metade. */
+const pastasPedidas = () => (op['add-dir'] ?? []).reduce((tem, p) => [...tem, examina(p, { base: deOnde, tem })], []);
 
 async function exec(pedido) {
   if (!pedido || pedido === '-') pedido = await leTudo(process.stdin);
@@ -201,13 +209,15 @@ async function exec(pedido) {
   if (!conta().refresh_token && !openrouter.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT) ou "newcodex openrouter login".`);
   const controle = new AbortController();
   process.on('SIGINT', () => controle.abort());
+  const pastas = pastasPedidas();
   const escolha = await escolheModelo(ui.aviso);
   vizinhos.abre().forEach(ui.aviso);
   const central = centralMcp({}, ui.aviso);
   const mcp = await central.liga();
   mcp.avisos.forEach(ui.aviso);
   for (const p of central.pendentes()) ui.aviso(tr`o servidor MCP "${p.nome}" deste projeto não foi aprovado e ficou de fora; abra "newcodex" e use /mcp`);
-  const sessao = new Sessao({ extras: escolha.extras });
+  const sessao = new Sessao({ extras: escolha.extras, pastas });
+  vizinhos.abreOutras(pastas.map((p) => p.real)).forEach(ui.aviso);
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   let comentarios;
@@ -247,6 +257,7 @@ async function comandoOpenRouter(acao) {
 
 async function conversa(primeiro, { retomar = false, refazer = false, avisos }) {
   const antes = configurado();
+  const pastas = pastasPedidas();
   const salva = (campos) => gravaJson(CONFIG, { ...leJson(CONFIG), ...campos });
   let escolha;
   const prepara = async () => { avisos.length = quantos; escolha = await escolheModelo((t) => avisos.push(t)); };
@@ -264,7 +275,7 @@ async function conversa(primeiro, { retomar = false, refazer = false, avisos }) 
   delete process.env.NEWCODEX_ATUALIZADO; // não passa para os comandos que o agente rodar
   let tui; // a central só o usa depois de aberto
   const central = centralMcp({ pergunta: (...a) => tui.perguntaMcp(...a), andamento: (nome, t) => tui.avisa(`${nome}: ${limpa(t)}`) }, (t) => tui.poe('aviso', t));
-  tui = new Tui({ ...escolha, central, mcp: central.liga(), auto: op.auto, bypass: op.bypass, salva });
+  tui = new Tui({ ...escolha, pastas, central, mcp: central.liga(), auto: op.auto, bypass: op.bypass, salva });
   avisos.push(...vizinhos.abre());
   tui.abre({ primeiro, retomar });
   if (de) tui.poe('info', tr`NewCodex atualizado: ${limpa(de)} → ${VERSAO}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
@@ -280,6 +291,13 @@ async function principal() {
   if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'mcp', 'exec', 'bench'].includes(cmd)) {
     const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
+  }
+  if (cmd === 'exec' && op.task) {
+    limpaVelhos();
+    return executa(op.task, (t) => {
+      Object.assign(op, { auto: t.auto, bypass: false, budget: t.orcamento ?? 'off', goal: Boolean(t.objetivo) });
+      return exec(`${t.objetivo?.ms ? `${t.objetivo.ms / 60_000}min ` : ''}${t.texto}`);
+    });
   }
   if (op.dir) process.chdir(op.dir);
   if (process.platform === 'win32' && process.cwd().includes('~')) {

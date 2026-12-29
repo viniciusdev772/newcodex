@@ -8,7 +8,12 @@ import { fazTroca } from './mascara.mjs';
 const MARCA = 'newcodex-busca';
 const PRAZO = 60_000;
 
-const casa = (f, glob) => !glob || path.matchesGlob(f, glob) || path.matchesGlob(path.basename(f), glob);
+/** `prefixos`: o começo do caminho das pastas acrescentadas. "src/**" vale também dentro de cada uma. */
+const casa = (f, glob, prefixos = []) => {
+  if (!glob || path.matchesGlob(f, glob) || path.matchesGlob(path.basename(f), glob)) return true;
+  const p = prefixos.find((x) => f.startsWith(x));
+  return p !== undefined && path.matchesGlob(f.slice(p.length), glob);
+};
 
 const comeco = Buffer.alloc(8000);
 /** O texto do arquivo, ou null se for binário ou não abrir. Como o Git, decide pelo começo: ler cada textura inteira custava quase todo o tempo. */
@@ -32,8 +37,8 @@ function trocaDe(s) {
 }
 
 /** Roda na outra thread. Sem `pattern`, só filtra os nomes; com ele, devolve as linhas achadas. */
-function trabalha({ arquivos, glob, pattern, ignore_case, context = 0, maximo, inteiro, umArquivo, segredos }) {
-  const candidatos = umArquivo ? arquivos : arquivos.filter((f) => casa(f, glob));
+function trabalha({ arquivos, glob, pattern, ignore_case, context = 0, maximo, inteiro, umArquivo, prefixos, segredos }) {
+  const candidatos = umArquivo ? arquivos : arquivos.filter((f) => casa(f, glob, prefixos));
   if (pattern === undefined) return { arquivos: candidatos };
   const re = new RegExp(pattern, ignore_case ? 'i' : '');
   const troca = trocaDe(segredos);

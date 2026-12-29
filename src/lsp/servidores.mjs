@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { dentro, ignoradas } from '../ferramentas/ferramentas.mjs';
+import { pastas, raizDoCaminho } from '../ferramentas/pastas.mjs';
 import { tr } from '../idioma.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -91,7 +92,7 @@ const temMarca = (pasta, marcas) => marcas.some((m) => {
 });
 
 /** A pasta de cima do projeto daquela linguagem, entre a atual e a do arquivo: um servidor só por projeto, e não um por pacote. */
-export function raizDe(arquivo, marcas, base = process.cwd()) {
+export function raizDe(arquivo, marcas, base = raizDoCaminho(arquivo)) {
   if (!dentro(arquivo, base)) return base;
   const partes = path.relative(base, path.dirname(path.resolve(base, arquivo))).split(path.sep).filter(Boolean);
   for (let i = 0; i <= partes.length; i++) {
@@ -122,7 +123,7 @@ function acha(nome, pastas) {
 }
 
 /** O servidor a usar: o instalado na máquina e, na falta dele, o que veio com o projeto. { programa, args, doProjeto } ou null. */
-export function procuraServidor(linguagem, raiz, { env = process.env, base = process.cwd() } = {}) {
+export function procuraServidor(linguagem, raiz, { env = process.env, base = raizDoCaminho(raiz) } = {}) {
   const servem = linguagem.servidores.filter((s) => !s.serve || s.serve(raiz) || (raiz !== base && s.serve(base)));
   const [maquina, projeto] = [doSistema(env), doProjeto(raiz, base)];
   for (const pastas of [null, maquina, projeto]) {
@@ -154,9 +155,9 @@ export function extensoesDoProjeto(base = process.cwd(), maximo = 3000) {
   return conta;
 }
 
-/** As linguagens deste projeto que a tabela conhece, da mais usada para a menos. */
-export function linguagensDoProjeto(lista, base = process.cwd()) {
+/** As linguagens deste projeto que a tabela conhece, da mais usada para a menos. Sem `base`, contam também as pastas acrescentadas. */
+export function linguagensDoProjeto(lista, base) {
   const conta = new Map();
-  for (const [e, n] of extensoesDoProjeto(base)) { const l = porExtensao(lista, `x${e}`); if (l && e) conta.set(l, (conta.get(l) ?? 0) + n); }
+  for (const b of base ? [base] : [process.cwd(), ...pastas().map((p) => p.pasta)]) for (const [e, n] of extensoesDoProjeto(b)) { const l = porExtensao(lista, `x${e}`); if (l && e) conta.set(l, (conta.get(l) ?? 0) + n); }
   return [...conta].sort((a, b) => b[1] - a[1]).map(([l, arquivos]) => ({ linguagem: l, arquivos }));
 }

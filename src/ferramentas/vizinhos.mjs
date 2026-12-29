@@ -99,8 +99,22 @@ export function abre(pasta = process.cwd()) {
   if (!eu) process.once('exit', fecha);
   eu = { pid: process.pid, maquina: os.hostname(), nasceu: nascimento(process.pid), desde: Date.now(), pasta };
   grava();
-  const pastas = new Set(vizinhos().map((r) => r.pasta).filter((p) => contem(p, pasta) || contem(pasta, p)));
-  return [...pastas].map((p) => (p === pasta ? tr`Outro NewCodex está aberto nesta pasta. Se os dois mexerem no mesmo arquivo, eu aviso.`
+  return quemEsta(pasta);
+}
+
+/** As pastas acrescentadas a esta conversa também ficam no registro. Devolve o que dizer de quem já está nas que são novas. */
+export function abreOutras(pastas) {
+  if (!eu) return [];
+  const antes = eu.outras ?? [];
+  eu.outras = pastas.map(chave);
+  if (antes.join() === eu.outras.join()) return [];
+  grava();
+  return eu.outras.filter((p) => !antes.includes(p)).flatMap(quemEsta);
+}
+
+function quemEsta(pasta) {
+  const pastas = new Set(vizinhos().flatMap((r) => [r.pasta, ...(Array.isArray(r.outras) ? r.outras.filter((p) => typeof p === 'string') : [])]).filter((p) => contem(p, pasta) || contem(pasta, p)));
+  return [...pastas].map((p) => (p === pasta && eu.pasta === pasta ? tr`Outro NewCodex está aberto nesta pasta. Se os dois mexerem no mesmo arquivo, eu aviso.`
     : tr`Outro NewCodex está aberto em ${p}. Se os dois mexerem no mesmo arquivo, eu aviso.`));
 }
 

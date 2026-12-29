@@ -3,6 +3,7 @@
 // A barreira é a lista abaixo, não a nota: o que ela pega nunca é aprovado por modelo.
 import path from 'node:path';
 import { SHELL, dentro } from '../ferramentas/ferramentas.mjs';
+import { daqui, pastas } from '../ferramentas/pastas.mjs';
 import { leJson } from '../provedores/auth.mjs';
 import { chama, chave } from '../provedores/openrouter.mjs';
 import { tr } from '../idioma.mjs';
@@ -91,7 +92,7 @@ export async function decide({ comando, tarefa, perguntaria, modelo = JUIZ, sina
   if (perguntaria ? soVoce(comando) : [comando, ...Object.values(scripts)].some((c) => SEGREDO.test(c))) return null;
   if (SEGREDO.test(tarefa)) return null;
   const state = {
-    commands: [comando.replaceAll(process.cwd(), '.')], shell: SHELL, task: tarefa.slice(-2000), // seu nome de usuário costuma estar no caminho
+    commands: [pastas().reduce((c, p) => c.replaceAll(p.pasta, daqui(p.pasta)), comando.replaceAll(process.cwd(), '.'))], shell: SHELL, task: tarefa.slice(-2000), // seu nome de usuário costuma estar no caminho
     ...(Object.keys(scripts).length && { package_scripts: scripts }),
   };
   const r = await (await chama('/decisions', { corpo: { model: modelo, state, questions: PERGUNTAS }, sinal: AbortSignal.any([sinal, AbortSignal.timeout(8000)].filter(Boolean)) })).json();

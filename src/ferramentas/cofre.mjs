@@ -12,6 +12,7 @@ import path from 'node:path';
 import { tr } from '../idioma.mjs';
 import { ignoradas } from './ferramentas.mjs';
 import { contemPastaPessoal } from './fotos.mjs';
+import { pastas } from './pastas.mjs';
 import { fazTroca, marcasEm, trocaMarcas } from './mascara.mjs';
 
 const MINIMO = 12;
@@ -127,6 +128,7 @@ export class Cofre {
   #zera() {
     this.raiz = undefined;
     this.config = {}; // { desligado, projetos: { pasta: { mostra: [nomes], protege: [nomes] } } }
+    this.acrescentadas = new Set(); // pastas do /add-dir já olhadas
     this.pastas = new Map(); // pasta -> { em, envs, modelos }
     this.lidos = new Map(); // arquivo -> data e tamanho
     this.publicos = new Map(); // .env.example -> valores
@@ -171,7 +173,13 @@ export class Cofre {
         this.#acima(raiz);
         anda = true;
       }
-      if (anda && Date.now() - this.andou > 60_000 && !contemPastaPessoal(raiz)) this.#anda(raiz);
+      const outras = pastas().map((p) => p.pasta);
+      const novas = outras.filter((p) => !this.acrescentadas.has(p));
+      if (anda && Date.now() - this.andou > 60_000) {
+        if (!contemPastaPessoal(raiz)) this.#anda(raiz);
+        for (const p of outras) this.#anda(p);
+      } else for (const p of novas) this.#anda(p);
+      for (const p of novas) { this.acrescentadas.add(p); this.#poePasta(p); this.#acima(p); }
       let mudou = false;
       for (const [p, s] of this.pastas) mudou = this.#olha(p, s) || mudou;
       if (mudou) this.#monta();
@@ -189,7 +197,7 @@ export class Cofre {
       try {
         for (let d = ehEnv(p) ? path.dirname(p) : p; ; d = path.dirname(d)) {
           if (this.pastas.size < 500 && fs.statSync(d, { throwIfNoEntry: false })?.isDirectory()) nova = this.#poePasta(d) || nova;
-          if (path.dirname(d) === d || !d.startsWith(this.raiz + path.sep)) break;
+          if (path.dirname(d) === d || ![this.raiz, ...pastas().flatMap((x) => [x.pasta, x.real])].some((r) => d.startsWith(r + path.sep))) break;
         }
       } catch { /* caminho impossível: quem reclama é a ferramenta */ }
     }
@@ -212,7 +220,7 @@ export class Cofre {
 
   /** ponytail: até 4 níveis, 2000 pastas ou 150 ms. Mais fundo que isso, o .env entra quando uma ferramenta ou um comando chega perto dele. */
   #anda(raiz) {
-    const pula = new Set(ignoradas());
+    const pula = new Set(ignoradas(raiz));
     const ate = Date.now() + 150;
     const fila = [[raiz, 0]];
     for (let i = 0; i < fila.length && i < 2000 && Date.now() < ate; i++) {

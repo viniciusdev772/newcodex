@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { tr } from '../idioma.mjs';
 import { dentro } from './ferramentas.mjs';
+import { pastas } from './pastas.mjs';
 
 const WINDOWS = process.platform === 'win32';
 /** Dependências: caras de instalar, e ninguém as gera a partir do código. O que um build escreve não entra: a versão antiga escreveria por cima da sua. */
@@ -137,7 +138,7 @@ export async function abreCopia({ fotos, foto, commit, sem = [] }) {
     fs.writeFileSync(path.join(pasta, '.git', 'info', 'exclude'), postos.map((p) => `/${p.replace(/[\\*?[\]#! ]/g, '\\$&')}\n`).join(''));
     const aqui = path.join(pasta, path.relative(topo, fs.realpathSync.native(process.cwd())));
     fs.mkdirSync(aqui, { recursive: true });
-    return { raiz, pasta, aqui, inteiras, fecha, isolada: { reais: [...new Set([topo, path.resolve(fotos.git.cwd), process.cwd()])], ligacoes } };
+    return { raiz, pasta, aqui, inteiras, fecha, isolada: { reais: [...new Set([topo, path.resolve(fotos.git.cwd), process.cwd(), ...pastas().flatMap((p) => [p.pasta, p.real])])], ligacoes } };
   } catch (e) { fecha(); throw e; }
 }
 
