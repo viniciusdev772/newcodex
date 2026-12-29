@@ -86,7 +86,7 @@ export class Vigia {
     const avisos = [];
     const chave = `${nome}\0${bruto}`;
     const antes = this.#vezes.get(chave);
-    const n = antes?.saida === saida && !emPrograma ? antes.n + 1 : 1;
+    const n = antes?.saida === saida && !emPrograma && nome !== 'wait_agents' ? antes.n + 1 : 1; // esperar o time de novo é o certo
     if (!emPrograma) this.#vezes.set(chave, { saida, n });
     if (n === 3 || n === 4) avisos.push(`This exact call has returned the same result ${n} times. Repeating it will not help: change the approach or explain the blocker.`);
     if (n >= 8) this.travado = true;

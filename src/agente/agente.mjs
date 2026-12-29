@@ -299,7 +299,9 @@ export class Sessao {
       else if (e.type === 'response.completed') {
         this.#confereModelo(modelo.slug, e.response.model, ui);
         return { itens, uso: this.#soma(e.response.usage ?? undefined) };
-      } else if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
+      }
+      if (e.type.startsWith('response.') && e.response?.usage) this.#soma(e.response.usage); // falhou ou veio pela metade, mas foi cobrada
+      if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
       else if (e.type === 'response.incomplete') throw new Error(tr`Resposta incompleta: ${e.response.incomplete_details?.reason ?? tr`sem motivo`}`);
       else if (e.type === 'error') throw erroDaResposta(e.error ?? e);
     }
@@ -513,7 +515,7 @@ export class Sessao {
     const modelo = opcoes.piloto ?? opcoes.modelo;
     return pilota({ tela: this.tela, objetivo, modelo, rapido: true, sinal: opcoes.sinal, confirma, recados: opcoes.recados,
       conversa: (corpo, historico) => conversaCom(this.fioPiloto, modelo, corpo, historico, [], opcoes.sinal), esquece: () => this.fioPiloto.esquece(),
-      soma: (uso) => this.#soma(uso), andamento: (t) => opcoes.ui.andamento?.(chamada, t) });
+      soma: (uso) => this.#soma(uso), basta: () => Boolean(this.turnoAtual?.conta?.passou), andamento: (t) => opcoes.ui.andamento?.(chamada, t) });
   }
 
   /** O que o modelo de decisão acha de um comando, ou null. Ele fora do ar não muda nada: vale a regra de sempre. */
@@ -931,7 +933,6 @@ export class Sessao {
     const { objetivo } = opcoes;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
     await this.#escolhe(pedido, opcoes);
-    [this.modeloUsado, this.esforcoUsado] = [opcoes.modelo.slug, opcoes.esforco ?? opcoes.modelo.padrao];
     const recado = (content) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
       this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto));
@@ -953,25 +954,16 @@ export class Sessao {
     let sono;
     const semSono = this.agente ? undefined : setTimeout(() => { sono = seguraSono(); }, objetivo ? 0 : 120_000);
     semSono?.unref();
-    let [passos, checagens, passosNaUltima, vencido, travou, porque] = [0, 0, -1, 0, false, null];
+    let [passos, checagens, passosNaUltima, vencido, travou, porque, ordem] = [0, 0, -1, 0, false, null, null];
     /** Acabou o prazo ou o limite de gasto: um aviso só, e o modelo tem 15 passos para arrematar. */
     const arremata = (motivo, praPessoa, praEle) => {
-      [vencido, porque] = [passos || 1, motivo];
+      [vencido, porque, ordem] = [passos || 1, motivo, aviso(praEle)];
       opcoes.ui.aviso(praPessoa);
-      this.guarda(aviso(praEle));
     };
     try {
       opcoes.sinal.throwIfAborted(); // Esc durante a escolha automática
       for (let encheu = false; ;) {
         this.#situa(opcoes);
-        if (opcoes.compactaAntes) { // escolhido no fim do plano: a investigação sai, o plano aprovado fica
-          opcoes.compactaAntes = false;
-          opcoes.ui.aviso(tr`compactando a conversa antes de implementar`);
-          const feita = await this.compacta(opcoes, 'what you learned that is needed to implement the approved plan: files, lines, names and exact values');
-          opcoes.ui.compactou?.(feita);
-          this.guarda(aviso('The user approved the plan in the record and asked to implement it with a clean context. Nothing of it is done yet. Implement all of it now, then check the result.'));
-        }
-        await this.#cabe(opcoes);
         if (Date.now() > fim && !vencido) {
           arremata('prazo', tr`prazo do objetivo esgotado: encerrando o que está aberto`, 'The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.');
         }
@@ -980,6 +972,16 @@ export class Sessao {
         if (conta.encerrou && !vencido) {
           arremata('orcamento', tr`limite de gasto do pedido atingido: encerrando o que está aberto`, 'The spending limit the user set for this request was reached. Do not start anything new: leave the project in a working state, then write the final answer with what is done and what is missing.');
         }
+        if (opcoes.compactaAntes && !vencido) { // escolhido no fim do plano: a investigação sai, o plano aprovado fica
+          opcoes.compactaAntes = false;
+          opcoes.ui.aviso(tr`compactando a conversa antes de implementar`);
+          const feita = await this.compacta(opcoes, 'what you learned that is needed to implement the approved plan: files, lines, names and exact values');
+          opcoes.ui.compactou?.(feita);
+          this.guarda(aviso('The user approved the plan in the record and asked to implement it with a clean context. Nothing of it is done yet. Implement all of it now, then check the result.'));
+        }
+        await this.#cabe(opcoes);
+        if (vencido && !this.historico.includes(ordem)) this.guarda(ordem); // na primeira vez, e de novo se uma compactação a levou
+        [this.modeloUsado, this.esforcoUsado] = [opcoes.modelo.slug, opcoes.esforco ?? opcoes.modelo.padrao];
         let r;
         try {
           r = await this.#insiste(opcoes);

@@ -39,7 +39,7 @@ export function leitor(aoFechar) {
  * Persegue o objetivo e devolve o que contar ao modelo principal, com a última foto.
  * `conversa(corpo, historico)` são os eventos de uma resposta; `recados()`, o que você disse no meio do caminho.
  */
-export async function pilota({ tela, objetivo, modelo, rapido, conversa, esquece = () => {}, sinal, confirma, recados = () => [], soma = () => {}, andamento = () => {} }) {
+export async function pilota({ tela, objetivo, modelo, rapido, conversa, esquece = () => {}, sinal, confirma, recados = () => [], soma = () => {}, basta = () => false, andamento = () => {} }) {
   const corpo = { model: modelo.slug, tools: [FERRAMENTA], parallel_tool_calls: false, store: false, reasoning: { effort: 'low' }, ...(rapido && modelo.rapido && { service_tier: 'priority' }) };
   const inicio = Date.now();
   const ditos = [];
@@ -109,6 +109,7 @@ export async function pilota({ tela, objetivo, modelo, rapido, conversa, esquece
     if (!chamadas.length && !novos.length) return fim('The pilot finished', textoDe(itens.findLast((i) => i.type === 'message')?.content));
     ultima = await foto(parou ? `Stopped early: ${parou}.\n` : '');
     historico.push(...chamadas.map((c, i) => ({ type: 'function_call_output', call_id: c.call_id, output: i ? 'Not run: one call per turn.' : ultima })));
+    if (basta()) return fim('The pilot stopped early', 'the goal was not confirmed'); // limite de gasto: quem resolve é o turno
     if (novos.length) historico.push(usuario(texto(`The user says, now: ${novos.join('\n')}`), ...(chamadas.length ? [] : ultima)));
   }
   return fim('The pilot ran out of time and was stopped', 'the goal was not confirmed');

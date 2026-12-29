@@ -141,6 +141,45 @@ test('sem ninguém para responder: no exec arremata na hora; no objetivo, depois
   assert.deepEqual([quantos(pedidos.at(-1)), s.turnos[0].veredito.estado, s.registro.objetivo], [1, 'orcamento', 'meta']);
 });
 
+test('compactação: a pergunta vem antes dela, e a ordem de arrematar volta se ela a levar', async () => {
+  for (const objetivo of [undefined, { texto: 'faz' }]) {
+    const fila = [];
+    let vez = 0;
+    globalThis.fetch = async (_, o) => {
+      const { input } = JSON.parse(o.body);
+      const resumo = input.at(-1).type === 'compaction_trigger';
+      const ordem = input.some((i) => i.role === 'developer' && textoDe(i.content).startsWith('The spending limit'));
+      fila.push(resumo ? 'compacta' : ordem ? 'ordem' : 'passo');
+      const itens = resumo ? [{ type: 'compaction', encrypted_content: 'x' }] : ordem && fila.filter((f) => f === 'ordem').length === 2 ? [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'parcial' }] }]
+        : [{ type: 'function_call', call_id: `c${++vez}`, name: 'find_files', arguments: JSON.stringify({ glob: `*.${vez}` }) }];
+      const total = fila.includes('compacta') ? 5000 : 99_000;
+      return new Response([...itens.map((item) => ({ type: 'response.output_item.done', item })), { type: 'response.completed', response: { usage: { input_tokens: total, input_tokens_details: { cached_tokens: total }, output_tokens: 5000, total_tokens: total } } }]
+        .map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''));
+    };
+    const s = new Sessao();
+    await s.turno('faz', opcoes('3k', { modelo: { slug: 'm', esforcos: [], contexto: 100_000 }, objetivo, ui: ui({ passouDoTeto: async () => { fila.push('pergunta'); return 'para'; } }) }));
+    assert.deepEqual(fila, ['passo', 'pergunta', 'compacta', 'ordem', 'ordem']);
+    assert.equal(s.turnos[0].veredito?.estado, objetivo && 'orcamento');
+    s.fecha();
+  }
+});
+
+test('resposta que veio pela metade também entra na conta', async () => {
+  globalThis.fetch = async () => new Response(`data: ${JSON.stringify({ type: 'response.incomplete', response: { usage: { input_tokens: 50_000, output_tokens: 9000 }, incomplete_details: { reason: 'max' } } })}\n\n`);
+  const s = new Sessao();
+  await assert.rejects(s.turno('oi', opcoes('200k')), /incompleta/);
+  assert.deepEqual([s.gasto.entrada, s.gasto.saida], [50_000, 9000]);
+});
+
+test('time: continuar muitas vezes não vira repetição do líder que espera', async () => {
+  let perguntas = 0;
+  const pedidos = api((vez, corpo, conversa) => (conversa !== 'divide' ? (vez > 24 ? [fala('fim')] : [le(vez)])
+    : vez === 1 ? [usa('spawn_agents', { agents: [agente('um')] })] : JSON.stringify(corpo.input).includes('um: finished') ? [fala('tudo')] : [usa('wait_agents', {})]));
+  await new Sessao().turno('divide', opcoes('2k', { time: true, ui: ui({ agente: () => ui(), passouDoTeto: async () => { perguntas++; return 'mais'; } }) }));
+  assert.ok(perguntas >= 9, `${perguntas}`);
+  assert.doesNotMatch(JSON.stringify(pedidos.at(-1).input ?? pedidos.at(-1)), /same result/);
+});
+
 test('Esc com a pergunta aberta interrompe o pedido', async () => {
   const ctl = new AbortController();
   api((vez) => [le(vez)]);
