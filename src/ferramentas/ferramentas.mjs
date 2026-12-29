@@ -8,6 +8,7 @@ import path from 'node:path';
 import { comSeus, semAtraso, soFaltaEste } from '../agente/tarefas.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { procura } from './busca.mjs';
+import { cofre } from './cofre.mjs';
 import { contemPastaPessoal } from './fotos.mjs';
 import * as patch from './patch.mjs';
 import { Vistos } from './vizinhos.mjs';
@@ -35,6 +36,7 @@ export const semCitacao = (t) => t.replace(/ ?\ue200[^\ue201]*(\ue201|$)/g, '');
 
 /** Mostra começo e fim; se cortar, deixa o texto inteiro em arquivo e diz ao modelo onde está. */
 export function resume(texto, limite = VISIVEL) {
+  texto = cofre.esconde(texto); // antes do corte: meio segredo já não seria reconhecido
   if (texto.length <= limite) return texto;
   fs.mkdirSync(SAIDAS, { recursive: true, mode: 0o700 });
   const arq = path.join(SAIDAS, `${Date.now()}-${process.hrtime.bigint() % 100000n}.txt`);
@@ -97,18 +99,19 @@ export function mata(filho) {
 export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno, inteiro, pasta, instante = 1500 } = {}) {
   const segue = Boolean(processos) && !processos.cheio;
   if (background && !segue) throw new Error('too many background commands; stop one with background_command');
-  const args = !WINDOWS ? ['-c', command] : ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand',
-    Buffer.from(`$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n${command}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }`, 'utf16le').toString('base64')]; // sem o fim, toda falha chegaria ao modelo como código 1
+  const { comando, env } = cofre.noShell(command, SHELL);
+  const args = !WINDOWS ? ['-c', comando] : ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand',
+    Buffer.from(`$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n${comando}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }`, 'utf16le').toString('base64')]; // sem o fim, toda falha chegaria ao modelo como código 1
   return new Promise((ok) => {
     const pedacos = [];
     let total = 0;
     const segundos = Math.min(Math.max(timeout_s, 1), 28_800);
     let motivo = '';
     let solto; // o registro dele em segundo plano
-    const filho = spawn(SHELL, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS, cwd: pasta });
+    const filho = spawn(SHELL, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS, cwd: pasta, env: { ...process.env, ...env } });
     const para = (m) => { motivo ||= m; mata(filho); };
     const aborta = () => para('interrupted by the user');
-    const texto = () => stripVTControlCharacters(pedacos.join(''));
+    const texto = () => cofre.esconde(stripVTControlCharacters(pedacos.join('')));
     const solta = () => {
       sinal?.removeEventListener('abort', aborta); // daqui em diante quem o para é a conversa
       const { p, nota } = processos.poe({ command, texto, para, turno }, background ? 'running' : `still running after ${segundos}s, so it goes on`);
@@ -122,7 +125,7 @@ export function shell({ command, timeout_s = 120, background = false }, { sinal,
     for (const s of [filho.stdout, filho.stderr]) {
       s.setEncoding('utf8').on('data', (d) => {
         pedacos.push(d);
-        ui?.saida?.(chamada, d); // para acompanhar enquanto roda
+        ui?.saida?.(chamada, cofre.esconde(d)); // para acompanhar enquanto roda
         total += d.length;
         while (total > GUARDADO && pedacos.length > 1) total -= pedacos.shift().length; // guarda o fim
       });
@@ -185,7 +188,7 @@ function le({ path: p, offset = 1, limit }, ctx) {
   const texto = leTexto(p);
   const linhas = texto.split(/\r?\n/);
   const ini = Math.max(offset, 1) - 1;
-  let trecho = linhas.slice(ini, ini + limit).join('\n');
+  let trecho = cofre.esconde(linhas.slice(ini, ini + limit).join('\n'));
   const cortado = !inteiro && trecho.length > LEITURA;
   if (cortado) trecho = trecho.slice(0, LEITURA);
   const ate = cortado ? ini + trecho.split('\n').length : Math.min(ini + limit, linhas.length);
@@ -237,7 +240,7 @@ async function busca({ pattern, path: onde, glob, context, ignore_case }, { sina
   const maximo = inteiro ? MUITOS : 200;
   const umArquivo = Boolean(onde) && fs.statSync(onde).isFile();
   const arquivos = umArquivo ? [onde] : (await listaArquivos(sinal)).filter((a) => !onde || dentro(path.resolve(a), path.resolve(onde)));
-  const { texto, parou } = await procura({ arquivos, glob, pattern, context, ignore_case, maximo, inteiro, umArquivo }, { sinal });
+  const { texto, parou } = await procura({ arquivos, glob, pattern, context, ignore_case, maximo, inteiro, umArquivo, segredos: cofre.paraBusca }, { sinal });
   return resume(parou ? `${texto}\n[stopped at ${maximo} matches; narrow the search]` : texto, visivel(inteiro)) || (inteiro ? '' : 'No matches.');
 }
 
@@ -265,6 +268,13 @@ export function escreve({ path: p, content }, ctx) {
   return atual ? `${p} overwritten.` : `${p} created.`;
 }
 
+/** Os valores no lugar das marcas, linha a linha e só depois de o patch ser lido: um valor de várias linhas não vira instrução dele. */
+function comValores(op) {
+  const linhas = (l) => cofre.revela(l).split(/\r?\n/);
+  return { ...op, path: cofre.revela(op.path), ...(op.destino && { destino: cofre.revela(op.destino) }), conteudo: op.conteudo.flatMap(linhas),
+    partes: op.partes.map((p) => ({ ...p, titulos: p.titulos.map((t) => cofre.revela(t)), linhas: p.linhas.flatMap(([s, l]) => linhas(l).map((x) => [s, x])) })) };
+}
+
 export function aplicaPatch({ patch: texto }, ctx) {
   const vistos = vistosDe(ctx);
   // Primeiro calcula tudo; só então grava. Um trecho que não encaixa não deixa o patch pela metade.
@@ -272,7 +282,7 @@ export function aplicaPatch({ patch: texto }, ctx) {
   const agora = (p) => { const c = path.resolve(p); return novo.has(c) ? novo.get(c) : fs.existsSync(p) ? leTexto(p) : null; };
   const feitos = [];
   const levados = [];
-  for (const op of patch.le(texto)) {
+  for (const op of patch.le(texto).map(comValores)) {
     const antes = agora(op.path);
     if (op.acao === 'Add') {
       if (antes !== null) throw new Error(`${op.path} already exists; use Update File`);

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { tr } from '../idioma.mjs';
 import { comandoDe } from './hooks-config.mjs';
 import { DE_HOOK, vistasDe, vistasDo } from './nomes.mjs';
@@ -14,7 +15,8 @@ const PARADO = 60_000;
 const LIDO = 1e6; // bytes de arquivo que vale comparar
 const PAPEL = { explore: 'Explore', implement: 'general-purpose' }; // como o Claude Code chama os dele
 
-const corta = (t, n) => (t.length <= n ? t : `${t.slice(0, n)}\n[cut, ${t.length} characters in all]`);
+/** O segredo sai antes do corte: cortado no meio, ele não seria mais reconhecido. */
+const corta = (t, n) => { t = cofre.esconde(t); return t.length <= n ? t : `${t.slice(0, n)}\n[cut, ${t.length} characters in all]`; };
 const quem = (h) => `${h.evento} hook the user configured in ${h.arquivo}: ${comandoDe(h).replace(/\s+/g, ' ').slice(0, 200)}`;
 const rotula = (ditos, n = POR_VEZ) => ditos.map(({ h, texto }) => `[${quem(h)}]\n${corta(texto, n)}`).join('\n\n');
 
