@@ -1,0 +1,57 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT ou em modelos do OpenRouter. É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com uma única dependência (`highlight.js`).
+
+## Comandos
+
+Exige **Node 24 ou mais novo**. No Node 22 parte dos testes é cancelada ("Promise resolution is still pending").
+
+```
+npm install
+npm link                                                      # deixa o comando `newcodex` apontando para o clone
+npm test                                                      # node --test "testes/*.mjs"
+node --test testes/teste-mcp.mjs                              # um arquivo
+node --test --test-name-pattern="limite do plano" testes/teste.mjs   # um teste, pelo nome
+```
+
+O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é feito e usado. No Linux, os testes só de Windows são pulados e dois falham sem que haja defeito no código, porque dependem de PowerShell ou de caminhos do Windows:
+- `lista fixa: o que nenhum modelo aprova` (`teste-openrouter.mjs`)
+- `sem permissões: ninguém pergunta, nem para apagar nem o time…` (`teste-integra.mjs`)
+
+Lançar versão: `npm version patch` (ou `minor`) com tudo commitado. O `postversion` já faz o push da tag, e o CI publica no npm. Só faça isso quando pedirem.
+
+## Convenções
+
+- Nomes, comentários, testes e commits em português. O que a pessoa lê na tela também; o que o **modelo** lê (prompts, descrições e erros de ferramenta, avisos `[harness]`) é em inglês.
+- `// ponytail:` marca uma simplificação deliberada, com o limite conhecido dela.
+- `README.md` (inglês) e `README.pt-BR.md` dizem a mesma coisa: mude os dois juntos. A seção "Files" descreve cada arquivo de `src/`.
+- Não mova `cli.mjs` da raiz (a atualização automática das versões já instaladas reabre por ele) nem renomeie `publica.yml` (o Trusted Publishing do npm confia nesse nome).
+- Em `src/agente/prompts.mjs`, prefira cortar a acrescentar: instrução ampla atrapalha os modelos bons e custa cota. Modelo novo herda o perfil da família.
+
+## Arquitetura
+
+**O laço.** `Sessao.turno()` em `src/agente/agente.mjs` é o centro: chama o modelo, executa as ferramentas, entrega os recados escritos no meio do trabalho, compacta quando enche e só encerra depois das cobranças do `Vigia` (`harness.mjs`). Com `/objetivo`, também depois de uma conferência independente. As regras ficam em módulos vizinhos que não chamam a API (`harness`, `objetivo`, `tarefas`, `plano`, `equipe`), para serem testadas sozinhas.
+
+**O agente não conhece o terminal.** Tudo sai pelo objeto `ui` (`aprova`, `ferramenta`, `resultado`, `aviso`…). Há duas implementações: a do modo `exec`, em `src/cli.mjs`, e a de tela cheia, em `src/tela/tui.mjs`. Método novo precisa valer nas duas ou ser chamado com `?.`.
+
+**O histórico só cresce.** Nunca reescreva mensagens anteriores: o cache do servidor depende disso. Trocar de modelo, de modo ou de regras acrescenta uma mensagem `developer` (`prepara`, `#situa`). Só a compactação substitui o histórico. Cada conversa é um `.jsonl` em `~/.newcodex/sessoes`. Ao lado dele, o `Registro` (`compacta.mjs`) guarda os fatos exatos (pedidos, arquivos, comandos, negativas) sem modelo no meio, e deles dependem a compactação, as sugestões e o aprendizado.
+
+**Ferramentas.** Todas acabam no objeto `FERRAMENTAS` (`src/ferramentas/ferramentas.mjs`); os outros módulos exportam `FERRAMENTAS_*`, juntadas em `agente.mjs`. Os campos de cada uma decidem como é tratada:
+- `le`: não muda nada, roda em paralelo e sem aprovação dentro do projeto.
+- `edita`: muda arquivos; é recusada no modo plano e pergunta sempre se for fora do projeto.
+- `interna`: só mexe em coisa do NewCodex; não pergunta nem tira foto.
+- `caminhos(args)`: onde mexe. `mostra(args)`: o que a pessoa vê antes de aprovar. `perigo(args)`: pergunta até no automático.
+
+**Um caminho só para permissões.** Chamada direta, de subagente ou de dentro de um `run_program` passa por `#faz()`: `#analisa` (validação, caminhos, perigo), `#barra` (modo plano, papel do subagente), modelo de decisão (`decide.mjs`), aprovação, foto para o `/desfazer` (`fotos.mjs`) e execução. Não crie atalho por fora. Não há sandbox: `PERIGOS`, `catastrofe` e a lista fixa de `decide.mjs` reconhecem comandos pelo texto, e nota de modelo nunca passa por cima deles.
+
+**Subagentes** são outras `Sessao`, com `pai` e `agente`, que dividem com a do líder as fotos, o gasto e as permissões. `equipe.mjs` cuida de quem roda, espera e pergunta, e de não dar o mesmo arquivo a dois.
+
+**Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` traduz a conversa para lá. A escolha é pelo slug do modelo (`deLa`).
+
+**Tela.** Uma linha é uma lista de trechos `[texto, estilo SGR]`. `texto.mjs` tem as funções puras, `blocos.mjs` e `abas.mjs` transformam conteúdo em linhas, `tela.mjs` redesenha só o que mudou e `tui.mjs` junta tudo com teclado e mouse.
+
+## Testes
+
+Nada sai para a rede nem toca no login real. Os testes que usam `~/.newcodex` trocam `HOME` e `USERPROFILE` por uma pasta temporária **antes** de importar `src/` com `await import(...)`, porque `PASTA` (`auth.mjs`) é calculada ao carregar o módulo. Os que chamam o modelo põem `globalThis.WebSocket = undefined` e trocam `fetch` por respostas SSE falsas. Siga esse começo ao criar um arquivo de teste.
