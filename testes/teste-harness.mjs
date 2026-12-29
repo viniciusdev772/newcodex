@@ -14,7 +14,7 @@ after(() => { process.chdir(antes); fs.rmSync(raiz, { recursive: true, force: tr
 globalThis.WebSocket = undefined; // caminho HTTP, com fetch falso; nada sai para a rede
 const { PASTA, gravaJson } = await import('../src/provedores/auth.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
-const { aplicaPatch, escreve, espaco, perigoso } = await import('../src/ferramentas/ferramentas.mjs');
+const { aplicaPatch, catastrofe, escreve, espaco, perigoso } = await import('../src/ferramentas/ferramentas.mjs');
 const { Fotos } = await import('../src/ferramentas/fotos.mjs');
 const { Vigia } = await import('../src/agente/harness.mjs');
 const { aplica, le } = await import('../src/ferramentas/patch.mjs');
@@ -78,6 +78,15 @@ test('write_file não apaga arquivo que o modelo não leu', () => {
   escreve({ path: 'y', content: '2' }); // acabou de escrever, então conhece
   fs.writeFileSync('y', 'usuário mexeu');
   assert.throws(() => escreve({ path: 'y', content: '3' }), /not read/);
+});
+
+test('sem permissões, ainda pergunta: a pasta pessoal ou uma acima dela, e desligar ou formatar', { skip: process.platform !== 'win32' }, () => {
+  const lar = os.homedir();
+  for (const c of ['rm -rf ~', 'rm -rf ~/', 'rm -rf ~/*', 'rm -rf $HOME', 'rm -rf "$HOME"', 'rm -rf /', 'rm -rf /*', 'Remove-Item -Recurse -Force C:\\', 'rd /s /q C:', `Remove-Item '${lar}' -Recurse -Force`, `rm -rf ${lar}\\*`,
+    'Remove-Item $env:USERPROFILE -Recurse', `cd x; rm -rf ${path.dirname(lar)}`, 'npm test && rm -rf ~', 'shutdown /s', 'Format-Volume D']) assert.ok(catastrofe(c), c);
+  for (const c of ['rm -rf node_modules', 'rm -rf ./dist', 'Remove-Item build -Recurse -Force', 'rm -rf ~/projeto/dist', `rd /s /q ${lar}\\projeto`, 'git reset --hard', 'npm publish', 'rm -rf *.log', 'ls ~', 'taskkill /IM x.exe']) assert.ok(!catastrofe(c), c);
+  const aqui = process.cwd();
+  try { process.chdir(lar); for (const c of ['rm -rf .', 'rm -rf *', 'rm -rf ..']) assert.ok(catastrofe(c), c); } finally { process.chdir(aqui); }
 });
 
 test('freio: pega o destrutivo, deixa passar o comum', () => {

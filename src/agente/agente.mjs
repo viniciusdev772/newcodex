@@ -6,7 +6,7 @@ import path from 'node:path';
 import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
-import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
 import { FERRAMENTAS_TELA } from '../ferramentas/janela.mjs';
@@ -524,9 +524,11 @@ export class Sessao {
       this.#barra(a, chamada.name, opcoes.planejando);
       // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
       if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
-      let perguntar = a.perigo || Boolean(a.f.pausada?.(this)) || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave));
+      // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
+      const semPermissoes = !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(chamada.name === 'shell' && catastrofe(a.args.command));
+      let perguntar = Boolean(a.f.pausada?.(this)) || (!semPermissoes && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave))));
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
-      const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
+      const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando && !semPermissoes ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /tela estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);

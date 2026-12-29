@@ -80,7 +80,7 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 | Para no meio ou diz "pronto" sem testar | Antes de encerrar, cobra uma vez cada: passo aberto no plano, código alterado sem nenhum comando depois, resposta vazia ou só de progresso. Se você falou com ele durante o trabalho, vale o que você disse: só a resposta vazia é cobrada |
 | Fica preso enquanto um build ou servidor roda | Põe o comando em segundo plano, segue com o resto e é avisado quando ele acaba. Se algum ainda roda no fim, tem de esperar, parar ou contar a você. Esc para os do pedido atual; fechar a conversa para todos |
 | Falta de `/undo` e `/rewind` | `/desfazer` volta arquivos e conversa, inclusive o que o shell apagou, e preserva o que você mudou depois |
-| Ação destrutiva não pedida | `rm -rf`, `git reset --hard`, `taskkill` e parecidos perguntam sempre, mesmo no modo automático |
+| Ação destrutiva não pedida | `rm -rf`, `git reset --hard`, `taskkill` e parecidos perguntam mesmo no modo automático; só o [`/bypass`](#segurança) os libera |
 | Troca silenciosa de modelo | Avisa quando o servidor informa um modelo diferente do escolhido |
 | `AGENTS.md` de subpasta ignorado | Entregue ao modelo quando ele toca na pasta |
 | Insiste na mesma tentativa | Avisa o modelo na 3ª repetição idêntica e para na 8ª |
@@ -276,6 +276,8 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 ## Segurança
 
 - Comandos e edições pedem aprovação, assim como leitura fora da pasta do projeto.
+- `/auto` (ou `--auto`) roda sem perguntar, menos em ação destrutiva ou fora do projeto. `/bypass` (ou `--bypass`) não pergunta **nada**: apagar, mexer fora do projeto, publicar e MCP passam direto, também para o time. No fim de um plano, "Implementar com um time, sem permissões" liga os dois de uma vez. Vale até você fechar o programa ou digitar `/bypass` de novo, e a caixa fica vermelha enquanto isso.
+- Mesmo com o `/bypass`, ainda pergunta para apagar a sua pasta pessoal ou uma acima dela, desligar o computador ou formatar disco, e para o que é delicado no `/tela`. O modo plano continua sem mudar nada. As perguntas que o agente faz sobre o trabalho também continuam. Use com Git, e de preferência numa pasta ou máquina sem nada que você não aceite perder.
 - **Não há sandbox.** O freio reconhece comandos destrutivos pelo texto, e um comando disfarçado passa. O que roda usa as suas permissões.
 - Na pasta pessoal, `/desfazer` e as edições cobrem só o que o agente editar pelas ferramentas, não o que um comando mudar.
 - `/desfazer` vale enquanto o programa está aberto. Não cobre arquivos fora do projeto, ignorados pelo `.gitignore` ou grandes (acima de 10 MB; em projeto pesado o limite desce até 200 KB, com aviso).

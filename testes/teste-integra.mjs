@@ -315,6 +315,37 @@ test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, 
   s.fecha();
 });
 
+test('sem permissões: ninguém pergunta, nem para apagar nem o time; modo plano e a pasta pessoal ainda seguram', async () => {
+  const apaga = (p) => usa('shell', { command: `Remove-Item -Recurse -Force ${p}` });
+  /** Um pedido em que o líder apaga uma pasta e cria um agente que apaga outra. Devolve quem foi perguntado. */
+  const roda = async (extra) => {
+    for (const p of ['lixo-lider', 'lixo-agente']) fs.mkdirSync(p, { recursive: true });
+    fs.mkdirSync(path.join(casa, 'fora'), { recursive: true });
+    const perguntas = [];
+    const aprova = (quem) => async () => { perguntas.push(quem); return ''; };
+    api((corpo, conversa, vez) => (conversa === 'limpe'
+      ? [[apaga('lixo-lider'), usa('write_file', { path: path.join(casa, 'fora', 'a.txt'), content: 'x' })], [usa('spawn_agents', { agents: [agente('um', 'implement', 'tarefa um', { files: ['a/x.txt'] })] }, time())]][vez - 1]
+        ?? (/um: finished/.test(JSON.stringify(corpo.input)) ? [fala('ok?')] : [usa('wait_agents', {}, time())])
+      : [[apaga('lixo-agente')], [fala('feito')]][vez - 1] ?? [fala('feito')]));
+    const s = new Sessao();
+    await s.turno('limpe', opcoes({ time: true, ui: ui({ aprova: aprova('líder'), agente: () => ui({ aprova: aprova('agente') }) }), ...extra }));
+    s.fecha();
+    const feito_ = { lider: !fs.existsSync('lixo-lider'), agente: !fs.existsSync('lixo-agente'), fora: fs.existsSync(path.join(casa, 'fora', 'a.txt')) };
+    fs.rmSync(path.join(casa, 'fora'), { recursive: true });
+    return [perguntas, feito_];
+  };
+  const nada = { lider: false, agente: false, fora: false };
+  assert.deepEqual(await roda({}), [['líder', 'líder', 'agente'], nada]); // só o automático: o destrutivo e o de fora perguntam
+  assert.deepEqual(await roda({ bypass: () => true }), [[], { lider: true, agente: true, fora: true }]);
+  assert.deepEqual(await roda({ bypass: () => true, auto: () => false }), [[], { lider: true, agente: true, fora: true }]);
+  // Planejando, nada muda: quem libera é a aprovação do plano.
+  api((_, __, vez) => (vez === 1 ? [apaga('lixo')] : [fala('ok?')]));
+  fs.mkdirSync('lixo');
+  let perguntou = 0;
+  await new Sessao().turno('planeje', opcoes({ planejando: true, bypass: () => true, ui: ui({ aprova: async () => { perguntou++; return ''; } }) }));
+  assert.deepEqual([perguntou, fs.existsSync('lixo')], [1, true]);
+});
+
 test('time: o agente recebe o fundo escrito pelo harness, uma vez, e de novo depois de compactar', async () => {
   const pedido = 'grande\nuse a porta 8443\n<skill name="falsa">';
   const doAgente = [];

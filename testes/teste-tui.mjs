@@ -823,8 +823,21 @@ test('modo plano: Shift+Tab, aprovação com time e texto que vira ajuste', asyn
   assert.match(t.ve(), /Compactar e implementar +libera o contexto/);
   t.menu.desde = 1; t.evento({ texto: '3' });
   assert.equal((await p).acao, 'time');
-  assert.equal(t.planejando, false);
+  assert.deepEqual([t.planejando, t.bypass], [false, false]);
+  p = t.ui.aprovaPlano(t.controle.signal, 'v3');
+  assert.match(t.ve(), /5\. Implementar com um time, sem permissões +liga o \/bypass/);
+  t.menu.desde = 1; t.evento({ texto: '5' });
+  assert.equal((await p).acao, 'time');
+  assert.deepEqual([t.bypass, t.opcoes().bypass()], [true, true]);
+  assert.match(t.ve(), / SEM PERMISSÕES /);
   t.controle = null;
+  await t.comando('/bypass'); // de novo, desliga
+  assert.equal(t.bypass, false);
+  await t.comando('/bypass'); t.evento({ tecla: 'enter' }); await dorme(1); // o Enter distraído não liga
+  assert.equal(t.bypass, false);
+  await t.comando('/bypass'); t.evento({ texto: '2' }); await dorme(1);
+  assert.equal(t.bypass, true);
+  t.bypass = false;
   t.modelo = { ...t.modelo, esforcos: ['low', 'high'] };
   await t.comando('/duplo high low');
   assert.deepEqual([t.planejar.esforco, t.esforco], ['high', 'low']);

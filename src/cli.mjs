@@ -33,6 +33,7 @@ const AJUDA = `Uso:
 
 Opções:
   -a, --auto            não pergunta, salvo ação destrutiva ou fora do projeto
+      --bypass          sem permissões: não pergunta nada, nem ação destrutiva ou fora do projeto
   -p, --plano           só lê e propõe; nada muda antes de você aprovar
   -o, --objetivo        no exec: trabalha até uma conferência confirmar; "3h <pedido>" dá um prazo
   -m, --modelo <nome>   modelo desta execução
@@ -47,6 +48,7 @@ const { values: op, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     auto: { type: 'boolean', short: 'a', default: false },
+    bypass: { type: 'boolean', default: false },
     plano: { type: 'boolean', short: 'p', default: false },
     objetivo: { type: 'boolean', short: 'o', default: false },
     modelo: { type: 'string', short: 'm' },
@@ -177,7 +179,7 @@ async function exec(pedido) {
   const objetivo = op.objetivo ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   try {
-    await sessao.turno(pedido, { ...escolha, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, auto: () => op.auto, sinal: controle.signal });
+    await sessao.turno(pedido, { ...escolha, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
   } finally {
     sessao.fecha(); // conexão ou servidor MCP aberto não deixaria o programa terminar
     mcp.fecha();
@@ -216,7 +218,7 @@ async function conversa(primeiro, retomar, avisos) {
   const escolha = await escolheModelo((t) => avisos.push(t));
   let tui; // a central só o usa depois de aberto
   const central = centralMcp({ pergunta: (...a) => tui.perguntaMcp(...a), andamento: (nome, t) => tui.avisa(`${nome}: ${limpa(t)}`) }, (t) => tui.poe('aviso', t));
-  tui = new Tui({ ...escolha, central, mcp: central.liga(), auto: op.auto, salva: (campos) => gravaJson(CONFIG, { ...leJson(CONFIG), ...campos }) });
+  tui = new Tui({ ...escolha, central, mcp: central.liga(), auto: op.auto, bypass: op.bypass, salva: (campos) => gravaJson(CONFIG, { ...leJson(CONFIG), ...campos }) });
   tui.abre({ primeiro, retomar });
   if (de) tui.poe('info', `NewCodex atualizado: ${limpa(de)} → ${VERSAO}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
   for (const t of avisos) tui.poe('aviso', t);

@@ -80,7 +80,7 @@ Each rule answers a recurring complaint in the openai/codex issues.
 | Stops halfway or says "done" without testing | Before finishing, it is held once to each of: an open step in the task list, code changed with no command run afterwards, an empty or progress-only answer. If you wrote to it while it worked, what you said counts: only the empty answer is held |
 | Stuck while a build or a server runs | It puts the command in the background, goes on with other work and is told when it ends. If one is still running at the end, it has to wait for it, stop it or tell you. Esc stops the ones of the current request; closing the conversation stops all |
 | No `/undo` or `/rewind` | `/desfazer` restores files and conversation, including what the shell deleted, and keeps what you changed later |
-| Destructive actions nobody asked for | `rm -rf`, `git reset --hard`, `taskkill` and the like always ask, even in automatic mode |
+| Destructive actions nobody asked for | `rm -rf`, `git reset --hard`, `taskkill` and the like ask even in automatic mode; only [`/bypass`](#security) lets them through |
 | Silent model switch | Warns when the server reports a model other than the one you chose |
 | Subfolder `AGENTS.md` ignored | Handed to the model when it touches that folder |
 | Keeps trying the same thing | Warns the model on the 3rd identical repeat and stops on the 8th |
@@ -276,6 +276,8 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 ## Security
 
 - Commands and edits ask for approval, and so does reading outside the project folder.
+- `/auto` (or `--auto`) runs without asking, except for destructive actions or ones outside the project. `/bypass` (or `--bypass`) asks **nothing**: deleting, working outside the project, publishing and MCP go straight through, for the team too. At the end of a plan, "Implementar com um time, sem permissões" (implement with a team, no permissions) turns both on at once. It lasts until you close the program or type `/bypass` again, and the box stays red meanwhile.
+- Even with `/bypass`, it still asks before deleting your home folder or one above it, shutting down the computer or formatting a disk, and before what is sensitive in `/tela`. Plan mode still changes nothing. The questions the agent asks about the work also remain. Use it with Git, and preferably in a folder or machine with nothing you cannot afford to lose.
 - **There is no sandbox.** The brake recognizes destructive commands by their text, and a disguised one gets through. Whatever runs has your permissions.
 - In your home folder, `/desfazer` and the edits cover only what the agent changes with its tools, not what a command changes.
 - `/desfazer` works while the program is open. It does not cover files outside the project, ignored by `.gitignore`, or large (over 10 MB; in a heavy project the limit drops to as low as 200 KB, with a warning).

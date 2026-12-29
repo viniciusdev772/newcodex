@@ -3,10 +3,12 @@ import { execFile, spawn, spawnSync } from 'node:child_process';
 import { isUtf8 } from 'node:buffer';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { comSeus, soFaltaEste } from '../agente/tarefas.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { procura } from './busca.mjs';
+import { contemPastaPessoal } from './fotos.mjs';
 import * as patch from './patch.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -67,6 +69,22 @@ const PERIGOS = [
   /\b(reg\s+delete|terraform\s+destroy|kubectl\s+delete|docker\s+(system|volume|image)\s+(prune|rm)|(npm|pnpm|yarn|cargo)\s+publish)\b/i,
 ];
 export const perigoso = (comando) => PERIGOS.some((re) => re.test(comando));
+
+/**
+ * O que pergunta até sem permissões ligadas: desligar a máquina, formatar disco, ou apagar com tudo dentro a pasta pessoal ou uma acima dela.
+ * ponytail: olha os caminhos escritos no comando; um "cd .." antes, ou uma variável montada, passa.
+ */
+export function catastrofe(comando) {
+  if (PERIGOS[4].test(comando)) return true;
+  if (!PERIGOS[0].test(comando) && !PERIGOS[1].test(comando)) return false;
+  const casa = os.homedir();
+  return comando.split(/[\s;|&(){}]+/).some((bruto) => {
+    const t = bruto.replace(/["'`]/g, '');
+    if (!t || t.startsWith('-')) return false;
+    const p = t.replace(/^(~|\$HOME|\$env:USERPROFILE|%USERPROFILE%|\$\{HOME\})(?=$|[\\/])/i, () => casa).replace(/(^|[\\/])\*(\.\*)?$/, '$1').replace(/^([a-z]:)$/i, '$1\\') || '.';
+    return /^([\\/.]|[a-z]:)/i.test(p) && contemPastaPessoal(path.resolve(p));
+  });
+}
 
 export function mata(filho) {
   if (WINDOWS) spawn('taskkill', ['/pid', String(filho.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => {});

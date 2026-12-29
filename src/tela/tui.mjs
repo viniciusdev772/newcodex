@@ -44,7 +44,8 @@ const COMANDOS = [
   ['/memoria', 'o que o agente lembra entre conversas'],
   ['/aprendido', 'o que o agente aprendeu a fazer sozinho: ver, desfazer, apagar, desligar'],
   ['/aprender', 'guarda agora o que esta conversa ensinou: /aprender como rodar os testes'],
-  ['/auto', 'liga e desliga a execução sem perguntas'],
+  ['/auto', 'liga e desliga a execução sem perguntas; ação destrutiva ou fora do projeto ainda pergunta'],
+  ['/bypass', 'sem permissões: não pergunta nada, nem o destrutivo, e vale para o time'],
   ['/compactar', 'resume a conversa para liberar contexto; aceita um foco: /compactar o login'],
   ['/contexto', 'escolhe quanto contexto usar antes de compactar'],
   ['/status', 'mostra contexto, cache, consumo e servidores MCP'],
@@ -147,8 +148,8 @@ export class Tui {
    * `limite` é o contexto escolhido em /contexto. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
    * `planejar` é { modelo, esforco } do modo plano; `extras` é { skills, memoria }.
    */
-  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false }) {
-    Object.assign(this, { sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
+  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false }) {
+    Object.assign(this, { sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
     tema(cores === 'claro');
     this.tela = new Tela();
     this.decodificador = new Decodificador();
@@ -414,7 +415,7 @@ export class Tui {
     return {
       modelo: this.modelo, esforco: this.esforco, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
       planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, decidir: juizDe(this.decidir), piloto: this.piloto(),
-      auto: () => this.auto,
+      auto: () => this.auto, bypass: () => this.bypass,
       sinal: this.controle.signal,
       recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
     };
@@ -780,6 +781,12 @@ export class Tui {
     } finally { if (b) this.muda(b, { estado: 'rodando' }); }
   }
 
+  /** Só nesta execução: não vai para a configuração, então abrir de novo volta a perguntar. */
+  ligaBypass() {
+    this.bypass = true;
+    this.poe('aviso', 'SEM PERMISSÕES: nada mais pergunta, nem apagar nem mexer fora do projeto, e o /desfazer não cobre o que está fora dele. Vale também para o time. /bypass de novo desliga.');
+  }
+
   /** Fim do modo plano: implementar aqui, com um time, ou ajustar. */
   async perguntaPlano(sinal, plano) {
     this.vendo = null;
@@ -792,13 +799,15 @@ export class Tui {
         { rotulo: 'Implementar', detalhe: this.planejar ? `com ${this.modelo.slug} ${this.esforco ?? this.modelo.padrao}` : '', valor: { acao: 'aqui' } },
         { rotulo: 'Compactar e implementar', detalhe: `libera o contexto da investigação (${mil(this.sessao.contexto ?? 0)} tokens) e mantém o plano`, valor: { acao: 'compacta' } },
         { rotulo: 'Implementar com um time', detalhe: 'subagentes em paralelo, conduzidos pelo agente; gasta mais cota', valor: { acao: 'time' } },
-        { rotulo: 'Implementar sem perguntas', detalhe: 'liga o modo automático', valor: { acao: 'aqui', auto: true } },
+        { rotulo: 'Implementar sem perguntas', detalhe: 'liga o modo automático: só pergunta em ação destrutiva ou fora do projeto', valor: { acao: 'aqui', auto: true } },
+        { rotulo: 'Implementar com um time, sem permissões', detalhe: 'liga o /bypass: ninguém pergunta nada, nem para apagar', valor: { acao: 'time', bypass: true } },
         { rotulo: 'Continuar planejando', valor: { acao: 'nao' } },
       ],
     }, (texto) => ({ acao: 'nao', texto }));
     if (r.texto) this.poe('usuario', r.texto);
     if (r.acao !== 'nao') this.planejando = false;
     if (r.auto) this.auto = true;
+    if (r.bypass) this.ligaBypass();
     return r;
   }
 
@@ -1047,7 +1056,7 @@ export class Tui {
           if (this.planejando) this.alternaPlano(false);
           return this.envia(continua ? 'Continue o objetivo de onde parou. Confira antes o estado atual dos arquivos.' : texto, { objetivo: { texto: this.expande(texto), ms } });
         };
-        if (this.auto) return vai();
+        if (this.auto || this.bypass) return vai();
         return escolhe('Você vai estar por perto para aprovar cada ação?', [
           { rotulo: 'Não: rodar sem perguntas', detalhe: 'liga o automático; ação destrutiva ou fora do projeto ainda pergunta e, sem resposta em 3 min, é negada', valor: true },
           { rotulo: 'Sim, eu aprovo', detalhe: 'sem resposta em 3 min, a ação é negada e ele segue sem ela', valor: false },
@@ -1145,6 +1154,12 @@ export class Tui {
       case '/edicoes': case '/diff': return this.abreEdicoes();
       case '/ajuda': return this.poe('texto', `${COMANDOS.map(([c, d]) => `- \`${c}\` ${d}`).join('\n')}\n\n${TECLAS}`);
       case '/sair': return process.exit(0);
+      case '/bypass':
+        if (this.bypass) { this.bypass = false; return this.poe('info', 'Permissões de volta: pergunto antes de agir.'); }
+        return escolhe('Rodar sem nenhuma permissão?', [
+          { rotulo: 'Não', valor: false },
+          { rotulo: 'Sim, sem perguntar nada', detalhe: 'comandos, apagar, fora do projeto e MCP, também no time; use Git', valor: true },
+        ], 0, (sim) => { if (sim) this.ligaBypass(); });
       case '/auto':
         this.auto = !this.auto;
         return this.poe('info', this.auto ? 'Modo automático ligado: só pergunto em ação destrutiva ou fora do projeto.' : 'Modo automático desligado.');
@@ -1706,11 +1721,11 @@ export class Tui {
   }
 
   #caixa(L, altura) {
-    const cor = this.menu?.responde ? this.menu.cor : this.planejando ? COR.ok : this.auto ? COR.aviso : this.controle ? COR.borda : COR.acento;
+    const cor = this.menu?.responde ? this.menu.cor : this.planejando ? COR.ok : this.bypass ? COR.erro : this.auto ? COR.aviso : this.controle ? COR.borda : COR.acento;
     const d = this.editor.desenho(L - 6, altura);
     const dica = this.menu?.responde ? 'Escolha acima, ou escreva sua resposta' : this.vendo ? `Escreva para ${this.vendo.agente.nome}` : this.controle ? 'Escreva um recado; o agente lê no próximo passo' : 'Peça uma mudança, @arquivo, !comando ou / para comandos';
     const prazo = this.objetivo?.ms ? ` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
-    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático', this.sessao.tela && 'vendo uma janela'].filter(Boolean).map((t) => ` ${t} `).join('·');
+    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.bypass ? 'SEM PERMISSÕES' : this.auto && 'automático', this.sessao.tela && 'vendo uma janela'].filter(Boolean).map((t) => ` ${t} `).join('·');
     const p = this.proposta;
     const total = this.propostas.length;
     let tab = p ? ` Tab aceita${!this.editor.texto && total > 1 ? ` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';
