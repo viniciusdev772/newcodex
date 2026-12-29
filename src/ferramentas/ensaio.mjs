@@ -55,6 +55,7 @@ const POWERSHELL = Object.fromEntries([
   ...psCmd(['write-output', 'write-host', 'echo'], { texto: true }),
 ]);
 const PASTAS = new Set(['cd', 'chdir', 'set-location', 'sl']);
+const TORTAS = /[\u2013-\u2015\u2018-\u201e]/;
 const NADA = new Set(['/dev/null', '$null', 'nul']);
 
 const nao = (motivo) => { throw Object.assign(new Error(motivo), { recusa: true }); };
@@ -65,7 +66,7 @@ function confereCaminho(w, ctx) {
   const { ps } = ctx;
   if (!w.certa) nao(tr`usa uma variável ou um subcomando`);
   if (w.chaves) nao(tr`usa chaves, que viram outros caminhos`);
-  if (w.til || absoluto(w.t, ps)) nao(tr`cita um caminho absoluto ou a pasta pessoal: ${w.t}`);
+  if (w.til || (ps && w.t.startsWith('~')) || absoluto(w.t, ps)) nao(tr`cita um caminho absoluto ou a pasta pessoal: ${w.t}`);
   const barras = ps || WINDOWS ? /[\\/]/ : '/';
   const partes = w.t.split(barras);
   const glob = w.globs.length ? w.t.slice(0, w.globs[0]).split(barras).length - 1 : partes.length;
@@ -181,11 +182,15 @@ function confereComando(c, ctx) {
   if (Object.keys(c.env).length) nao(tr`muda uma variável de ambiente`);
   for (const { op, alvo } of c.redir) {
     if (NADA.has(alvo.t.toLowerCase())) continue;
+    if (ps && TORTAS.test(alvo.t)) nao(tr`usa uma opção que não conheço: ${alvo.t}`);
     confereCaminho(alvo, ctx);
     if (op.startsWith('>') && !op.startsWith('>>') && ctx.pastas.some((p) => fs.existsSync(path.resolve(p, alvo.t)))) ctx.trocaPorSinal = true;
   }
   const [prog, ...args] = c.palavras;
   if (!prog) return;
+  // Para o PowerShell, aspas e traços tipográficos valem como os comuns; o leitor os toma por letras.
+  const torta = ps && c.palavras.find((w) => TORTAS.test(w.t));
+  if (torta) nao(tr`usa uma opção que não conheço: ${torta.t}`);
   if (!prog.certa) nao(tr`usa uma variável ou um subcomando`);
   const nome = nomeDe(prog.t);
   if (nome !== prog.t.toLowerCase() && !(nome === 'git' && prog.t.toLowerCase() === 'git.exe')) nao(tr`chama outro programa: ${prog.t}`); // ./rm não é o rm

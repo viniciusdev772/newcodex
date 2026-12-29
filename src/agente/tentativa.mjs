@@ -4,10 +4,11 @@ import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { cofre } from '../ferramentas/cofre.mjs';
+import { citaPasta } from '../ferramentas/copias.mjs';
 import { ignoradas, mata, shell } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { hooksParaCopia } from '../hooks/hooks-config.mjs';
-import { idioma } from '../idioma.mjs';
+import { idioma, tr } from '../idioma.mjs';
 import { contaEmUso } from '../provedores/auth.mjs';
 
 const FILHO = path.join(import.meta.dirname, 'tentativa-filho.mjs');
@@ -76,8 +77,14 @@ function trabalha({ copia, comeca, ms, sinal, avisa }) {
   });
 }
 
+/** Uma conferência com o caminho inteiro do projeto daria a nota dele a todas as cópias. */
+export function exigeRelativo(comando, topo) {
+  if (comando && citaPasta(comando, [topo, process.cwd()])) throw new Error(tr`${comando} cita a pasta do projeto pelo caminho inteiro, e aqui ele roda numa cópia: escreva-o a partir da pasta atual`);
+}
+
 /** Roda a conferência na cópia. Passa quando o código de saída é 0. */
 export async function confere({ copia, comando, ms, sinal }) {
+  exigeRelativo(comando, copia.topo);
   const inicio = Date.now();
   const saida = await shell({ command: comando, timeout_s: Math.ceil(ms / 1000) }, { sinal, pasta: copia.aqui });
   sinal?.throwIfAborted();
@@ -95,7 +102,7 @@ export async function tenta({ copia, pedido, fundoPara, modelo, esforco, rapido,
   const id = novoId();
   const inicio = Date.now();
   const nota = `You are working on a disposable copy of the project, in the current directory. Only files inside it can be used, and nobody is there to answer questions.${copia.inteiras.length ? ` These dependency folders are links shared with other copies, so do not install into them or change them: ${copia.inteiras.join(', ')}.` : ''}`;
-  const comeca = { id, pedido, fundo: fundoPara?.(id), isolada: copia.isolada, nota, modelo, esforco, rapido, orcamento, web, desativadas, agentes, hooks: hooksParaCopia(hooks, copia), idioma: idioma(), segredos: cofre.config && { ...cofre.config, projetos: { [copia.aqui]: cofre.config.projetos?.[process.cwd()] } } };
+  const comeca = { id, cofre: cofre.paraCopia, pedido, fundo: fundoPara?.(id), isolada: copia.isolada, nota, modelo, esforco, rapido, orcamento, web, desativadas, agentes, hooks: hooksParaCopia(hooks, copia), idioma: idioma(), segredos: cofre.config && { ...cofre.config, projetos: { [copia.aqui]: cofre.config.projetos?.[process.cwd()] } } };
   const r = await trabalha({ copia, comeca, ms, sinal, avisa });
   r.ms = Date.now() - inicio;
   const depois = await fotos.tira();

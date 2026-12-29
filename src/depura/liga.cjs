@@ -88,7 +88,7 @@ if (PASTA && fs.existsSync(PASTA)) {
       const base = { id, n, q: Date.now() };
       if (condicao) {
         let vale;
-        try { vale = condicao(); } catch (e) { if (n <= 3) escreve(Object.assign(base, { n: undefined, falhou: `${e && e.name}: ${e && e.message}`.slice(0, 500) })); return false; }
+        try { vale = condicao(); } catch (e) { if (n <= 3) escreve(Object.assign(base, { n: undefined, falhou: `${e && e.name}: ${e && e.message}`.slice(0, TEXTO) })); return false; }
         if (!vale) return false;
       }
       passou.set(id, n);

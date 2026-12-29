@@ -141,6 +141,9 @@ test('guardada em disco: outro programa aberto não pega; depois de fechado, vol
   assert.deepEqual([novo.itens.map((i) => [i.texto, i.estado]), novo.parada, novo.agendados[0].estado, novo.temAlgo], [[['meio', 'fechou'], ['depois', undefined]], 'fechou', 'fechou', false]);
   assert.equal(fs.existsSync(outro), false);
   assert.equal(JSON.parse(fs.readFileSync(novo.arquivo, 'utf8')).itens.length, 2);
+  const mesmo = new Agenda(); // o sistema deu a este programa o número de um que fechou: sem recuperar, o próximo /queue gravaria por cima
+  assert.equal(mesmo.recupera(), 3);
+  assert.equal(JSON.parse(fs.readFileSync(mesmo.arquivo, 'utf8')).itens.length, 2);
   process.chdir(raiz);
   assert.equal(new Agenda().recupera(), 0); // outra pasta
 });
@@ -266,8 +269,9 @@ test('/schedule: na hora, espera se ocupado ou digitando, avisa o atraso, e reno
   const depois = Date.now() + 3 * 60 * MIN;
   t.controle = new AbortController(); t.agendaNaTela.pulsa(depois); t.controle = null;
   t.editor.define('metade'); t.ultimaTecla = depois; t.agendaNaTela.pulsa(depois);
+  t.editor.define(''); t.visor = { path: 'a.js' }; t.agendaNaTela.pulsa(depois); // lendo o /diff, ou comentando um trecho: "new" levaria tudo embora
   assert.deepEqual(t.pedidos, []);
-  t.editor.define('');
+  t.visor = null;
   await t.agendaNaTela.pulsa(depois);
   assert.deepEqual([t.pedidos, t.trocas, agenda.agendados[0].feitas], [['olhe o CI'], 1, 1]);
   assert.match(t.ditos(), /Agendado a cada 1h · 1 de 20 vezes · atrasado 2h: era para .*, e roda uma vez só/);

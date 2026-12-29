@@ -1,5 +1,6 @@
 // /effort auto e /model auto: um modelo leve lê o pedido e escolhe quanto pensar e, no primeiro pedido da conversa, com qual
 // modelo. Quem julga a dificuldade é ele: aqui só se monta a pergunta e se confere, por igualdade, se a resposta é uma das opções.
+import { cofre } from '../ferramentas/cofre.mjs';
 import { NOTA, pedidoDe } from '../ferramentas/colar.mjs';
 import { deLa } from '../provedores/openrouter.mjs';
 
@@ -42,7 +43,8 @@ Judge the work it takes, not how long the message is: one line can ask for somet
   `Reply with only ${formato}, exactly as written in the options. No other words.`].filter(Boolean).join('\n\n');
 }
 
-const corta = (t, max) => (t.length <= max ? t : `${t.slice(0, max / 2)}\n[...]\n${t.slice(-max / 2)}`);
+/** O segredo sai antes do corte: pela metade, ele não seria reconhecido na saída. */
+const corta = (t, max) => { t = cofre.esconde(t); return t.length <= max ? t : `${t.slice(0, max / 2)}\n[...]\n${t.slice(-max / 2)}`; };
 
 /** O pedido e o que o cerca, curto: esta chamada atrasa a resposta. `atual` é o esforço do pedido anterior e `contexto`, o tamanho da conversa. */
 export function material(pedido, { registro, planejando, objetivo, time, atual, contexto } = {}) {

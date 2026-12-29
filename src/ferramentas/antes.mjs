@@ -5,13 +5,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tr } from '../idioma.mjs';
 import { PASTA } from '../provedores/auth.mjs';
-import { apagaCopia, ligaDependencias } from './copias.mjs';
+import { apagaCopia, citaPasta, ligaDependencias } from './copias.mjs';
 import { dentro, perigoso, shell } from './ferramentas.mjs';
 import { pastas } from './pastas.mjs';
 
 export { apagaCopia };
 
 export const COPIAS = path.join(PASTA, 'antes');
+
+/** O projeto de que as cópias saem, como um comando o citaria. */
+export const citaProjeto = (comando, fotos) => citaPasta(comando, [fotos.git.cwd, process.cwd()].flatMap((p) => [p, fs.realpathSync.native(p)]));
+
+/** Cópias de um NewCodex que morreu no meio, com o .env junto. As ligações saem antes, como em apagaCopia. */
+export function varreAntigas(idade = 7 * 864e5) {
+  if (!fs.existsSync(COPIAS)) return;
+  const ligacoes = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isSymbolicLink() ? [path.join(dir, e.name)] : e.isDirectory() ? ligacoes(path.join(dir, e.name)) : []));
+  for (const n of fs.readdirSync(COPIAS)) {
+    const p = path.join(COPIAS, n);
+    try { if (Date.now() - fs.statSync(p).mtimeMs > idade) apagaCopia(p, ligacoes(p)); } catch { /* em uso por outro terminal */ }
+  }
+}
 
 /** Monta uma cópia do projeto como estava na foto, com as dependências ligadas, chama `fn({ pasta, cwd, ligacoes })` e apaga a cópia. `com`: arquivos a levar como estão agora. */
 export async function naCopia(fotos, foto, fn, { com = [], ui } = {}) {
@@ -27,6 +40,7 @@ export async function naCopia(fotos, foto, fn, { com = [], ui } = {}) {
       const para = path.join(pasta, path.relative(fs.realpathSync.native(topo), path.join(fs.realpathSync.native(path.dirname(path.resolve(c))), path.basename(c))));
       if (!para.startsWith(pasta + path.sep)) throw new Error(`${c} is outside the project`); // nunca escrever fora da cópia
       fs.mkdirSync(path.dirname(para), { recursive: true });
+      fs.rmSync(para, { force: true }); // se antes era uma ligação, a cópia escreveria no lugar para onde ela aponta
       fs.copyFileSync(c, para);
     }
     return await fn({ pasta, cwd: path.join(pasta, path.relative(fs.realpathSync.native(topo), fs.realpathSync.native(process.cwd()))), ligacoes });
@@ -44,6 +58,7 @@ async function executa({ command, with: com = [], timeout_s }, { sessao, turno, 
   if (fotos.pontual) throw new Error('not available in the home folder: only the files you edited are in the snapshot');
   for (const c of com) if (typeof c !== 'string' || !dentro(c) || !fs.statSync(c, { throwIfNoEntry: false })?.isFile()) throw new Error(`"with" takes existing files of the project: ${c}`);
   const longe = com.find((c) => !dentro(c, fotos.git.cwd));
+  if (citaProjeto(command, fotos)) throw new Error('not run: the command names the folder of the project itself, where the code is the current one. Use paths relative to the current directory.');
   if (longe) throw new Error(`${longe} is in an added folder. The copy has only the current project, so "with" cannot take it`);
   return naCopia(fotos, antes, async ({ cwd, ligacoes }) => {
     const saida = await shell({ command, timeout_s }, { sinal, ui, chamada, inteiro, pasta: cwd });

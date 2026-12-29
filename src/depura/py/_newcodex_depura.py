@@ -108,7 +108,7 @@ def _seguro(exp, g, l, fundo):
     try:
         return arvore(eval(exp.strip(), g, l), fundo)
     except Exception as e:
-        return {'e': '%s: %s' % (type(e).__name__, _curto(lambda: e, 500))}
+        return {'e': '%s: %s' % (type(e).__name__, _curto(lambda: e))}
 
 
 class Cru(object):
@@ -157,7 +157,7 @@ def bate(id, condicao, valores, para, g, l):
                     return False
             except Exception as e:
                 if n <= 3:
-                    _escreve({'id': id, 'falhou': '%s: %s' % (type(e).__name__, _curto(lambda: e, 500))})
+                    _escreve({'id': id, 'falhou': '%s: %s' % (type(e).__name__, _curto(lambda: e))})
                 return False
         _passou[id] = n
         if n <= ANOTA:

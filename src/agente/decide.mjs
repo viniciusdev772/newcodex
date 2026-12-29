@@ -87,7 +87,7 @@ const PERGUNTAS = {
  * No modo automático é o contrário: só pode pedir a sua atenção, para o que não tem volta e foge do pedido.
  * Devolve null quando não cabe a ele. Falha, prazo ou resposta estranha lança: quem chama segue como se ele não existisse.
  */
-export async function decide({ comando, tarefa, perguntaria, modelo = JUIZ, sinal }) {
+export async function decide({ comando, tarefa, perguntaria, modelo = JUIZ, sinal, conta }) {
   const scripts = scriptsDe(comando);
   if (perguntaria ? soVoce(comando) : [comando, ...Object.values(scripts)].some((c) => SEGREDO.test(c))) return null;
   if (SEGREDO.test(tarefa)) return null;
@@ -95,7 +95,7 @@ export async function decide({ comando, tarefa, perguntaria, modelo = JUIZ, sina
     commands: [pastas().reduce((c, p) => c.replaceAll(p.pasta, daqui(p.pasta)), comando.replaceAll(process.cwd(), '.'))], shell: SHELL, task: tarefa.slice(-2000), // seu nome de usuário costuma estar no caminho
     ...(Object.keys(scripts).length && { package_scripts: scripts }),
   };
-  const r = await (await chama('/decisions', { corpo: { model: modelo, state, questions: PERGUNTAS }, sinal: AbortSignal.any([sinal, AbortSignal.timeout(8000)].filter(Boolean)) })).json();
+  const r = await (await chama('/decisions', { conta, corpo: { model: modelo, state, questions: PERGUNTAS }, sinal: AbortSignal.any([sinal, AbortSignal.timeout(8000)].filter(Boolean)) })).json();
   const [volta, serve] = Object.keys(PERGUNTAS).map((k) => {
     const a = r.answers?.[k];
     if (a?.type !== 'noul' || !(a.noul >= 0 && a.noul <= 1)) throw new Error(tr`${modelo} não respondeu à pergunta`);

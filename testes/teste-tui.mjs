@@ -160,6 +160,7 @@ test('todo quadro ocupa a tela exata em qualquer tamanho e estado', () => {
     t.editor.insere('/'); t.ve(); t.editor.define('veja @'); t.ve(); t.editor.define('x\n'.repeat(20)); t.ve(); t.editor.define('compare a [Imagem 1] com 日本 e [Imagem 2] '.repeat(3)); t.ve();
     t.tudoAberto = true; t.ve();
     t.visor = { path: 'img.png', topo: 0, linhas: leDiff('@@ -1 +1 @@\n-a\n+b') }; t.ve();
+    t.visor = null; Object.assign(t, { objetivo: { ms: 36e5 }, planejando: true, bypass: true }); t.ve(); // os modos todos não cabem na borda de uma janela estreita: o programa caía
   }
 });
 

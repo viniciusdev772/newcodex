@@ -138,6 +138,7 @@ export class Cofre {
     this.andou = 0;
     this.versao ??= 0; // nunca volta atrás: a thread da busca guarda a troca pela versão
     this.quebrado = null;
+    this.herdados = null; // os de quem abriu este processo (/best, bench): nem todo .env vai para a cópia do projeto
     this.#monta();
   }
 
@@ -180,9 +181,8 @@ export class Cofre {
         for (const p of outras) this.#anda(p);
       } else for (const p of novas) this.#anda(p);
       for (const p of novas) { this.acrescentadas.add(p); this.#poePasta(p); this.#acima(p); }
-      let mudou = false;
-      for (const [p, s] of this.pastas) mudou = this.#olha(p, s) || mudou;
-      if (mudou) this.#monta();
+      for (const [p, s] of this.pastas) if (this.#olha(p, s)) this.falta = true;
+      if (this.falta) this.#monta();
       this.quebrado = null;
     } catch (e) { this.quebrado = e; } // daqui em diante nada sai sem conferência: fica retido
     return this;
@@ -204,8 +204,11 @@ export class Cofre {
     return nova ? this.atualiza() : this;
   }
 
-  /** Os .env que um comando cita pelo caminho. Aqui só se acrescenta proteção: palavra que não é um arquivo não faz nada. */
-  citados(comando) { return this.perto(comando.split(/[\s'"`;|&()<>=,]+/).filter((t) => t && ehEnv(t))); }
+  /** O .env que um comando cita pelo caminho, e o de cada pasta que ele cita (`cd x && cat .env`). Só acrescenta proteção: palavra que não é nem um nem outro não faz nada. */
+  citados(comando) {
+    const ehPasta = (t) => { try { return !/^[\\/]{2}/.test(t) && fs.statSync(t, { throwIfNoEntry: false })?.isDirectory(); } catch { return false; } };
+    return this.perto([...new Set(comando.split(/[\s'"`;|&()<>=,]+/))].filter((t) => t && (ehEnv(t) || ehPasta(t))));
+  }
 
   #poePasta(p) { if (this.pastas.has(p)) return false; this.pastas.set(p, { em: 0, envs: [], modelos: [] }); return true; }
   /** Aberto numa subpasta de um repositório: vale também o .env de cada pasta acima, até a raiz dele. */
@@ -218,7 +221,7 @@ export class Cofre {
     }
   }
 
-  /** ponytail: até 4 níveis, 2000 pastas ou 150 ms. Mais fundo que isso, o .env entra quando uma ferramenta ou um comando chega perto dele. */
+  /** ponytail: até 4 níveis, 2000 pastas ou 150 ms; de uma pasta escondida (.docker, .devcontainer), só o que está logo dentro. Mais fundo que isso, o .env entra quando uma ferramenta ou um comando chega perto dele. */
   #anda(raiz) {
     const pula = new Set(ignoradas(raiz));
     const ate = Date.now() + 150;
@@ -228,7 +231,7 @@ export class Cofre {
       let itens;
       try { itens = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
       for (const e of itens) {
-        if (e.isDirectory()) { if (nivel < 4 && !pula.has(e.name) && !e.name.startsWith('.')) fila.push([path.join(dir, e.name), nivel + 1]); }
+        if (e.isDirectory()) { if (nivel < 4 && !pula.has(e.name)) fila.push([path.join(dir, e.name), e.name.startsWith('.') ? 4 : nivel + 1]); }
         else if (ehEnv(e.name)) this.#poePasta(dir);
       }
     }
@@ -236,7 +239,8 @@ export class Cofre {
   }
 
   #olha(dir, s) {
-    const st = fs.statSync(dir, { throwIfNoEntry: false });
+    let st;
+    try { st = fs.statSync(dir, { throwIfNoEntry: false }); } catch { /* sem permissão, ou ligação em círculo: o agente também não lê, e um erro aqui seguraria todos os pedidos */ }
     if (!st) return false;
     if (st.mtimeMs !== s.em || Date.now() - st.mtimeMs < RECENTE) {
       let nomes = [];
@@ -299,6 +303,7 @@ export class Cofre {
   }
 
   #monta() {
+    this.falta = true; // até o fim: se algo falhar no meio, a próxima olhada monta de novo, em vez de seguir com a troca velha
     const { mostra = [], protege = [] } = this.#daqui;
     const ordem = [...this.valores.values()].sort((a, b) => (b.rel === '.env') - (a.rel === '.env') || (a.id < b.id ? -1 : 1));
     const pares = new Map();
@@ -340,15 +345,22 @@ export class Cofre {
     };
     const feitos = itens.map(({ v, motivo: como, partes: ps }) => ({ v, como, ...guarda(v, v.id, { ...v.atual, partes: ps }) }));
     for (const v of ordem) v.velhos.forEach((o, i) => { if (o.valor !== v.atual.valor) guarda(v, `${v.id}:old${i || ''}`, { ...o, partes: partes(o).partes }); });
+    for (const [marca, texto] of this.herdados?.reais ?? []) if (!this.reais.has(marca)) this.reais.set(marca, texto);
+    for (const [texto, marca] of this.herdados?.pares ?? []) poe(texto, marca);
     this.lista = feitos.map(({ v, como, quantas, porque }) => ({ nome: v.nome, arquivo: v.rel, escondido: quantas > 0, parte: quantas > 0 && como === 'endereco' && !protege.includes(v.nome), motivo: quantas ? null : porque ?? como }));
     this.pares = [...pares];
     this.troca = fazTroca(this.pares, this.reais.keys());
     this.versao++;
+    this.falta = false;
   }
 
   // ---------- na saída: valor -> marca ----------
 
   get ativo() { return this.ligado && this.pares.length > 0; }
+  /** O que outro processo nosso precisa para esconder e devolver os mesmos valores numa cópia do projeto. */
+  get paraCopia() { return this.ativo ? { pares: this.pares, reais: [...this.reais] } : null; }
+  herda(de) { this.herdados = de; this.#monta(); }
+
   /** O que a thread da busca precisa para fazer a mesma troca. */
   get paraBusca() { return this.ativo ? { versao: this.versao, pares: this.pares, ligadas: [...this.reais.keys()] } : null; }
 

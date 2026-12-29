@@ -46,7 +46,8 @@ export class Agenda {
       const de = path.join(FILAS, f);
       try {
         const d = JSON.parse(fs.readFileSync(de, 'utf8'));
-        if (vivo(d.dono)) return [];
+        // Um arquivo com o nosso nome, sem termos gravado nada, é de um programa que já fechou e tinha o mesmo número de processo.
+        if (vivo(d.dono) && (de !== this.arquivo || this.itens.length || this.agendados.length)) return [];
         const meu = `${this.arquivo}.${nomes.indexOf(f)}.lido`;
         fs.renameSync(de, meu); // só um consegue, se dois abrirem juntos
         return [{ ...d, meu }];

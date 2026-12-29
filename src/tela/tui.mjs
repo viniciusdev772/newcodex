@@ -2583,7 +2583,7 @@ export class Tui {
     const dica = this.menu?.responde ? this.menu.dica ?? tr`Escolha acima, ou escreva sua resposta` : this.vendo ? tr`Escreva para ${this.vendo.agente.nome}` : this.controle ? tr`Escreva um recado; o agente lê no próximo passo` : tr`Peça uma mudança, @arquivo, !comando ou / para comandos`;
     const prazo = this.objetivo?.ms ? tr` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })}` : '';
     const modos = [this.objetivo && tr`objetivo${prazo}`, this.planejando && tr`plano`, this.bypass ? tr`SEM PERMISSÕES` : this.auto && tr`automático`, this.sessao.tela && tr`vendo uma janela`].filter(Boolean).map((t) => ` ${t} `).join('·');
-    const rotulo = this.agendaNaTela.rotulo().reduce((s, t) => { const x = `${s}${s && '·'} ${t} `; return largura(x) <= L - 6 ? x : s; }, modos); // o que não couber está na aba Tarefas
+    const rotulo = this.agendaNaTela.rotulo().reduce((s, t) => { const x = `${s}${s && '·'} ${t} `; return largura(x) <= L - 6 ? x : s; }, encurta(modos, L - 6)); // o que não couber está na aba Tarefas
     const p = this.proposta;
     const total = this.propostas.length;
     let tab = p ? tr` Tab aceita${!this.editor.texto && total > 1 ? tr` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';

@@ -5,6 +5,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { stripVTControlCharacters } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { SHELL, mata } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { lanca } from '../mcp/mcp.mjs';
@@ -99,7 +100,7 @@ export function interpreta(h, { codigo, erro, stdout, stderr }) {
   const ehJson = stdout.startsWith('{') && stdout.endsWith('}');
   if (ehJson) try { dito = JSON.parse(stdout); } catch { if (codigo !== 2) return falhou('it printed invalid JSON'); }
   // Lá, um JSON válido vale com qualquer código de saída. Num hook nosso, ou num que precisa barrar ao falhar, código de erro é erro.
-  if (codigo !== 0 && codigo !== 2 && !(dito && h.origem === 'claude' && h.falha !== 'block')) return falhou(`exit code ${codigo}${stderr || stdout ? `: ${(stderr || stdout).slice(-1000)}` : ''}`);
+  if (codigo !== 0 && codigo !== 2 && !(dito && h.origem === 'claude' && h.falha !== 'block')) return falhou(`exit code ${codigo}${stderr || stdout ? `: ${cofre.esconde(stderr || stdout).slice(-1000)}` : ''}`);
   const dele = dito?.hookSpecificOutput ?? {};
   const pedido = dele.permissionDecision ?? dito?.decision;
   const decisao = pedido === undefined || pedido === null ? undefined : DECISOES[pedido];

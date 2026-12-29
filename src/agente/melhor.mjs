@@ -1,10 +1,11 @@
 // /best N: o mesmo pedido feito de N jeitos independentes, cada um na sua cópia do projeto. Uma conferência diz quais deram certo; entre os que
 // deram, a pessoa escolhe, com a ajuda de um modelo se quiser. Só o escolhido entra no projeto (Sessao.adota). Nada aqui fala com a tela.
+import { cofre } from '../ferramentas/cofre.mjs';
 import { abreCopia, varreCopias } from '../ferramentas/copias.mjs';
 import { mil, tr } from '../idioma.mjs';
 import { dolar } from '../provedores/openrouter.mjs';
 import { mostraTempo } from './bench.mjs';
-import { emParalelo, nomeDe, pesam, tenta } from './tentativa.mjs';
+import { emParalelo, exigeRelativo, nomeDe, pesam, tenta } from './tentativa.mjs';
 
 export { nomeDe };
 
@@ -47,6 +48,7 @@ export const parteDe = (orcamento, n) => orcamento && { ...orcamento, valor: orc
  * `fecha()`, porque a escolhida ainda vai ser lida. Interrompida, apaga tudo e lança.
  */
 export async function corre({ candidatos, pedido, fundoPara, fotos, antes, comando, orcamento, rapido, desativadas, agentes, hooks = [], sinal, avisa = () => {}, tentativa = tenta }) {
+  exigeRelativo(comando, fotos.git.cwd);
   varreCopias();
   const copias = [];
   const fecha = () => copias.map((c) => [c.raiz, c.fecha()]).filter(([, foi]) => !foi).map(([raiz]) => raiz);
@@ -82,7 +84,7 @@ Answer with a first line "BEST: <number>". Then, in at most 120 words and in the
 /** O que quem compara recebe. */
 export async function material(pedido, tentativas, comando) {
   const partes = await Promise.all(tentativas.map(async (t) => {
-    const diff = await t.diff();
+    const diff = cofre.esconde(await t.diff()); // antes do corte: meio segredo já não seria reconhecido
     return `# Attempt ${t.i + 1}\n${comando ? `Check \`${comando}\`: ${t.conferencia?.fim ?? 'did not run'}` : 'No check command.'}\n\n${diff.length > DIFF ? `${diff.slice(0, DIFF)}\n[diff cut: ${diff.length - DIFF} more characters]` : diff}`;
   }));
   return [`# The request\n${pedido}`, ...partes].join('\n\n');

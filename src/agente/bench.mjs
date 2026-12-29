@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cofre } from '../ferramentas/cofre.mjs';
-import { abreCopia, commitDe, escreveCommit, gitDe, varreCopias } from '../ferramentas/copias.mjs';
+import { abreCopia, commitDe, escreveCommit, exigeNaCopia, gitDe, varreCopias } from '../ferramentas/copias.mjs';
 import { ignoradas } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { mil, tr } from '../idioma.mjs';
@@ -84,6 +84,7 @@ async function leEscondidos({ hidden, hiddenFrom }, topo) {
 
 const poeEscondidos = (copia, escondidos) => {
   for (const { path: p, conteudo } of escondidos) {
+    exigeNaCopia(copia.pasta, p);
     const alvo = path.join(copia.pasta, p);
     fs.rmSync(alvo, { recursive: true, force: true }); // o agente pode ter criado outra coisa com este nome
     fs.mkdirSync(path.dirname(alvo), { recursive: true });
@@ -190,18 +191,22 @@ export function estimativa(execucoes, { orcamento, ms, paralelo }, passadas = hi
 }
 export const mostraTempo = (ms) => (ms < 60_000 ? `${Math.round(ms / 1000)}s` : ms < 36e5 ? `${Math.round(ms / 60_000)}min` : `${Math.floor(ms / 36e5)}h${String(Math.round(ms % 36e5 / 60_000)).padStart(2, '0')}`);
 
-export function textoDoPlano(execucoes, limites, { partidas, passadas } = {}) {
+/** Quando a conferência passa sem ninguém ter feito nada, a tarefa não compara ninguém: vale perguntar de novo antes de gastar. */
+const jaPassam = (partidas) => {
+  const ja = [...partidas].filter(([, c]) => c.passou).map(([t]) => t.name);
+  return ja.length ? tr`Atenção: a conferência já passa sem ninguém mexer em nada em ${ja.join(', ')}. Essas tarefas não separam um modelo do outro.` : '';
+};
+
+export function textoDoPlano(execucoes, limites, { passadas } = {}) {
   const e = estimativa(execucoes, limites, passadas);
   const { orcamento, ms, paralelo } = limites;
   const unicas = [...new Set(execucoes.map((x) => x.tarefa))];
-  const ja = unicas.filter((t) => partidas?.get(t)?.passou).map((t) => t.name);
   return [
     tr`${execucoes.length} execuções: ${unicas.length} tarefas × ${new Set(execucoes.map(nomeDe)).size} modelos × ${Math.max(0, ...execucoes.map((x) => x.vez))} vezes, ${paralelo} ao mesmo tempo.`,
     ...unicas.map((t) => `  ${t.name} · ${t.check}`), ...[...new Set(execucoes.map(nomeDe))].map((n) => `  ${n}`),
     tr`Limite de cada execução: ${mostraTempo(ms)} e ${orcamento ? mostraOrcamento(orcamento) : tr`gasto sem limite`}. Ao chegar no de gasto, o agente ainda arremata, então pode passar um pouco.`,
     e.conhecidas === execucoes.length ? tr`Pela média das rodadas anteriores: ${mil(Math.round(e.tokens))} tokens${e.dolares ? ` (${dolar(e.dolares)})` : ''} e ${mostraTempo(e.ms)}.`
       : tr`Estimativa pelo limite${e.conhecidas ? tr` (e pela média, nas ${e.conhecidas} que já rodaram antes)` : ''}: até uns ${[e.tokens && `${mil(Math.round(e.tokens))} tokens`, e.dolares && dolar(e.dolares)].filter(Boolean).join(' + ') || '?'} e ${mostraTempo(e.ms)}. Costuma ser bem menos.`,
-    ...(ja.length ? [tr`Atenção: a conferência já passa sem ninguém mexer em nada em ${ja.join(', ')}. Essas tarefas não separam um modelo do outro.`] : []),
   ].join('\n');
 }
 
@@ -228,14 +233,16 @@ export async function corre({ tarefas, candidatos, vezes = 1, paralelo = 1, ms, 
   try {
     const prontas = [];
     const partidas = new Map();
-    for (const t of tarefas) { // sem modelo: só custa o tempo da conferência
-      const pronta = await preparaTarefa(t, projeto);
-      andamento({ fazendo: tr`conferindo ${t.name} como está, antes de gastar` });
-      partidas.set(pronta, await partida(pronta, projeto, { ms, sinal }));
-      prontas.push(pronta);
-    }
+    for (const t of tarefas) prontas.push(await preparaTarefa(t, projeto));
     const execucoes = execucoesDe(prontas);
-    if (!(await confirma(textoDoPlano(execucoes, { orcamento, ms, paralelo }, { partidas })))) return null;
+    // Os comandos vêm de um arquivo do projeto, que pode ser de outra pessoa: nenhum roda antes de quem está aqui os ver e dizer que sim.
+    if (!(await confirma(textoDoPlano(execucoes, { orcamento, ms, paralelo })))) return null;
+    for (const t of prontas) { // sem modelo: só custa o tempo da conferência
+      andamento({ fazendo: tr`conferindo ${t.name} como está, antes de gastar` });
+      partidas.set(t, await partida(t, projeto, { ms, sinal }));
+    }
+    const ja = jaPassam(partidas);
+    if (ja && !(await confirma(ja))) return null;
     const inicio = new Date();
     const arquivo = saida ?? path.join(RESULTADOS, `${inicio.toISOString().replace(/[:.]/g, '-')}.json`);
     const runs = [];

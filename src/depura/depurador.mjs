@@ -197,9 +197,9 @@ export class Depuracao {
     const pedido = launch(argv, this.cwd);
     const filho = this.processo = lanca(programa, args, { cwd: this.cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: process.env });
     let erros = '';
-    filho.stderr.setEncoding('utf8').on('data', (d) => { erros = (erros + d).slice(-2000); if (porta) this.disse(d); });
+    filho.stderr.setEncoding('utf8').on('data', (d) => { erros = (erros + d).slice(-20_000); if (porta) this.disse(d); });
     filho.stdin.on('error', () => {});
-    const caiu = new Promise((_, nao) => { filho.on('error', nao); filho.on('close', () => nao(new Error(`the debugger closed${erros ? `: ${erros.trim()}` : ''}`))); });
+    const caiu = new Promise((_, nao) => { filho.on('error', nao); filho.on('close', () => nao(new Error(`the debugger closed${erros ? `: ${cofre.esconde(erros).trim().slice(-2000)}` : ''}`))); });
     caiu.catch(() => {});
     try {
       let alvo;
@@ -312,7 +312,7 @@ export class Depuracao {
     return this.pontos.flatMap((p) => {
       const r = this.passagens.get(p.id);
       const n = [...(r?.por.values() ?? [])].reduce((a, b) => a + b, 0);
-      const falhas = [...(r?.falhas ?? [])].slice(0, 2).map((f) => cofre.esconde(f));
+      const falhas = [...(r?.falhas ?? [])].slice(0, 2).map((f) => cofre.esconde(f).slice(0, 500));
       const movido = p.achado && p.achado !== p.linha ? `, placed at line ${p.achado}, the next one with code` : '';
       if (!acabou && !falhas.length && !movido && (n || p.para)) return [];
       const quanto = n ? `passed ${n} time${n > 1 ? 's' : ''}` : p.achado === undefined ? `never placed: its file was not loaded, or has no code from that line on${p.recado ? ` (${p.recado})` : ''}` : p.condicao ? 'never reached with the condition true' : 'never reached';

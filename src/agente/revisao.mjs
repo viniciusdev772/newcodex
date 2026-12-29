@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
+import { oca, olha } from '../ferramentas/fotos.mjs';
 import { daqui } from '../ferramentas/pastas.mjs';
 import { editou } from '../ferramentas/vizinhos.mjs';
 
@@ -97,8 +98,8 @@ export function noEstado(recusado, estado) {
 
 /** O que há no disco: o conteúdo, para onde aponta uma ligação, null se não existe, ou undefined se não é arquivo. */
 function noDisco(p) {
-  const st = fs.lstatSync(p, { throwIfNoEntry: false });
-  if (!st) return null;
+  const st = olha(p);
+  if (!st || (st.isDirectory() && oca(p))) return null;
   return st.isSymbolicLink() ? Buffer.from(fs.readlinkSync(p)) : st.isFile() ? fs.readFileSync(p) : undefined;
 }
 const igual = (x, y) => (x && y ? x.equals(y) : x === y);
@@ -318,7 +319,7 @@ export class Revisao {
     if (!lote) return null;
     const { fotos } = this.sessao;
     const r = { feitos: [], mudaram: [], falhas: [] };
-    for (const { path: p, antes, depois, modo } of lote.itens) {
+    for (const { path: p, antes, depois, modo } of lote.itens.toReversed()) { // o que virou arquivo no lugar de uma pasta só volta depois de ela esvaziar
       const alvo = this.#absoluto(p);
       try {
         if (!igual(noDisco(alvo), depois)) { r.mudaram.push(p); continue; }
