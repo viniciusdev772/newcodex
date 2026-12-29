@@ -363,7 +363,10 @@ export async function ensaia(comando, { git, fundo }, { sinal, ui, pasta = proce
     try { raiz = path.resolve(execFileSync('git', ['rev-parse', '--path-format=absolute', '--show-toplevel'], { cwd: raiz, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim()); } catch { nao(tr`esta pasta não é um repositório Git`); }
     if (contemPastaPessoal(raiz)) nao(tr`o projeto é a sua pasta pessoal`);
   }
-  const copia = path.join(COPIAS, randomUUID().slice(0, 8));
+  // Segunda defesa: a análise do comando já recusa o que sai da cópia, mas ela mora perto do login. Com doze pastas vazias acima, um "../.."
+  // que escapasse só encontraria o vazio.
+  const fosso = path.join(COPIAS, randomUUID().slice(0, 8));
+  const copia = path.join(fosso, ...'abcdefghijkl');
   let sobrou = false;
   try {
     fs.mkdirSync(copia, { recursive: true, mode: 0o700 });
@@ -382,8 +385,8 @@ export async function ensaia(comando, { git, fundo }, { sinal, ui, pasta = proce
     const mudados = [...depois].filter(([r, x]) => { const a = antes.get(r); return a && !x.pasta && a.marca !== x.marca && !(fs.existsSync(path.join(raiz, r)) && iguais(path.join(raiz, r), path.join(copia, r))); }).map(([r]) => ({ path: r }));
     return { apagados: junta(apagados, antes, depois), criados: junta(criados, depois, antes), mudados, fim: bruto.slice(fim + 2, -1), saida: bruto.slice(0, fim).trim(), git };
   } finally {
-    try { sobrou = !apagaCopia(copia, []); } catch { sobrou = true; }
-    if (sobrou) ui?.aviso?.(tr`não consegui apagar a cópia temporária em ${copia}`);
+    try { sobrou = !apagaCopia(fosso, []); } catch { sobrou = true; }
+    if (sobrou) ui?.aviso?.(tr`não consegui apagar a cópia temporária em ${fosso}`);
   }
 }
 

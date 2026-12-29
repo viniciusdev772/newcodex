@@ -416,3 +416,12 @@ test('o shell daqui aceita o que o leitor leu', async () => {
   assert.match(r, /a;b/);
   assert.ok(['bash', 'pwsh', 'powershell'].includes(SHELL));
 });
+
+test('ensaio: o comando roda pelo menos doze pastas abaixo da nossa, e só há pastas vazias no caminho', async () => {
+  poe('a.txt', '1');
+  const r = await ensaia(`node -e "console.log(process.cwd())"`, { git: false, fundo: false }); // só pergunta onde está
+  const onde = path.relative(fs.realpathSync.native(PASTA), r.saida.trim()).split(path.sep);
+  assert.notEqual(onde[0], '..', r.saida);
+  assert.ok(onde.length >= 13, r.saida);
+  assert.deepEqual(fs.readdirSync(path.join(PASTA, 'antes')), []); // e não sobra nada
+});
