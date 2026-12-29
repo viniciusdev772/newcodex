@@ -23,11 +23,12 @@ export async function naCopia(fotos, foto, fn, { com = [], ui } = {}) {
     await fotos.copia(foto, pasta);
     ligaDependencias({ topo, pasta, ignorados: await fotos.ignorados(), ligacoes });
     for (const c of com) {
-      const para = path.join(pasta, path.relative(topo, path.resolve(c)));
+      const para = path.join(pasta, path.relative(fs.realpathSync.native(topo), path.join(fs.realpathSync.native(path.dirname(path.resolve(c))), path.basename(c))));
+      if (!para.startsWith(pasta + path.sep)) throw new Error(`${c} is outside the project`); // nunca escrever fora da cópia
       fs.mkdirSync(path.dirname(para), { recursive: true });
       fs.copyFileSync(c, para);
     }
-    return await fn({ pasta, cwd: path.join(pasta, path.relative(topo, process.cwd())), ligacoes });
+    return await fn({ pasta, cwd: path.join(pasta, path.relative(fs.realpathSync.native(topo), fs.realpathSync.native(process.cwd()))), ligacoes });
   } finally {
     try { sobrou = !apagaCopia(pasta, ligacoes); } catch { sobrou = true; }
     if (sobrou) ui?.aviso?.(tr`não consegui apagar a cópia temporária em ${pasta}`);

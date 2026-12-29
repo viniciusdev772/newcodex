@@ -58,7 +58,7 @@ export function dentro(alvo, raiz = process.cwd()) {
     if (path.dirname(existe) === existe) return false;
     existe = path.dirname(existe);
   }
-  try { return contem(fs.realpathSync(raiz), fs.realpathSync(existe)); } catch { return false; }
+  try { return contem(fs.realpathSync.native(raiz), fs.realpathSync.native(existe)); } catch { return false; }
 }
 
 // ponytail: cinto de segurança por texto, não uma barreira; um comando disfarçado passa. Barreira de verdade é sandbox.
