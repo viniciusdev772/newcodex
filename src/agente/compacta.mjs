@@ -77,7 +77,7 @@ export class Registro {
       if (a.note && !this.notas.includes(a.note)) poeNoFim(this.notas, corta(a.note, 600), 60);
     }
     else if (nome === 'edit_file') muda(a.path, this.mudados[a.path] === 'created' ? 'created' : 'edited');
-    else if (nome === 'write_file') muda(a.path, saida.includes('created') ? 'created' : 'rewritten');
+    else if (nome === 'write_file') muda(a.path, saida.startsWith(`${a.path} created.`) ? 'created' : 'rewritten');
     else if (nome === 'generate_image') muda(a.path, `AI image: ${umaLinha(a.prompt ?? '', 200)}`);
     else if (nome === 'render_image') { if (a.output) muda(a.output, `rendered from ${a.path}`); } else if (nome === 'delete_file') muda(a.path, 'deleted');
     else if (nome === 'move_file') { muda(a.from, `moved to ${a.to}`); muda(a.to, `moved from ${a.from}`); }

@@ -58,9 +58,12 @@ export function lembrete(passos, { tarefa, plano, notas = [], ms }) {
     'Is what you are doing now required by it? If not, drop it and return to the task. The user\'s limits and the project instructions still apply.'].filter(Boolean).join('\n');
 }
 
-/** "2h", "1h30", "90min" no começo do texto -> { ms, texto }. */
+/**
+ * O prazo é a primeira palavra do comando, colada: "2h", "1h30" ou "90min" -> { ms, texto }. Por extenso é parte do pedido:
+ * "3 horas de vídeo" virava prazo, e o agente recebia só "de vídeo".
+ */
 export function comPrazo(texto) {
-  const m = texto.match(/^(?:(\d+)\s*h(?:oras?)?\s*(\d+)?(?:\s*min(?:utos)?)?|(\d+)\s*min(?:utos)?)(?=\s|$)\s*/i);
+  const m = texto.match(/^(?:(\d+)h(\d+)?|(\d+)min)(?=\s|$)\s*/i);
   const ms = m ? (Number(m[1] ?? 0) * 60 + Number(m[2] ?? m[3] ?? 0)) * 60_000 : 0;
   return ms ? { ms, texto: texto.slice(m[0].length) } : { texto };
 }

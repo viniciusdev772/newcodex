@@ -184,8 +184,8 @@ test('prazo: avisa o modelo para arrematar, não confere mais, e corta quem não
   assert.deepEqual([r.confere.length, s.turnos[0].veredito.estado], [0, 'prazo']);
   api((vez) => { agora += 60_000; return [usa('read_file', { path: 'x', offset: vez })]; });
   await assert.rejects(new Sessao().turno('x', opcoes({ dorme, ...objetivo('x', 60_000) })), /prazo acabou/);
-  assert.deepEqual(['3h migrar', '1h30 x', '90 min x', '45min', 'migrar 3h', '3 horas de vídeo', '10 testes'].map((t) => [comPrazo(t).ms, comPrazo(t).texto]),
-    [[108e5, 'migrar'], [54e5, 'x'], [54e5, 'x'], [27e5, ''], [undefined, 'migrar 3h'], [108e5, 'de vídeo'], [undefined, '10 testes']]);
+  assert.deepEqual(['3h migrar', '1h30 x', '90min x', '45min'].map((t) => [comPrazo(t).ms, comPrazo(t).texto]), [[108e5, 'migrar'], [54e5, 'x'], [54e5, 'x'], [27e5, '']]);
+  for (const t of ['migrar 3h', '3 horas de vídeo', '90 min de música', '2 h de aula', '10 testes']) assert.deepEqual(comPrazo(t), { texto: t }); // é o pedido, e vai inteiro
 });
 
 test('deriva: o pedido e as notas voltam a cada 40 passos; repetição tem uma segunda chance', async () => {

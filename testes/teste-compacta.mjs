@@ -52,6 +52,9 @@ test('registro: anota só o que aconteceu de fato', () => {
   const faz = (name, args, output, call_id = `${Math.random()}`) => { r.anota({ type: name === 'apply_patch' ? 'custom_tool_call' : 'function_call', call_id, name, arguments: JSON.stringify(args), ...(name === 'apply_patch' && { input: args }) }); r.anota({ type: 'function_call_output', call_id, output }); };
   r.anota({ type: 'message', role: 'user', content: 'Use a porta 8443, nunca a 8080.' });
   faz('write_file', { path: 'a.js', content: '' }, 'a.js created.');
+  faz('write_file', { path: 'created.md', content: '' }, 'created.md overwritten.'); // o nome do arquivo não conta
+  assert.equal(r.mudados['created.md'], 'rewritten');
+  delete r.mudados['created.md'];
   faz('edit_file', { path: 'a.js' }, 'a.js: 1 replacement(s).');
   faz('edit_file', { path: 'falhou.js' }, 'Error: old_text not found');
   faz('apply_patch', '*** Begin Patch\n*** Update File: b.js\n*** Move to: c.js\n@@\n-1\n+2\n*** Delete File: d.js\n*** End Patch', 'Applied');
