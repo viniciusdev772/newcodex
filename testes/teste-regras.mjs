@@ -164,6 +164,52 @@ test('o que um comando mudou só se sabe depois: a pessoa e o modelo ficam saben
   s.fecha();
 });
 
+test('o que a pessoa permitiu ao ser perguntada não vira "mudou apesar da regra", e um cd antes do > não escapa', async () => {
+  poe('migrations/1.sql', 'um\n');
+  regra('pergunte antes', { type: 'edit', paths: ['migrations'] }, { effect: 'ask' });
+  const ui = tela();
+  const { s, ditos } = await roda(ui, [usa('shell', { command: 'cd migrations; echo x > 1.sql' })], [usa('move_file', { from: 'migrations/1.sql', to: 'fora.sql' })]);
+  assert.equal(ui.perguntas, 2);
+  assert.ok(fs.existsSync('fora.sql'));
+  assert.doesNotMatch(ditos.join('\n'), /While this ran/);
+  assert.deepEqual([s.travas.mudados.size, s.turnos[0].prova.filter((p) => p.tom === 'erro')], [0, []]);
+  s.fecha();
+});
+
+test('com um comando em segundo plano: uma regra nova não acusa o que já existia, e o que ele apaga aparece mesmo com as regras lidas de novo', async () => {
+  poe('migrations/1.sql', 'um\n');
+  const t = new Travas();
+  t.recarrega();
+  t.soltou();
+  regra('não mexa', { type: 'edit', paths: ['migrations'] });
+  t.recarrega();
+  assert.equal(t.fim({}, { ui: tela(), rodando: 1 }), null);
+  assert.deepEqual([t.mudados.size, t.restaura().feitos], [0, []]);
+  t.recarrega(); // o começo de outro pedido
+  fs.rmSync('migrations/1.sql');
+  assert.match(t.fim({}, { ui: tela(), rodando: 1 }).texto, /migrations\/1\.sql/);
+  assert.deepEqual(t.restaura().feitos, ['migrations/1.sql']);
+  assert.equal(fs.readFileSync('migrations/1.sql', 'utf8'), 'um\n');
+});
+
+test('o que mudou entre dois pedidos, com um comando ainda rodando, é dito sem culpado e sem oferta de desfazer', () => {
+  poe('migrations/1.sql', 'a');
+  travas.guarda({ text: 'não mexa em migrations', scope: travas.raizDoProjeto(), effect: 'block', locks: [{ type: 'edit', paths: ['migrations'] }] });
+  const t = new travas.Travas();
+  t.recarrega();
+  t.soltou();
+  poe('migrations/1.sql', 'a pessoa editou');
+  const avisos = [];
+  const ui = { aviso: (x) => avisos.push(x) };
+  t.recarrega();
+  t.comeca({ ui });
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0], /M migrations\/1\.sql\. Pode ter sido você/);
+  assert.equal(t.fim({}, { ui, rodando: 1 }), null);
+  assert.equal(avisos.length, 1); // e não conta de novo no fim
+  assert.deepEqual([t.mudados.size, t.restaura().feitos, fs.readFileSync('migrations/1.sql', 'utf8')], [0, [], 'a pessoa editou']);
+});
+
 test('um comando que só lê ou só regrava igual não vira aviso, e o que a pessoa muda entre um e outro não é culpa dele', async () => {
   poe('migrations/1.sql', 'um\n');
   regra('não mexa', { type: 'edit', paths: ['migrations'] });

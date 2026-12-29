@@ -10,9 +10,18 @@ import { PASTA } from '../provedores/auth.mjs';
 import { digere, familia, le, marcas } from './estrutura.mjs';
 
 export const ESTRUTURA = path.join(PASTA, 'estrutura');
-const VERSAO = 1; // muda quando a leitura muda: o que foi guardado antes não serve
+const VERSAO = 2; // muda quando a leitura muda: o que foi guardado antes não serve
 const LOTE = 100; // arquivos lidos por vez
 const FATIA = 12; // ms seguidos antes de deixar a tela respirar
+/** Para chamar entre um arquivo e outro num trabalho comprido: deixa a tela respirar e diz se ainda há tempo. */
+export function folego(ate, sinal) {
+  let desde = performance.now();
+  return async () => {
+    sinal?.throwIfAborted();
+    if (performance.now() - desde > FATIA) { await respira(); desde = performance.now(); }
+    return performance.now() <= ate;
+  };
+}
 export const MINIMO = 25; // palavras de um corpo: abaixo disto são atalhos de uma linha, que se repetem à toa
 
 const DE_FORA = new Set(['vendor', 'third_party', 'thirdparty', 'bower_components']);

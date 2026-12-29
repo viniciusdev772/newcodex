@@ -31,7 +31,7 @@ export function anota(ata, chamada, { a, saida, falhou, avisos }, quem) {
   if (nome === 'update_plan' || nome === 'present_plan') return;
   const t = avisos === undefined ? cofre.esconde(textoDe(saida)) : textoDe(saida); // o que rodou já veio sem segredos
   const comando = Object.hasOwn(RODAM, nome) && typeof a?.args?.command === 'string' ? RODAM[nome] + a.args.command : undefined;
-  const alvo = comando ?? (a?.caminhos?.length ? a.caminhos.join(', ') : cofre.esconde(String(chamada.arguments ?? chamada.input ?? '')));
+  const alvo = comando ?? (a?.caminhos?.length ? cofre.esconde(a.caminhos.join(', ')) : cofre.esconde(String(chamada.arguments ?? chamada.input ?? '')));
   ata.push({
     ...(quem && { quem }), nome, alvo: umaLinha(alvo, LINHA), ...(comando !== undefined && { comando: true }), codigo: comando === undefined ? undefined : codigoDe(t.trimEnd()),
     estado: avisos === undefined ? (t.startsWith('Interrupted') ? 'parado' : 'negado') : falhou ? 'erro' : 'ok',

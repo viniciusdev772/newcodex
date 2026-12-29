@@ -78,7 +78,7 @@ export function leEscolhas(texto, { mudou, resposta, trocadas = [], respondeu = 
 /** As novas na frente das que a pessoa ainda não olhou, sem repetir assunto. */
 export const soma = ({ abertas, trocadas }, achadas) => ({ trocadas, abertas: [...achadas, ...abertas.filter((x) => !achadas.some((y) => igual(y.sobre) === igual(x.sobre)))].slice(0, GUARDADAS) });
 /** A pessoa trocou uma: ela sai da lista e o assunto fica resolvido. */
-export const troca = ({ abertas, trocadas }, escolha, para) => ({ abertas: abertas.filter((x) => igual(x.sobre) !== igual(escolha.sobre)), trocadas: [...trocadas.filter((x) => igual(x.sobre) !== igual(escolha.sobre)), { sobre: escolha.sobre, para: curta(para, 200) }].slice(-40) });
+export const troca = ({ abertas, trocadas }, escolha, para) => ({ abertas: abertas.filter((x) => igual(x.sobre) !== igual(escolha.sobre)), trocadas: [...trocadas.filter((x) => igual(x.sobre) !== igual(escolha.sobre)), { sobre: escolha.sobre, para: curta(cofre.esconde(para), 200) }].slice(-40) });
 
 /** Só as que ainda estão lá: a linha apontada pode ter mudado de lugar, ou sumido num pedido seguinte. */
 export function deAgora(abertas) {

@@ -513,7 +513,7 @@ export class Tui {
     this.enviando = false;
     this.agendaNaTela.terminou(daAgenda, !seguiu ? (sinal.aborted ? 'parado' : 'falhou') : this.sessao.turnos.at(-1)?.conta?.encerrou ? 'gasto' : v && v.estado !== 'done' ? 'objetivo' : 'feito');
     if (seguiu && this.fila.length) return this.#soltaFila(true);
-    if (seguiu) ofereceVolta(this);
+    if (seguiu && !daAgenda && !this.agendaNaTela.agenda.temAlgo) ofereceVolta(this); // um menu aberto pararia a fila e os agendados; o resumo já disse, e /rules restore continua valendo
     if (!seguiu) this.#soltaFila(false); else if (!this.controle && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
     if (seguiu) this.aprende();
     this.pede();

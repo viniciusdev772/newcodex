@@ -3,7 +3,7 @@
 import { cofre } from '../ferramentas/cofre.mjs';
 import { tr } from '../idioma.mjs';
 import { digere, familia, le, marcas, parecidos } from './estrutura.mjs';
-import { MINIMO, filtro, indiceDe, reaproveitaveis } from './indice.mjs';
+import { MINIMO, filtro, folego, indiceDe, reaproveitaveis } from './indice.mjs';
 
 // Medido em 17 mil funções de 14 projetos (este, o Go, o Python e pacotes do npm): com 0,90 e em arquivos diferentes, os 16 pares sorteados eram
 // cópias com um remendo. No mesmo arquivo, metade era de irmãs de propósito (Uint64 de um lado e do outro), e por isso lá só vale a igual.
@@ -14,16 +14,19 @@ const ARQUIVOS = 200; // mudados: acima disto é uma migração, e não funçõe
 
 const chave = (f) => `${f.dono}.${f.nome}`;
 
-/** As funções que só existem depois do pedido, e o que cada arquivo mudado tem agora. */
-async function novas(fotos, antes, depois, mudou) {
+/** As funções que só existem depois do pedido, e o que cada arquivo mudado tem agora. null: não coube no tempo. */
+async function novas(fotos, antes, depois, mudou, segue) {
   const [velhos, atuais] = await Promise.all([[antes, 'A'], [depois, 'D']].map(async ([foto, sem]) => {
     const caminhos = mudou.filter((m) => m.tipo !== sem).map((m) => m.path);
     const blobs = await fotos.blobs(foto, caminhos);
-    return new Map(caminhos.map((p) => [p, blobs.has(p) ? le(p, blobs.get(p).conteudo.toString('utf8')) : null]));
+    const lidos = new Map();
+    for (const p of caminhos) { if (!await segue()) break; lidos.set(p, blobs.has(p) ? le(p, blobs.get(p).conteudo.toString('utf8')) : null); }
+    return lidos;
   }));
   const candidatas = [];
   const agora = new Map(); // caminho -> as funções que ele tem agora, com o hash de cada uma
   for (const { path: p, tipo } of mudou) {
+    if (!await segue()) return null;
     const e = atuais.get(p);
     const sabia = tipo === 'A' || velhos.get(p);
     const tem = new Map();
@@ -48,7 +51,10 @@ export async function repetidas(fotos, antes, depois, { mudou, prazo = Infinity,
   const serve = filtro(fotos.git.cwd);
   mudou = (mudou ?? await fotos.mudancas(antes, depois)).filter((m) => serve(m.path));
   if (!mudou.some((m) => m.tipo !== 'D') || mudou.length > ARQUIVOS) return [];
-  const { candidatas, agora } = await novas(fotos, antes, depois, mudou);
+  const segue = folego(ate, sinal);
+  const feitas = await novas(fotos, antes, depois, mudou, segue);
+  if (!feitas) return null;
+  const { candidatas, agora } = feitas;
   if (!candidatas.length) return [];
   const familias = new Set(candidatas.map((c) => c.familia));
   const pastas = [...new Set(candidatas.map((c) => c.path.split('/').slice(0, -1)))];

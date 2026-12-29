@@ -252,6 +252,15 @@ test('/queue: Esc num pedido seu também segura a fila; pause, continue, corrigi
   await assert.rejects(t.comando('/queue /compact'), /você usa direto/);
 });
 
+test('/queue: um arquivo protegido que um comando mudou não abre um menu que pararia a fila; sem fila, abre', async () => {
+  const t = monta((_, o, x) => { t.sessao.travas = { mudados: new Map([['a.sql', { turno: x, regra: { text: 'não mexa' } }]]) }; });
+  t.comando('/queue a'); await t.comando('/queue b');
+  await parado(t);
+  assert.deepEqual([t.pedidos, t.menu ?? null], [['a', 'b'], null]);
+  await t.envia('meu');
+  assert.match(t.menu.titulo, /não mexa/);
+});
+
 test('/schedule: na hora, espera se ocupado ou digitando, avisa o atraso, e renova', async () => {
   const t = monta();
   const { agenda } = t.agendaNaTela;

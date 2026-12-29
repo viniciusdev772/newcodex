@@ -58,7 +58,7 @@ export function desenhaApi(lista, max) {
 export async function api(t) {
   const x = ultimo(t);
   if (!x) return;
-  const lista = await mede(t, tr`Comparando o que se usa de fora`, () => mudancas(t.sessao.fotos, x.antes, x.depois));
+  const lista = await mede(t, tr`Comparando o que se usa de fora`, (sinal) => mudancas(t.sessao.fotos, x.antes, x.depois, { sinal }));
   if (!lista) return;
   if (!lista.length) return t.poe('info', tr`O último pedido não mudou opções, comandos, rotas, variáveis de ambiente, o package.json nem funções exportadas. Só vejo o que está declarado por extenso no código.`);
   t.poe('desenho', '', { desenha: (max) => desenhaApi(lista, max) });

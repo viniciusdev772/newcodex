@@ -207,18 +207,29 @@ export function ehEsteComando({ program, args }, p) {
   });
 }
 
+const MUDAM_DE_PASTA = ['cd', 'chdir', 'pushd', 'set-location', 'sl', 'push-location'];
+const semTil = (a) => (a.til ? os.homedir() + a.t.slice(1) : a.t);
 /** Os caminhos que um comando cita, contando os `cd` dele. */
 function citados(comando) {
   let pasta = process.cwd();
   const saida = [];
   for (const p of programas(comando, SHELL)) {
-    const palavras = p.args.filter((a) => a.certa).map((a) => (a.til ? os.homedir() + a.t.slice(1) : a.t));
+    const palavras = p.args.filter((a) => a.certa).map(semTil);
     for (const t of palavras) for (const x of new Set([t, t.slice(t.indexOf('=') + 1), t.replace(/^@/, '')])) if (x && x.length < 1000) saida.push(path.resolve(pasta, x));
-    if (['cd', 'chdir', 'pushd', 'set-location', 'sl', 'push-location'].includes(p.nome) && palavras.length === 1) pasta = path.resolve(pasta, palavras[0]);
+    if (MUDAM_DE_PASTA.includes(p.nome) && palavras.length === 1) pasta = path.resolve(pasta, palavras[0]);
   }
   return saida;
 }
-const redireciona = (comando, sinal) => separa(comando, SHELL).comandos.flatMap((c) => c.redir.filter((r) => r.op.startsWith(sinal) && r.alvo.certa).map((r) => r.alvo.t));
+/** De onde ele lê (<) ou para onde escreve (>), também contando os `cd`. */
+function redireciona(comando, sinal) {
+  let pasta = process.cwd();
+  return separa(comando, SHELL).comandos.flatMap((c) => {
+    const alvos = c.redir.filter((r) => r.op.startsWith(sinal) && r.alvo.certa).map((r) => path.resolve(pasta, semTil(r.alvo)));
+    const [nome, para] = c.palavras;
+    if (c.palavras.length === 2 && nome.certa && para.certa && MUDAM_DE_PASTA.includes(nomeDe(nome.t))) pasta = path.resolve(pasta, semTil(para));
+    return alvos;
+  });
+}
 
 // ---------- o arquivo ----------
 
@@ -311,6 +322,8 @@ const digest = (b) => (b === null ? null : createHash('sha256').update(b).digest
 export class Travas {
   #regras; // [{ ...regra, raiz }]
   #ultimo = new Map(); // o último retrato dos arquivos protegidos
+  #medidas = ''; // as travas com que ele foi tirado
+  solto = false; // há um comando em segundo plano que pode mudar arquivos entre duas medidas
   mudados = new Map(); // o que um comando mudou apesar da regra: caminho -> { regra, antes, modo, depois, turno }
 
   constructor(copia) { this.copia = copia; }
@@ -321,7 +334,12 @@ export class Travas {
     const raizes = this.copia ? [this.copia.raiz] : [...new Set([raizDoProjeto(), ...pastas().map((p) => raizDoProjeto(p.real))])];
     this.selo = this.copia ? null : selo(todas);
     this.#regras = raizes.flatMap((raiz) => todas.filter((r) => r.on && (this.copia || valeEm(r, raiz))).map((r) => ({ ...r, raiz })));
+    // Com outras travas, o retrato de antes não tem os arquivos delas: comparado com ele, tudo o que já existia pareceria criado agora.
+    const medidas = JSON.stringify(this.#regras.map((r) => [r.raiz, r.locks]));
+    if (medidas !== this.#medidas) { this.#medidas = medidas; if (this.solto) this.#ultimo = this.#retrato(); }
   }
+  /** Um comando ficou rodando: o que mudar conta a partir daqui. O que só lê não passou por cerca(), e o último retrato pode ser velho ou nenhum. */
+  soltou() { if (!this.solto) this.#ultimo = this.#retrato(); this.solto = true; }
   get regras() { if (!this.#regras) this.recarrega(); return this.#regras; }
   /** [regra, trava] de cada trava destes tipos. */
   #de(...tipos) { return this.regras.flatMap((r) => r.locks.filter((t) => tipos.includes(t.type)).map((t) => [r, t])); }
@@ -407,12 +425,14 @@ export class Travas {
   /** O que mudou entre dois retratos e uma regra protege: [{ path, regra, tipo, novos }]. */
   #compara(a, b) {
     const saida = [];
-    const regraDe = (t) => this.regras.find((r) => r.locks.includes(t));
+    const vigiar = this.#de('edit', 'packages');
+    // As de um retrato velho podem ser de antes de o arquivo das regras ser lido de novo: para o que sumiu, valem as de agora.
+    const travasDe = (p, y) => (y ? y.travas : vigiar.filter(([r, t]) => (t.type === 'packages' ? ehManifesto(p) : alcanca(t, r.raiz, p))).map(([, t]) => t));
     for (const p of new Set([...a.keys(), ...b.keys()])) {
       const [x, y] = [a.get(p), b.get(p)];
       if (igualSt(x, y) || (x?.bytes && y?.bytes && x.bytes.equals(y.bytes))) continue;
-      for (const t of (y ?? x).travas) {
-        const regra = regraDe(t);
+      for (const t of travasDe(p, y)) {
+        const regra = vigiar.find(([, z]) => z === t)?.[0];
         if (!regra) continue; // desligada no meio
         const novos = t.type === 'packages' ? ((x && !x.bytes) || (y && !y.bytes) ? [] : ganhou(p, x?.bytes ?? null, y?.bytes ?? null)) : [];
         if (t.type === 'packages' && !novos.length) continue;
@@ -441,9 +461,10 @@ export class Travas {
 
   /**
    * Mede em volta de uma ação. Devolve null se nenhuma regra precisa, ou { depois }: chame quando ela acabar, dando certo ou não. O que `depois` devolve
-   * é o fato para o modelo; numa edição que acrescentou dependência, ele devolve os arquivos ao que eram e lança.
+   * é o fato para o modelo; numa edição que acrescentou dependência, ele devolve os arquivos ao que eram e lança. `permitida` é a regra que perguntou
+   * antes desta ação e a pessoa disse sim: o que ela protege mudou com licença.
    */
-  cerca(a, { name, namespace }, { ui, turno, confirma }) {
+  cerca(a, { name, namespace }, { ui, turno, confirma, permitida }) {
     if (!this.regras.length) return null;
     const pacotes = this.#de('packages');
     if (a.f.edita && !DE_PASTA.includes(name)) {
@@ -470,7 +491,7 @@ export class Travas {
       const agora = this.#retrato();
       this.#ultimo = agora;
       if (this.cheio && !this.disseCheio) { this.disseCheio = true; ui?.aviso(tr`projeto grande demais para conferir inteiro o que um comando mudou apesar das suas regras: olho os primeiros ${ANDAR} itens`); }
-      return this.#anota(this.#compara(antes, agora), { ui, turno, quem: tr`um comando` });
+      return this.#anota(this.#compara(antes, agora).filter((x) => x.regra.id !== permitida?.id), { ui, turno, quem: tr`um comando` });
     });
   }
 
@@ -482,6 +503,20 @@ export class Travas {
       if (!this.copia && agora !== this.selo) { this.selo = agora; ui?.aviso(tr`o arquivo das suas regras mudou enquanto um comando rodava. Se não foi você em outra janela, confira com /rules`); }
       return mais?.() ?? '';
     } };
+  }
+
+  /**
+   * No começo de um pedido. O que mudou desde o último pode ter sido um comando que ficou rodando ou a própria pessoa, e daqui não dá para saber:
+   * ela fica sabendo do fato, sem culpado e sem oferta de desfazer, que apagaria a edição dela.
+   */
+  comeca({ ui }) {
+    if (!this.solto || !this.#de('edit', 'packages').length) return;
+    const agora = this.#retrato();
+    for (const [regra, as] of Map.groupBy(this.#compara(this.#ultimo, agora), (a) => a.regra)) {
+      const quais = as.slice(0, 10).map((a) => `${a.tipo} ${daqui(a.path)}`).join(', ') + (as.length > 10 ? '…' : '');
+      ui?.aviso(tr`desde o último pedido mudou o que a sua regra "${regra.text}" protege: ${quais}. Pode ter sido você, ou um comando que ficou rodando`);
+    }
+    this.#ultimo = agora;
   }
 
   /** No fim do pedido: o que um comando deixado rodando mudou, e a linha para a pessoa, ou null. */

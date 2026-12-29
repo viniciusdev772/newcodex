@@ -1990,5 +1990,6 @@
  "relato: {0}": "report: {0}",
  ", e mais {0}": ", and {0} more",
  "/verify mostra": "/verify shows it",
- "Comparei a sua resposta com o registro do que foi feito, e isto não bate:\n{0}\n\nResolva cada ponto: faça o que falta ou corrija o que você disse. A comparação pode errar: se um ponto estiver certo, mostre a prova.": "I compared your answer with the record of what was done, and this does not match:\n{0}\n\nSettle each point: do what is missing, or correct what you said. The comparison can be wrong: if a point is right, show the proof."
+ "Comparei a sua resposta com o registro do que foi feito, e isto não bate:\n{0}\n\nResolva cada ponto: faça o que falta ou corrija o que você disse. A comparação pode errar: se um ponto estiver certo, mostre a prova.": "I compared your answer with the record of what was done, and this does not match:\n{0}\n\nSettle each point: do what is missing, or correct what you said. The comparison can be wrong: if a point is right, show the proof.",
+  "desde o último pedido mudou o que a sua regra \"{0}\" protege: {1}. Pode ter sido você, ou um comando que ficou rodando": "since the last request, what your rule \"{0}\" protects changed: {1}. It may have been you, or a command left running"
 }

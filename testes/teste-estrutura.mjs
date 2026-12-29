@@ -70,6 +70,11 @@ module.exports.velha = function (z) { return /[}"']/.test(z); };
   assert.deepEqual(funcoes('a.tsx', "const Aviso = ({ texto }) => <p>Don't {texto} // http://x</p>;\nfunction b() { return 1; }"), ['Aviso({}) 1-1', 'b() 2-2']);
 });
 
+test('TypeScript: com o tipo escrito por extenso, o nome é o da variável, e não o do tipo', () => {
+  const nomes = (t) => le('a.tsx', t).funcoes.map((f) => f.nome);
+  assert.deepEqual(nomes('export const App: React.FC = () => 1;\nconst B: typeof C = (a) => a;\nlet x: T, y = () => 2;\na.b = (k) => k;\nconst D: Foo = () => 3;\n'), ['App', 'B', 'y', 'b', 'D']);
+});
+
 test('as outras linguagens: Python, Go, Java, C#, PHP, Ruby, Rust e C++', () => {
   assert.deepEqual(funcoes('a.py', 'class A:\n    async def le(self, x: int = 1, *a, **k) -> str:\n        """doc: { ("""\n        return f"{x}"\n\ndef solta(a,\n          b=None):\n    return a\n'), ['A.le(self,x=1,a,k) 2-4', 'solta(a,b=None) 6-8']);
   assert.deepEqual(funcoes('a.go', 'package x\n\nfunc (s *Loja) Abre(a, b int) (int, error) {\n\treturn `}`, nil\n}\n'), ['Loja.Abre(a,b) 3-5']);
@@ -141,7 +146,7 @@ test('o índice guarda o que leu, para no prazo e continua dali; o que foi guard
   assert.equal((await repetido.repetidas(espia, a, b)).length, 1);
   assert.equal(lidos, 31, 'o que não mudou não é lido de novo');
   const arquivo = indiceDe(f.git.cwd).arquivo;
-  assert.ok(arquivo.startsWith(ESTRUTURA) && fs.readFileSync(arquivo, 'utf8').startsWith('newcodex 1\n'));
+  assert.ok(arquivo.startsWith(ESTRUTURA) && fs.readFileSync(arquivo, 'utf8').startsWith('newcodex 2\n'));
 });
 
 // ---------- para quem usa ----------
@@ -166,6 +171,7 @@ test('rotas e variáveis de ambiente: só com a biblioteca importada, e só se n
   assert.deepEqual(await ditos({ 'b.py': 'from fastapi import FastAPI\napp = FastAPI()\n@app.get("/i")\ndef i(): pass\n' }, { 'b.py': 'from fastapi import FastAPI\napp = FastAPI()\n@app.put("/i")\ndef i(): pass\n' }), ['+rota PUT /i', '−rota GET /i']);
   assert.deepEqual(await ditos({ 'c.js': 'go(process.env.UM, process.env.DOIS);\n', 'd.js': 'x(process.env.DOIS);\n' }, { 'c.js': "go(process.env['TRES']);\n" }), ['+variável de ambiente TRES', '−variável de ambiente UM']);
   assert.deepEqual(await ditos({ 'e.js': "client.get('/x', y);\n" }, { 'e.js': "client.post('/x', y);\n" }), []);
+  assert.deepEqual(await ditos({ 'g.js': 'go(1);\n' }, { 'g.js': 'const { QUATRO, CINCO: c = 1 } = process.env;\nconst { SEIS } = import.meta.env;\n' }), ['QUATRO', 'CINCO', 'SEIS'].map((n) => `+variável de ambiente ${n}`));
 });
 
 test('package.json e funções: o que sai do pacote conta, o que é de dentro fica à parte', async () => {
@@ -194,6 +200,16 @@ test('a linha do fim só sai quando algo que existia mudou ou há uma opção no
 // ---------- mapa ----------
 
 const semCor = (linhas) => linhas.map((l) => l.map(([t]) => t).join('').trimEnd());
+test('o que roda no fim tem prazo: sem tempo, não diz nada; e uma variável de ambiente nova não custa uma busca', async () => {
+  const [f, a, b] = await fotosDe({ 'a.js': "import { parseArgs } from 'node:util';\nparseArgs({ options: {} });\n" }, { 'a.js': "import { parseArgs } from 'node:util';\nparseArgs({ options: { all: {} } });\nx(process.env.NOVA);\n" });
+  assert.equal(await interfaces.mudancas(f, a, b, { prazo: -1 }), null);
+  assert.equal(await repetido.repetidas(f, a, b, { prazo: -1 }), null);
+  let buscas = 0;
+  const conta = new Proxy(f, { get: (o, k) => (k === 'comPalavra' ? (...x) => { buscas++; return o.comPalavra(...x); } : typeof o[k] === 'function' ? o[k].bind(o) : o[k]) });
+  assert.equal((await interfaces.mudancas(conta, a, b, { resumido: true })).some((s) => s.nome === '--all'), true);
+  assert.equal(buscas, 0);
+});
+
 test('mapa: arquivos tocados, ligações novas e que saíram, e a pasta que nunca tinha usado a outra', async () => {
   const [f, a, b] = await fotosDe({ 'src/tela/botao.js': "import { cor } from './cor.js';\n", 'src/tela/cor.js': 'export const cor = 1;\n', 'src/banco/sql.js': 'export const q = 1;\n', 'src/regra/r.js': "import { q } from '../banco/sql.js';\n" },
     { 'src/tela/botao.js': "import { q } from '../banco/sql.js';\nimport { n } from './novo.js';\nimport z from 'zod';\n", 'src/tela/novo.js': 'export const n = 1;\n', 'src/tela/a.test.js': 'x();\n' });

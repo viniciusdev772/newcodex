@@ -110,6 +110,12 @@ test('escolhas guardadas: as novas na frente, a trocada sai, e a que não está 
 
 const daAta = (...x) => { const ata = []; for (const [name, args, saida, extra] of x) anota(ata, { name, arguments: JSON.stringify(args) }, { a: { args, caminhos: args.path ? [args.path] : [], f: { le: name === 'read_file' } }, saida, avisos: '', ...extra }); return ata; };
 
+test('um segredo que a pessoa escreve no lugar de uma escolha não vai à leitura seguinte nem ao arquivo da conversa', () => {
+  fs.writeFileSync('.env', 'CHAVE=valorMuitoSecreto123456\n');
+  cofre.atualiza({ anda: true });
+  assert.doesNotMatch(JSON.stringify(troca(novas(), { sobre: 'chave' }, 'use valorMuitoSecreto123456')), /valorMuitoSecreto/);
+});
+
 test('ata: código de saída, negativa, falha e subagente; o relato só mostra o que se confere', () => {
   const ata = daAta(['read_file', { path: 'a.js' }, 'x'], ['shell', { command: 'npm test' }, 'fake [exit code 0]\n1 failing\n[exit code 1]'], ['shell', { command: 'npm publish' }, 'The user denied this action.', { avisos: undefined, falhou: true }], ['edit_file', { path: 'b.js' }, 'Error: old_text not found', { falhou: true }]);
   const r = registro({ ata, mudou: [], prova: [{ texto: 'npm test falhou' }] });
@@ -163,6 +169,7 @@ test('ligados: uma chamada leve cada, uma linha cada, e o modelo principal não 
   fs.writeFileSync('confere.js', FALHA);
   fs.writeFileSync('.env', 'CHAVE=valorMuitoSecreto123456\n');
   cofre.atualiza({ anda: true });
+  assert.doesNotMatch(daAta(['read_file', { path: 'notas/valorMuitoSecreto123456.txt' }, 'x'])[0].alvo, /valorMuitoSecreto/); // o caminho da ata é o de verdade
   const luna = { slug: 'gpt-luna', esforcos: ['low', 'medium'], padrao: 'low' };
   const pedidos = api((papel, vez) => (papel === 'escolhas' ? JSON.stringify([UMA]) : papel === 'relato' ? JSON.stringify([{ quote: 'todos os testes passam', verdict: 'contradicted', record: 'R2' }]) : trabalho(vez)));
   const s = new Sessao();
