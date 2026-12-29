@@ -937,5 +937,8 @@
  "sem limite": "no limit",
  "o de agora": "the current one",
  "fora do cache, mais o gerado": "outside the cache, plus what is generated",
- "só no OpenRouter": "OpenRouter only"
+ "só no OpenRouter": "OpenRouter only",
+ "Outro NewCodex está aberto nesta pasta. Se os dois mexerem no mesmo arquivo, eu aviso.": "Another NewCodex is open in this folder. If both touch the same file, you will be told.",
+ "Outro NewCodex está aberto em {0}. Se os dois mexerem no mesmo arquivo, eu aviso.": "Another NewCodex is open in {0}. If both touch the same file, you will be told.",
+ "Outro NewCodex aberto editou {0} há poucos minutos. Confira se os dois não estão fazendo a mesma coisa.": "Another open NewCodex edited {0} a few minutes ago. Check that the two are not doing the same thing."
 }
