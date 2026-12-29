@@ -213,7 +213,7 @@
  "guarda agora o que esta conversa ensinou: /learn como rodar os testes": "saves now what this conversation taught: /learn how to run the tests",
  "liga e desliga a execução sem perguntas; ação destrutiva ou fora do projeto ainda pergunta": "turns running without questions on and off; destructive actions or ones outside the project still ask",
  "sem permissões: não pergunta nada, nem o destrutivo, e vale para o time": "no permissions: asks nothing, not even for destructive actions, and applies to the team",
- "resume a conversa para liberar contexto; aceita um foco: /compact o login": "sums up the conversation to free context; takes a focus: /compact the login",
+ "resume a conversa para liberar contexto; aceita um foco: /compact o login, ou /compact pick para marcar o que fica por inteiro": "sums up the conversation to free context; takes a focus: /compact the login, or /compact pick to mark what stays whole",
  "escolhe quanto contexto usar antes de compactar": "chooses how much context to use before compacting",
  "mostra contexto, cache, consumo e servidores MCP": "shows context, cache, usage and MCP servers",
  "procura problemas nas suas mudanças ainda sem commit": "looks for problems in your uncommitted changes",
@@ -898,5 +898,13 @@
  "nenhum teste ou build rodou neste pedido": "no test or build ran in this request",
  "rodar no código de antes: {0}{1}": "run on the code from before: {0}{1}",
  " (com {0} de agora)": " (with the current {0})",
- "não consegui apagar a cópia temporária em {0}": "could not delete the temporary copy at {0}"
+ "não consegui apagar a cópia temporária em {0}": "could not delete the temporary copy at {0}",
+ "O que você escolheu manter não deixa espaço para trabalhar. Nada foi compactado: escolha menos.": "What you chose to keep leaves no room to work. Nothing was compacted: choose less.",
+ "Ficaram por inteiro: {0}": "Kept whole: {0}",
+ "{0} tokens": "{0} tokens",
+ "Nada aqui para manter por inteiro. /compact sozinho compacta.": "Nothing here to keep whole. /compact alone compacts.",
+ "Manter por inteiro: {0} de {1} tokens": "Keep whole: {0} of {1} tokens",
+ " · não cabe, desmarque algo": " · does not fit, unmark something",
+ "Espaço ou número marca · ↑ ↓ rola · Enter compacta · Esc desiste": "Space or number marks · ↑ ↓ scrolls · Enter compacts · Esc cancels",
+ "resposta: {0}": "answer: {0}"
 }

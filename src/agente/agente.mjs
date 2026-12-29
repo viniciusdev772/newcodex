@@ -25,6 +25,7 @@ import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEdita
 import { Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
+import { guardadas, teto } from './pecas.mjs';
 import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
@@ -352,8 +353,11 @@ export class Sessao {
   /**
    * Troca o histórico por três coisas: o resumo nativo da OpenAI (guarda também o raciocínio) ou, no OpenRouter, o que o
    * modelo escrever; a ficha exata do harness; e o caminho da transcrição completa, onde o modelo procura o que faltar.
+   * `escolhidas` são peças de pecas(historico) que você quis manter: voltam por inteiro, depois da ficha.
    */
-  async compacta(opcoes, foco) {
+  async compacta(opcoes, foco, escolhidas = []) {
+    const ficam = guardadas(this.historico, escolhidas);
+    if (ficam.length && escolhidas.reduce((s, p) => s + p.tokens, 0) > this.tetoDasPecas(opcoes)) throw new Error(tr`O que você escolheu manter não deixa espaço para trabalhar. Nada foi compactado: escolha menos.`);
     const antes = this.contexto;
     this.registro.vezes++;
     const transcricao = path.join(SESSOES, `${this.id}.antes-${this.registro.vezes}.md`);
@@ -381,9 +385,16 @@ export class Sessao {
     this.#regrava();
     this.prepara(opcoes.modelo);
     this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '') + (this.processos.rodando.length ? `\n\n## Background commands\n${this.processos.resumo()}` : '')));
+    this.guarda(...ficam);
     this.aposCompactar = this.historico.length;
     this.piso = this.contexto;
     return { antes, depois: this.contexto, transcricao };
+  }
+
+  /** Quantos tokens podem ficar por inteiro numa compactação, para ela ainda deixar espaço. */
+  tetoDasPecas(opcoes) {
+    const instrucoes = this.historico.filter((i) => i.role === 'developer' && [NUCLEO.slice(0, 40), PERFIL].some((t) => textoDe(i.content).startsWith(t)));
+    return teto(opcoes, estima([...instrucoes, aviso(this.registro.ficha('', this.historico))]));
   }
 
   async #cabe(opcoes) {

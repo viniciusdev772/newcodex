@@ -21,7 +21,7 @@ export const COMANDOS = porIdioma(() => [
   ['/learn', tr`guarda agora o que esta conversa ensinou: /learn como rodar os testes`],
   ['/auto', tr`liga e desliga a execução sem perguntas; ação destrutiva ou fora do projeto ainda pergunta`],
   ['/bypass', tr`sem permissões: não pergunta nada, nem o destrutivo, e vale para o time`],
-  ['/compact', tr`resume a conversa para liberar contexto; aceita um foco: /compact o login`],
+  ['/compact', tr`resume a conversa para liberar contexto; aceita um foco: /compact o login, ou /compact pick para marcar o que fica por inteiro`],
   ['/context', tr`escolhe quanto contexto usar antes de compactar`],
   ['/status', tr`mostra contexto, cache, consumo e servidores MCP`],
   ['/review', tr`procura problemas nas suas mudanças ainda sem commit`],

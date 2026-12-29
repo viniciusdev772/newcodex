@@ -2,7 +2,7 @@
 // Docs: https://openrouter.ai/docs/guides/overview/auth/oauth.md e https://openrouter.ai/docs/api_reference/responses/overview.md
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { textoDe } from '../agente/compacta.mjs';
+import { ESCOLHIDAS, textoDe } from '../agente/compacta.mjs';
 import { FERRAMENTAS, limpa } from '../ferramentas/ferramentas.mjs';
 import { abreNavegador, escuta, retorno } from '../mcp/mcp-login.mjs';
 import { VERSAO } from '../versao.mjs';
@@ -183,6 +183,7 @@ export function paraLa(itens, modelo) {
       if (i.role === 'assistant') { const content = textoDe(i.content); return content ? [{ type: 'message', role: 'assistant', content }] : []; }
       if (i.role === 'user') { comecou ||= instruido; return [{ type: 'message', role: 'user', content: semImagem(i.content) }]; }
       instruido = true;
+      comecou ||= textoDe(i.content).startsWith(ESCOLHIDAS); // o que vem depois já é conversa: o rótulo fica junto dela
       // No meio da conversa, vários provedores juntariam esta mensagem às instruções do começo: perderia o lugar e o cache.
       return [comecou && !openai ? { type: 'message', role: 'user', content: `<harness>\n${textoDe(i.content)}\n</harness>` } : { type: 'message', role: 'developer', content: i.content }];
     }
