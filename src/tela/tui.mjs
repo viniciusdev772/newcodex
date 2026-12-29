@@ -8,6 +8,7 @@ import { textoDe, transcreve } from '../agente/compacta.mjs';
 import { JUIZ, juizDe } from '../agente/decide.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { listaDe, notavel } from '../agente/comentarios.mjs';
+import { escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
 import { pecas } from '../agente/pecas.mjs';
 import { ENXUGAR, INICIAR, REVISAR } from '../agente/prompts.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
@@ -77,8 +78,8 @@ export class Tui {
    * `limite` é o contexto escolhido em /context. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
    * `planejar` é { modelo, esforco } do modo plano; `extras` é { skills, memoria }.
    */
-  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false }) {
-    Object.assign(this, { sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
+  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false, orcamento = null }) {
+    Object.assign(this, { orcamento, sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
     tema(cores === 'claro');
     this.tela = new Tela();
     this.decodificador = new Decodificador();
@@ -296,6 +297,7 @@ export class Tui {
       ...(c === this && {
         aprovaPlano: (sinal, plano) => this.naVez(sinal, () => this.perguntaPlano(sinal, plano)),
         perguntaUsuario: (sinal, q, onde, chamada) => this.naVez(sinal, () => this.perguntaUsuario(sinal, q, onde, chamada)),
+        passouDoTeto: (sinal, onde) => this.naVez(sinal, () => this.perguntaTeto(sinal, onde)),
         time: (equipe) => { this.equipe = equipe; this.pede(); },
         agente: (agente, pedido) => {
           const dele = this.conversas.get(agente.nome) ?? { agente, blocos: [], fase: '' };
@@ -350,7 +352,7 @@ export class Tui {
       planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, decidir: juizDe(this.decidir), piloto: this.piloto(),
       auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
       aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
-      sinal: this.controle.signal,
+      orcamento: () => this.orcamento, sinal: this.controle.signal,
       recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
     };
   }
@@ -375,7 +377,7 @@ export class Tui {
     this.objetivo = null;
     const v = seguiu && this.sessao.turnos.at(-1)?.veredito;
     if (v) {
-      const [tipo, frase] = { done: ['info', tr`Objetivo cumprido, segundo a conferência.`], blocked: ['aviso', tr`O que dava para fazer está feito. Depende de você:`], prazo: ['aviso', tr`O prazo acabou antes de a conferência confirmar tudo.`], missing: ['aviso', tr`Parei sem conseguir avançar. Segundo a conferência, falta:`] }[v.estado];
+      const [tipo, frase] = { done: ['info', tr`Objetivo cumprido, segundo a conferência.`], blocked: ['aviso', tr`O que dava para fazer está feito. Depende de você:`], prazo: ['aviso', tr`O prazo acabou antes de a conferência confirmar tudo.`], orcamento: ['aviso', tr`O limite de gasto acabou antes de a conferência confirmar tudo. /goal continue retoma de onde parou.`], missing: ['aviso', tr`Parei sem conseguir avançar. Segundo a conferência, falta:`] }[v.estado];
       this.poe(tipo, [frase, v.estado === 'done' ? '' : v.itens].filter(Boolean).join('\n'));
     }
     await this.poeResumo(Date.now() - this.inicio);
@@ -408,6 +410,8 @@ export class Tui {
     this.poe('info', !r ? tr`Ainda não há trabalho nesta conversa para aprender.` : r.recusadas.length ? tr`Não guardei nada: ${r.recusadas.map((x) => `${limpa(x.nome)} (${limpa(x.motivo)})`).join('; ')}. Só guardo o que tem prova nesta conversa: um comando que passou ou uma frase sua.` : tr`Não achei nada nesta conversa que valha guardar para as próximas.`);
   }
 
+  gastoDo(turno) { return turno?.conta?.texto(openrouter.deLa(this.modelo.slug)) ?? ''; }
+
   /** Fim do pedido: o que mudou, arquivo por arquivo. */
   async poeResumo(ms) {
     const t = this.sessao.turnos.at(-1);
@@ -415,7 +419,7 @@ export class Tui {
     const arquivos = await this.sessao.fotos.resumo(t.antes, t.depois).catch(() => []);
     // Depois de um /trim, o que sobrou foi escolhido: sugerir outro seria insistir.
     const m = arquivos.length && !t.pedido?.startsWith(ENXUGAR) ? await this.sessao.comentarios?.(t) : null;
-    if (arquivos.length) this.poe('resumo', '', { ms, comentarios: notavel(m) ? m : null, prova: (t.prova ?? []).map((p) => ({ ...p, texto: limpa(p.texto) })), arquivos: arquivos.map((e) => ({ ...e, path: limpa(e.path) })) });
+    if (arquivos.length) this.poe('resumo', '', { ms, gasto: this.gastoDo(t), comentarios: notavel(m) ? m : null, prova: (t.prova ?? []).map((p) => ({ ...p, texto: limpa(p.texto) })), arquivos: arquivos.map((e) => ({ ...e, path: limpa(e.path) })) });
   }
 
   // ---------- cópia e seleção ----------
@@ -728,6 +732,21 @@ export class Tui {
     this.avisaPermissao();
   }
 
+  /** O pedido chegou ao limite do /budget. Texto escrito não conta como resposta: adivinhar o que ele quis dizer custaria dinheiro. */
+  async perguntaTeto(sinal, { usado, limite }) {
+    this.vendo = null;
+    return this.#espera(sinal, {
+      titulo: tr`Limite de gasto do pedido: ${usado}. Como seguir?`,
+      rodape: tr`Enter ou número escolhe · Esc interrompe`,
+      responde: undefined,
+      itens: [
+        { rotulo: tr`Continuar com mais ${mostraOrcamento(limite)}`, valor: 'mais' },
+        { rotulo: tr`Continuar sem limite`, detalhe: tr`só neste pedido`, valor: 'livre' },
+        { rotulo: tr`Parar e arrematar`, detalhe: tr`o agente deixa o projeto funcionando e diz o que falta`, valor: 'para' },
+      ],
+    }).finally(() => { this.fase = tr`Pensando`; });
+  }
+
   /** Fim do modo plano: implementar aqui, com um time, ou ajustar. */
   async perguntaPlano(sinal, plano) {
     this.vendo = null;
@@ -816,6 +835,15 @@ export class Tui {
   guardaConfig() {
     this.salva({ modelo: this.modelo.slug, esforco: this.esforco, rapido: this.rapido, limite: this.limite, tema: this.cores, imagens: this.imagens, painel: this.painel, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir,
       planejar: this.planejar && { modelo: this.planejar.modelo.slug, esforco: this.planejar.esforco }, skillsDesligadas: this.desativadas });
+  }
+
+  /** Salvo à parte do guardaConfig: o --budget de uma execução não pode virar o de sempre só porque você trocou o tema. */
+  usaOrcamento(limite) {
+    this.orcamento = limite;
+    this.salva({ orcamento: escreveOrcamento(limite) });
+    if (!limite) return this.poe('info', tr`Sem limite de gasto por pedido.`);
+    if (limite.tipo === 'dolares' && !openrouter.deLa(this.modelo.slug)) { this.sessao.avisouDolar = true; return this.poe('aviso', semDolar(limite)); }
+    this.poe('info', tr`Limite de ${mostraOrcamento(limite)} por pedido. Ao chegar lá, o agente para entre um passo e outro e pergunto a você.`);
   }
 
   /** `/dual high low`, ou com modelo: `/dual gpt-6.3-astra:high gpt-6-luna:low`. */
@@ -1018,7 +1046,7 @@ export class Tui {
   async comando(texto) {
     const [, digitado, resto] = texto.match(/^(\/\S+)\s*([\s\S]*)$/);
     const nome = canonico(digitado, (n) => this.extras.skills?.some((s) => s.usuario && s.nome === n));
-    const arg = ['/skills', '/learned', '/memory', '/decisions', '/theme', '/images'].includes(nome) ? palavra(resto) : resto;
+    const arg = ['/skills', '/learned', '/memory', '/decisions', '/theme', '/images', '/budget'].includes(nome) ? palavra(resto) : resto;
     const parado = () => { if (this.controle) this.poe('aviso', tr`Espere o agente terminar para usar ${nome}, ou interrompa com Esc.`); return !this.controle; };
     const escolhe = (titulo, itens, i, fn, filtro = '') => {
       const usa = async (x) => { this.menu = null; this.pede(); try { await fn(x.valor); } catch (e) { this.poe('erro', e.message); } };
@@ -1229,6 +1257,13 @@ export class Tui {
         const niveis = this.modelo.esforcos ?? [];
         if (arg) return niveis.includes(arg) ? troca({ esforco: arg }) : this.poe('erro', tr`Este modelo aceita: ${niveis.join(', ')}`);
         return escolhe(tr`Esforço de raciocínio`, [{ rotulo: tr`padrão (${this.modelo.padrao})`, detalhe: tr`sugerido para programar com este modelo`, valor: undefined }, ...niveis.map((n) => ({ rotulo: n, valor: n }))], niveis.indexOf(this.esforco) + 1, (esforco) => troca({ esforco }));
+      }
+      case '/budget': {
+        if (arg) return this.usaOrcamento(leOrcamento(arg));
+        const prontos = ['100k', '300k', '1m', ...(openrouter.chave() ? ['1usd', '5usd'] : [])].map(leOrcamento);
+        const ehAtual = (l) => escreveOrcamento(l) === escreveOrcamento(this.orcamento);
+        const limites = [null, ...(this.orcamento && !prontos.some(ehAtual) ? [this.orcamento] : []), ...prontos];
+        return escolhe(tr`Limite de gasto por pedido`, limites.map((l) => ({ rotulo: l ? mostraOrcamento(l) : tr`sem limite`, detalhe: [ehAtual(l) && tr`o de agora`, l?.tipo === 'tokens' && tr`fora do cache, mais o gerado`, l?.tipo === 'dolares' && tr`só no OpenRouter`].filter(Boolean).join(' · '), valor: l })), limites.findIndex(ehAtual), (l) => this.usaOrcamento(l));
       }
       case '/new': return parado() && this.troca(new Sessao({ extras: this.extras }));
       case '/resume': {
@@ -1703,7 +1738,12 @@ export class Tui {
     if (this.colando.size) esquerda = [[tr` Lendo a imagem…`, COR.fraco]];
     else if (this.recado?.ate > Date.now()) esquerda = [[` ${this.recado.texto}`, COR.ok]];
     else if (this.controle) {
-      const resto = tr` ${tempo(Math.floor((Date.now() - this.inicio) / 1000) * 1000).replace(/[.,]0/, '')} · Esc ${this.vendo ? tr`volta` : this.naAba ? tr`volta para a conversa` : tr`interrompe`}`;
+      const passou = tempo(Math.floor((Date.now() - this.inicio) / 1000) * 1000).replace(/[.,]0/, '');
+      const comEsc = (dados) => tr` ${dados} · Esc ${this.vendo ? tr`volta` : this.naAba ? tr`volta para a conversa` : tr`interrompe`}`;
+      const { turnoAtual } = this.sessao;
+      const gasto = turnoAtual?.conta?.fechada ? '' : this.gastoDo(turnoAtual); // fechada: a tela está ocupada com outra coisa, como o /compact
+      const completo = gasto && comEsc(`${passou} · ${gasto}`);
+      const resto = completo && w - 5 - largura(completo) >= 16 ? completo : comEsc(passou); // apertado, o gasto sai antes do que o agente está fazendo
       esquerda = [[` ${GIRO[Math.floor(Date.now() / 100) % GIRO.length]} `, COR.acento], [encurta(this.#agora(), Math.max(8, w - 5 - largura(resto))), ''], [resto, COR.fraco]];
     }
     return pinta(esquerda, w) + pinta(direita);

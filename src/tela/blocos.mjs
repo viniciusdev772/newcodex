@@ -237,7 +237,9 @@ export const marca = (tipo) => ({ A: ['+', COR.ok], D: ['−', COR.erro] }[tipo]
 /** O que o pedido mudou, no fim dele. Clicar num arquivo abre o diff. */
 function resumo(b, max) {
   const soma = (c) => b.arquivos.reduce((s, e) => s + (e[c] ?? 0), 0);
-  const saida = [linha([['● ', COR.acento], [tr`${plural(b.arquivos.length, tr`arquivo mudou`, tr`arquivos mudaram`)} em ${tempo(b.ms)}`, COR.forte], ['  ', ''], ...contagem({ mais: soma('mais'), menos: soma('menos') })], { pre: 2 })];
+  const cabeca = [['● ', COR.acento], [tr`${plural(b.arquivos.length, tr`arquivo mudou`, tr`arquivos mudaram`)} em ${tempo(b.ms)}`, COR.forte], ['  ', ''], ...contagem({ mais: soma('mais'), menos: soma('menos') })];
+  const custo = [['  ', ''], [b.gasto ?? '', COR.fraco]];
+  const saida = [linha([...cabeca, ...(b.gasto && larguraLinha([...cabeca, ...custo]) <= max ? custo : [])], { pre: 2 })];
   for (const e of b.arquivos.slice(0, 8)) {
     const [s, cor] = marca(e.tipo);
     saida.push(linha([[`  ${s} `, cor], [encurtaCaminho(e.path, max - 8 - larguraLinha(contagem(e))), ''], ['  ', ''], ...contagem(e), ['  ▸', COR.borda]], { pre: 4, arquivo: e.path }));
