@@ -83,6 +83,10 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/diff` | o que mudou nos arquivos (Ctrl+E); [recuse um trecho](#revisar-e-entender), ou `/diff guide` para uma ordem de leitura |
 | `/explain`, `/why` | [explica as mudanças](#revisar-e-entender); que pedido escreveu uma linha |
 | `/review`, `/advisor` | revisa suas mudanças ainda sem commit, também [com outros modelos](#revisar-e-entender); um segundo modelo para consultar |
+| `/rules`, `/hidden` | [suas regras viram travas](#regras-que-seguram), e o [texto que você não vê](#texto-escondido) |
+| `/choices`, `/verify` | [o que ele decidiu sozinho](#conferir-o-agente), e se a resposta bate com o que foi feito |
+| `/dedupe`, `/api`, `/map` | [código repetido, o que mudou para quem usa](#o-que-a-mudança-fez), e um mapa dela |
+| `/prune`, `/merge` | [o que os testes não precisam](#quebrou-alguma-coisa), e um ensaio de merge |
 | `/check`, `/mutate` | [o que funcionava ainda funciona?](#quebrou-alguma-coisa) e seus testes notariam um defeito |
 | `/best` | [várias tentativas](#comparar-modelos-e-tentativas) do mesmo pedido, e fica uma |
 | `/lsp` | [servidores de linguagem](#entender-o-código) |
@@ -157,7 +161,7 @@ O resumo de cada pedido termina com o que foi medido, por exemplo:
 ! testes pulados: 1 em cart.test.js
 ```
 
-Isto só informa você: reconhecer um teste pelo texto é palpite, então nunca cobra nem interrompe o modelo. Os limites: ele reconhece as ferramentas e os nomes de arquivo de teste mais comuns, não percebe um valor esperado trocado por outro errado, e o teste rodado por um subagente não conta como do principal.
+Isto só informa você: reconhecer um teste pelo texto é palpite, então nunca cobra nem interrompe o modelo. Os limites: ele reconhece as ferramentas e os nomes de arquivo de teste mais comuns, um valor esperado trocado por outro errado só aparece com [`/check tests`](#quebrou-alguma-coisa), e o teste rodado por um subagente não conta como do principal.
 
 ### Comentário desnecessário
 
@@ -182,6 +186,37 @@ Você confirma uma vez antes de o seu código ir para uma empresa que não é a 
 `/check add npm test` guarda uma conferência do projeto, e `/check` roda todas de novo. Quando uma falha, ela roda também no código de antes do pedido, numa cópia, e você fica sabendo se **este pedido quebrou**, se já falhava ou se é instável. `/check auto` faz isso depois de cada pedido que muda código; o agente só é avisado de uma quebra medida.
 
 `/mutate` muda uma coisa por vez no código que o agente acabou de escrever, numa cópia temporária, e lista o que nenhum teste percebeu. O código alterado roda com as suas permissões: se os seus testes mexem num banco de dados ou em arquivos fora do projeto, isso é de verdade.
+
+`/check tests` roda os testes **como eram antes do pedido** no código novo, quando ele mudou testes que já existiam. Onde um teste antigo falha, você vê as linhas: o valor esperado foi trocado para combinar com o código, ou o comportamento mudou de propósito. Quem julga é você.
+
+`/prune` desfaz um trecho da mudança por vez, em cópias, e mostra os que nenhum teste percebeu. Você tira com X no `/diff`. "Nenhum teste percebeu" não é "inútil": num [estudo](https://arxiv.org/abs/2611.34875), só 46% do código que um método assim tirou era mesmo desnecessário.
+
+`/merge main` ensaia um merge com as suas mudanças ainda sem commit e não toca em nada do repositório. Lista os conflitos e, se não houver, roda a sua conferência no resultado: dois lados podem passar sozinhos e falhar juntos.
+
+## Regras que seguram
+
+`/rules não mexa em migrations/` transforma a sua frase numa trava. Antes de ligar, você vê o que ela pega e o que não pega. Daí em diante quem segura é o NewCodex, não o modelo, em todos os modos, inclusive no `/bypass`, nos subagentes e no `/best`. Uma trava pode valer para edição, leitura, uma ferramenta, um comando, pacotes novos, ou um comando que precisa passar antes de o pedido terminar. Em [20.574 sessões reais](https://aclanthology.org/2026.emnlp-main.1011.pdf), desrespeitar uma instrução explícita foi a falha mais comum.
+
+- Funciona também sem modelo: `/rules add edit migrations/`, `/rules add command git push`, `/rules add check npm test`.
+- "Escreva código limpo" não pode ser trava. Ele diz isso, e oferece pôr a linha no seu arquivo de instruções.
+- O que um comando muda só se sabe depois: o disco é medido, você é avisado, e `/rules restore` traz os arquivos de volta. Não é sandbox, e não vê o que um script roda por dentro.
+
+## Conferir o agente
+
+Os dois vêm desligados. Cada um é uma chamada a um modelo leve, de uns 5 mil tokens num pedido comum (estimativa), e pode errar.
+
+- `/choices` lista o que o agente decidiu sem te perguntar, cada item ligado a uma linha da mudança ou a uma frase da resposta. Escolher outra opção manda a correção.
+- `/verify` compara a resposta final com o registro de comandos, códigos de saída e mudanças, e mostra o que não bate, como `diz "todos os testes passam"; npm test saiu com código 1`. Num [estudo](https://arxiv.org/abs/2611.25760), 37% dos relatos dos agentes tinham ao menos uma afirmação falsa ou sem apoio.
+
+`/choices on` e `/verify on` fazem isso no fim de cada pedido.
+
+## O que a mudança fez
+
+Medido no código, sem modelo, em JavaScript, TypeScript, Python, Go, Java, C#, PHP, Ruby, Rust e C/C++.
+
+- **Código repetido.** O resumo avisa quando uma função nova repete uma que o projeto já tinha, mesmo com outros nomes. `/dedupe` pede ao agente que reaproveite.
+- **O que mudou para quem usa.** `/api` lista opções, comandos, rotas, variáveis de ambiente e funções exportadas que entraram, saíram ou mudaram.
+- **Mapa.** `/map` desenha quais dos arquivos mudados usam quais, marca as ligações novas e aponta pastas que nunca tinham dependido uma da outra. Clique num arquivo para ver o que mudou nele.
 
 ## Comparar modelos e tentativas
 
@@ -414,9 +449,9 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 
 `src/agente/prompts.mjs` tem um núcleo comum e um trecho para cada modelo. Modelo novo herda o da família: `gpt-6.4-sol` usa o de `gpt-6.2-sol`. O guia da OpenAI para o GPT-6.3 recomenda tirar instruções amplas, então prefira cortar a acrescentar.
 
-[`docs/prompting-openai.md`](docs/prompting-openai.md) lista o que a OpenAI recomenda para cada modelo, com links, e o que o NewCodex deixa de seguir de propósito. Duas frases vêm de estudos que as mediram:
+[`docs/prompting-openai.md`](docs/prompting-openai.md) lista o que a OpenAI recomenda para cada modelo, com links, e o que o NewCodex deixa de seguir de propósito. Duas frases vêm de estudos:
 
-- **O código vale mais que um `AGENTS.md` velho**: as escolhas que seguem o código foram [de 4% para 91%](https://arxiv.org/abs/2610.30571).
+- **O código vale mais que um `AGENTS.md` velho**: as escolhas que seguem o código foram [de 4% para 91%](https://arxiv.org/abs/2610.30571) num estudo, com Claude Code e Codex. [Outro](https://arxiv.org/abs/2612.33355), menor e só com modelos Claude, não viu ganho com uma frase parecida.
 - **O que você afirma sobre o código é conferido antes de agir**: sem a frase, os GPT testados seguiram uma afirmação falsa em [96% ou mais](https://arxiv.org/abs/2612.01056) das vezes; com ela, avisaram em 96% ou mais. O custo são algumas perguntas a mais quando você estava certo.
 
 ## Segurança
@@ -435,6 +470,10 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 O provedor do modelo nunca recebe os valores que o cofre esconde dos seus arquivos `.env`: ele vê `<SECRET:NOME>`, no ChatGPT, no OpenRouter, nos subagentes e nas chamadas à parte. O valor de verdade só volta no seu computador, quando uma ferramenta roda, e a aprovação diz que segredo é usado. A comparação é exata, sem palpite sobre o que parece segredo, e se a conferência falhar nada é enviado. `/secrets` mostra os nomes, nunca os valores, e esconde ou mostra cada um.
 
 Não cobre: valores com menos de 12 caracteres, até você usar `/secrets hide NOME`; valores que um comando transforma; imagens e PDFs.
+
+### Texto escondido
+
+Arquivos, páginas e saídas de comandos podem trazer caracteres que ninguém vê, e o modelo lê. Quando aparece uma sequência capaz de esconder texto, você é avisado, o modelo só fica sabendo que ela existe, e `/hidden` mostra o que há ali. Em 109 mil arquivos comuns, nenhum alarme falso. Comentário HTML é comum demais para avisar: só aparece no `/hidden`.
 
 ### Hooks
 
@@ -472,6 +511,9 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `bench.mjs`, `bench-cli.mjs`, `melhor.mjs`, `tentativa.mjs`, `tentativa-filho.mjs` | `newcodex bench` e `/best`; uma tentativa, no próprio processo |
 | `agenda.mjs`, `horario.mjs`, `sistema.mjs` | fila e agenda; leitura da hora; os agendadores do sistema |
 | `horas.mjs` | hora de cada mensagem |
+| `travas.mjs` | `/rules`: as travas e o que elas comparam |
+| `ata.mjs`, `escolhas.mjs`, `relato.mjs` | o registro de cada pedido; `/choices` e `/verify` |
+| `testes-velhos.mjs`, `poda.mjs`, `juncao.mjs` | `/check tests`, `/prune` e `/merge` |
 | `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
 | `harness.mjs`, `prova.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar; teste afrouxado e o que foi conferido de fato |
 | `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
@@ -492,6 +534,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `antes.mjs`, `copias.mjs`, `ensaio.mjs` | o código de antes, cópias isoladas, e ensaiar um comando destrutivo |
 | `pastas.mjs` | as pastas acrescentadas com `/add-dir` |
 | `cofre.mjs`, `mascara.mjs` | o cofre de segredos |
+| `escondido.mjs` | texto que ninguém vê |
 | `lexico.mjs`, `pacotes.mjs`, `registros.mjs` | leitura de um comando de Bash ou PowerShell; a guarda de pacotes |
 | `codigo.mjs` | as ferramentas que usam servidores de linguagem |
 | `terminal.mjs`, `emulador.mjs`, `pty.mjs`, `pty.cs`, `pty.py` | programas interativos: a ferramenta, a tela e abrir um terminal de verdade |
@@ -504,6 +547,9 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | rodar; onde estão e confiança; o que cada evento faz; nomes das ferramentas |
 | **`lsp/`** | **servidores de linguagem** |
 | `lsp.mjs`, `servidor.mjs`, `servidores.mjs`, `protocolo.mjs` | vida dos servidores, um servidor, a tabela de linguagens, mensagens |
+| **`estrutura/`** | **a estrutura do código** |
+| `tokens.mjs`, `estrutura.mjs`, `indice.mjs` | leitura de funções, imports e exports; o cache |
+| `repetido.mjs`, `interface.mjs`, `mapa.mjs`, `fim.mjs` | código repetido, o que mudou para quem usa, o mapa, as linhas do resumo |
 | **`depura/`** | **o depurador** |
 | `depurador.mjs`, `mostra.mjs`, `mapa.mjs` | a ferramenta, o que o modelo lê, source maps |
 | `no.mjs`, `fio.mjs`, `liga.cjs`, `dap.mjs`, `adaptadores.mjs`, `py/` | Node pelo inspetor dele; Python e as outras linguagens por DAP |
@@ -513,6 +559,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba; os menus da fila e da agenda |
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
 | `contas-tela.mjs`, `bichinho.mjs` | os menus do `/account`; o `/buddy` |
+| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs` | os menus dos comandos acima, e o desenho do mapa |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 

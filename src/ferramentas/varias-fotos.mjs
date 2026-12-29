@@ -180,6 +180,28 @@ export class VariasFotos {
   selos(foto, arquivos) { return this.#deArquivos(foto, arquivos, 'selos'); }
   blobs(foto, arquivos) { return this.#deArquivos(foto, arquivos, 'blobs'); }
 
+  /** Caminho -> sha, do projeto e das pastas acrescentadas. */
+  async arvore(foto) {
+    if (!this.#lojas.length) return this.principal.arvore(foto);
+    const saida = new Map();
+    for (const l of [null, ...this.#lojas]) {
+      const id = this.#idEm(foto, l);
+      if (id) for (const [f, sha] of await (l?.fotos ?? this.principal).arvore(id)) saida.set(this.#nome(l, f), sha);
+    }
+    return saida;
+  }
+  /** O texto de cada um destes [caminho, sha], na mesma ordem. */
+  async textos(itens) {
+    const saida = new Array(itens.length);
+    const porLoja = new Map();
+    itens.forEach(([p, sha], i) => { const [l] = this.#separa(p); if (!porLoja.has(l)) porLoja.set(l, []); porLoja.get(l).push([sha, i]); });
+    for (const [l, seus] of porLoja) (await (l?.fotos ?? this.principal).textos(seus.map(([sha]) => sha))).forEach((t, k) => { saida[seus[k][1]] = t; });
+    return saida;
+  }
+  async comPalavra(foto, palavra) {
+    return (await Promise.all([null, ...this.#lojas].map(async (l) => { const id = this.#idEm(foto, l); return id ? (await (l?.fotos ?? this.principal).comPalavra(id, palavra)).map((f) => this.#nome(l, f)) : []; }))).flat();
+  }
+
   // ---------- escrever ----------
 
   async repoe(foto, arquivos) {

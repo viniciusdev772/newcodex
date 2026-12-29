@@ -310,6 +310,9 @@ function podePerguntar(eco, pasta, env) {
   return tudo(['composer.json'], [path.join(lar, '.composer', 'config.json'), path.join(lar, '.config', 'composer', 'config.json')]).some((t) => t.includes('"repositories"')) ? () => false : () => true;
 }
 
+/** Os nomes que o comando instala e o projeto ainda não tem, de qualquer registro (/rules). O npx e parecidos só rodam o pacote: não contam. */
+export const instalados = (comando, sh, pasta = process.cwd()) => programas(comando, sh).flatMap((p) => { const r = p.nome && lidos(p.nome, p.args); return r && !r.local ? r.itens.filter((x) => !jaTem(x, pasta)).map((x) => x.nome) : []; });
+
 /** Já faz parte do projeto, ou da máquina no caso do npx: não é novidade. */
 function jaTem(p, pasta, local) {
   if (p.eco !== 'npm') return false;

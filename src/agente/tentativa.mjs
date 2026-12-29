@@ -10,6 +10,7 @@ import { Fotos } from '../ferramentas/fotos.mjs';
 import { hooksParaCopia } from '../hooks/hooks-config.mjs';
 import { idioma, tr } from '../idioma.mjs';
 import { contaEmUso } from '../provedores/auth.mjs';
+import { Travas } from './travas.mjs';
 
 const FILHO = path.join(import.meta.dirname, 'tentativa-filho.mjs');
 const PACIENCIA = 5000; // ms entre pedir para parar e matar
@@ -102,7 +103,7 @@ export async function tenta({ copia, pedido, fundoPara, modelo, esforco, rapido,
   const id = novoId();
   const inicio = Date.now();
   const nota = `You are working on a disposable copy of the project, in the current directory. Only files inside it can be used, and nobody is there to answer questions.${copia.inteiras.length ? ` These dependency folders are links shared with other copies, so do not install into them or change them: ${copia.inteiras.join(', ')}.` : ''}`;
-  const comeca = { id, cofre: cofre.paraCopia, pedido, fundo: fundoPara?.(id), isolada: copia.isolada, nota, modelo, esforco, rapido, orcamento, web, desativadas, agentes, hooks: hooksParaCopia(hooks, copia), idioma: idioma(), segredos: cofre.config && { ...cofre.config, projetos: { [copia.aqui]: cofre.config.projetos?.[process.cwd()] } } };
+  const comeca = { id, cofre: cofre.paraCopia, pedido, fundo: fundoPara?.(id), isolada: copia.isolada, nota, modelo, esforco, rapido, orcamento, web, desativadas, agentes, hooks: hooksParaCopia(hooks, copia), travas: new Travas().paraCopia(copia.pasta), idioma: idioma(), segredos: cofre.config && { ...cofre.config, projetos: { [copia.aqui]: cofre.config.projetos?.[process.cwd()] } } };
   const r = await trabalha({ copia, comeca, ms, sinal, avisa });
   r.ms = Date.now() - inicio;
   const depois = await fotos.tira();

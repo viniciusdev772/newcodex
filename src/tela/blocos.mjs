@@ -294,6 +294,7 @@ export function monta(b, max, aberto, quadro) {
     case 'raciocinio': return aberto ? markdown(b.texto.trim(), max - 2).map((l) => linha([['  ', ''], ...l.map(([t]) => [t, `3;${COR.fraco}`])], { pre: 2 + (l.pre ?? 0), junta: l.junta })) : [];
     case 'resumo': return resumo(b, max);
     case 'grupo': return grupo(b, max);
+    case 'desenho': return b.desenha(max); // /map e /api
     default: return acao(b, max, aberto, quadro);
   }
 }

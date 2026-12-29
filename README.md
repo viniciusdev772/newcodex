@@ -83,6 +83,10 @@ Type `/` for the list. The names are in English in every language.
 | `/diff` | what changed in the files (Ctrl+E); [reject a piece](#review-and-understand), or `/diff guide` for a reading order |
 | `/explain`, `/why` | [explains the changes](#review-and-understand); which request wrote a line |
 | `/review`, `/advisor` | reviews your uncommitted changes, also [with other models](#review-and-understand); a second model to consult |
+| `/rules`, `/hidden` | [your rules as locks](#rules-that-hold), and [text you cannot see](#hidden-text) |
+| `/choices`, `/verify` | [what it decided alone](#check-the-agent), and whether its answer matches what it did |
+| `/dedupe`, `/api`, `/map` | [repeated code, what changed for users](#what-the-change-did), and a map of it |
+| `/prune`, `/merge` | [what the tests do not need](#did-it-break-something), and a merge rehearsal |
 | `/check`, `/mutate` | [does what worked still work?](#did-it-break-something) and would your tests notice a bug |
 | `/best` | [several attempts](#compare-models-and-attempts) at one request, keeping one |
 | `/lsp` | [language servers](#understanding-the-code) |
@@ -157,7 +161,7 @@ The summary of each request ends with what was measured, for example:
 ! skipped tests: 1 in cart.test.js
 ```
 
-This only informs you: recognizing a test by its text is a guess, so it never holds or interrupts the model. The limits: it recognizes the usual test tools and file names, it does not notice an expected value swapped for a wrong one, and a check run by a sub-agent does not count as the main agent's.
+This only informs you: recognizing a test by its text is a guess, so it never holds or interrupts the model. The limits: it recognizes the usual test tools and file names, an expected value swapped for a wrong one only shows with [`/check tests`](#did-it-break-something), and a check run by a sub-agent does not count as the main agent's.
 
 ### Needless comments
 
@@ -182,6 +186,37 @@ You confirm once before your code goes to a company other than the one of your m
 `/check add npm test` saves a check for the project, and `/check` runs them all again. When one fails, it also runs on the code from before the request, in a copy, and you learn whether **this request broke it**, it already failed, or it is unstable. `/check auto` does this after every request that changes code; the agent is told only about a measured break.
 
 `/mutate` changes one thing at a time in the code the agent just wrote, in a temporary copy, and lists what no test noticed. The altered code runs with your permissions: if your tests touch a database or files outside the project, that is real.
+
+`/check tests` runs the tests **as they were before the request** on the new code, when it changed existing ones. Where an old test fails, you see the lines: the expected value was changed to match the code, or the behavior changed on purpose. That is for you to judge.
+
+`/prune` undoes one piece of the change at a time, in copies, and shows the ones no test noticed. You remove them with X in `/diff`. "No test noticed" is not "useless": in [one study](https://arxiv.org/abs/2611.34875), only 46% of the code a method like this removed was really unneeded.
+
+`/merge main` rehearses a merge with your uncommitted changes and touches nothing in the repository. It lists the conflicts and, when there are none, runs your check on the result: two sides can pass alone and fail together.
+
+## Rules that hold
+
+`/rules don't touch migrations/` turns your sentence into a lock. Before turning it on you see what it catches and what it does not. From then on NewCodex holds it, not the model, in every mode, `/bypass`, sub-agents and `/best` included. A lock can cover editing, reading, a tool, a command, new packages, or a command that must pass before the request ends. In [20,574 real sessions](https://aclanthology.org/2026.emnlp-main.1011.pdf), breaking an explicit instruction was the most common failure.
+
+- It also works with no model: `/rules add edit migrations/`, `/rules add command git push`, `/rules add check npm test`.
+- "Write clean code" cannot be a lock. It says so, and offers to put the line in your instructions file.
+- What a command changes is only known afterwards: the disk is measured, you are told, and `/rules restore` brings the files back. It is not a sandbox, and it does not see what a script runs inside.
+
+## Check the agent
+
+Both are off by default. Each is one call to a light model, about 5 thousand tokens for a common request (estimate), and can be wrong.
+
+- `/choices` lists what the agent decided without asking you, each tied to a line of the change or a sentence of the answer. Picking another option sends the correction.
+- `/verify` compares the final answer with the record of commands, exit codes and changes, and shows what does not match, such as `says "all tests pass"; npm test exited with code 1`. In [one study](https://arxiv.org/abs/2611.25760), 37% of the agents' reports had at least one false or unsupported claim.
+
+`/choices on` and `/verify on` do it at the end of each request.
+
+## What the change did
+
+Measured from the code, with no model, in JavaScript, TypeScript, Python, Go, Java, C#, PHP, Ruby, Rust and C/C++.
+
+- **Repeated code.** The summary tells you when a new function repeats one the project already had, even with other names. `/dedupe` asks the agent to reuse it.
+- **What changed for users.** `/api` lists options, commands, routes, environment variables and exported functions that were added, removed or changed.
+- **Map.** `/map` draws which of the changed files use which, marks new links, and points out folders that had never depended on each other. Click a file to see its changes.
 
 ## Compare models and attempts
 
@@ -414,9 +449,9 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 
 `src/agente/prompts.mjs` has a common core and a section for each model. A new model inherits its family's: `gpt-6.4-sol` uses the one for `gpt-6.2-sol`. OpenAI's guide for GPT-6.3 recommends removing broad instructions, so prefer cutting to adding.
 
-[`docs/prompting-openai.md`](docs/prompting-openai.md) (in Portuguese) lists what OpenAI recommends for each model, with links, and what NewCodex deliberately does not follow. Two sentences come from studies that measured them:
+[`docs/prompting-openai.md`](docs/prompting-openai.md) (in Portuguese) lists what OpenAI recommends for each model, with links, and what NewCodex deliberately does not follow. Two sentences come from studies:
 
-- **The code outranks an outdated `AGENTS.md`**: choices that follow the code went [from 4% to 91%](https://arxiv.org/abs/2610.30571).
+- **The code outranks an outdated `AGENTS.md`**: choices that follow the code went [from 4% to 91%](https://arxiv.org/abs/2610.30571) in one study, with Claude Code and Codex. [Another](https://arxiv.org/abs/2612.33355), smaller and only with Claude models, saw no gain from a similar sentence.
 - **What you say about the code is checked before acting**: without the sentence, the GPT models tested went along with a false claim in [96% or more](https://arxiv.org/abs/2612.01056) of the cases; with it, they pointed it out in 96% or more. The cost is a few more questions when you were right.
 
 ## Security
@@ -435,6 +470,10 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 The provider of the model never receives the values the vault hides from your `.env` files: it sees `<SECRET:NAME>`, on ChatGPT, OpenRouter, sub-agents and side calls. The real value goes back in only on your computer, when a tool runs, and the approval says which secret is used. The match is exact, with no guessing about what looks like a secret, and if the check fails nothing is sent. `/secrets` shows the names, never the values, and hides or shows each one.
 
 Not covered: values under 12 characters until you use `/secrets hide NAME`, values a command transforms, and images or PDFs.
+
+### Hidden text
+
+Files, pages and command output can carry characters nobody sees, and a model reads them. When a sequence that can hide text shows up, you are told, the model learns only that it exists, and `/hidden` shows what is there. Tested on 109 thousand ordinary files, it gave no false alarm. HTML comments are too common to warn about: they show only in `/hidden`.
 
 ### Hooks
 
@@ -472,6 +511,9 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `bench.mjs`, `bench-cli.mjs`, `melhor.mjs`, `tentativa.mjs`, `tentativa-filho.mjs` | `newcodex bench` and `/best`; one attempt, in its own process |
 | `agenda.mjs`, `horario.mjs`, `sistema.mjs` | queue and schedule; reading the time; the schedulers of the system |
 | `horas.mjs` | time of each message |
+| `travas.mjs` | `/rules`: the locks and what they compare |
+| `ata.mjs`, `escolhas.mjs`, `relato.mjs` | the record of each request; `/choices` and `/verify` |
+| `testes-velhos.mjs`, `poda.mjs`, `juncao.mjs` | `/check tests`, `/prune` and `/merge` |
 | `decide.mjs` | decision model for shell commands, and the list of what it can never approve |
 | `harness.mjs`, `prova.mjs` | initial context, `AGENTS.md`, repeats and the check before finishing; weakened tests and what was really checked |
 | `objetivo.mjs` | work that takes hours: check, reminders, deadline and keeping the computer awake |
@@ -492,6 +534,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `antes.mjs`, `copias.mjs`, `ensaio.mjs` | the code from before, isolated copies, and rehearsing a destructive command |
 | `pastas.mjs` | the folders added with `/add-dir` |
 | `cofre.mjs`, `mascara.mjs` | the secrets vault |
+| `escondido.mjs` | text nobody sees |
 | `lexico.mjs`, `pacotes.mjs`, `registros.mjs` | reading a Bash or PowerShell command; the package guard |
 | `codigo.mjs` | the tools that use language servers |
 | `terminal.mjs`, `emulador.mjs`, `pty.mjs`, `pty.cs`, `pty.py` | interactive programs: the tool, the screen and opening a real terminal |
@@ -504,6 +547,9 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | running them; where they are and trust; what each event does; tool names |
 | **`lsp/`** | **language servers** |
 | `lsp.mjs`, `servidor.mjs`, `servidores.mjs`, `protocolo.mjs` | life of the servers, one server, the table of languages, messages |
+| **`estrutura/`** | **the structure of the code** |
+| `tokens.mjs`, `estrutura.mjs`, `indice.mjs` | reading functions, imports and exports; the cache |
+| `repetido.mjs`, `interface.mjs`, `mapa.mjs`, `fim.mjs` | repeated code, what changed for users, the map, the lines of the summary |
 | **`depura/`** | **the debugger** |
 | `depurador.mjs`, `mostra.mjs`, `mapa.mjs` | the tool, what the model reads, source maps |
 | `no.mjs`, `fio.mjs`, `liga.cjs`, `dap.mjs`, `adaptadores.mjs`, `py/` | Node by its inspector; Python and the other languages by DAP |
@@ -513,6 +559,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversation, viewer, menus, mouse; the content of each tab; the queue and schedule menus |
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
 | `contas-tela.mjs`, `bichinho.mjs` | the `/account` menus; `/buddy` |
+| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs` | the menus of the commands above, and the drawing of the map |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
 

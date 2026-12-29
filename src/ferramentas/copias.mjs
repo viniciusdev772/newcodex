@@ -98,6 +98,25 @@ export function arquivosDosScripts(dir) {
   return ['.claude', '.codex', '.newcodex'].flatMap((agente) => anda(path.join(agente, 'hooks')));
 }
 
+/**
+ * Grava arquivos numa cópia; null apaga. Make, Python e outros decidem o que refazer pela data em segundos: cada gravação tem a sua, senão um
+ * teste rodaria o código da anterior.
+ */
+export function gravador() {
+  let relogio = Math.floor(Date.now() / 1000);
+  const modos = new Map(); // dos que saíram, para voltarem com a permissão que tinham
+  return (arq, conteudo) => {
+    const st = fs.lstatSync(arq, { throwIfNoEntry: false });
+    if (st) modos.set(arq, st.mode);
+    if (conteudo === null) return fs.rmSync(arq, { force: true });
+    fs.mkdirSync(path.dirname(arq), { recursive: true });
+    if (st?.isSymbolicLink()) fs.rmSync(arq, { force: true }); // escrever nela mudaria o arquivo para onde aponta
+    fs.writeFileSync(arq, conteudo, modos.has(arq) && !st ? { mode: modos.get(arq) } : undefined);
+    relogio = Math.max(relogio + 1, Math.floor(Date.now() / 1000));
+    return fs.utimesSync(arq, relogio, relogio);
+  };
+}
+
 // ---------- commits ----------
 
 /** O sha inteiro de um commit que a pessoa escreveu. */

@@ -47,7 +47,7 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 - `interna`: só mexe em coisa do NewCodex; não pergunta nem tira foto.
 - `caminhos(args)`: onde mexe. `mostra(args)`: o que a pessoa vê antes de aprovar. `perigo(args)`: pergunta até no automático.
 
-**Um caminho só para permissões.** Chamada direta, de subagente ou de dentro de um `run_program` passa por `#faz()`: `#analisa` (validação, caminhos, perigo), `#barra` (modo plano, papel do subagente), modelo de decisão (`decide.mjs`), aprovação, foto para o `/undo` (`fotos.mjs`) e execução. Não crie atalho por fora. Não há sandbox: `PERIGOS`, `catastrofe` e a lista fixa de `decide.mjs` reconhecem comandos pelo texto, e nota de modelo nunca passa por cima deles.
+**Um caminho só para permissões.** Chamada direta, de subagente ou de dentro de um `run_program` passa por `#faz()`: `#analisa` (validação, caminhos, perigo), `#barra` (modo plano, papel do subagente), modelo de decisão (`decide.mjs`), aprovação, foto para o `/undo` (`fotos.mjs`) e execução. Não crie atalho por fora. Não há sandbox: `PERIGOS`, `catastrofe` e a lista fixa de `decide.mjs` reconhecem comandos pelo texto, e nota de modelo nunca passa por cima deles. As regras da pessoa (`/rules`, `travas.mjs`) também valem dentro de `#faz()`, em todos os modos, `/bypass` incluído: só fatos exatos (caminho, comando, código de saída), nunca interpretação.
 
 **Sem palpite por regex.** O harness não cobra, avisa nem trava o modelo com base em regex que adivinha a intenção de um texto ou comando. Ao modelo vão só fatos (código de saída, arquivo que mudou, tokens gastos); o que for palpite informa a pessoa. A exceção é a segurança (`PERIGOS`, lista fixa de `decide.mjs`).
 
@@ -62,6 +62,8 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 **Cópias do projeto.** `run_before`, `/check`, `/mutate`, `bench`, `/best` e o ensaio trabalham em cópias (`copias.mjs`), nunca no projeto. As dependências são ligações, que saem antes de a cópia ser apagada.
 
 **Caminhos no Windows.** A mesma pasta tem um nome curto (`RUNNER~1`) e um longo; o Git responde com o longo. Antes de comparar caminhos de origens diferentes, passe os dois por `fs.realpathSync.native` (o `realpathSync` comum não desfaz o nome curto).
+
+**Estrutura do código.** `src/estrutura/` lê funções, imports e exports com um leitor próprio (o highlight.js é lento e não marca nomes) e guarda um índice em `~/.newcodex/estrutura`. Arquivo que não dá para ler com segurança é ignorado, nunca adivinhado. O que roda no fim de todo pedido tem orçamento de tempo e não pode derrubar o pedido.
 
 **Primeira vez.** `src/tela/boasvindas.mjs` cuida de idioma e conta antes da conversa (`newcodex setup` abre de novo). O idioma vem de `--lang`, da configuração ou do sistema, nessa ordem.
 

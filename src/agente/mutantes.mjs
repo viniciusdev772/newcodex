@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { citaProjeto, naCopia } from '../ferramentas/antes.mjs';
+import { gravador } from '../ferramentas/copias.mjs';
 import { tr } from '../idioma.mjs';
 import { MAXIMO, linguaDe, prepara, trechos } from '../sintaxe.mjs';
 import { separa } from './comentarios.mjs';
@@ -143,7 +144,7 @@ export async function alvos({ fotos, turnos }, aoPular = () => {}) {
 /**
  * Aplica as mudanças uma a uma em cópias e roda `comando` em cada. `r` vai sendo preenchido, para quem interromper ver o que já saiu:
  * { feitos, pegos, tempo, vivos }. Várias cópias ao mesmo tempo só se o comando passar em todas elas juntas, sem mudança nenhuma: é assim que
- * se sabe que uma não atrapalha a outra. Lança se ele não passa na cópia sem mudança.
+ * se sabe que uma não atrapalha a outra. Lança se ele não passa na cópia sem mudança. Um item com `novo` já traz o arquivo pronto (null: sem ele).
  */
 export async function testa(comando, lista, { fotos, foto, sinal, ui, total = TEMPO, copias = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2))), aoAndar, r = {} }) {
   if (citaProjeto(comando, fotos)) throw new Error(tr`${comando} cita a pasta do projeto pelo caminho inteiro, e aqui ele roda numa cópia: escreva-o a partir da pasta atual`);
@@ -161,9 +162,7 @@ export async function testa(comando, lista, { fotos, foto, sinal, ui, total = TE
     r.copias = base.length;
     const limite = Math.ceil((Math.max(...base.map((b) => b.ms)) * 3) / 1000) + 10; // um laço que não acaba também é percebido
     const fila = [...lista];
-    let relogio = Math.floor(Date.now() / 1000);
-    // Make, Python e outros decidem o que refazer pela data em segundos: cada gravação tem a sua, senão um teste rodaria o código da mudança anterior.
-    const grava = (arq, texto) => { fs.writeFileSync(arq, texto); relogio = Math.max(relogio + 1, Math.floor(Date.now() / 1000)); fs.utimesSync(arq, relogio, relogio); };
+    const grava = gravador();
     // Parar uma apaga as pastas: antes, todas têm de ter terminado.
     const turmas = await Promise.allSettled(pastas.slice(0, base.length).map(async ({ pasta }, i) => {
       for (let m; resta() >= 1 && !sinal?.aborted && (m = fila.shift());) {
@@ -171,7 +170,7 @@ export async function testa(comando, lista, { fotos, foto, sinal, ui, total = TE
         const original = fs.readFileSync(arq);
         let x;
         try {
-          grava(arq, aplica(original.toString('utf8'), m));
+          grava(arq, m.novo === undefined ? aplica(original.toString('utf8'), m) : m.novo);
           x = await mede(comando, { limite: Math.min(limite, resta()), sinal, pasta: pastas[i].cwd });
         } finally { grava(arq, original); }
         if (x.codigo === null && resta() < 1) break; // foi o nosso tempo que acabou, e não o dele
