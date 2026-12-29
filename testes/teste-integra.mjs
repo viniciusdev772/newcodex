@@ -16,7 +16,6 @@ const { Sessao } = await import('../src/agente/agente.mjs');
 const { textoDe } = await import('../src/agente/compacta.mjs');
 const { semCitacao, shell } = await import('../src/ferramentas/ferramentas.mjs');
 const { Processos } = await import('../src/ferramentas/processos.mjs');
-const { pedeMemoria } = await import('../src/agente/harness.mjs');
 const { memoria } = await import('../src/ferramentas/memoria.mjs');
 const { soLe } = await import('../src/agente/plano.mjs');
 const { descobre } = await import('../src/ferramentas/skills.mjs');
@@ -92,14 +91,12 @@ test('memória: índice na conversa seguinte, sem pedir aprovação nem tirar fo
   assert.match(doHarness(pedidos.at(-1).corpo), /- sem-tabs \(feedback\): Indentar com espaços/);
 });
 
-test('preferência dita no pedido: o harness lembra o modelo de gravar, sem insistir em pedido comum', async () => {
-  for (const t of ['não faça mais isso', 'Nunca use tabs', 'de agora em diante responda curto', 'lembre que uso pnpm', 'pare de criar README de novo', "don't add comments anymore"]) assert.ok(pedeMemoria(t), t);
-  for (const t of ['crie a tela de login', 'por que não funciona?', 'remembered set em Java', 'sempreviva é uma flor']) assert.ok(!pedeMemoria(t), t);
+test('o que você escreve vai puro ao modelo: o harness não interpreta palavras nem acrescenta nada por causa delas', async () => {
   const pedidos = api(() => [fala('ver \ue200cite\ue202turn0search0\ue201.')]);
-  await new Sessao({ extras: { memoria: memoria() } }).turno('nunca use tabs', opcoes());
-  assert.match(textoDe(pedidos[0].corpo.input.at(-1).content), /call remember/);
-  await new Sessao().turno('nunca use tabs 2', opcoes()); // memória desligada
-  assert.doesNotMatch(doHarness(pedidos[1].corpo), /call remember/);
+  for (const t of ['nunca use tabs', 'está errado, me entregue como está']) {
+    await new Sessao({ extras: { memoria: memoria() } }).turno(t, opcoes());
+    assert.equal(textoDe(pedidos.at(-1).corpo.input.at(-1).content), t);
+  }
   assert.equal(semCitacao('ver \ue200cite\ue202a\ue201. E \ue200ci'), 'ver. E');
 });
 
@@ -111,13 +108,13 @@ test('sugestão: lê o registro da conversa, à parte do histórico, e só aprov
   assert.equal(pedidos.length, 0);
   await s.turno('crie o carrinho', opcoes());
   const historico = s.historico.length;
-  assert.deepEqual(await s.sugere({ slug: 'leve' }), ['adiciona o cupom', 'testa o frete']);
+  assert.deepEqual(await s.sugere({ slug: 'leve' }), ['adiciona o cupom', 'Posso ajudar em mais algo?', 'testa o frete']);
   const { corpo } = pedidos.at(-1);
   assert.deepEqual([corpo.model, corpo.tools, corpo.input.length, s.historico.length], ['leve', undefined, 2, historico]);
   assert.match(textoDe(corpo.input[1].content), /1\. crie o carrinho[\s\S]*total = 42[\s\S]*Prefere pnpm[\s\S]*Falta o cupom/); // inclusive o código escrito
   assert.equal(s.gasto.pedidos, 3); // aparece no consumo
   assert.deepEqual(aproveita('NONE'), []);
-  assert.deepEqual(aproveita('claro, pode seguir\nvoucher de teste\nvou querer azul'), ['voucher de teste']);
+  assert.deepEqual(aproveita('claro, pode seguir\nvou querer azul'), ['claro, pode seguir', 'vou querer azul']); // sem julgar pelas palavras
   globalThis.fetch = async () => { throw new TypeError('sem rede'); };
   assert.deepEqual(await s.sugere({ slug: 'leve' }), []);
 });

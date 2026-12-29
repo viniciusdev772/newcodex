@@ -33,8 +33,8 @@ test('sinais: trabalho normal não gasta nada; luta, correção e recusa explica
   assert.deepEqual(sinais([diz('x'), ...roda('npm test', 1), ...roda('npm test', 0)]), []); // instável, e só
   for (const depois of [roda('node gera.mjs && npm test', 0), roda('node gera.mjs; if ($LASTEXITCODE -eq 0) { npm test }', 0), [...roda('node gera.mjs', 0), ...roda('npm test', 0)]]) assert.match(sinais([diz('x'), ...roda('npm test', 1), ...depois])[0], /"npm test" failed, then worked without/);
   assert.deepEqual(sinais([diz('x'), ...roda('npm test', 1), ...roda('npm test -- --ci', 1)]), []); // nada deu certo: não há o que ensinar
-  for (const t of ['não é isso, use tabs', 'eu já falei: commits em inglês', 'Sempre rode o lint', "don't add comments"]) assert.equal(sinais([diz(t)]).length, 1, t);
-  assert.deepEqual(sinais([diz('crie uma tela de login com botão azul')]), []);
+  for (const t of ['não é isso, use tabs', 'Sempre rode o lint', 'crie uma tela de login']) assert.deepEqual(sinais([diz(t)]), [], t); // as palavras não contam
+  assert.deepEqual(sinais([diz('crie a tela'), diz('com botão azul'), diz('e borda')]), ['the user sent a message while the agent was working']);
   assert.match(sinais([diz('x'), ...chama('shell', { command: 'rm x' }, 'The user denied this action. They said: use a lixeira')])[0], /refused/);
   assert.match(sinais([diz('x'), ...Array.from({ length: 25 }, () => chama('read_file', { path: 'a' }, 'b')).flat()])[0], /25 tool calls/);
   assert.match(sinais([diz('x'), ...roda('npm test', 1)], ['rodar-testes'])[0], /learned skill was in use/);

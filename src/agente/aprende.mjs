@@ -4,7 +4,6 @@
 import { partes } from '../ferramentas/aprendidas.mjs';
 import { textoDe, ultimosPassos } from './compacta.mjs';
 
-const CORRECAO = /(?<!\p{L})(errad[oa]|não (é|era|foi) (isso|assim|o que)|nao (e|era|foi) (isso|assim|o que)|já (falei|disse|pedi)|ja (falei|disse|pedi)|de novo não|pare de|para de|não (faça|use|mexa|crie|coloque)|em vez de|ao invés de|do jeito que|sempre|nunca|prefiro|that's wrong|not what i|i (said|told|asked)|stop \p{L}+ing|don't|do not|instead of|always|never|i prefer)(?!\p{L})/iu;
 const LONGO = 25; // chamadas de ferramenta num pedido só
 const EDITA = new Set(['apply_patch', 'edit_file', 'write_file', 'move_file', 'delete_file']);
 
@@ -18,9 +17,11 @@ export function sinais(itens, aprendidasUsadas = []) {
   let n = 0;
   let superou = '';
   let falhou = false;
+  let falas = 0;
   for (const i of itens) {
     if (i.type === 'function_call' || i.type === 'custom_tool_call') { chamadas.set(i.call_id, i); n++; }
-    if (i.type === 'message' && i.role === 'user' && CORRECAO.test(textoDe(i.content).slice(0, 4000))) achados.push('the user corrected or stated how they want things');
+    // Só o fato de ele ter falado com o trabalho andando. Se foi correção, preferência ou só um detalhe, quem julga é a revisão.
+    if (i.type === 'message' && i.role === 'user' && ++falas === 2) achados.push('the user sent a message while the agent was working');
     if (!i.type?.endsWith('_call_output')) continue;
     const saida = textoDe(i.output);
     if (saida.startsWith('The user denied') && saida.includes('They said:')) achados.push('the user refused an action and said why');

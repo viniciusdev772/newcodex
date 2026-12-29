@@ -61,12 +61,8 @@ export function regrasDeSubpasta(caminhos, vistas) {
   return novas.join('\n\n');
 }
 
-const DURADOURO = /(?<!\p{L})(lembr[ea]|memoriz\p{L}+|nunca|jamais|sempre|prefiro|(de|a partir de) agora( em diante)?|daqui (pra|para|em) \p{L}+|(não|nao|pare de|para de)\s[^.!?\n]{0,80}(mais|de novo|outra vez)|remember|never|always|from now on|i prefer|(don't|do not|stop)\s[^.!?\n]{0,80}(again|anymore|any more))(?!\p{L})/iu;
-/** Modelo pequeno obedece à preferência e esquece de gravar. O harness reconhece a frase e lembra; quem decide é o modelo. */
-export const pedeMemoria = (texto) => (DURADOURO.test(texto)
-  ? 'The user\'s message seems to state a lasting preference or a correction of how you work. If it does, call remember for it together with your next tool calls (type feedback; scope general when it is not specific to this project), then do the task. If it is only about this task, ignore this note.' : null);
-
-const SO_TEXTO = /\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há teste a rodar
+// Regra do projeto: o harness não adivinha, por palavras, o que a pessoa quis dizer. Quem lê o que ela escreve é o modelo.
+const SO_TEXTO =/\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há teste a rodar
 
 /** Acompanha um turno: o que foi feito, o que se repete e se dá para encerrar. */
 export class Vigia {
@@ -77,6 +73,8 @@ export class Vigia {
   semTeste = new Set();
   negou = false;
   travado = false;
+  falou = false; // você mandou um recado com ele trabalhando
+  motivos = []; // o que a última cobrança pediu, para a tela
 
   /** Registra uma chamada concluída e devolve um aviso para o modelo, se for o caso. Dentro de um programa, repetir é o normal. */
   registra(nome, bruto, caminhos, saida, falhou, emPrograma = false) {
@@ -132,19 +130,24 @@ export class Vigia {
   /** O modelo parou de chamar ferramentas. Devolve o que ainda falta, ou null se pode encerrar. Cobra cada coisa uma vez só. */
   falta(mensagens, plano) {
     const texto = mensagens.flatMap((m) => m.content ?? []).map((c) => c.text ?? c.refusal ?? '').join('').trim();
+    this.motivos = [];
     if (!texto || mensagens.every((m) => m.phase === 'commentary')) {
+      this.motivos.push('faltou a resposta final');
       return this.#umaVez('vazio', 'You ended the turn without a final answer. If work remains, continue it now. If it is complete, write the final answer.');
     }
-    // Negativa do usuário e pergunta para ele são motivos legítimos para parar.
-    if (this.negou || /\?\s*$/.test(texto)) return null;
+    // Negativa do usuário e pergunta para ele são motivos legítimos para parar. E se ele falou com o agente no meio do trabalho, o que
+    // vale é o que ele disse: já aconteceu de pedir "me entregue como está" e esta cobrança mandar o agente continuar.
+    if (this.negou || this.falou || /\?\s*$/.test(texto)) return null;
     const abertos = soFaltaEste(plano) ? [] : (plano ?? []).filter((p) => p.status !== 'completed');
     const pedidos = [];
     if (abertos.length && !this.#cobrou.has('plano')) {
       this.#cobrou.add('plano');
+      this.motivos.push(`${abertos.length} ${abertos.length === 1 ? 'passo aberto' : 'passos abertos'} no plano`);
       pedidos.push(`Your plan still has open steps: ${abertos.map((p) => p.step).join('; ')}. Do the ones that are not blocked. Update the plan, and in the final answer name what blocks any that remain.`);
     }
     if (this.semTeste.size && !this.#cobrou.has('teste')) {
       this.#cobrou.add('teste');
+      this.motivos.push('código mudado sem nenhum comando depois');
       pedidos.push(`You changed ${[...this.semTeste].slice(0, 10).join(', ')} and ran nothing afterwards. Run the narrowest check that could prove the change wrong, compare the result with the original request, and fix what fails. If no meaningful check exists, say that in the final answer.`);
     }
     return pedidos.length ? `${pedidos.join('\n')}\nThen write the complete final answer again; it replaces the previous one.` : null;

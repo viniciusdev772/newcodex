@@ -76,7 +76,7 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 
 | Reclamação | O que o NewCodex faz |
 | --- | --- |
-| Para no meio ou diz "pronto" sem testar | Antes de encerrar, cobra uma vez cada: passo aberto no plano, código alterado sem nenhum comando depois, resposta vazia ou só de progresso |
+| Para no meio ou diz "pronto" sem testar | Antes de encerrar, cobra uma vez cada: passo aberto no plano, código alterado sem nenhum comando depois, resposta vazia ou só de progresso. Se você falou com ele durante o trabalho, vale o que você disse: só a resposta vazia é cobrada |
 | Fica preso enquanto um build ou servidor roda | Põe o comando em segundo plano, segue com o resto e é avisado quando ele acaba. Se algum ainda roda no fim, tem de esperar, parar ou contar a você. Esc para os do pedido atual; fechar a conversa para todos |
 | Falta de `/undo` e `/rewind` | `/desfazer` volta arquivos e conversa, inclusive o que o shell apagou, e preserva o que você mudou depois |
 | Ação destrutiva não pedida | `rm -rf`, `git reset --hard`, `taskkill` e parecidos perguntam sempre, mesmo no modo automático |
@@ -235,7 +235,7 @@ Regras suas que valem sempre também podem ir em `~/.newcodex/AGENTS.md`. Nos pr
 
 Quando um pedido ensina algo, uma leitura à parte, em segundo plano, guarda como fazer: uma skill com os passos, os comandos exatos e as armadilhas. Na próxima conversa neste projeto, ela já aparece na lista do agente. A ideia é do [Hermes Agent](https://github.com/NousResearch/hermes-agent), da Nous Research; as travas abaixo são nossas.
 
-**Só olha quando há sinal.** Um comando falhou e depois passou *sem ninguém mexer no código* (faltava saber como fazer); você corrigiu o agente ou explicou por que negou algo; o pedido levou 25 ações ou mais; ou uma skill aprendida estava em uso e algo falhou. Trabalho normal não gasta nada.
+**Só olha quando há sinal.** Um comando falhou e depois passou *sem ninguém mexer no código* (faltava saber como fazer); você falou com o agente durante o trabalho ou explicou por que negou algo; o pedido levou 25 ações ou mais; ou uma skill aprendida estava em uso e algo falhou. Trabalho normal não gasta nada.
 
 **Só guarda com prova, conferida por programa.** Um comando que terminou bem na conversa, uma ferramenta de MCP que respondeu, ou uma frase sua, literal. Preferência sua só entra com as suas palavras. Um bloco de comando na skill só pode usar programas que rodaram e deram certo ali. O que tem cara de credencial é recusado.
 

@@ -76,7 +76,7 @@ Each rule answers a recurring complaint in the openai/codex issues.
 
 | Complaint | What NewCodex does |
 | --- | --- |
-| Stops halfway or says "done" without testing | Before finishing, it is held once to each of: an open step in the task list, code changed with no command run afterwards, an empty or progress-only answer |
+| Stops halfway or says "done" without testing | Before finishing, it is held once to each of: an open step in the task list, code changed with no command run afterwards, an empty or progress-only answer. If you wrote to it while it worked, what you said counts: only the empty answer is held |
 | Stuck while a build or a server runs | It puts the command in the background, goes on with other work and is told when it ends. If one is still running at the end, it has to wait for it, stop it or tell you. Esc stops the ones of the current request; closing the conversation stops all |
 | No `/undo` or `/rewind` | `/desfazer` restores files and conversation, including what the shell deleted, and keeps what you changed later |
 | Destructive actions nobody asked for | `rm -rf`, `git reset --hard`, `taskkill` and the like always ask, even in automatic mode |
@@ -235,7 +235,7 @@ Rules that always apply can also go in `~/.newcodex/AGENTS.md`. In projects, `AG
 
 When a request teaches something, a separate read in the background keeps how to do it: a skill with the steps, the exact commands and the traps. In the next conversation in this project it is already in the agent's list. The idea comes from [Hermes Agent](https://github.com/NousResearch/hermes-agent), by Nous Research; the safeguards below are ours.
 
-**It looks only when there is a sign.** A command failed and later worked *without anyone changing the code* (what was missing was knowing how); you corrected the agent or said why you denied something; the request took 25 actions or more; or a learned skill was in use and something failed. Ordinary work costs nothing.
+**It looks only when there is a sign.** A command failed and later worked *without anyone changing the code* (what was missing was knowing how); you wrote to the agent while it worked or said why you denied something; the request took 25 actions or more; or a learned skill was in use and something failed. Ordinary work costs nothing.
 
 **It keeps only what has proof, checked by a program.** A command that ended well in the conversation, an MCP tool that answered, or a sentence of yours, word for word. A preference of yours gets in only with your own words. A command block in the skill can only use programs that ran and worked there. Anything that looks like a credential is refused.
 

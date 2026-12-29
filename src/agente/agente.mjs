@@ -21,7 +21,7 @@ import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
 import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
-import { Vigia, ambiente, pedeMemoria, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
+import { Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { pilota } from './piloto.mjs';
@@ -795,8 +795,7 @@ export class Sessao {
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
     const recado = (content) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
-      const lembrete = !this.agente && this.extras.memoria && pedeMemoria(texto);
-      this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto), ...(lembrete ? [aviso(lembrete)] : []));
+      this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto));
     };
     this.#situa(opcoes);
     recado(pedido);
@@ -862,6 +861,7 @@ export class Sessao {
         }
         const recados = opcoes.recados?.() ?? []; // o que você escreveu enquanto ele trabalhava
         recados.forEach(recado);
+        vigia.falou ||= recados.length > 0 && !this.agente; // num subagente, quem manda recado é o líder
         const mudouLista = this.#contaTarefas();
         const acabaram = this.processos.novidades();
         if (acabaram) this.guarda(aviso(acabaram));
@@ -877,11 +877,11 @@ export class Sessao {
           continue;
         }
         // Depois da resposta final ninguém mais lê o resultado de um comando que ficou rodando: pergunta uma vez se era para ficar.
-        const soltos = turno.soltos ? [] : this.processos.rodando.filter((p) => p.turno === turno);
+        const soltos = turno.soltos || vigia.falou ? [] : this.processos.rodando.filter((p) => p.turno === turno);
         turno.soltos ||= soltos.length > 0;
         const falta = [vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano), soltos.length && `Still running in the background: ${soltos.map((p) => `${p.id} (${p.command.slice(0, 200)})`).join('; ')}. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer. Then write the complete final answer again; it replaces the previous one.`].filter(Boolean).join('\n\n');
         if (falta && !vencido) {
-          opcoes.ui.aviso('conferindo o que falta antes de encerrar');
+          opcoes.ui.aviso(`o NewCodex pediu ao agente para conferir antes de encerrar: ${[...vigia.motivos, ...(soltos.length ? ['comando ainda rodando'] : [])].join(' · ')}`);
           this.guarda(aviso(falta));
           continue;
         }

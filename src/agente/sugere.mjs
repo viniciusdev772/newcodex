@@ -37,17 +37,16 @@ export function contexto(registro, { historico = [], memorias = [], ultima = '',
 }
 
 const igual = (s) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-// Fala de assistente, ou recusa em forma de frase: não é algo que você digitaria.
-const NAO_E_USUARIO = /^(none|nenhum[ao]?|nada|n\/a|user:|usuário:|(claro|certo|entendi|perfeito)[,!.] |(posso|quer que eu|gostaria que eu|se quiser|vou|i can|i'll|would you like|let me|sure[,!])(?!\p{L}))/iu;
 
-/** Linhas prontas para oferecer. Descarta o que o modelo errou: repetido, comprido, numerado, em voz de assistente. */
+/** Linhas prontas para oferecer. Descarta só o que não serve pela forma: repetido, comprido ou numerado. NONE é o combinado para "nada". */
 export function aproveita(texto, pedidos = []) {
+  if (texto.trim() === 'NONE') return [];
   const vistos = new Set(pedidos.map(igual));
   const saida = [];
   for (const crua of limpa(texto).split('\n')) {
     const l = crua.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim().replace(/^(["“'`])(.*)["”'`]$/, '$2').replace(/\s+/g, ' ').trim();
     const chave = igual(l);
-    if (!chave || l.length > 160 || /^[/!]/.test(l) || NAO_E_USUARIO.test(l) || vistos.has(chave)) continue; // "/" e "!" viram comando
+    if (!chave || l.length > 160 || /^[/!]/.test(l) || vistos.has(chave)) continue; // "/" e "!" viram comando
     vistos.add(chave);
     saida.push(l);
     if (saida.length === MAXIMO) break;

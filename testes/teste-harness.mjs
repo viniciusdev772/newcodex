@@ -121,6 +121,13 @@ test('encerra sem cobrança quando testou, só mexeu em texto, perguntou ou foi 
   assert.equal(v(['edit_file', '1', ['a.js'], 'Error', true]).falta(m('não deu')), null);
   assert.equal(Object.assign(v(['edit_file', '1', ['a.js'], 'ok']), { negou: true }).falta(m('certo')), null);
   assert.match(v().falta(m('pronto'), [{ step: 'migrar', status: 'pending' }]), /migrar/);
+  // Você falou com ele no meio do trabalho: vale o que você disse, e não o plano. Só a resposta vazia ainda é cobrada.
+  const falou = Object.assign(v(['edit_file', '1', ['a.js'], 'ok']), { falou: true });
+  assert.equal(falou.falta(m('entregue como está'), [{ step: 'polir', status: 'pending' }]), null);
+  assert.match(falou.falta([]), /final answer/);
+  const cobra = v(['edit_file', '1', ['a.js'], 'ok']);
+  cobra.falta(m('pronto'), [{ step: 'a', status: 'pending' }, { step: 'b', status: 'pending' }]);
+  assert.deepEqual(cobra.motivos, ['2 passos abertos no plano', 'código mudado sem nenhum comando depois']);
   assert.match(v().falta(m('vou olhar agora', 'commentary')), /final answer/);
   assert.match(v().falta([]), /final answer/);
 });
