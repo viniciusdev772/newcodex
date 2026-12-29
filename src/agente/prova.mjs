@@ -23,7 +23,7 @@ const VAZIA = /\bassert(?:True)?(?:\.ok)?\s*[( ]\s*(?:true|True|1)\s*\)?\s*;?\s*
  * Os testes ficaram mais fracos? `diffs` é [{ path, diff }] só dos arquivos de teste. Casos e verificações contam no total, para
  * mudar um teste de arquivo não parecer remoção; o que foi pulado ou esvaziado aparece onde está.
  */
-// ponytail: não vê um valor esperado trocado por outro errado; isso quem pega é rodar o teste no código de antes (run_before).
+// ponytail: não vê um valor esperado trocado por outro errado; isso quem pega é rodar o teste de antes no código novo (testes-velhos.mjs).
 export function afrouxou(diffs) {
   const total = { casos: 0, afirma: 0 };
   const onde = new Map(); // arquivo -> quanto encolheu

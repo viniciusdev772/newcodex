@@ -53,6 +53,7 @@ import { GUIAR, Revisao, avisaRecusas, leGuia, materialDoGuia } from './revisao.
 import { COBRAR, FERRAMENTAS_REVISOR, cabe, junta, mudancaDe, pedidoDeConferir, pedidoDoRevisor } from './revisores.mjs';
 import { automatica, fatos, linhas as linhasDaConferencia, passou } from './regressao.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
+import { noFim as testesVelhosNoFim } from './testes-velhos.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
 import { IDIOMAS, idioma, local, tr } from '../idioma.mjs';
 
@@ -1232,7 +1233,7 @@ export class Sessao {
   // ---------- turno ----------
 
   /** O que dá para provar deste pedido, medido e não perguntado: os testes que ficaram mais fracos e a última conferência. Vazio num subagente: quem fecha é o líder. */
-  async #prova(turno, vigia, conferiu = []) {
+  async #prova(turno, vigia, conferiu = [], { sinal, ui } = {}) {
     if (this.agente || !turno.antes) return [];
     try {
       const agora = await this.fotos.tira();
@@ -1241,8 +1242,11 @@ export class Sessao {
       const achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await this.fotos.diff(turno.antes, agora, p) }))));
       const codigo = conferiu.length ? [] : mudou.filter((m) => ehCodigo(m.path)); // o /check auto rodou: não falta conferir
       const ultima = conferiu.some((r) => r.comando === vigia.ultima?.comando) ? null : vigia.ultima;
-      return [...laudo({ codigo, ultima, antes: vigia.noAntigo, achados }), ...linhasDaConferencia(conferiu)];
-    } catch { return linhasDaConferencia(conferiu); } // sem foto não há prova; o aviso já apareceu
+      turno.testou = vigia.ultima?.comando; // o /check tests o usa se não houver outro guardado
+      const velhos = await testesVelhosNoFim({ fotos: this.fotos, antes: turno.antes, agora, mudancas: mudou, conferiu, sinal, ui }).catch(() => []);
+      sinal?.throwIfAborted();
+      return [...laudo({ codigo, ultima, antes: vigia.noAntigo, achados }), ...linhasDaConferencia(conferiu), ...velhos];
+    } catch { sinal?.throwIfAborted(); return linhasDaConferencia(conferiu); } // sem foto não há prova; o aviso já apareceu
   }
 
   /** /check auto: se o pedido mudou código, roda de novo o que já passava. Nada disso existe enquanto a pessoa não ligar. */
@@ -1416,7 +1420,7 @@ export class Sessao {
           this.guarda(aviso(quebrou));
           continue;
         }
-        turno.prova = await this.#prova(turno, vigia, conferiu);
+        turno.prova = await this.#prova(turno, vigia, conferiu, opcoes);
         if (soFaltaEste(turno.plano)) {
           // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';

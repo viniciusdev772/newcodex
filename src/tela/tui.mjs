@@ -47,6 +47,7 @@ import { linguaDe, prepara, realcaDiff } from './cores.mjs';
 import { COMANDOS, TECLAS, canonico, palavra } from './comandos.mjs';
 import { Bichinho, LARGO, cabe } from './bichinho.mjs';
 import { ContasNaTela } from './contas-tela.mjs';
+import { depoisDoCheck, ensaiaMerge, podaPedido, testesDeAntes } from './copias-tela.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
 import { Tela } from './tela.mjs';
 import { COR, colunas, ehClaro, encurta, encurtaCaminho, fatiaLinha, largura, larguraLinha, leDiff, markdown, pinta, quebra, tema } from './texto.mjs';
@@ -1203,13 +1204,14 @@ export class Tui {
 
   // ---------- conferências ----------
 
-  /** /check: roda o que você guardou; add, pick, remove, list e auto cuidam da lista. */
+  /** /check: roda o que você guardou; tests roda os testes de antes; add, pick, remove, list e auto cuidam da lista. */
   menuConferencias(arg, escolhe, parado) {
     const [, acao, resto] = arg.match(/^(\S*)\s*([\s\S]*)$/);
     const t = regressao.conhecidas();
     const linha = (c, i) => `${i + 1}. ${limpa(c.comando)} · ${c.passou ? tr`passou em ${new Date(c.passou).toLocaleString(local(), { dateStyle: 'short', timeStyle: 'short' })}` : tr`ainda não vi passar`}`;
     switch (acao) {
       case '': return t.comandos.length ? parado() && this.confereAgora(t.comandos, escolhe) : this.marcaConferencias(t);
+      case 'tests': return parado() && testesDeAntes(this, resto);
       case 'pick': return this.marcaConferencias(t);
       case 'add':
         if (!resto) return this.marcaConferencias(t);
@@ -1231,7 +1233,7 @@ export class Tui {
         return undefined;
       }
     }
-    return this.poe('erro', tr`Use /check, ou /check add <comando>, pick, list, remove <número>, auto [on|off].`);
+    return this.poe('erro', tr`Use /check, ou /check tests [comando], add <comando>, pick, list, remove <número>, auto [on|off].`);
   }
 
   /** Os comandos que saíram com código 0 aqui, para você dizer quais são conferência. */
@@ -1272,6 +1274,7 @@ export class Tui {
       };
       r = await regressao.conferir(comandos, { fotos: sessao.fotos, antes: t?.antes, sinal, ui: this.ui, roda, aoComparar: () => { this.fase = tr`Comparando com o código de antes do pedido`; } });
       for (const { tom, texto } of regressao.linhas(r)) this.poe({ ok: 'info', erro: 'erro' }[tom] ?? 'aviso', texto);
+      await depoisDoCheck(this, r, sinal);
       seguiu = true;
     });
     this.atualizaEdicoes();
@@ -1743,6 +1746,8 @@ export class Tui {
       }
       case '/check': return this.menuConferencias(arg, escolhe, parado);
       case '/mutate': return parado() && this.testaTestes(arg, escolhe);
+      case '/prune': return parado() && podaPedido(this, arg, escolhe);
+      case '/merge': return parado() && ensaiaMerge(this, arg, escolhe);
       case '/trim': {
         if (!parado()) return;
         const { turnos } = this.sessao;

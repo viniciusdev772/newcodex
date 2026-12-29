@@ -140,8 +140,9 @@ test('no agente: teste afrouxado aparece para você, e o modelo segue sem interr
   await s.turno('conserte', opcoes());
   assert.equal(pedidos.length, 4); // a 4ª é a cobrança de sempre: mudou código e não rodou nada
   assert.doesNotMatch(JSON.stringify(pedidos[3].input), /weaker/);
-  assert.deepEqual(s.turnos[0].prova.map((p) => p.tom), ['aviso', 'aviso']);
+  assert.deepEqual(s.turnos[0].prova.map((p) => p.tom), ['aviso', 'aviso', 'aviso']);
   assert.match(s.turnos[0].prova[1].texto, /testes pulados: 1 em a\.test\.js/);
+  assert.match(s.turnos[0].prova[2].texto, /mudou testes que já existiam: a\.test\.js · \/check tests/);
   s.fecha();
 });
 
