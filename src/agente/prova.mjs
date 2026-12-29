@@ -1,5 +1,6 @@
 // A prova do que o agente diz: o que foi conferido depois da última mudança, e se algum teste ficou mais fraco no caminho.
-// Nada aqui pergunta ao modelo nem lê o que ele afirma: sai do código de saída dos comandos e da diferença entre as fotos do projeto.
+// Sai do código de saída dos comandos e da diferença entre as fotos do projeto. Reconhecer teste por texto é palpite, então isto só informa a
+// pessoa: nunca avisa, cobra nem trava o modelo.
 import { tr } from '../idioma.mjs';
 
 const CONFERE = /(^|[\s;&|/\\"'(:.])((unit|e2e|integration)?tests?|testes?|specs?|check|typecheck|type-check|lint|build|rebuild|compile|verify|tsc|vue-tsc|eslint|biome|oxlint|jest|vitest|mocha|ava|playwright|cypress|pytest|tox|nox|unittest|ruff|mypy|pyright|clippy|nextest|vet|staticcheck|golangci-lint|msbuild|ctest|make|ninja|gradlew?|mvnw?|phpunit|pest|phpstan|rspec|rubocop|runuat|unrealbuildtool|automation)(\.(bat|cmd|sh|exe|ps1))?(?=$|[\s;&|"'):])|--test\b/i;
@@ -52,9 +53,6 @@ export function afrouxou(diffs) {
 }
 
 const lista = (em) => (em.length > 3 ? `${em.slice(0, 3).join(', ')} +${em.length - 3}` : em.join(', '));
-const paraModelo = { pulado: (n) => `${n} skipped or focused (.only)`, vazia: (n) => `${n} assertion(s) that can never fail`, casos: (n) => `${n} fewer test case(s)`, afirma: (n) => `${n} fewer assertion(s)` };
-/** A mesma coisa para o modelo, em inglês, e para a pessoa, no idioma dela. */
-export const contaAoModelo = (achados) => achados.map((a) => `${paraModelo[a.tipo](a.n)} in ${lista(a.em)}`).join('; ');
 export const conta = ({ tipo, n, em }) => ({
   pulado: () => tr`testes pulados: ${n} em ${lista(em)}`, vazia: () => tr`verificações que nunca falham: ${n} em ${lista(em)}`,
   casos: () => tr`testes a menos: ${n} em ${lista(em)}`, afirma: () => tr`verificações a menos: ${n} em ${lista(em)}`,

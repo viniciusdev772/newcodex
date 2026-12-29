@@ -896,8 +896,6 @@
  "{0} passou depois da última mudança": "{0} pasó después del último cambio",
  "o código mudou depois do último teste ou build ({0})": "el código cambió después de la última prueba o build ({0})",
  "nenhum teste ou build rodou neste pedido": "ninguna prueba ni build se ejecutó en este pedido",
- "o último teste ou build falhou": "la última prueba o build falló",
- "testes mais fracos que antes": "pruebas más débiles que antes",
  "rodar no código de antes: {0}{1}": "ejecutar en el código de antes: {0}{1}",
  " (com {0} de agora)": " (con {0} de ahora)",
  "não consegui apagar a cópia temporária em {0}": "no pude borrar la copia temporal en {0}"

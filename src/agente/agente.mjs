@@ -818,8 +818,8 @@ export class Sessao {
       const agora = await this.fotos.tira();
       const mudou = await this.fotos.mudancas(turno.antes, agora);
       const testes = mudou.filter((m) => m.tipo !== 'A' && ehTeste(m.path)).length ? mudou.filter((m) => ehTeste(m.path)).slice(0, 200) : [];
-      vigia.achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await this.fotos.diff(turno.antes, agora, p) }))));
-      return laudo({ codigo: mudou.filter((m) => ehCodigo(m.path)), ultima: vigia.ultima, antes: vigia.noAntigo, achados: vigia.achados });
+      const achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await this.fotos.diff(turno.antes, agora, p) }))));
+      return laudo({ codigo: mudou.filter((m) => ehCodigo(m.path)), ultima: vigia.ultima, antes: vigia.noAntigo, achados });
     } catch { return []; } // sem foto não há prova; o aviso já apareceu
   }
 
@@ -923,14 +923,13 @@ export class Sessao {
         // Depois da resposta final ninguém mais lê o resultado de um comando que ficou rodando: pergunta uma vez se era para ficar.
         const soltos = turno.soltos || vigia.falou ? [] : this.processos.rodando.filter((p) => p.turno === turno);
         turno.soltos ||= soltos.length > 0;
-        const prova = await this.#prova(turno, vigia);
         const falta = [vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano), soltos.length && `Still running in the background: ${soltos.map((p) => `${p.id} (${p.command.slice(0, 200)})`).join('; ')}. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer. Then write the complete final answer again; it replaces the previous one.`].filter(Boolean).join('\n\n');
         if (falta && !vencido) {
           opcoes.ui.aviso(tr`o NewCodex pediu ao agente para conferir antes de encerrar: ${[...vigia.motivos, ...(soltos.length ? [tr`comando ainda rodando`] : [])].join(' · ')}`);
           this.guarda(aviso(falta));
           continue;
         }
-        turno.prova = prova;
+        turno.prova = await this.#prova(turno, vigia);
         if (soFaltaEste(turno.plano)) {
           // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';

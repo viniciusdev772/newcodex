@@ -131,10 +131,10 @@ Each rule answers a recurring complaint in the openai/codex issues.
 
 Agents say "all tests pass" after skipping one, or "that was already failing" without looking. NewCodex measures it, with no model involved, from the exit codes and from the snapshot it already keeps for `/undo`:
 
-- **Weakened tests.** At the end of a request it compares the tests with how they were: cases or assertions removed, commented out, skipped, focused with `.only`, or that can never fail. The agent has to restore them or explain. You see it even if it does neither.
+- **Weakened tests.** At the end of a request it compares the tests with how they were: cases or assertions removed, commented out, skipped, focused with `.only`, or that can never fail. You see it at the end of the request.
 - **The old code as a witness.** `run_before` runs a command on a temporary copy of the code from before the request. It tells an old failure from a new one, and shows whether a new test really fails without the fix. Your project is not touched; dependencies are shared, not copied.
-- **Red at the end.** If the last test or build failed, the agent is held once, unless the old code was measured and fails too.
-- **A pipe is not a pass.** `npm test | tail` hides a failure: the agent is told, and it does not count as passed.
+- **The last test or build.** Whether it passed, failed, also fails on the old code, or ran before the last change.
+- **A pipe is not a pass.** `npm test | tail` hides a failure, so it does not count as passed.
 
 The summary of each request ends with what was measured, for example:
 
@@ -143,7 +143,7 @@ The summary of each request ends with what was measured, for example:
 ! skipped tests: 1 in cart.test.js
 ```
 
-The limits: it recognizes the usual test tools and file names, it does not notice an expected value swapped for a wrong one, and a check run by a sub-agent does not count as the main agent's.
+This only informs you: recognizing a test by its text is a guess, so it never holds or interrupts the model. The limits: it recognizes the usual test tools and file names, it does not notice an expected value swapped for a wrong one, and a check run by a sub-agent does not count as the main agent's.
 
 ## Context and compaction
 

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { FERRAMENTAS, SHELL, dentro, lista } from '../ferramentas/ferramentas.mjs';
 import { emSegundoPlano } from '../ferramentas/processos.mjs';
 import { PASTA } from '../provedores/auth.mjs';
-import { confere, contaAoModelo, mascarado } from './prova.mjs';
+import { confere } from './prova.mjs';
 import { soFaltaEste } from './tarefas.mjs';
 import { tr } from '../idioma.mjs';
 
@@ -74,7 +74,6 @@ export class Vigia {
   #soltos = new Map(); // comando em segundo plano -> o que ele roda
   ultima = null; // a última conferência (teste, build, tipos): { comando, codigo, velha }
   noAntigo = new Map(); // comando -> como ele se saiu no código de antes do pedido
-  achados = []; // testes que ficaram mais fracos, medidos por agente.mjs
   semTeste = new Set();
   negou = false;
   travado = false;
@@ -93,8 +92,7 @@ export class Vigia {
     if (n >= 8) this.travado = true;
     // Um comando que ainda roda não provou nada; vale quando o resultado dele for lido.
     if (nome === 'shell' ? !emSegundoPlano(saida) : nome === 'background_command' && /: exit code -?\d+\]$/.test(saida)) this.semTeste.clear();
-    const aviso = this.#conferencia(nome, bruto, saida);
-    if (aviso) avisos.push(aviso);
+    this.#conferencia(nome, bruto, saida);
     if (f?.edita && !falhou) {
       if (this.ultima && caminhos.some((c) => !SO_TEXTO.test(c))) this.ultima.velha = true;
       this.#vezes.clear(); // depois de uma edição, repetir o mesmo teste é o certo
@@ -103,19 +101,21 @@ export class Vigia {
     return avisos.map((a) => `\n[harness] ${a}`).join('');
   }
 
-  /** Guarda o resultado de um teste ou build. O código de saída é a última linha, escrita pelo harness: um programa que imprima isto não engana. */
+  /**
+   * Guarda o resultado de um teste ou build, para a pessoa ler no fim. Reconhecer um teste pelo texto do comando é palpite: por isso
+   * daqui não sai aviso nem cobrança ao modelo.
+   */
   #conferencia(nome, bruto, saida) {
-    if (!['shell', 'run_before', 'background_command'].includes(nome) || typeof saida !== 'string') return null;
+    if (!['shell', 'run_before', 'background_command'].includes(nome) || typeof saida !== 'string') return;
     let a;
-    try { a = JSON.parse(bruto || '{}'); } catch { return null; }
+    try { a = JSON.parse(bruto || '{}'); } catch { return; }
     const solto = nome === 'shell' && emSegundoPlano(saida) && saida.match(/ in the background as (c\d+)\. [^\n]*$/)?.[1];
-    if (solto) { this.#soltos.set(solto, a.command); return null; }
+    if (solto) { this.#soltos.set(solto, a.command); return; }
     const comando = nome === 'background_command' ? this.#soltos.get(a.id) : a.command;
-    const codigo = saida.match(/\[(?:c\d+: )?exit code (-?\d+)\]$/)?.[1];
-    if (codigo === undefined || !comando || !confere(comando)) return null;
-    if (nome === 'run_before') { this.noAntigo.set(comando, { codigo: Number(codigo), com: a.with ?? [] }); return null; }
-    this.ultima = { comando, codigo: Number(codigo), velha: false };
-    return this.ultima.codigo === 0 && mascarado(comando) ? this.#umaVez('cano', 'This exit code is not the check\'s own: the pipe or what follows it hides a failure, so it is no proof that the check passed. Run it alone; long output is cut and saved for you.') : null;
+    const codigo = saida.match(/\[(?:c\d+: )?exit code (-?\d+)\]$/)?.[1]; // a última linha é do harness: o que um programa imprime não engana
+    if (codigo === undefined || !comando || !confere(comando)) return;
+    if (nome === 'run_before') this.noAntigo.set(comando, { codigo: Number(codigo), com: a.with ?? [] });
+    else this.ultima = { comando, codigo: Number(codigo), velha: false };
   }
 
   destrava() { this.#vezes.clear(); this.travado = false; }
@@ -166,17 +166,6 @@ export class Vigia {
       this.#cobrou.add('teste');
       this.motivos.push(tr`código mudado sem nenhum comando depois`);
       pedidos.push(`You changed ${[...this.semTeste].slice(0, 10).join(', ')} and ran nothing afterwards. Run the narrowest check that could prove the change wrong, compare the result with the original request, and fix what fails. If no meaningful check exists, say that in the final answer.`);
-    }
-    // Já falhava antes, e isso foi medido: não é dele.
-    if (this.ultima?.codigo && !this.ultima.velha && !this.noAntigo.get(this.ultima.comando)?.codigo && !this.#cobrou.has('vermelho')) {
-      this.#cobrou.add('vermelho');
-      this.motivos.push(tr`o último teste ou build falhou`);
-      pedidos.push(`The last check you ran failed (exit ${this.ultima.codigo}): ${this.ultima.comando.replace(/\s+/g, ' ').slice(0, 300)}. Fix it if your change caused it. To find out whether it already failed, load the tool run_before and give it the same command: do not call it pre-existing without that. If it has to stay red, say so plainly in the final answer.`);
-    }
-    if (this.achados.length && !this.#cobrou.has('afrouxou')) {
-      this.#cobrou.add('afrouxou');
-      this.motivos.push(tr`testes mais fracos que antes`);
-      pedidos.push(`Compared with the code before this request, the tests are weaker: ${contaAoModelo(this.achados)}. If the request did not call for it, restore them and fix the code instead. If it did, keep it and say in the final answer what was removed and why.`);
     }
     return pedidos.length ? `${pedidos.join('\n')}\nThen write the complete final answer again; it replaces the previous one.` : null;
   }

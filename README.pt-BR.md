@@ -131,10 +131,10 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 
 O agente diz "todos os testes passam" depois de pular um, ou "isso já falhava" sem ter olhado. O NewCodex mede, sem modelo no meio, pelos códigos de saída e pela foto que ele já guarda para o `/undo`:
 
-- **Teste afrouxado.** No fim do pedido, compara os testes com o que eles eram: caso ou verificação que sumiu, foi comentado, pulado, isolado com `.only` ou que nunca falha. O agente tem de restaurar ou explicar. Você vê mesmo que ele não faça nenhum dos dois.
+- **Teste afrouxado.** No fim do pedido, compara os testes com o que eles eram: caso ou verificação que sumiu, foi comentado, pulado, isolado com `.only` ou que nunca falha. Você vê no fim do pedido.
 - **O código antigo como testemunha.** `run_before` roda um comando numa cópia temporária do código de antes do pedido. Separa a falha antiga da nova e mostra se um teste novo falha mesmo sem a correção. O seu projeto não é tocado; as dependências são ligadas, não copiadas.
-- **Vermelho no fim.** Se o último teste ou build falhou, o agente é cobrado uma vez, a não ser que o código antigo tenha sido medido e falhe também.
-- **Cano não é aprovação.** `npm test | tail` esconde a falha: o agente é avisado, e aquilo não conta como aprovado.
+- **O último teste ou build.** Se passou, falhou, falha também no código antigo, ou rodou antes da última mudança.
+- **Cano não é aprovação.** `npm test | tail` esconde a falha, então não conta como aprovado.
 
 O resumo de cada pedido termina com o que foi medido, por exemplo:
 
@@ -143,7 +143,7 @@ O resumo de cada pedido termina com o que foi medido, por exemplo:
 ! testes pulados: 1 em cart.test.js
 ```
 
-Os limites: ele reconhece as ferramentas e os nomes de arquivo de teste mais comuns, não percebe um valor esperado trocado por outro errado, e o teste rodado por um subagente não conta como do principal.
+Isto só informa você: reconhecer um teste pelo texto é palpite, então nunca cobra nem interrompe o modelo. Os limites: ele reconhece as ferramentas e os nomes de arquivo de teste mais comuns, não percebe um valor esperado trocado por outro errado, e o teste rodado por um subagente não conta como do principal.
 
 ## Contexto e compactação
 

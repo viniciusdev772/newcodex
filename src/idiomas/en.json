@@ -896,8 +896,6 @@
  "{0} passou depois da última mudança": "{0} passed after the last change",
  "o código mudou depois do último teste ou build ({0})": "the code changed after the last test or build ({0})",
  "nenhum teste ou build rodou neste pedido": "no test or build ran in this request",
- "o último teste ou build falhou": "the last test or build failed",
- "testes mais fracos que antes": "tests weaker than before",
  "rodar no código de antes: {0}{1}": "run on the code from before: {0}{1}",
  " (com {0} de agora)": " (with the current {0})",
  "não consegui apagar a cópia temporária em {0}": "could not delete the temporary copy at {0}"
