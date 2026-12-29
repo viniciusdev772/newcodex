@@ -28,7 +28,7 @@ newcodex --help                # todas as opções
 
 Para mexer no código: clone, `npm install`, `npm link` e `npm test`.
 
-Para lançar uma versão: `npm version patch` (ou `minor`), com tudo já em commit. Ele cria a tag e envia; o GitHub Actions testa no Windows e publica no npm, sem token e com a [procedência](https://docs.npmjs.com/generating-provenance-statements) registrada.
+Para lançar uma versão: `npm version patch` (ou `minor`), com tudo já em commit. Todo envio à `main` com uma versão que ainda não está no npm é um lançamento: o GitHub Actions testa no Windows, publica no npm e cria a tag, sem token e com a [procedência](https://docs.npmjs.com/generating-provenance-statements) registrada.
 
 ## A tela
 

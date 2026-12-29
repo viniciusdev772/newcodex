@@ -28,7 +28,7 @@ newcodex --help                # every option
 
 To work on the code: clone, `npm install`, `npm link` and `npm test`.
 
-To release: `npm version patch` (or `minor`) with everything committed. It creates and pushes the tag; GitHub Actions runs the tests on Windows and publishes to npm, with no token and with [provenance](https://docs.npmjs.com/generating-provenance-statements).
+To release: `npm version patch` (or `minor`) with everything committed. Any push to `main` with a version that is not on npm yet is a release: GitHub Actions runs the tests on Windows, publishes to npm and creates the tag, with no token and with [provenance](https://docs.npmjs.com/generating-provenance-statements).
 
 ## The screen
 
