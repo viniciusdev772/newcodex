@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Worker, parentPort, workerData } from 'node:worker_threads';
+import { fazTroca } from './mascara.mjs';
 
 const MARCA = 'newcodex-busca';
 const PRAZO = 60_000;
@@ -22,18 +23,29 @@ function leTexto(f) {
   } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 
+let segredo = { versao: null }; // a última troca montada: a thread serve a várias buscas
+/** A troca de valores secretos por marcas (cofre.mjs), ou null. Aqui, porque a linha é cortada aqui: meio segredo já não seria reconhecido. */
+function trocaDe(s) {
+  if (!s) return null;
+  if (segredo.versao !== s.versao) segredo = { versao: s.versao, troca: fazTroca(s.pares, s.ligadas) };
+  return segredo.troca;
+}
+
 /** Roda na outra thread. Sem `pattern`, só filtra os nomes; com ele, devolve as linhas achadas. */
-function trabalha({ arquivos, glob, pattern, ignore_case, context = 0, maximo, inteiro, umArquivo }) {
+function trabalha({ arquivos, glob, pattern, ignore_case, context = 0, maximo, inteiro, umArquivo, segredos }) {
   const candidatos = umArquivo ? arquivos : arquivos.filter((f) => casa(f, glob));
   if (pattern === undefined) return { arquivos: candidatos };
   const re = new RegExp(pattern, ignore_case ? 'i' : '');
+  const troca = trocaDe(segredos);
+  const procuraMarca = Boolean(troca) && pattern.includes('SECRET:');
   const saida = [];
   let achados = 0;
   for (const f of candidatos) {
     const st = fs.lstatSync(f, { throwIfNoEntry: false });
     if (!st?.isFile() || (st.size > 2e6 && !umArquivo)) continue;
-    const texto = leTexto(f);
+    let texto = leTexto(f);
     if (texto === null) continue;
+    if (procuraMarca) texto = troca(texto);
     const linhas = texto.split(/\r?\n/);
     let ate = -1; // última linha já mostrada, para trechos vizinhos não se repetirem
     for (const [i, linha] of linhas.entries()) {
@@ -42,9 +54,11 @@ function trabalha({ arquivos, glob, pattern, ignore_case, context = 0, maximo, i
       if (context && ate >= 0 && de > ate + 1) saida.push('--');
       ate = Math.max(ate, Math.min(linhas.length - 1, i + Math.min(context, 10)));
       for (let k = de; k <= ate; k++) {
-        const m = re.exec(linhas[k]);
+        const casou = re.exec(linhas[k]);
+        const linha = troca ? troca(linhas[k]) : linhas[k];
+        const m = linha === linhas[k] ? casou : re.exec(linha);
         const ini = m && m.index > 200 && !inteiro ? m.index - 100 : 0; // linha comprida: mostra em volta do achado
-        saida.push(`${f}:${k + 1}${m ? ':' : '-'} ${ini ? '…' : ''}${inteiro ? linhas[k] : linhas[k].slice(ini, ini + 300)}`);
+        saida.push(`${f}:${k + 1}${casou ? ':' : '-'} ${ini ? '…' : ''}${inteiro ? linha : linha.slice(ini, ini + 300)}`);
       }
       if (++achados >= maximo) return { texto: saida.join('\n'), parou: true };
     }

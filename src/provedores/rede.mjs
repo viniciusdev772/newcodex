@@ -2,6 +2,7 @@
 // Medido nesta rota (dez/2026): por WebSocket ~97% do histórico sai do cache; por HTTP, quase só as ferramentas.
 import { setTimeout as espera } from 'node:timers/promises';
 import { VERSAO } from '../versao.mjs';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { token } from './auth.mjs';
 import { tr } from '../idioma.mjs';
 
@@ -153,7 +154,7 @@ export class Fio {
       }
       if (ws) return yield* this.#porWs(ws, corpo, historico, extra, sinal);
     }
-    const r = await chama('/responses', { method: 'POST', body: JSON.stringify({ ...corpo, input: [...nossos(historico), ...extra], stream: true }), sinal });
+    const r = await chama('/responses', { method: 'POST', body: JSON.stringify(cofre.paraFora({ ...corpo, input: [...nossos(historico), ...extra], stream: true })), sinal });
     yield* eventos(r.body);
   }
 
@@ -170,7 +171,7 @@ export class Fio {
     const continua = s && s.modelo === corpo.model && s.historico === historico && s.ate <= historico.length;
     let terminou = false;
     try {
-      ws.send(JSON.stringify({ type: 'response.create', ...corpo, ...(continua ? { previous_response_id: s.id, input: [...nossos(historico.slice(s.ate)), ...extra] } : { input: [...nossos(historico), ...extra] }) }));
+      ws.send(JSON.stringify(cofre.paraFora({ type: 'response.create', ...corpo, ...(continua ? { previous_response_id: s.id, input: [...nossos(historico.slice(s.ate)), ...extra] } : { input: [...nossos(historico), ...extra] }) })));
       this.#sabe = null;
       let itens = 0;
       for (;;) {

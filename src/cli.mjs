@@ -12,6 +12,7 @@ import { atualiza } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
+import { cofre } from './ferramentas/cofre.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
@@ -116,7 +117,7 @@ const ui = {
   uso() {},
   escolheu({ modelo, esforco }) { linha(tr`· automático: ${`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim()}`, 'dim'); },
   decidiu(_, d) { linha(`  ${d.frase}${d.aprova ? tr` · aprovado` : d.barra ? tr` · barrado` : ''}`, 'dim'); },
-  aprova: async (_, perigo) => (perigo ? 'non-interactive session: destructive or out-of-project actions are blocked. Use a safer way or report it.'
+  aprova: async (_, perigo) => (perigo ? 'non-interactive session: destructive or out-of-project actions, and writing a secret into a file that is not an env file, are blocked. Use a safer way or report it.'
     : 'non-interactive session; this needs the --auto flag.'),
   // Do time sai uma linha por ação; o texto de cada agente vai para o líder, que responde no fim.
   agente: ({ nome }) => ({
@@ -150,6 +151,7 @@ function centralMcp(gancho, avisa) {
 
 async function escolheModelo(avisa) {
   const config = leJson(CONFIG);
+  cofre.configura(config.segredos);
   let orcamento = op.budget === undefined ? null : leOrcamento(op.budget);
   if (op.budget === undefined && config.orcamento) try { orcamento = leOrcamento(config.orcamento); } catch (e) { avisa(e.message); }
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };

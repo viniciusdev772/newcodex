@@ -3,6 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { ESCOLHIDAS, textoDe } from '../agente/compacta.mjs';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, limpa } from '../ferramentas/ferramentas.mjs';
 import { abreNavegador, escuta, retorno } from '../mcp/mcp-login.mjs';
 import { VERSAO } from '../versao.mjs';
@@ -55,7 +56,7 @@ export async function chama(caminho, { corpo, sinal } = {}) {
   const r = await fetch(API + caminho, {
     method: corpo ? 'POST' : 'GET', signal: sinal, redirect: 'error', // redirecionamento levaria a chave junto
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'user-agent': `newcodex/${VERSAO}` },
-    ...(corpo && { body: JSON.stringify(corpo) }),
+    ...(corpo && { body: JSON.stringify(cofre.paraFora(corpo)) }),
   });
   if (r.ok) return r;
   throw erroDeLa(await r.json().catch(() => ({})), r.status, r.headers);

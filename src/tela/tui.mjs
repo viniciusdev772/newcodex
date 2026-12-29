@@ -14,6 +14,7 @@ import { pecas } from '../agente/pecas.mjs';
 import { ENXUGAR, INICIAR, REVISAR } from '../agente/prompts.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
@@ -30,6 +31,8 @@ import { Decodificador, Editor } from './entrada.mjs';
 import { Tela } from './tela.mjs';
 import { COR, colunas, ehClaro, encurta, encurtaCaminho, fatiaLinha, largura, larguraLinha, leDiff, markdown, pinta, quebra, tema } from './texto.mjs';
 
+const PORQUE = porIdioma(() => ({ curto: tr`à vista: tem menos de 12 caracteres`, exemplo: tr`à vista: está também no .env.example`, codigo: tr`à vista: o mesmo texto está no código do projeto`,
+  endereco: tr`à vista: endereço sem senha nem chave`, config: tr`à vista: número, caminho ou referência`, voce: tr`à vista: você liberou` }));
 const ESTADO_MCP = porIdioma(() => ({ ligado: tr`ligado`, login: tr`precisa entrar`, falhou: tr`falhou`, desligado: tr`desligado` }));
 const USO = 'https://chatgpt.com/settings/usage';
 const linhaDe = (t) => limpa(t.slice(0, 400)).replace(/\s+/g, ' ').trim();
@@ -886,6 +889,29 @@ export class Tui {
     this.poe('info', tr`Planejar com ${nome(planejar)}; implementar com ${nome(fazer)}. Shift+Tab liga o modo plano.`);
   }
 
+  /** /secrets: só nomes, nunca valores. A escolha vale já, para o que o modelo ler daqui em diante, e fica guardada para este projeto. */
+  menuSegredos(arg, escolhe) {
+    const [acao, nome, sobra] = arg.split(/\s+/);
+    if (acao === 'on' || acao === 'off') {
+      this.salva({ segredos: cofre.liga(acao === 'on') });
+      return this.poe(acao === 'on' ? 'info' : 'aviso', acao === 'on' ? tr`Segredos protegidos: o modelo vê só os nomes.` : tr`Proteção desligada em todos os projetos: o modelo vê os valores dos .env que ler. /secrets on liga de novo.`);
+    }
+    const { lista } = cofre.atualiza({ anda: true });
+    const muda = (n, esconde) => {
+      this.salva({ segredos: cofre.decide(n, esconde) });
+      this.poe('info', esconde ? tr`${n} fica escondido do modelo neste projeto.` : tr`${n} fica à vista do modelo neste projeto, a partir de agora.`);
+    };
+    if (acao) {
+      if (!['show', 'hide'].includes(acao) || !nome || sobra) return this.poe('erro', tr`Use /secrets, /secrets hide NOME, /secrets show NOME, /secrets on ou /secrets off.`);
+      if (!lista.some((s) => s.nome === nome)) return this.poe('erro', tr`Não há ${limpa(nome)} nos arquivos .env deste projeto.`);
+      return muda(nome, acao === 'hide');
+    }
+    if (!cofre.ligado) return this.poe('info', tr`A proteção de segredos está desligada. /secrets on liga.`);
+    if (!lista.length) return this.poe('info', tr`Nenhum arquivo .env com valores neste projeto.`);
+    const itens = lista.toSorted((a, b) => b.escondido - a.escondido).map((s) => ({ rotulo: limpa(s.nome), detalhe: `${limpa(s.arquivo)} · ${s.escondido ? s.parte ? tr`escondida só a parte secreta do endereço` : tr`escondido` : PORQUE()[s.motivo]}`, valor: s }));
+    return escolhe(tr`Segredos: ${lista.filter((s) => s.escondido).length} escondidos do modelo. Enter troca um`, itens, 0, (s) => muda(s.nome, !s.escondido));
+  }
+
   // ---------- tarefas ----------
 
   /** Muda a lista na tela já, e conta ao agente. */
@@ -1064,7 +1090,7 @@ export class Tui {
   async comando(texto) {
     const [, digitado, resto] = texto.match(/^(\/\S+)\s*([\s\S]*)$/);
     const nome = canonico(digitado, (n) => this.extras.skills?.some((s) => s.usuario && s.nome === n));
-    const arg = ['/skills', '/learned', '/memory', '/decisions', '/theme', '/images', '/budget'].includes(nome) ? palavra(resto) : resto;
+    const arg = ['/skills', '/learned', '/memory', '/decisions', '/theme', '/images', '/budget', '/secrets'].includes(nome) ? palavra(resto) : resto;
     const parado = () => { if (this.controle) this.poe('aviso', tr`Espere o agente terminar para usar ${nome}, ou interrompa com Esc.`); return !this.controle; };
     const escolhe = (titulo, itens, i, fn, filtro = '') => {
       const usa = async (x) => { this.menu = null; this.pede(); try { await fn(x.valor); } catch (e) { this.poe('erro', e.message); } };
@@ -1157,6 +1183,7 @@ export class Tui {
         if (!itens.length) return this.poe('info', tr`Nada guardado ainda. Diga "lembre que…" ou corrija o agente, e ele anota. As memórias ficam em ${memoria.dirs.project}`);
         return escolhe(tr`Memória`, itens, 0, (x) => this.poe('texto', tr`${memoria.le(x.nome)}\n\nArquivo: \`${x.arquivo}\`. Para apagar: \`/memory forget ${x.nome}\``));
       }
+      case '/secrets': return this.menuSegredos(arg, escolhe);
       case '/mcp': return this.central ? this.menuMcp(escolhe) : this.poe('info', tr`Nenhum servidor MCP.`);
       case '/fast':
         if (!this.modelo.rapido) return this.poe('aviso', tr`Este modelo não tem modo rápido.`);
@@ -1231,7 +1258,7 @@ export class Tui {
       case '/export': {
         const s = this.sessao;
         const anteriores = Array.from({ length: s.registro.vezes }, (_, i) => { try { return fs.readFileSync(s.arquivo.replace(/\.jsonl$/, `.antes-${i + 1}.md`), 'utf8'); } catch { return ''; } });
-        const texto = [...anteriores, transcreve(s.historico)].filter(Boolean).join('\n\n');
+        const texto = cofre.esconde([...anteriores, transcreve(s.historico)].filter(Boolean).join('\n\n'));
         if (!texto) return this.poe('info', tr`Não há conversa para exportar.`);
         const arq = tr`conversa-${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.md`;
         fs.writeFileSync(arq, texto, { flag: 'wx' });
