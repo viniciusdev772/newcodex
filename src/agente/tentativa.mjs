@@ -97,13 +97,13 @@ export async function confere({ copia, comando, ms, sinal }) {
  * A tentativa inteira. `antesDeConferir()` põe na cópia o que o agente não podia ver. Devolve o que aconteceu, medido: o que mudou sai da
  * diferença entre as fotos da cópia. `hooks` são os do projeto de verdade; só os ligados, e de ferramenta, rodam lá. Quem abriu a cópia é que a fecha.
  */
-export async function tenta({ copia, pedido, fundoPara, modelo, esforco, rapido, orcamento, comando, ms, web = true, desativadas, agentes, hooks = [], sinal, avisa, antesDeConferir }) {
+export async function tenta({ copia, pedido, fundoPara, modelo, esforco, rapido, especial, orcamento, comando, ms, web = true, desativadas, agentes, hooks = [], sinal, avisa, antesDeConferir }) {
   const fotos = new Fotos(path.join(copia.raiz, 'fotos'), ignoradas(), copia.pasta);
   const antes = await fotos.tira();
   const id = novoId();
   const inicio = Date.now();
   const nota = `You are working on a disposable copy of the project, in the current directory. Only files inside it can be used, and nobody is there to answer questions.${copia.inteiras.length ? ` These dependency folders are links shared with other copies, so do not install into them or change them: ${copia.inteiras.join(', ')}.` : ''}`;
-  const comeca = { id, cofre: cofre.paraCopia, pedido, fundo: fundoPara?.(id), isolada: copia.isolada, nota, modelo, esforco, rapido, orcamento, web, desativadas, agentes, hooks: hooksParaCopia(hooks, copia), travas: new Travas().paraCopia(copia.pasta), idioma: idioma(), segredos: cofre.config && { ...cofre.config, projetos: { [copia.aqui]: cofre.config.projetos?.[process.cwd()] } } };
+  const comeca = { id, cofre: cofre.paraCopia, pedido, fundo: fundoPara?.(id), isolada: copia.isolada, nota, modelo, esforco, rapido, especial, orcamento, web, desativadas, agentes, hooks: hooksParaCopia(hooks, copia), travas: new Travas().paraCopia(copia.pasta), idioma: idioma(), segredos: cofre.config && { ...cofre.config, projetos: { [copia.aqui]: cofre.config.projetos?.[process.cwd()] } } };
   const r = await trabalha({ copia, comeca, ms, sinal, avisa });
   r.ms = Date.now() - inicio;
   const depois = await fotos.tira();

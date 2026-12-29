@@ -23,6 +23,10 @@
 
 You do the work yourself by default. `/team` or a number of agents said by the user changes that. They cost quota each: worth it for large parts that do not depend on each other and do not share files.
 
+## Game Dev mode
+
+For making games, tuned for `gpt-6.3-astra`: a short set of rules for the agent, more effort, a guide per engine and `play_game`, which plays a browser game in Chrome or Edge with real keys and returns images, state, errors and frame times. It asks like a command does. `newcodex exec --game "..."` uses it for one run. If the game changed and was not played, the agent is told once, and the end of the request says whether it was. Off, it costs nothing.
+
 ## Comparing models
 
 `newcodex bench add <commit>` turns a past fix into a task in `.newcodex/bench.json`. `newcodex bench` shows the plan and the cost, asks, and runs.

@@ -2013,5 +2013,15 @@
  " · digite para filtrar": " · type to filter",
  "Use /game, /game on ou /game off.": "Use /game, /game on or /game off.",
  "o que o modo usa para jogos": "what the mode uses for games",
- "liga e desliga o modo Game Dev, para criar jogos: mais esforço, e o agente joga o que fez; também é a chave (Tab) do /model": "turns Game Dev mode on and off, for making games: more effort, and the agent plays what it made; also the switch (Tab) in /model"
+ "liga e desliga o modo Game Dev, para criar jogos: mais esforço, e o agente joga o que fez; também é a chave (Tab) do /model": "turns Game Dev mode on and off, for making games: more effort, and the agent plays what it made; also the switch (Tab) in /model",
+  "passo {0} de {1}: {2}": "step {0} of {1}: {2}",
+  "jogar {0}": "play {0}",
+  " numa janela": " in a window",
+  " com acesso a {0}": " with access to {0}",
+  "o jogo mudou e não foi jogado": "the game changed and was not played",
+  "o agente não jogou o jogo neste pedido": "the agent did not play the game in this request",
+  "o jogo mudou depois da última vez que o agente jogou": "the game changed after the last time the agent played it",
+  "o agente jogou depois da última mudança, mas a partida não foi até o fim": "the agent played after the last change, but the run did not reach its end",
+  "o agente jogou depois da última mudança; erros na página: {0}": "the agent played after the last change; errors on the page: {0}",
+  "o agente jogou depois da última mudança, sem erros na página": "the agent played after the last change, with no errors on the page"
 }

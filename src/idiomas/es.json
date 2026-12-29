@@ -2013,5 +2013,15 @@
  " · digite para filtrar": " · escribe para filtrar",
  "Use /game, /game on ou /game off.": "Usa /game, /game on o /game off.",
  "o que o modo usa para jogos": "lo que el modo usa para juegos",
- "liga e desliga o modo Game Dev, para criar jogos: mais esforço, e o agente joga o que fez; também é a chave (Tab) do /model": "activa y desactiva el modo Game Dev, para crear juegos: más esfuerzo, y el agente juega lo que hizo; también es el interruptor (Tab) de /model"
+ "liga e desliga o modo Game Dev, para criar jogos: mais esforço, e o agente joga o que fez; também é a chave (Tab) do /model": "activa y desactiva el modo Game Dev, para crear juegos: más esfuerzo, y el agente juega lo que hizo; también es el interruptor (Tab) de /model",
+  "passo {0} de {1}: {2}": "paso {0} de {1}: {2}",
+  "jogar {0}": "jugar {0}",
+  " numa janela": " en una ventana",
+  " com acesso a {0}": " con acceso a {0}",
+  "o jogo mudou e não foi jogado": "el juego cambió y no se jugó",
+  "o agente não jogou o jogo neste pedido": "el agente no jugó el juego en este pedido",
+  "o jogo mudou depois da última vez que o agente jogou": "el juego cambió después de la última vez que el agente lo jugó",
+  "o agente jogou depois da última mudança, mas a partida não foi até o fim": "el agente jugó después del último cambio, pero la partida no llegó al final",
+  "o agente jogou depois da última mudança; erros na página: {0}": "el agente jugó después del último cambio; errores en la página: {0}",
+  "o agente jogou depois da última mudança, sem erros na página": "el agente jugó después del último cambio, sin errores en la página"
 }

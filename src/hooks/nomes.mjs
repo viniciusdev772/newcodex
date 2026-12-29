@@ -49,6 +49,10 @@ const COMO = {
   // Os arquivos que ela cita saem daqui, para o modelo do conselheiro: é uma leitura.
   ask_advisor: (a) => (a.files ?? []).map((p) => ({ nomes: ['Read'], input: { file_path: cheio(p) } })),
   generate_image: (a) => [escreve({ file_path: cheio(a.path) })],
+  play_game: (a) => {
+    const codigo = (a.steps ?? []).map((p) => p?.code).filter((c) => typeof c === 'string').join('\n'); // roda na página, como um comando rodaria
+    return [...(a.path ? [{ nomes: ['Read'], input: { file_path: cheio(a.path.split(/[?#]/)[0]) } }] : []), ...(codigo ? [{ ...comando({ command: codigo }), volta: undefined }] : [])];
+  },
   render_image: (a) => (a.output ? [escreve({ file_path: cheio(a.output) })] : []),
   read_file: (a) => [{ nomes: ['Read'], input: semVazios({ file_path: cheio(a.path), offset: a.offset, limit: a.limit }), volta: (n) => ({ path: n.file_path, offset: n.offset, limit: n.limit }) }],
   write_file: (a) => [escreve({ file_path: cheio(a.path), content: a.content }, (n) => ({ path: n.file_path, content: n.content }))],

@@ -101,7 +101,8 @@ const paraModelo = (arquivo) => ({ type: 'input_image', image_url: `data:image/p
 
 // ---------- renderizar ----------
 
-function navegador() {
+/** O Chrome ou o Edge instalado; lança se não houver. */
+export function navegador() {
   const { ProgramFiles: a = '', LOCALAPPDATA: b = '' } = process.env;
   const c = process.env['ProgramFiles(x86)'] ?? '';
   const lugares = process.platform === 'win32'

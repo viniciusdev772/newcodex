@@ -134,6 +134,7 @@ export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativad
       let lido;
       try { lido = leSkill(arquivo); } catch (e) { return aviso(tr`ignorada, ${e.message}`); }
       const campos = lido.campos ?? {};
+      if (origem === 'embutida' && campos.mode) return; // a de um modo especializado só existe com ele ligado: guiaDoModo
       let nome = umaLinha(campos.name ?? '') || path.basename(dir);
       const invalido = !NOME.test(nome);
       if (invalido) nome = path.basename(dir);
@@ -159,6 +160,17 @@ export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativad
   }
   return { skills: [...achadas.values()], avisos };
 }
+
+/** A skill embutida de um modo especializado, no formato de descobre(). Não aparece em lista nenhuma: quem a cita é a mensagem do modo. */
+export function guiaDoModo(nome) {
+  if (deModos.has(nome)) return deModos.get(nome);
+  const pasta = path.join(GUIA, nome);
+  const arquivo = path.join(pasta, 'SKILL.md');
+  const skill = { nome, descricao: umaLinha(leSkill(arquivo).campos.description), dica: '', arquivo, pasta, origem: 'embutida', modelo: true, usuario: true };
+  deModos.set(nome, skill);
+  return skill;
+}
+const deModos = new Map();
 
 /** O que a pessoa lê na lista. A descrição da embutida é para o modelo, em inglês. */
 export const descricaoDe = (s) => (s.origem === 'embutida' ? tr`como o NewCodex funciona: pergunte, ou peça para configurar` : s.descricao);
