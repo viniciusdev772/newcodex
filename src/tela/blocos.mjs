@@ -112,7 +112,7 @@ function resumoDaAcao(b, corpo, le, max) {
     const n = (s) => corpo.filter((l) => l[0] === s).length;
     return [[`+${n('+')}`, COR.ok], [' ', ''], [`−${n('-')}`, COR.erro]];
   }
-  if (b.nome === 'shell' && b.estado === 'rodando') return [[[b.solto && tr`em segundo plano`, tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(/[.,]0/, ''), b.saida && plural(b.saida.split('\n').length, tr`linha`, tr`linhas`)].filter(Boolean).join(' · '), COR.fraco]];
+  if ((b.nome === 'shell' || b.terminal) && b.estado === 'rodando') return [[[b.solto && tr`em segundo plano`, tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(/[.,]0/, ''), b.saida && plural(b.saida.split('\n').length, tr`linha`, tr`linhas`)].filter(Boolean).join(' · '), COR.fraco]];
   if (b.estado === 'rodando' || b.estado === 'pergunta') return b.andamento ? [[encurta(b.andamento, Math.min(40, max - 15)), COR.fraco]] : []; // 15: o começo do título e a seta
   if (b.nome === 'ask_user' && b.estado === 'ok') return [[encurta(b.saida.split('\n').filter((l) => l.startsWith('-> ')).map((l) => l.slice(3).replace('You decide.', tr`o agente decide`)).join(' · '), 60), COR.ok]];
   const linhas = b.chamadas ? plural(b.chamadas.n, tr`chamada`, tr`chamadas`) : b.imagem ? tr`imagem` : b.saida ? plural(b.saida.split('\n').length, tr`linha`, tr`linhas`) : '';

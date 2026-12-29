@@ -28,6 +28,7 @@ import { abreOutras } from '../ferramentas/vizinhos.mjs';
 import { comHoras, dia, hora, lugares, mesmoDia } from '../agente/horas.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { Tela as Janela } from '../ferramentas/janela.mjs';
+import { doEvento } from '../ferramentas/terminal.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { guarda } from '../ferramentas/registros.mjs';
 import { comandoDe, resumoHook } from '../hooks/hooks-config.mjs';
@@ -51,6 +52,7 @@ const PORQUE = porIdioma(() => ({ curto: tr`à vista: tem menos de 12 caracteres
   endereco: tr`à vista: endereço sem senha nem chave`, config: tr`à vista: número, caminho ou referência`, voce: tr`à vista: você liberou` }));
 const ESTADO_MCP = porIdioma(() => ({ ligado: tr`ligado`, login: tr`precisa entrar`, falhou: tr`falhou`, desligado: tr`desligado` }));
 const USO = 'https://chatgpt.com/settings/usage';
+const SAI_DO_TERMINAL = ['ctrl+}', 'ctrl+]', 'f3']; // Ctrl+] chega com um nome ou outro, conforme o terminal; os programas quase nunca usam
 const linhaDe = (t) => limpa(t.slice(0, 400)).replace(/\s+/g, ' ').trim();
 const TODAS = new RegExp(ETIQUETA.source, 'g');
 /** Os trechos com as letras de `de` a `ate` na cor da seleção. */
@@ -83,6 +85,7 @@ export class Tui {
   equipe = null;
   vendo = null; // conversa de agente aberta na tela, ou null para a principal
   aba = 'conversa';
+  digitando = null; // o terminal que está recebendo o seu teclado, na aba Terminais
   topoAba = 0; // primeira linha visível de uma aba que não é a conversa
   planejando = false;
   decidindoPlano = false; // o plano está pronto, esperando você escolher como seguir
@@ -303,7 +306,7 @@ export class Tui {
 
   fecha(b, saida, estado) {
     let texto = limpa(typeof saida === 'string' ? saida : textoDe(saida.filter((p) => p.text))).trimEnd() || (typeof saida === 'string' ? '' : tr`(arquivo enviado ao modelo)`);
-    const codigo = b.nome === 'shell' && texto.match(/\n\[exit code (-?\d+)\]$/);
+    const codigo = ['shell', 'terminal'].includes(b.nome) && texto.match(/(?:^|\n)\[(?:c\d+: )?exit code (-?\d+)\]$/);
     if (codigo) {
       texto = texto.slice(0, codigo.index).trim();
       b.codigo = Number(codigo[1]);
@@ -352,6 +355,12 @@ export class Tui {
       hook: (t) => { c.fase = limpa(t).split('\n')[0] || tr`Pensando`; this.pede(); },
       situa: (chamada, campos) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, campos); },
       pedidoDeHook: (chamada) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { hook: true }); },
+      // Um terminal aberto (terminal.mjs) mudou: o bloco de quem o começou mostra a tela dele ao vivo.
+      terminal: (chamada, t) => {
+        const b = c.blocos.findLast((x) => x.id === chamada.call_id);
+        if (b?.estado === 'rodando') this.muda(b, { terminal: t, solto: true, saida: limpa(t.texto()) });
+      },
+      pedeSenha: (sinal, onde) => this.naVez(sinal, () => this.perguntaSenha(sinal, onde, c)),
       plano: (passos) => { this.plano = passos.map((s) => ({ ...s, step: limpa(s.step) })); this.pede(); },
       andamento: (chamada, t) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { andamento: limpa(t).replace(/\s+/g, ' ') }); },
       // Saída de um comando enquanto ele roda: só o fim dela; a inteira chega com o resultado.
@@ -820,6 +829,18 @@ export class Tui {
       this.muda(b, { estado: e?.resposta === 'sim' ? 'rodando' : 'negado', inicio: Date.now() });
       throw e;
     } finally { this.vendo = vendo; }
+  }
+
+  /** Um programa pede uma senha: o que você digita vai direto para ele, sem passar pelo modelo nem ficar guardado. null se você não quis. */
+  perguntaSenha(sinal, { comando, linha }, c = this) {
+    const pergunta = limpa(linha).trim();
+    return this.#espera(sinal, {
+      titulo: `${c.agente ? `${c.agente.nome}: ` : ''}${encurta(limpa(comando).split('\n')[0], 40)}${pergunta ? ` · ${encurta(pergunta, 60)}` : ''}`,
+      rodape: tr`Digite direto para o programa; o agente não vê · Enter manda · Enter sem nada recusa · Esc interrompe`,
+      dica: tr`Senha, ou o que o programa pediu`,
+      oculto: true,
+      itens: [{ rotulo: tr`Não digitar`, detalhe: tr`o agente fica sabendo que você não quis`, valor: null }],
+    });
   }
 
   /** O agente pergunta algo que é escolha sua. Devolve o texto escolhido ou escrito, uma lista, ou null para "decida por mim". */
@@ -1833,6 +1854,9 @@ export class Tui {
     }
   }
 
+  /** Daqui em diante o seu teclado vai para este terminal, até Ctrl+] ou um clique. */
+  digita(terminal) { this.digitando = terminal; this.pede(); }
+
   abreAgente(c) { Object.assign(this, { vendo: c, topo: null }); this.pede(); }
 
   /** `qual` é o nome ou a posição da aba. As edições abrem o visualizador, que já é uma tela inteira. */
@@ -2033,7 +2057,7 @@ export class Tui {
   evento(e) {
     if (e.texto || e.tecla || e.cola) this.ultimaTecla = Date.now();
     if (e.roda) return this.rola(e.roda * 3);
-    if (e.mouse) return this.#mouse(e);
+    if (e.mouse) { if (e.mouse === 'aperta') this.digitando = null; return this.#mouse(e); }
     if (e.sabe) { this.dizSixel = e.sabe.includes(4); return; }
     if (e.celula) { if (e.celula.w && e.celula.h) this.celula = e.celula; return; }
     if (e.fundo) {
@@ -2041,10 +2065,16 @@ export class Tui {
       if (this.cores === 'auto') this.usaTema(this.fundoClaro);
       return;
     }
+    if (this.digitando?.fim !== undefined || this.menu || this.visor || !this.naAba) this.digitando = null;
+    if (this.digitando) {
+      if (SAI_DO_TERMINAL.includes(e.tecla)) this.digitando = null;
+      else this.digitando.daPessoa(doEvento(e, this.digitando.emulador.modos));
+      return;
+    }
     if (e.cola !== undefined) return this.cola(e.cola);
     if (e.texto?.length > 4 && imagensNo(e.texto).length) return this.cola(e.texto); // arquivo arrastado num terminal que não marca colagem
     const t = e.tecla;
-    if ((t === 'ctrl+c' || t === 'ctrl+x') && !this.visor && this.editor.selecao) { // copiada, a seleção sai: o Ctrl+C seguinte volta a interromper
+    if ((t === 'ctrl+c' || t === 'ctrl+x') && !this.visor && !this.menu?.oculto && this.editor.selecao) { // copiada, a seleção sai: o Ctrl+C seguinte volta a interromper
       this.copia(this.editor.selecionado);
       if (t === 'ctrl+x') this.editor.tiraSelecao(); else this.editor.marca = null;
       return;
@@ -2120,14 +2150,14 @@ export class Tui {
     if (e.tecla === 'esc') { if (m.fecha) { this.menu = null; m.desistiu?.(); } else this.controle?.abort(); return; }
     // Um Enter que já vinha a caminho quando a pergunta apareceu não pode aprovar nada.
     if (m.desde && Date.now() - m.desde < 400) return;
-    if (e.tecla === 'enter') return m.responde && this.editor.texto.trim() ? m.responde(this.editor.texto.trim()) : m.escolhe(m.itens[m.i]);
+    if (e.tecla === 'enter') return m.responde && (m.oculto ? this.editor.texto : this.editor.texto.trim()) ? m.responde(m.oculto ? this.editor.texto : this.editor.texto.trim()) : m.escolhe(m.itens[m.i]);
     if (!this.editor.texto && (e.tecla === 'cima' || e.tecla === 'baixo')) { m.i = (m.i + (e.tecla === 'cima' ? -1 : 1) + n) % n; return; }
     if (m.marcados && !this.editor.texto && /^[1-9 ]$/.test(e.texto ?? '')) { // várias respostas: marca e desmarca
       const { valor } = m.itens[e.texto === ' ' ? m.i : Number(e.texto) - 1] ?? {};
       if (valor && !m.marcados.delete(valor)) m.marcados.add(valor);
       return;
     }
-    if (!this.editor.texto && /^[1-9]$/.test(e.texto ?? '') && Number(e.texto) <= n) return m.escolhe(m.itens[Number(e.texto) - 1]);
+    if (!m.oculto && !this.editor.texto && /^[1-9]$/.test(e.texto ?? '') && Number(e.texto) <= n) return m.escolhe(m.itens[Number(e.texto) - 1]);
     if (!m.responde) return;
     if (e.texto) this.editor.insere(e.texto);
     else this.editor.tecla(e.tecla);
@@ -2468,7 +2498,13 @@ export class Tui {
 
   #caixa(L, altura) {
     const cor = this.menu?.responde ? this.menu.cor : this.planejando ? COR.ok : this.bypass ? COR.erro : this.auto ? COR.aviso : this.controle ? COR.borda : COR.acento;
-    const d = this.editor.desenho(L - 6, altura);
+    let editor = this.editor;
+    if (this.menu?.oculto) { // nem o tamanho de cada letra aparece
+      editor = new Editor();
+      editor.define('•'.repeat([...this.editor.antes].length));
+      editor.depois = '•'.repeat([...this.editor.depois].length);
+    }
+    const d = editor.desenho(L - 6, altura);
     const dica = this.menu?.responde ? this.menu.dica ?? tr`Escolha acima, ou escreva sua resposta` : this.vendo ? tr`Escreva para ${this.vendo.agente.nome}` : this.controle ? tr`Escreva um recado; o agente lê no próximo passo` : tr`Peça uma mudança, @arquivo, !comando ou / para comandos`;
     const prazo = this.objetivo?.ms ? tr` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })}` : '';
     const modos = [this.objetivo && tr`objetivo${prazo}`, this.planejando && tr`plano`, this.bypass ? tr`SEM PERMISSÕES` : this.auto && tr`automático`, this.sessao.tela && tr`vendo uma janela`].filter(Boolean).map((t) => ` ${t} `).join('·');
@@ -2478,7 +2514,7 @@ export class Tui {
     let tab = p ? tr` Tab aceita${!this.editor.texto && total > 1 ? tr` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';
     if (largura(rotulo) + largura(tab) > L - 6) tab = '';
     const linhas = [pinta([['╭─', cor], [rotulo, `${COR.forte};${cor}`], ['─'.repeat(L - 4 - largura(rotulo) - largura(tab)), cor], [tab, COR.fraco], ['─╮', cor]], L)];
-    const sel = this.editor.selecao;
+    const sel = editor.selecao;
     d.linhas.forEach((l, i) => {
       // Etiqueta que vale fica colorida; a que você escreveu à mão, sem nada por trás, não.
       let spans = this.editor.texto ? l.split(new RegExp(`(${ETIQUETA.source})`)).map((t) => [t, this.colados.has(t) || (this.colando.size && ETIQUETA.test(t)) ? COR.acento : '']) : [[encurta(dica, L - 6), COR.borda]];
