@@ -1208,5 +1208,18 @@
  "terminou, sem conferência": "finished, with no check",
  "{0} arquivos +{1} −{2}": "{0} files +{1} −{2}",
  "não mudou nada": "changed nothing",
- "do seu /check": "from your /check"
+ "do seu /check": "from your /check",
+ "num terminal, com o agente no teclado": "in a terminal, with the agent at the keyboard",
+ "digitar em {0}": "type into {0}",
+ "teclas: {0}": "keys: {0}",
+ "na linha: {0}": "on the line: {0}",
+ "fechar o terminal {0}": "close the terminal {0}",
+ "pedir que você digite no terminal {0}": "ask you to type into the terminal {0}",
+ "olhar o terminal {0}": "look at the terminal {0}",
+ "Digite direto para o programa; o agente não vê · Enter manda · Enter sem nada recusa · Esc interrompe": "Type straight to the program; the agent does not see it · Enter sends · Enter with nothing declines · Esc interrupts",
+ "Senha, ou o que o programa pediu": "Password, or whatever the program asked for",
+ "Não digitar": "Do not type it",
+ "o agente fica sabendo que você não quis": "the agent is told you chose not to",
+ "Digitando neste terminal · Ctrl+] ou um clique sai": "Typing into this terminal · Ctrl+] or a click leaves",
+ "▸ clique para digitar neste terminal": "▸ click to type into this terminal"
 }
