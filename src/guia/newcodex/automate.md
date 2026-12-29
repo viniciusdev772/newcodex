@@ -1,0 +1,36 @@
+# Automating
+
+## In a script
+
+`newcodex exec "request"` does one request and exits. The final answer goes to stdout and the progress to stderr, so `newcodex exec "..." > answer.md` keeps only the answer. Text can come through a pipe.
+
+- Nobody is there to approve. Without `--auto`, what needs approval is denied; with it, destructive actions and ones outside the project are still denied.
+- Exit code 0: finished. 1: error. 2: the `--goal` check did not confirm, or the `--budget` ran out.
+- Hooks and MCP servers of the project that the user has not approved stay out.
+- Add `--budget 200k` to what runs unattended.
+
+## Long work
+
+`/goal 3h <what must be ready>`, or `newcodex exec --auto --goal "3h ..."`. Good goals say what must be true at the end and how to check it: "all of `tests/` passes with `npm test`, with no test removed". It waits out usage limits and network drops; an approval with no answer in 3 minutes is denied. Esc stops, and `/goal continue` resumes.
+
+## Queue and schedule
+
+- `/queue <request>` waits for the previous one to end well. It stops when one fails or needs the user. `/queue new ...` uses a fresh conversation, `/queue /goal 2h ...` a goal.
+- `/schedule in 30m ...`, `18:30 ...`, `tomorrow 9:00 ...`, `every 1h ...`, `every day 9:00 ...`. The minimum interval is 5 minutes. It needs NewCodex open in that folder. Repetitions stop after 20 times unless renewed.
+- `/schedule --os <when> <request>` registers it in the Windows Task Scheduler, launchd or cron, after the user sees and confirms the text. The computer must be on. `/schedule --os` alone shows results and removes it.
+
+## Sub-agents
+
+You do the work yourself by default. `/team` or a number of agents said by the user changes that. They cost quota each: worth it for large parts that do not depend on each other and do not share files.
+
+## Comparing models
+
+`newcodex bench add <commit>` turns a past fix into a task in `.newcodex/bench.json`. `newcodex bench` shows the plan and the cost, asks, and runs.
+
+```json
+{ "tasks": [{ "name": "login-fix", "request": "Fix the login ...", "check": "npm test", "from": "<commit before>", "hidden": ["tests/login.test.js"], "hiddenFrom": "<commit with the tests>" }] }
+```
+
+- `check` decides by its exit code. It must fail before the work and pass with the right solution.
+- Options: `--models a:low,b:high`, `--runs 3`, `--tasks x,y`, `--parallel 1`, `--timeout <minutes>`, `--budget 300k`, `--out <file>`, `--yes`. It spends quota: runs × tasks × models.
+- For a single request, `/best 3 <request>` is simpler.

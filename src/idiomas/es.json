@@ -1696,5 +1696,6 @@
  "o agente mudou {0}, de que os seus hooks dependem; dali em diante, o que eles conferem não rodou": "el agente cambió {0}, de lo que dependen tus hooks; desde entonces, lo que ellos revisan no se ejecutó",
  "{0} cita a pasta do projeto pelo caminho inteiro, e aqui ele roda numa cópia: escreva-o a partir da pasta atual": "{0} cita la carpeta del proyecto por la ruta completa, y aquí se ejecuta en una copia: escríbelo a partir de la carpeta actual",
  "{0} passa por uma ligação para fora do projeto": "{0} pasa por un enlace que lleva fuera del proyecto",
- "há outra coisa no lugar de {0}": "hay otra cosa en el lugar de {0}"
+ "há outra coisa no lugar de {0}": "hay otra cosa en el lugar de {0}",
+  "como o NewCodex funciona: pergunte, ou peça para configurar": "cómo funciona NewCodex: pregunta, o pide que lo configure"
 }

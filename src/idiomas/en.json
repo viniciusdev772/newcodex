@@ -1696,5 +1696,6 @@
  "o agente mudou {0}, de que os seus hooks dependem; dali em diante, o que eles conferem não rodou": "the agent changed {0}, which your hooks depend on; from then on, what they check did not run",
  "{0} cita a pasta do projeto pelo caminho inteiro, e aqui ele roda numa cópia: escreva-o a partir da pasta atual": "{0} names the project folder by its full path, and here it runs in a copy: write it relative to the current folder",
  "{0} passa por uma ligação para fora do projeto": "{0} goes through a link that leads out of the project",
- "há outra coisa no lugar de {0}": "there is something else in the place of {0}"
+ "há outra coisa no lugar de {0}": "there is something else in the place of {0}",
+  "como o NewCodex funciona: pergunte, ou peça para configurar": "how NewCodex works: ask, or have it set things up"
 }

@@ -30,6 +30,7 @@ import { abreOutras } from '../ferramentas/vizinhos.mjs';
 import { comHoras, dia, hora, lugares, mesmoDia } from '../agente/horas.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { Tela as Janela } from '../ferramentas/janela.mjs';
+import { descricaoDe } from '../ferramentas/skills.mjs';
 import { doEvento } from '../ferramentas/terminal.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { guarda } from '../ferramentas/registros.mjs';
@@ -1637,7 +1638,7 @@ export class Tui {
         }
         if (!skills.length) return this.poe('info', tr`Nenhuma skill. Ponha pastas com SKILL.md em .agents/skills (projeto) ou ~/.agents/skills (todas as pastas).`);
         const filtro = arg.toLowerCase();
-        const itens = skills.filter((s) => s.usuario && `${s.nome} ${s.descricao}`.toLowerCase().includes(filtro)).map((s) => ({ rotulo: s.nome, detalhe: `${s.origem === 'projeto' ? tr`projeto · ` : ''}${s.descricao}`, valor: s }));
+        const itens = skills.filter((s) => s.usuario && `${s.nome} ${descricaoDe(s)}`.toLowerCase().includes(filtro)).map((s) => ({ rotulo: s.nome, detalhe: `${s.origem === 'projeto' ? tr`projeto · ` : ''}${descricaoDe(s)}`, valor: s }));
         if (!itens.length) return this.poe('info', tr`Nenhuma skill com "${arg}".`);
         return escolhe(tr`Skills${this.desativadas.length ? tr` (${this.desativadas.length} desligadas)` : ''}`, itens, 0, (s) => { this.editor.define(`/${s.nome} `); if (s.dica) this.avisa(tr`Argumentos: ${s.dica}`); });
       }
@@ -2244,7 +2245,7 @@ export class Tui {
     const skills = (this.extras.skills ?? []).filter((s) => s.usuario);
     if (/^\/[\w:.-]*$/.test(texto)) {
       const prompts = this.ligados?.prompts?.().map((p) => [`/${p.servidor}:${p.nome}`, limpa(p.descricao ?? '')]) ?? [];
-      return [...COMANDOS(), ...prompts, ...skills.map((s) => [`/${s.nome}`, s.descricao])].filter(([c]) => c.startsWith(texto)).map(([rotulo, detalhe]) => ({ rotulo, detalhe, usa: () => this.editor.define(rotulo) }));
+      return [...COMANDOS(), ...prompts, ...skills.map((s) => [`/${s.nome}`, descricaoDe(s)])].filter(([c]) => c.startsWith(texto)).map(([rotulo, detalhe]) => ({ rotulo, detalhe, usa: () => this.editor.define(rotulo) }));
     }
     const s = antes.match(/(?:^|\s)\$([\w:.-]*)$/)?.[1];
     if (s !== undefined) {

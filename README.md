@@ -365,6 +365,8 @@ Folders with a `SKILL.md`, in the [open format](https://agentskills.io) that Cod
 
 The model gets the list and opens the one that fits. You call one with `/name arguments` or by writing `$name` in a request. `/skills` lists them, `/skills text` filters and `/skills off name` takes one off the list. Commands embedded in a `SKILL.md` (`` !`command` ``) do not run by themselves: they go through approval.
 
+**It knows itself.** NewCodex comes with a guide to its own commands, settings, hooks and MCP, which the agent opens when you ask "how do I add this MCP server?" or "write me a hook that blocks `git push`". It costs one line per conversation; the chapters are read only when needed. `/skills off newcodex` removes it.
+
 ## Memory
 
 The agent keeps what you correct or ask it to remember, and gets the list at the start of each conversation. They are `.md` files in `~/.newcodex/memoria`, one set per project and a general one, and you can edit them. `/memory` shows them, `/memory forget name` removes one (the file goes to `_esquecidas`) and `/memory off` stops using them. Anything that looks like a password or key is refused.
@@ -497,6 +499,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |
 | `skills.mjs`, `memoria.mjs` | skills and memory across conversations |
+| **`guia/`** | **the guide to NewCodex itself, for the agent** |
 | **`hooks/`** | **your commands at fixed points** |
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | running them; where they are and trust; what each event does; tool names |
 | **`lsp/`** | **language servers** |

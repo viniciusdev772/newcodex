@@ -365,6 +365,8 @@ Pastas com um `SKILL.md`, no [formato aberto](https://agentskills.io) que o Code
 
 O modelo recebe a lista e abre a que servir. Você chama com `/nome argumentos` ou citando `$nome` no pedido. `/skills` lista, `/skills texto` filtra e `/skills off nome` tira da lista. Comandos embutidos no `SKILL.md` (`` !`comando` ``) não rodam sozinhos: passam pela aprovação.
 
+**Ele conhece a si mesmo.** O NewCodex traz um guia dos próprios comandos, configurações, hooks e MCP, que o agente abre quando você pergunta "como adiciono este servidor MCP?" ou pede "escreva um hook que barre `git push`". Custa uma linha por conversa; os capítulos só são lidos quando precisa. `/skills off newcodex` tira.
+
 ## Memória
 
 O agente guarda o que você corrige ou pede para lembrar, e recebe a lista no começo de cada conversa. São arquivos `.md` em `~/.newcodex/memoria`, um conjunto por projeto e um geral, que você pode editar. `/memory` mostra, `/memory forget nome` tira (o arquivo vai para `_esquecidas`) e `/memory off` para de usar. O que parece senha ou chave é recusado.
@@ -497,6 +499,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
+| **`guia/`** | **o guia do próprio NewCodex, para o agente** |
 | **`hooks/`** | **seus comandos em pontos fixos** |
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | rodar; onde estão e confiança; o que cada evento faz; nomes das ferramentas |
 | **`lsp/`** | **servidores de linguagem** |

@@ -3,11 +3,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { limpa } from './ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 
 const ORIGENS = ['.agents', '.codex', '.claude'];
 const NOME = /^[\p{L}\p{N}_][\p{L}\p{N}_.:-]{0,99}$/u;
+/** O guia do próprio NewCodex, para o agente: uma linha na lista de skills, e os capítulos só quando a pergunta pede. */
+export const GUIA = fileURLToPath(new URL('../guia/', import.meta.url));
 const NIVEIS = 3;
 const CABECA = 8192; // o frontmatter quase sempre cabe; se não couber, lê o resto
 const CORPO = 60_000; // caracteres do SKILL.md que vão ao modelo
@@ -98,12 +101,12 @@ function raizes(pasta, casa) {
   ];
 }
 
-/** `aprendidas` são as pastas do que o agente escreveu: vêm por último, então uma sua de mesmo nome ganha. */
-export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativadas = [], aprendidas = [] } = {}) {
+/** `aprendidas` são as pastas do que o agente escreveu, e `embutidas` as que vêm com o NewCodex: ficam por último, então uma sua de mesmo nome ganha. */
+export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativadas = [], aprendidas = [], embutidas = [] } = {}) {
   const achadas = new Map();
   const avisos = [];
   const fora = new Set(desativadas);
-  for (const { dir: raiz, origem } of [...raizes(pasta, casa), ...aprendidas.map((dir) => ({ dir, origem: 'aprendida' }))]) {
+  for (const { dir: raiz, origem } of [...raizes(pasta, casa), ...embutidas.map((dir) => ({ dir, origem: 'embutida' })), ...aprendidas.map((dir) => ({ dir, origem: 'aprendida' }))]) {
     const links = new Set(); // destinos de link já seguidos nesta raiz: sem isso um laço multiplicaria a varredura
     const anda = (dir, nivel) => {
       let itens;
@@ -156,6 +159,9 @@ export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativad
   }
   return { skills: [...achadas.values()], avisos };
 }
+
+/** O que a pessoa lê na lista. A descrição da embutida é para o modelo, em inglês. */
+export const descricaoDe = (s) => (s.origem === 'embutida' ? tr`como o NewCodex funciona: pergunte, ou peça para configurar` : s.descricao);
 
 const AJUDA = `# Skills
 Instructions for specific kinds of task. When the request matches a skill's description, call use_skill with its name before doing the work, unless it is already loaded. Paths mentioned in a skill are relative to the skill's folder.

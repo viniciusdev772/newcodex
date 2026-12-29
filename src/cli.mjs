@@ -21,7 +21,7 @@ import { cofre } from './ferramentas/cofre.mjs';
 import { examina } from './ferramentas/pastas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { guarda } from './ferramentas/registros.mjs';
-import { descobre } from './ferramentas/skills.mjs';
+import { GUIA, descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
 import { Hooks } from './hooks/hooks.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp/mcp-config.mjs';
@@ -201,7 +201,7 @@ async function escolheModelo(avisa) {
   const aprendido = config.aprender === false ? null : aprendidas();
   const paradas = aprendido?.poda() ?? [];
   if (paradas.length) avisa(tr`arquivei o que aprendi e não usei mais: ${paradas.join(', ')}`);
-  const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [] });
+  const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [], embutidas: [GUIA] });
   avisos.forEach(avisa);
   guarda.ligada = config.pacotes !== false;
   const hooks = new Hooks();
