@@ -29,6 +29,7 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 - Comandos `/` e opções da linha de comando são sempre em inglês (`src/tela/comandos.mjs`). Os nomes antigos em português são apelidos que continuam funcionando.
 - `// ponytail:` marca uma simplificação deliberada, com o limite conhecido dela.
 - `README.md` (inglês) e `README.pt-BR.md` dizem a mesma coisa: mude os dois juntos. A seção "Files" descreve cada arquivo de `src/`.
+- `src/guia/newcodex/` é o guia do NewCodex que o próprio agente lê (skill embutida, em inglês). Comando, opção, configuração ou evento de hook novo entra lá; `testes/teste-guia.mjs` diz o que falta.
 - Não mova `cli.mjs` da raiz (a atualização automática das versões já instaladas reabre por ele) nem renomeie `publica.yml` (o Trusted Publishing do npm confia nesse nome).
 - Em `src/agente/prompts.mjs`, prefira cortar a acrescentar: instrução ampla atrapalha os modelos bons e custa cota. Modelo novo herda o perfil da família.
 
