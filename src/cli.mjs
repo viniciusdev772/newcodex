@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline/promises';
 import { text as leTudo } from 'node:stream/consumers';
 import { parseArgs, styleText } from 'node:util';
+import fs from 'node:fs';
 import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
 import { OPCOES_BENCH, comandoBench } from './agente/bench-cli.mjs';

@@ -95,8 +95,9 @@ export async function escreveCommit(topo, commit, pasta, arquivos) {
 /** Cópias de um NewCodex que morreu no meio. Só as que têm o nosso registro, e só se o dono não existe mais. */
 export function varreCopias(base = os.tmpdir()) {
   for (const nome of fs.readdirSync(base).filter((n) => n.startsWith(PREFIXO))) {
-    const raiz = path.join(base, nome);
+    let raiz;
     try {
+      raiz = fs.realpathSync.native(path.join(base, nome)); // as ligações foram anotadas com o nome longo
       const { pid, ligacoes } = JSON.parse(fs.readFileSync(path.join(raiz, DONO), 'utf8'));
       try { process.kill(pid, 0); continue; } catch (e) { if (e.code !== 'ESRCH') continue; }
       if (ligacoes.every((l) => l.startsWith(raiz + path.sep))) apagaCopia(raiz, ligacoes);
