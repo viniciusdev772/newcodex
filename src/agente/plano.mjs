@@ -58,6 +58,8 @@ export const FERRAMENTAS_PLANO = {
     async executa({ plan }, { sessao, opcoes, vigia, sinal }) {
       if (!opcoes.planejando) return 'Plan mode is off. Carry out the request directly.';
       if (!opcoes.ui.aprovaPlano) { vigia.negou = true; return 'Nobody can approve it in this non-interactive session. Write the plan as your final answer and stop.'; }
+      const conselho = await sessao.conselhoDoPlano?.(plan, sinal); // /advisor plan: antes de você ver, e uma vez por pedido
+      if (conselho) return conselho;
       const { acao, texto } = await opcoes.ui.aprovaPlano(sinal, plan);
       if (acao === 'nao') {
         vigia.negou = true; // parar para conversar sobre o plano é legítimo

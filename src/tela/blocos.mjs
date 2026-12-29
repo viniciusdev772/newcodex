@@ -14,6 +14,7 @@ const VERBO = porIdioma(() => ({
   move_file: [tr`Movendo`, tr`Moveu`], copy_file: [tr`Copiando`, tr`Copiou`], delete_file: [tr`Apagando`, tr`Apagou`],
   generate_image: [tr`Gerando`, tr`Gerou`], render_image: [tr`Renderizando`, tr`Renderizou`],
   code: [tr`Consultando`, tr`Consultou`], rename_symbol: [tr`Renomeando`, tr`Renomeou`],
+  ask_advisor: [tr`Consultando`, tr`Consultou`], report_findings: [tr`Entregando`, tr`Entregou`],
   use_skill: [tr`Abrindo`, tr`Usou`], remember: [tr`Guardando na memória`, tr`Guardou na memória`], recall: [tr`Consultando`, tr`Consultou`], forget: [tr`Esquecendo`, tr`Esqueceu`],
   spawn_agents: [tr`Delegando a`, tr`Delegou a`], wait_agents: [tr`Esperando`, tr`Esperou`], message_agent: [tr`Escrevendo`, tr`Mandou mensagem`], stop_agent: [tr`Parando`, tr`Parou`],
   ask_lead: [tr`Perguntando`, tr`Perguntou`], ask_user: [tr`Perguntando`, tr`Perguntou`], list_mcp_resources: [tr`Listando`, tr`Listou`], read_mcp_resource: [tr`Lendo`, tr`Leu`],

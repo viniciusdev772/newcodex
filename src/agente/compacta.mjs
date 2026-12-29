@@ -112,7 +112,7 @@ export class Registro {
     return saida.join('\n');
   }
 
-  /** `historico` é o que está sendo trocado pelo resumo: o fim dele volta palavra por palavra. */
+  /** `historico` é o que está sendo trocado pelo resumo: o fim dele volta palavra por palavra. `transcricao` null é para quem não vai continuar o trabalho. */
   ficha(transcricao, historico = []) {
     const tarefa = Math.min(this.tarefa ?? Infinity, this.pedidos.length - 1);
     const depois = this.pedidos.length - 1 - tarefa;
@@ -134,7 +134,7 @@ Written by the harness from the raw history. Where it differs from your summary,
     secao('Task list', (this.plano ?? []).map((p) => `- [${p.status}] ${p.step}${this.seus.includes(p.step) ? ' (added by the user)' : ''}`));
     secao('Your latest answers', this.respostas.map((r) => `---\n${r}`));
     secao('Your last steps before this point, verbatim (long outputs cut)', [ultimosPassos(historico, 16, 1200, 9000)].filter(Boolean));
-    partes.push(`Full transcript up to here: ${transcricao}
+    if (transcricao !== null) partes.push(`Full transcript up to here: ${transcricao}
 File contents are not in this record. If you need an exact value, message or earlier output, use search with that path, or read_file. Read a file again before editing it.
 If the task in progress is not finished, take the next step from where the last steps stopped, on the current state of the files. Do not restart it and do not announce this compaction.`);
     return partes.join('\n\n');

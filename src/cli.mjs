@@ -5,8 +5,10 @@ import { parseArgs, styleText } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
+import { leModelos } from './agente/bench.mjs';
 import { OPCOES_BENCH, comandoBench } from './agente/bench-cli.mjs';
 import { frase, notavel } from './agente/comentarios.mjs';
+import { Destinos, nomeDe, nomeDoDestino } from './agente/conselheiro.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
 import { leOrcamento } from './agente/orcamento.mjs';
@@ -53,6 +55,7 @@ const AJUDA = () => [
   tr`  -m, --model <nome>    modelo desta execução, ou auto (pelo 1º pedido)`,
   tr`  -e, --effort <nível>  esforço desta execução, ou auto (a cada pedido)`,
   tr`  -f, --fast            respostas ~2x mais velozes, com mais gasto de cota`,
+  tr`      --advisor <nome>  modelo que opina nas decisões que importam: modelo:esforço ou off`,
   tr`      --budget <valor>  limite por pedido: 200k (tokens), 2usd ou off`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
   tr`  -l, --lang <idioma>   idioma da tela nesta execução: en, pt ou es`,
@@ -66,7 +69,7 @@ const { values: op, positionals } = parseArgs({
   args: cru[0] === 'mcp' ? ['mcp'] : cru,
   allowPositionals: true,
   options: {
-    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(),
+    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(), advisor: texto(),
     ...(cru[0] === 'bench' && OPCOES_BENCH),
     task: texto(), // só para o /schedule --os: a tarefa que o agendador do sistema chamou
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
@@ -178,6 +181,18 @@ async function escolheModelo(avisa) {
   }
   const esforco = nivel ?? config.esforco;
   const mp = lista.find((m) => m.slug === config.planejar?.modelo);
+  let conselheiro = null;
+  if (op.advisor !== undefined) {
+    if (op.advisor !== 'off') {
+      const [quem, outro] = leModelos(op.advisor, lista);
+      if (!quem || outro) throw new Error(tr`Diga um modelo só em --advisor, como modelo:esforço`);
+      conselheiro = { ...quem, plano: Boolean(config.conselheiro?.plano) };
+    }
+  } else if (config.conselheiro) {
+    const m = lista.find((x) => x.slug === config.conselheiro.modelo);
+    if (m) conselheiro = { modelo: m, esforco: m.esforcos.includes(config.conselheiro.esforco) ? config.conselheiro.esforco : undefined, plano: Boolean(config.conselheiro.plano) };
+    else avisa(tr`o conselheiro ${config.conselheiro.modelo} não está disponível agora; seguindo sem ele`);
+  }
   const aprendido = config.aprender === false ? null : aprendidas();
   const paradas = aprendido?.poda() ?? [];
   if (paradas.length) avisa(tr`arquivei o que aprendi e não usei mais: ${paradas.join(', ')}`);
@@ -191,6 +206,7 @@ async function escolheModelo(avisa) {
   return {
     lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
+    conselheiro, destinos: config.destinos,
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {} },
     orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
@@ -213,8 +229,13 @@ async function exec(pedido) {
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   let comentarios;
+  // Aqui não há a quem perguntar: escolher o conselheiro já foi dizer que sim. O aviso sai antes de qualquer envio, e não vai para a configuração.
+  const destinos = new Destinos(escolha.destinos);
+  const novos = escolha.conselheiro ? destinos.novos([escolha.conselheiro.modelo], escolha.modelo) : [];
+  if (novos.length) ui.aviso(tr`com o conselheiro ${nomeDe(escolha.conselheiro)}, o seu código também vai para ${novos.map(nomeDoDestino).join('; ')}`);
+  destinos.aceita(novos);
   try {
-    await sessao.turno(pedido, { ...escolha, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
+    await sessao.turno(pedido, { ...escolha, destinos, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
     comentarios = await sessao.comentarios(sessao.turnos.at(-1)); // antes do fecha(), que apaga as fotos
   } finally {
     await sessao.hooks?.encerra('other');

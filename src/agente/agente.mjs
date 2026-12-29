@@ -30,6 +30,7 @@ import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
 import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
+import { ACONSELHAR, CONSULTAS, FERRAMENTAS_CONSELHO, PRAZO as PRAZO_DO_CONSELHO, SOBRE_O_PLANO, conselho, destinoDe, nomeDe, nomeDoDestino, pacote } from './conselheiro.mjs';
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
 import { DESISTE, PRAZO, comecou, instrucao, leResposta, leve, material, opcoesDe } from './escolha.mjs';
@@ -43,6 +44,7 @@ import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { mede } from './comentarios.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
 import { GUIAR, Revisao, avisaRecusas, leGuia, materialDoGuia } from './revisao.mjs';
+import { COBRAR, FERRAMENTAS_REVISOR, cabe, junta, mudancaDe, pedidoDeConferir, pedidoDoRevisor } from './revisores.mjs';
 import { automatica, fatos, linhas as linhasDaConferencia, passou } from './regressao.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
@@ -63,7 +65,7 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, FERRAMENTAS_CONSELHO, FERRAMENTAS_REVISOR, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
 const SO_O_CAMINHO = ['read_file', 'list_dir', 'search', 'code', 'rename_symbol'];
@@ -108,7 +110,7 @@ export class Sessao {
     // O líder pode aprender a primeira skill no meio da conversa, e as ferramentas dela não mudam depois.
     const deSkills = extras.skills?.length || (!agente && extras.aprendidas) ? Object.keys(FERRAMENTAS_SKILLS) : [];
     // Das memórias, o subagente só lê: quem grava e apaga é o líder, que ouviu você.
-    this.nomes = agente ? [...BASE.filter((n) => n !== 'update_plan' && (agente.papel === 'implement' || FERRAMENTAS[n].le || n === 'run_program')), ...Object.keys(FERRAMENTAS_AGENTE), ...deSkills, ...(extras.memoria ? ['recall'] : [])]
+    this.nomes = agente ? [...BASE.filter((n) => n !== 'update_plan' && (agente.papel === 'implement' || FERRAMENTAS[n].le || n === 'run_program')), ...Object.keys(agente.mudanca ? FERRAMENTAS_REVISOR : FERRAMENTAS_AGENTE), ...deSkills, ...(extras.memoria ? ['recall'] : [])]
       : [...BASE, ...Object.keys(FERRAMENTAS_PLANO), ...deSkills, ...(extras.memoria ? [...Object.keys(FERRAMENTAS_MEMORIA), ...Object.keys(FERRAMENTAS_CONVERSAS)] : [])];
     this.id = id;
     this.historico = historico;
@@ -196,6 +198,7 @@ export class Sessao {
     this.fio.fecha();
     this.fioLeve?.fecha();
     this.fioEscolha?.fecha();
+    this.fioConselho?.fecha();
     this.programa?.abort();
     this.processos.para();
     this.hooks?.fecha();
@@ -294,6 +297,7 @@ export class Sessao {
       ...(this.agente?.papel === 'explore' ? [] : [espaco('before', 'Run a check on the code as it was before this request: is a failure old, does a new test really catch the bug.', Object.keys(FERRAMENTAS_ANTES))]),
       ...(this.agente?.papel === 'explore' ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
       ...(this.comLsp ? [espaco('code', 'Language server: go to a definition, find every use, types, outline and errors of a file, and rename a symbol everywhere.', this.#deCodigo)] : []),
+      ...(this.comConselho ? [espaco('advisor', 'A second model the user chose, to consult on a decision that is expensive to get wrong: the approach before big work, a failure two attempts did not fix, a risky change before finishing.', Object.keys(FERRAMENTAS_CONSELHO))] : []),
       ...(this.agente ? [] : [espaco('team', 'Parallel sub-agents, for large independent parts of a job, or when the user asks for them or approved a team.', Object.keys(FERRAMENTAS_LIDER))]),
     ];
     const web = this.web ? [{ type: 'web_search' }] : [];
@@ -302,6 +306,8 @@ export class Sessao {
     if (!this.adiar || !(grandes || raras.length)) return [...fixas, ...outras, ...raras, ...web];
     return [...fixas, ...(grandes ? adia(outras) : outras), ...adia(raras), { type: 'tool_search' }, ...web];
   }
+
+  get comConselho() { return Boolean(!this.agente && this.opcoes?.conselheiro); }
 
   get #deCodigo() { return !this.comLsp ? [] : Object.keys(FERRAMENTAS_CODIGO).filter((n) => this.agente?.papel !== 'explore' || FERRAMENTAS[n].le); }
 
@@ -490,7 +496,7 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES)]), ...this.#deCodigo, ...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES)]), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = prontos ?? validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
@@ -847,9 +853,21 @@ export class Sessao {
     for (const f of fs.readdirSync(SESSOES)) if (f.startsWith(`${this.id}.`)) fs.rmSync(path.join(SESSOES, f), { force: true });
   }
 
+  /** A tela de um subagente: a que a interface der, contando ao time o que ele faz e gasta. */
+  #uiDoAgente(agente, pedido, avisa) {
+    const { ui } = this.opcoes;
+    const dele = ui.agente?.(agente, pedido) ?? { mensagem() {}, texto() {}, raciocinio() {}, aviso() {}, ferramenta() {}, resultado() {}, uso() {}, aprova: ui.aprova };
+    let gasto = agente.gasto ?? 0;
+    return {
+      ...dele,
+      ferramenta: (t, ...r) => { avisa({ fazendo: t.split('\n')[0] }); dele.ferramenta(t, ...r); },
+      uso: (u) => { gasto += (u.input_tokens ?? 0) + (u.output_tokens ?? 0); avisa({ gasto }); dele.uso(u); },
+    };
+  }
+
   /** Um pedido do líder a um agente. A conversa dele continua de onde parou na vez anterior. */
   async #rodaAgente(agente, pedido, { sinal, recados, avisa }) {
-    const { ui, esforco } = this.opcoes;
+    const { esforco } = this.opcoes;
     let filha = this.filhas.get(agente.nome);
     if (!filha) {
       // Só as skills que o modelo pode abrir: a pasta de cada uma é lida sem perguntar. E é uma lista à parte, porque a do líder
@@ -860,18 +878,127 @@ export class Sessao {
       filha.fundo = this.fundoPara(filha.id, this.equipe.resumo(agente));
       if (agente.arquivos.length) pedido += `\n\nYour files, which you may create if they do not exist yet, with their folders: ${agente.arquivos.join(', ')}`;
     }
-    const dele = ui.agente?.(agente, pedido) ?? { mensagem() {}, texto() {}, raciocinio() {}, aviso() {}, ferramenta() {}, resultado() {}, uso() {}, aprova: ui.aprova };
-    let gasto = agente.gasto ?? 0;
-    const uiDele = {
-      ...dele,
-      ferramenta: (t, ...r) => { avisa({ fazendo: t.split('\n')[0] }); dele.ferramenta(t, ...r); },
-      uso: (u) => { gasto += (u.input_tokens ?? 0) + (u.output_tokens ?? 0); avisa({ gasto }); dele.uso(u); },
-    };
+    const uiDele = this.#uiDoAgente(agente, pedido, avisa);
     const niveis = this.opcoes.modelo.esforcos ?? [];
     await filha.turno(pedido, { ...this.opcoes, objetivo: undefined, time: false, ui: uiDele, sinal, recados, esforco: niveis.includes(agente.esforco) ? agente.esforco : esforco, planejando: false });
     // Só o que veio depois do último pedido dele: na cópia da conversa, uma resposta vazia devolveria a narração do líder.
     const dela = filha.historico.slice(filha.historico.findLastIndex((i) => i.role === 'user') + 1);
     return textoDe(dela.findLast((i) => i.type === 'message' && i.role === 'assistant')?.content);
+  }
+
+  // ---------- /review with ----------
+
+  /** Cada revisor numa conversa só de leitura, em paralelo. Devolve o pedido de conferir, ou null se ninguém achou nada. */
+  async #revisa({ revisores, alvo, foco }, opcoes) {
+    const { ui, sinal, turno: { conta } } = opcoes;
+    const mudanca = await mudancaDe(alvo);
+    sinal.throwIfAborted();
+    if (!mudanca.partes.length) throw new Error(tr`Não há mudanças para revisar.`);
+    const { diff, fora } = cabe(mudanca.partes);
+    if (fora.length) ui.aviso(tr`grandes demais para ir inteiros na revisão, os revisores recebem só o nome: ${fora.slice(0, 10).join(', ')}${fora.length > 10 ? '…' : ''}`);
+    this.#avisaDestinos(revisores.map((r) => r.modelo), opcoes);
+    ui.aviso(tr`revisando ${mudanca.partes.length} arquivo(s) com ${revisores.map(nomeDe).join(', ')}`);
+    const texto = pedidoDoRevisor(mudanca, { diff, fora }, { foco, pedidos: this.registro.pedidos });
+    const [dados, filhas] = [new Map(), []];
+    const equipe = this.revisores = new Equipe({
+      maximo: revisores.length, basta: () => conta.passou, aoMudar: () => ui.time?.(equipe),
+      roda: async (agente, _, { sinal: dele, recados, avisa }) => {
+        agente.mudanca = { arquivos: mudanca.partes.map((p) => p.path), noDisco: mudanca.noDisco };
+        // Sem memórias, skills e MCP: a outra empresa recebe só o que a revisão precisa.
+        const filha = new Sessao({ id: `${this.id}.agente-${agente.nome}`, pai: this, agente, extras: { ...this.extras, skills: [], memoria: null, aprendidas: null } });
+        filha.web = false;
+        filhas.push(filha);
+        const { modelo, esforco } = dados.get(agente.nome);
+        const uiDele = this.#uiDoAgente(agente, texto, avisa);
+        const base = { ...opcoes, modelo, esforco, normal: undefined, escolher: undefined, planejar: undefined, conselheiro: undefined, objetivo: undefined, decidir: undefined, mcp: undefined, time: false, planejando: false, ui: uiDele, sinal: dele, recados };
+        await filha.turno(texto, base);
+        if (!agente.achados) await filha.turno(COBRAR, base);
+        if (!agente.achados) throw new Error(tr`terminou sem entregar os achados`);
+        return `${agente.achados.length} finding(s)`;
+      },
+    });
+    const nomes = revisores.map((r) => {
+      this.nRevisores = (this.nRevisores ?? 0) + 1;
+      const nome = `${r.modelo.slug.split('/').at(-1).replace(/[^\w-]/g, '-').slice(0, 26)}-r${this.nRevisores}`;
+      dados.set(nome, r);
+      return nome;
+    });
+    try {
+      equipe.cria(nomes.map((name, i) => ({ name, role: 'explore', task: tr`Revisar a mudança com ${nomeDe(revisores[i])}`, plan: ['read', 'report_findings'], check: 'report_findings', files: [], model: revisores[i].modelo.slug })));
+      for (;;) {
+        if (conta.passou && !(await this.#segueAlemDoTeto(conta, opcoes))) { conta.encerrou = true; equipe.para(); break; }
+        if (!equipe.agentes.some((a) => ['na fila', 'trabalhando'].includes(a.estado))) break;
+        await equipe.espera({ sinal });
+      }
+    } finally {
+      equipe.para();
+      for (const f of filhas) f.fecha();
+      this.revisores = null;
+    }
+    const prontos = equipe.agentes.filter((a) => a.achados);
+    const faltou = equipe.agentes.filter((a) => !a.achados);
+    const nomeDoAgente = (a) => nomeDe(dados.get(a.nome));
+    for (const a of faltou) ui.aviso(tr`${nomeDoAgente(a)} não entregou a revisão: ${a.erro ?? tr`parado`}`);
+    if (!prontos.length) throw new Error(conta.encerrou ? tr`O limite de gasto acabou antes de algum revisor terminar.` : tr`Nenhum revisor terminou.`);
+    ui.aviso(prontos.map((a) => tr`${nomeDoAgente(a)}: ${a.achados.length} achado(s)`).join(' · '));
+    const grupos = junta(prontos.map((a) => ({ modelo: nomeDoAgente(a), achados: a.achados })));
+    if (!grupos.length) { ui.aviso(tr`Nenhum revisor achou problema.`); return null; }
+    return pedidoDeConferir(grupos, mudanca, { modelos: prontos.map(nomeDoAgente), faltou: faltou.map(nomeDoAgente), foco });
+  }
+
+  /** Diz, uma vez por empresa, que o código vai para outra além da do modelo principal. Na tela a pessoa já confirmou antes; isto cobre o resto. */
+  #avisaDestinos(modelos, { destinos, modelo, ui }) {
+    const novos = destinos?.novos(modelos, modelo) ?? [];
+    if (!novos.length) return;
+    ui.aviso(tr`o seu código também vai para ${novos.map(nomeDoDestino).join('; ')}`);
+    destinos.aceita(novos);
+  }
+
+  // ---------- /advisor ----------
+
+  /** Consulta o conselheiro numa chamada à parte: a conversa e o cache dela não mudam. */
+  async aconselha({ pergunta, plano, arquivos }, sinal) {
+    const { conselheiro, turno } = this.opcoes;
+    if (!conselheiro) throw new Error('the user turned the advisor off');
+    turno.consultas = (turno.consultas ?? 0) + 1;
+    if (turno.consultas > CONSULTAS) throw new Error(`the limit of ${CONSULTAS} consultations per request was reached. Decide with what you have.`);
+    this.#avisaDestinos([conselheiro.modelo], this.opcoes);
+    const diff = turno.antes ? await this.fotos.tira().then((agora) => this.fotos.diff(turno.antes, agora)).catch(() => null) : turno.antes === undefined ? '' : null;
+    const material = cofre.esconde(pacote({ pergunta, plano, arquivos, diff, ficha: this.registro.ficha(null, this.historico) }));
+    let uso;
+    const prazo = AbortSignal.timeout(PRAZO_DO_CONSELHO);
+    let texto;
+    try {
+      texto = await this.#aParte(conselheiro.modelo, ACONSELHAR, material, AbortSignal.any([sinal, prazo]), conselheiro.esforco ?? conselheiro.modelo.padrao ?? 'medium', this.fioConselho ??= new Fio(), (u) => { uso = u; });
+    } catch (e) {
+      sinal.throwIfAborted();
+      throw new Error(`the advisor did not answer (${prazo.aborted ? 'it took too long' : e.message}). Go on without it.`);
+    }
+    if (!texto.trim()) throw new Error('the advisor answered nothing. Go on without it.');
+    return conselho(texto, conselheiro, uso);
+  }
+
+  /** /advisor plan: o plano passa pelo conselheiro antes de você vê-lo, uma vez por pedido. null: siga com ele. */
+  async conselhoDoPlano(plano, sinal) {
+    const { conselheiro, turno, ui, destinos, modelo } = this.opcoes;
+    if (!conselheiro?.plano || turno.planoVisto || (turno.consultas ?? 0) >= CONSULTAS) return null;
+    turno.planoVisto = true;
+    if (destinos?.novos([conselheiro.modelo], modelo).length) { // o modelo principal mudou de empresa depois do /advisor
+      ui.aviso(tr`o plano não foi ao conselheiro: você ainda não confirmou que ${nomeDoDestino(destinoDe(conselheiro.modelo))} pode receber o código. /advisor confirma`);
+      return null;
+    }
+    const chamada = { type: 'function_call', call_id: `conselho-${randomUUID().slice(0, 8)}`, name: 'ask_advisor' };
+    const args = { question: SOBRE_O_PLANO };
+    ui.ferramenta(FERRAMENTAS_CONSELHO.ask_advisor.mostra(args), false, chamada, args);
+    try {
+      const dito = await this.aconselha({ pergunta: SOBRE_O_PLANO, plano }, sinal);
+      ui.resultado('ask_advisor', dito, chamada);
+      return `The user has not seen this plan yet. At the user's request, another model read it first.\n\n${dito}\n\nChange the plan only where the opinion holds, then call present_plan again; it goes straight to the user.`;
+    } catch (e) {
+      sinal.throwIfAborted();
+      ui.resultado('erro', `Error: ${e.message}`, chamada);
+      return null;
+    }
   }
 
   #dispensa() {
@@ -885,15 +1012,15 @@ export class Sessao {
 
   get #ultimaResposta() { return textoDe(this.historico.findLast((i) => i.type === 'message' && i.role === 'assistant')?.content); }
 
-  /** Uma pergunta curta fora da conversa. Conexão própria: na principal, ela tomaria o lugar da última resposta que o servidor guarda. */
-  async #aParte(modelo, instrucoes, conteudo, sinal, esforco = 'low', fio = (this.fioLeve ??= new Fio())) {
+  /** Uma pergunta curta fora da conversa. Conexão própria: na principal, ela tomaria o lugar da última resposta que o servidor guarda. `usou` recebe o consumo. */
+  async #aParte(modelo, instrucoes, conteudo, sinal, esforco = 'low', fio = (this.fioLeve ??= new Fio()), usou = () => {}) {
     let texto = '';
     const corpo = { model: modelo.slug, ...(modelo.esforcos?.includes(esforco) && { reasoning: { effort: esforco } }), store: false };
     for await (const e of conversaCom(fio, modelo, corpo, [aviso(instrucoes), { type: 'message', role: 'user', content: conteudo }], [], sinal)) {
       if (e.type === 'response.output_text.delta') texto += e.delta;
       else if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
       else if (e.type === 'response.completed') {
-        this.#soma(e.response.usage ?? undefined);
+        usou(this.#soma(e.response.usage ?? undefined));
         return texto;
       }
     }
@@ -1028,7 +1155,7 @@ export class Sessao {
   /** Um agente não pergunta: no limite, para antes do próximo passo até o líder resolver. Olha de novo em vez de ser chamado, porque /budget também resolve. */
   async #esperaLider(conta, sinal) {
     while (conta.passou) {
-      this.pai.equipe?.cutuca('limite'); // ele pode estar esperando este agente
+      for (const e of [this.pai.equipe, this.pai.revisores]) e?.cutuca('limite'); // ele pode estar esperando este agente
       await espera(200, undefined, { signal: sinal });
     }
   }
@@ -1061,6 +1188,8 @@ export class Sessao {
    * `opcoes.planejando` começa no modo plano, com o modelo e o esforço de `opcoes.planejar`; `opcoes.time` já pede um time.
    * `opcoes.escolher` { modelo, esforco, lista } deixa um modelo leve decidir um, outro ou os dois.
    * `opcoes.objetivo` { texto, ms? } só encerra quando a conferência confirma, ou quando o prazo acaba.
+   * `opcoes.revisao` { revisores, alvo, foco } põe outros modelos para revisar antes, e o pedido vira conferir o que eles acharam.
+   * `opcoes.conselheiro` { modelo, esforco, plano } é o do /advisor, e `opcoes.destinos`, as empresas que a pessoa sabe que recebem o código.
    * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
    * `opcoes.daAgenda`: veio do /queue ou do /schedule; espera a cota do plano voltar, se o servidor disser quando.
    */
@@ -1081,13 +1210,21 @@ export class Sessao {
     await this.#escolhe(pedido, opcoes);
     this.comLsp ??= this.pai ? this.pai.comLsp : this.lsp.serve(); // uma vez: mudar a lista de ferramentas no meio perderia o cache
     if (!this.agente) this.lsp.aviso = opcoes.ui.aviso;
+    let revisao;
+    if (opcoes.revisao) {
+      const quer = opcoes.revisao;
+      opcoes.revisao = undefined; // é deste pedido: um subagente recebe estas opções
+      try { revisao = await this.#revisa(quer, opcoes); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; }
+      if (!revisao) { conta.fecha(); this.turnos.push(turno); return; } // ninguém achou nada: não há o que conferir
+    }
     const recado = (content, dito) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
       this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto), ...(dito ? [dito] : []));
     };
     this.#situa(opcoes);
     if (this.hooks) this.guarda(...this.hooks.abertura);
-    recado(pedido, ditos);
+    if (revisao) this.guarda({ type: 'message', role: 'user', content: revisao }, ...(ditos ? [ditos] : [])); // sem recado(): um "$nome" no texto de outro modelo não chama skill
+    else recado(pedido, ditos);
     this.#contaRecusas(turno);
     this.#contaTarefas();
     this.registro.tarefa = this.registro.pedidos.length - 1; // na compactação, é a este pedido que ele volta, e não ao último recado

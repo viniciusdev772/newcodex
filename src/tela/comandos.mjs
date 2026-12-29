@@ -12,6 +12,7 @@ export const COMANDOS = porIdioma(() => [
   ['/fast', tr`liga e desliga o modo rápido (~2x mais veloz, gasta mais cota)`],
   ['/plan', tr`liga e desliga o modo plano: só lê, e propõe antes de mexer (Shift+Tab)`],
   ['/todo', tr`lista de tarefas: /todo corrigir o login acrescenta; sozinho, mostra, risca e manda fazer`],
+  ['/advisor', tr`um segundo modelo opina nas decisões que importam, e o de sempre continua no comando: /advisor <modelo:esforço>, plan ou off`],
   ['/dual', tr`um modelo e esforço para planejar, outro para implementar: /dual high low`],
   ['/goal', tr`trabalha até cumprir, com você longe: /goal 3h migrar os testes; "continuar" retoma`],
   ['/queue', tr`fila de pedidos, um depois do outro: /queue corrigir os testes acrescenta; sozinho, mostra, reordena, para e tira`],
@@ -31,7 +32,7 @@ export const COMANDOS = porIdioma(() => [
   ['/compact', tr`resume a conversa para liberar contexto; aceita um foco: /compact o login, ou /compact pick para marcar o que fica por inteiro`],
   ['/context', tr`escolhe quanto contexto usar antes de compactar`],
   ['/status', tr`mostra contexto, cache, consumo e servidores MCP`],
-  ['/review', tr`procura problemas nas suas mudanças ainda sem commit`],
+  ['/review', tr`procura problemas no que ainda não tem commit; /review with <modelo,modelo> pede a outros modelos, on main compara com o ramo, e /review fix corrige os confirmados`],
   ['/explain', tr`explica o que o último pedido mudou: /explain um arquivo ou pergunta; /explain quiz também confere se você entendeu`],
   ['/why', tr`que pedido escreveu esta linha, nesta conversa ou em outra: /why src/a.js:42`],
   ['/packages', tr`liga e desliga a conferência de pacotes novos no registro público antes de instalar`],
@@ -57,7 +58,7 @@ export const COMANDOS = porIdioma(() => [
 
 // Os nomes de antes, em português, e os que a mão já digita vindo de outros agentes. Funcionam, mas não aparecem na lista.
 const APELIDOS = {
-  edicoes: 'diff', desfazer: 'undo', modelo: 'model', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo', orcamento: 'budget', segredos: 'secrets',
+  edicoes: 'diff', desfazer: 'undo', modelo: 'model', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo', orcamento: 'budget', segredos: 'secrets', conselheiro: 'advisor',
   rewind: 'undo', clear: 'new', quit: 'exit', agents: 'team', idioma: 'language', lang: 'language',
 };
 /** O nome de verdade de um comando. `ehSkill` diz se há uma skill com o nome digitado: ela vale mais que um apelido. */
