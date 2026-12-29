@@ -5,7 +5,7 @@ import { promisify, stripVTControlCharacters } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { comSeus, soFaltaEste } from '../agente/tarefas.mjs';
+import { comSeus, semAtraso, soFaltaEste } from '../agente/tarefas.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { procura } from './busca.mjs';
 import { contemPastaPessoal } from './fotos.mjs';
@@ -314,9 +314,12 @@ function planeja({ steps }, ctx) {
   if (!steps.length || !steps.every((s) => typeof s?.step === 'string' && ESTADOS.includes(s.status))) {
     throw new Error(`each step needs "step" and "status" (${ESTADOS.join(', ')})`);
   }
-  const plano = ctx.turno.plano = comSeus(steps, ctx.sessao?.registro.seus);
+  const plano = ctx.turno.plano = semAtraso(comSeus(steps, ctx.sessao?.registro.seus), ctx.sessao?.equipe?.agentes);
   const voltou = plano.slice(steps.length).map((p) => p.step);
-  return `Plan updated.${soFaltaEste(plano) ? ' Only the step in progress is left: when it is done, write the final answer, which completes it. Do not call update_plan again for that.' : ''}${voltou.length ? ` You left out items the user added; they are back on the list: ${voltou.join('; ')}` : ''}`;
+  const adiantados = plano.filter((p, i) => steps[i] && p.status !== steps[i].status);
+  const prontos = adiantados.filter((p) => p.status === 'completed').map((p) => p.step);
+  if (adiantados.length) ctx.ui?.plano?.(plano);
+  return `Plan updated.${prontos.length ? ` Already marked completed, since their agents finished: ${prontos.join('; ')}.` : ''}${soFaltaEste(plano) ? ' Only the step in progress is left: when it is done, write the final answer, which completes it. Do not call update_plan again for that.' : ''}${voltou.length ? ` You left out items the user added; they are back on the list: ${voltou.join('; ')}` : ''}`;
 }
 
 const diffDe = (a, b) => [[a, '-'], [b, '+']].flatMap(([t, s]) => (t ? t.replace(/\r?\n$/, '').split(/\r?\n/).map((l) => `${s} ${l}`) : [])).join('\n');

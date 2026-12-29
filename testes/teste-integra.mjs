@@ -315,6 +315,39 @@ test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, 
   s.fecha();
 });
 
+test('time: o item de cada agente anda sozinho na lista, sem o líder mandar, e a lista atrasada dele não desmarca', async () => {
+  const vistos = [];
+  const passo = (step, status) => ({ step, status });
+  let solta;
+  const espera = new Promise((ok) => { solta = ok; });
+  const pedidos = api(async (corpo, conversa, vez) => {
+    if (conversa === 'tarefa dois') await espera;
+    if (conversa !== 'faça') return [fala(`${conversa} ok`)];
+    return [[usa('update_plan', { steps: [passo('Motor', 'pending'), passo('Rodas', 'pending'), passo('Juntar', 'pending')] }),
+      usa('spawn_agents', { agents: [agente('um', 'explore', 'tarefa um', { step: 1 }), agente('dois', 'explore', 'tarefa dois', { step: 2 })] }, time())],
+    [usa('wait_agents', {}, time())],
+    [usa('update_plan', { steps: [passo('Motor', 'pending'), passo('Rodas', 'pending'), passo('Juntar', 'in_progress')] })]][vez - 1]
+      ?? (solta(), /dois: finished/.test(JSON.stringify(corpo.input)) ? [fala('ok?')] : [usa('wait_agents', {}, time())]);
+  });
+  const s = new Sessao();
+  await s.turno('faça', opcoes({ time: true, ui: ui({ plano: (p) => vistos.push(p.map((x) => x.status).join()) }) }));
+  assert.deepEqual(vistos.slice(0, 3), ['in_progress,in_progress,pending', 'completed,in_progress,pending', 'completed,in_progress,in_progress']);
+  assert.match(vistos.at(-1), /^completed,completed/);
+  const atrasada = saidas(pedidos.filter((p) => p.conversa === 'faça').at(-1).corpo).filter((t) => t.startsWith('Plan updated.')).at(-1);
+  assert.match(atrasada, /Already marked completed, since their agents finished: Motor\./);
+  assert.deepEqual(s.registro.plano.map((p) => p.status), ['completed', 'completed', 'completed']);
+  s.fecha();
+});
+
+test('lista parada: o modelo fica sabendo como ela está, junto de um resultado, e não a cada passo', async () => {
+  const pedidos = api((_, __, vez) => (vez === 1 ? [usa('update_plan', { steps: [{ step: 'a', status: 'in_progress' }, { step: 'b', status: 'pending' }] })]
+    : vez <= 14 ? [usa('list_dir', { path: '.', depth: vez })] : vez === 15 ? [usa('update_plan', { steps: [{ step: 'a', status: 'completed' }, { step: 'b', status: 'in_progress' }] })] : vez <= 25 ? [usa('list_dir', { path: '.', depth: vez })] : [fala('pronto')]));
+  await new Sessao().turno('x', opcoes());
+  const onde = saidas(pedidos.at(-1).corpo).flatMap((t, i) => (/The user follows the work by the task list/.test(t) ? [i + 1] : []));
+  assert.deepEqual(onde, [7, 13]); // de 6 em 6; e nada quando só falta o que está em andamento, que a resposta final completa
+  assert.match(saidas(pedidos.at(-1).corpo)[6], /last updated 6 steps ago: \[in_progress\] a; \[pending\] b\. If it is behind/);
+});
+
 test('sem permissões: ninguém pergunta, nem para apagar nem o time; modo plano e a pasta pessoal ainda seguram', async () => {
   const apaga = (p) => usa('shell', { command: `Remove-Item -Recurse -Force ${p}` });
   /** Um pedido em que o líder apaga uma pasta e cria um agente que apaga outra. Devolve quem foi perguntado. */

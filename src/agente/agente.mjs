@@ -27,7 +27,7 @@ import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mj
 import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
-import { avisaTarefas, soFaltaEste } from './tarefas.mjs';
+import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
 
 const BASE = Object.keys(FERRAMENTAS);
 const DE_PROGRAMA = BASE.filter((n) => !['run_program', 'update_plan'].includes(n)); // o que um programa pode chamar, além do MCP
@@ -509,7 +509,8 @@ export class Sessao {
     if (textoDe(saida).startsWith('The user denied')) saida = Array.isArray(saida) ? [{ type: 'input_text', text: 'Output:' }, ...saida] : `Output:\n${saida}`;
     const extra = avisos
       + (falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas).replace(/^(?=.)/, '\n\n'))
-      + this.processos.novidades(true).replace(/^(?=.)/, '\n\n[harness] ') + pe;
+      + this.processos.novidades(true).replace(/^(?=.)/, '\n\n[harness] ')
+      + (chamada.name === 'update_plan' ? '' : lembraLista(opcoes.turno, this.equipe?.agentes.filter((x) => x.estado === 'pronto' && !x.item).length)) + pe;
     if (!extra) return saida;
     return Array.isArray(saida) ? [...saida, { type: 'input_text', text: extra }] : saida + extra;
   }
@@ -664,7 +665,11 @@ export class Sessao {
   #equipe() {
     return this.equipe ??= new Equipe({
       maximo: this.opcoes.agentes,
-      aoMudar: () => this.opcoes.ui.time?.(this.equipe),
+      aoMudar: () => {
+        const plano = this.turnoAtual?.plano;
+        if (this.equipe && marcaPeloTime([plano, this.registro.plano], this.equipe.agentes)) this.opcoes.ui.plano?.(plano ?? this.registro.plano);
+        this.opcoes.ui.time?.(this.equipe);
+      },
       roda: (agente, pedido, controle) => this.#rodaAgente(agente, pedido, controle),
     });
   }
@@ -848,6 +853,8 @@ export class Sessao {
         opcoes.ui.uso(r.uso);
         const chamadas = r.itens.filter(ehChamada);
         if (chamadas.length) {
+          turno.passo = passos + 1;
+          if (chamadas.some((c) => c.name === 'update_plan')) turno.listaEm = turno.passo;
           const aMao = vigia.aMao(chamadas);
           if (aMao) {
             opcoes.ui.descarta?.(); // elas apareciam sendo escritas
@@ -855,6 +862,7 @@ export class Sessao {
             this.guarda(...aMao.grupo.map((c, i) => saidaDe(c, i ? 'Not run, like the previous one.' : aMao.texto)));
           }
           await this.#executa(aMao ? chamadas.filter((c) => !aMao.grupo.includes(c)) : chamadas, opcoes);
+          if (turno.listaEm === turno.passo && turno.plano) this.registro.plano = structuredClone(turno.plano); // com o que o time já terminou
           opcoes.sinal.throwIfAborted();
           if (vigia.travado) {
             if (!objetivo || travou) throw new Error('O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.');

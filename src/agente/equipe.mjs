@@ -150,7 +150,7 @@ export class Equipe {
       const secao = (titulo, v) => texto(v) && `## ${titulo}\n${limpa(v).trim()}`;
       const pedido = [limpa(task), secao('Already known', known), secao('Your plan', plano.map((p, i) => `${i + 1}. ${p}`).join('\n')),
         secao('Limits', limits), secao('How to check it', check)].filter(Boolean).join('\n\n');
-      novos.push({ nome: name, papel: role, tarefa: limpa(task), plano, copia: context === 'full', arquivos, modelo: model, esforco: effort ?? undefined,
+      novos.push({ nome: name, papel: role, tarefa: limpa(task), plano, copia: context === 'full', arquivos, modelo: model, esforco: effort ?? undefined, item: item.item,
         estado: 'na fila', fazendo: '', inicio: 0, ms: 0, gasto: 0, resultado: null, erro: null,
         conversa: [{ de: 'líder', texto: pedido, quando: Date.now() }] });
     }
@@ -376,7 +376,8 @@ const LISTA = { type: 'array', items: P };
 export const FERRAMENTAS_LIDER = {
   spawn_agents: {
     executa: ({ agents }, ctx) => {
-      const novos = ctx.equipe.cria(agents.map((x) => x && { ...x, model: undefined })); // o modelo não escolhe o modelo do agente
+      const lista = ctx.turno?.plano ?? [];
+      const novos = ctx.equipe.cria(agents.map((x) => x && { ...x, model: undefined, item: lista[x.step - 1]?.step })); // o modelo não escolhe o modelo do agente
       return `Started: ${novos.map((a) => `${a.nome} (${a.estado === 'na fila' ? 'queued' : 'working'})`).join(', ')}. Use wait_agents to get results.`;
     },
     caminhos: () => [],
@@ -396,7 +397,8 @@ export const FERRAMENTAS_LIDER = {
       files: { ...LISTA, description: 'Paths, folders or globs it may edit; [] for explore' },
       context: { type: 'string', enum: ['brief', 'full'], description: 'brief (default), or full: also copy this conversation, paid again for each agent; only when the task depends on many details that would not fit in "known"' },
       effort: { type: ['string', 'null'], enum: ['low', 'medium', 'high', 'xhigh', null], description: 'null: same as yours' },
-    }, required: ['name', 'role', 'task', 'known', 'plan', 'limits', 'check', 'files', 'context', 'effort'], additionalProperties: false } } },
+      step: { type: ['integer', 'null'], description: 'Number of the task list step this agent does, from 1; null if none. It is marked for the user when the agent starts and finishes' },
+    }, required: ['name', 'role', 'task', 'known', 'plan', 'limits', 'check', 'files', 'context', 'effort', 'step'], additionalProperties: false } } },
     obrigatorios: ['agents'],
   },
   message_agent: {

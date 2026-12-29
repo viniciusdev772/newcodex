@@ -14,6 +14,44 @@ export const seusAbertos = (passos, seus) => seus.filter((s) => !passos.some((p)
 /** Só falta o item em andamento? Com a resposta final dada, ele está feito, e o modelo não precisa de uma chamada só para dizer isso. */
 export const soFaltaEste = (plano) => { const abertos = (plano ?? []).filter((p) => p.status !== 'completed'); return abertos.length === 1 && abertos[0].status === 'in_progress'; };
 
+/**
+ * O item de cada agente anda sozinho: em andamento quando ele começa, feito quando todos os daquele item terminam. Só quando o estado do
+ * agente muda, para não desfazer o que o líder marcar depois. Devolve se mudou algo.
+ */
+export function marcaPeloTime(planos, agentes) {
+  let mudou = false;
+  for (const a of agentes) {
+    const agora = a.estado === 'pronto' ? 'completed' : ['trabalhando', 'perguntou'].includes(a.estado) ? 'in_progress' : null;
+    if (!a.item || !agora || a.marcou === agora) continue;
+    a.marcou = agora;
+    if (agora === 'completed' && agentes.some((o) => o.item === a.item && o.estado !== 'pronto')) continue;
+    for (const p of planos.flatMap((x) => x ?? [])) if (igual(p.step, a.item) && p.status !== agora) { p.status = agora; mudou = true; }
+  }
+  return mudou;
+}
+
+/** O modelo manda a lista de memória: "pendente" no item de um agente que já começou ou terminou é só atraso dele. */
+export const semAtraso = (passos, agentes = []) => passos.map((p) => {
+  const dele = p.status === 'pending' ? agentes.filter((a) => a.item && igual(a.item, p.step) && a.marcou) : [];
+  return dele.length ? { ...p, status: dele.every((a) => a.estado === 'pronto') ? 'completed' : 'in_progress' } : p;
+});
+
+const PARADA = 6; // passos sem atualizar a lista até contar ao modelo como ela está
+/**
+ * O modelo faz o trabalho e esquece a lista, que é por onde a pessoa acompanha: em conversas reais ela ficou até 94 ações parada, ou em
+ * 0/3 com dois agentes já prontos. Diz como ela está junto do resultado de uma ferramenta, ou '' se não é hora.
+ * `turno` guarda { passo, listaEm, lembreiEm, prontos }; `prontos` é quantos agentes do time terminaram.
+ */
+export function lembraLista(turno, prontos = 0) {
+  const { plano, passo = 0, listaEm = 0, lembreiEm = 0 } = turno;
+  const terminou = prontos > (turno.prontos ?? 0);
+  turno.prontos = prontos;
+  if (!plano?.some((p) => p.status !== 'completed') || soFaltaEste(plano) || passo === listaEm) return '';
+  if (!terminou && passo - Math.max(listaEm, lembreiEm) < PARADA) return '';
+  turno.lembreiEm = passo;
+  return `\n\n[harness] ${terminou ? 'An agent finished. ' : ''}The user follows the work by the task list, last updated ${passo - listaEm} steps ago: ${plano.map((p) => `[${p.status}] ${p.step}`).join('; ').slice(0, 1500)}. If it is behind, send update_plan together with your next calls.`;
+}
+
 /** Aplica mudanças da pessoa, [['poe' | 'feito' | 'tira', texto]], e devolve { plano, seus }. */
 export function mudaTarefas({ plano, seus }, mudancas) {
   let passos = plano ?? [];
