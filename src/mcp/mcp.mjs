@@ -20,7 +20,7 @@ const RODADAS = 10; // voltas de `input_required` por pedido
 const PAGINAS = 100;
 const WINDOWS = process.platform === 'win32';
 
-const limpaNome = (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || '_';
+export const limpaNome = (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || '_';
 const texto = (s, max = 2000) => (typeof s === 'string' ? limpa(s).slice(0, max) : '');
 const porTexto = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // localeCompare muda com o idioma da máquina
 

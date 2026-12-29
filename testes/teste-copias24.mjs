@@ -302,6 +302,9 @@ test('/merge: hooks, filtros e drivers da pessoa não rodam, e um arquivo com fi
     assert.deepEqual([x.conflitos.map((c) => c.path), x.filtrados], [['p.lock'], ['g.bin']]);
     assert.match(textos(x), /não roda filtros do Git/);
   }
+  poe({ 'g.bin': 'mudou aqui\n' });
+  const x = await ensaia('outro', [], { fotos: s.fotos, sinal: sinal(), ui: mudo });
+  assert.match(textos(x), /filtro do Git, como o LFS, que o ensaio não roda, e o conflito pode não existir: g\.bin/);
   assert.ok(!fs.existsSync(marcaFora), 'algo da pessoa rodou');
   s.fecha();
 });

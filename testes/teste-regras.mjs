@@ -15,6 +15,7 @@ const { Sessao } = await import('../src/agente/agente.mjs');
 const travas = await import('../src/agente/travas.mjs');
 const { SHELL } = await import('../src/ferramentas/ferramentas.mjs');
 const { programas } = await import('../src/ferramentas/lexico.mjs');
+const { usaPastas } = await import('../src/ferramentas/pastas.mjs');
 const { comandoRegras, ofereceVolta } = await import('../src/tela/regras-tela.mjs');
 assert.ok(PASTA.startsWith(raiz), 'o teste não pode tocar no login real');
 const { ARQUIVO, Travas, guarda, guardadas, valida } = travas;
@@ -86,6 +87,8 @@ test('comando proibido: pelo programa e pelas palavras, não pelo texto', () => 
   assert.equal(pega(['push', '--force'], 'git push origin main --force'), true);
   assert.equal(pega(['push', '--force'], 'git push origin main'), false);
   assert.equal(pega(['push', '-f'], 'git push -uf origin'), true);
+  const rm = (args, comando) => programas(comando, 'bash').some((p) => travas.ehEsteComando({ program: 'rm', args }, p));
+  assert.deepEqual(['rm -rf x', 'rm -fr x', 'rm -r -f x', 'rm -rfv x', 'rm -r x', 'rm x'].map((c) => rm(['-rf'], c)), [true, true, true, true, false, false]);
   assert.equal(pega(['push'], '& "C:\\Program Files\\Git\\git.exe" push', 'powershell'), true);
 });
 
@@ -210,6 +213,30 @@ test('o que mudou entre dois pedidos, com um comando ainda rodando, é dito sem 
   assert.deepEqual([t.mudados.size, t.restaura().feitos, fs.readFileSync('migrations/1.sql', 'utf8')], [0, [], 'a pessoa editou']);
 });
 
+test('o que o agente desfez depois não fica como mudado, nem conta outra vez', async () => {
+  poe('migrations/1.sql', 'um\n');
+  regra('não mexa', { type: 'edit', paths: ['migrations'] });
+  const ui = tela();
+  const { s, ditos } = await roda(ui, [usa('shell', { command: no("const fs = require('fs'); fs.writeFileSync('migrations/1.sql', 'dois'); fs.writeFileSync('migrations/2.sql', 'x');") })], [usa('shell', { command: no("const fs = require('fs'); fs.writeFileSync('migrations/1.sql', 'um\\n'); fs.rmSync('migrations/2.sql');") })]);
+  assert.match(ditos[0], /While this ran/);
+  assert.doesNotMatch(ditos[1], /While this ran/);
+  assert.deepEqual([s.travas.mudados.size, guardadas()[0].held, ui.avisos.filter((x) => x.includes('/rules restore')).length, s.turnos[0].prova.filter((p) => p.tom === 'erro')], [0, 1, 1, []]);
+  s.fecha();
+});
+
+test('com um comando em segundo plano, a dependência que a pessoa permitiu não vira culpa dele', async () => {
+  poe('package.json', '{"dependencies":{"a":"1"}}');
+  regra('pergunte antes de pôr dependência', { type: 'packages' }, { effect: 'ask' });
+  const t = new Travas();
+  t.recarrega();
+  t.soltou();
+  const cerca = t.cerca({ f: { edita: true }, caminhos: ['package.json'], valores: {} }, { name: 'edit_file' }, { ui: tela(), turno: {}, confirma: async () => 'sim' });
+  poe('package.json', '{"dependencies":{"a":"1","b":"2"}}');
+  assert.equal(await cerca.depois(), '');
+  assert.equal(t.fim({}, { ui: tela(), rodando: 1 }), null);
+  assert.equal(t.mudados.size, 0);
+});
+
 test('um comando que só lê ou só regrava igual não vira aviso, e o que a pessoa muda entre um e outro não é culpa dele', async () => {
   poe('migrations/1.sql', 'um\n');
   regra('não mexa', { type: 'edit', paths: ['migrations'] });
@@ -231,6 +258,18 @@ test('não ler: a ferramenta, a cópia, a busca e o comando que cita o arquivo; 
   assert.match(ditos[5], /exit code 0/);
   assert.match(ditos[6], /abacaxi/);
   s.fecha();
+});
+
+test('num terminal aberto em outra pasta, os caminhos do comando contam de lá; e o recurso de um servidor MCP vale pelo nome dele nas ferramentas', () => {
+  poe('segredos/chave.txt'); poe('sub/migrations/a'); poe('migrations/a');
+  regra('não leia', { type: 'read', paths: ['./segredos'] });
+  regra('não mexa', { type: 'edit', paths: ['./migrations'] });
+  regra('sem o servidor', { type: 'tool', names: ['mcp:meu_servidor'] });
+  const t = new Travas();
+  const pega = (comando, valores) => t.antes({ f: {}, comando, caminhos: [], valores }, { name: 'terminal' })?.regra.text;
+  const sub = { action: 'start', cwd: 'sub' };
+  assert.deepEqual([pega('cat ../segredos/chave.txt', sub), pega('echo x > ../migrations/a', sub), pega('echo x > migrations/a', sub), pega('echo x > migrations/a', { action: 'start' })], ['não leia', 'não mexa', undefined, 'não mexa']);
+  assert.equal(t.antes({ f: {}, caminhos: [], valores: { server: 'meu.servidor', uri: 'x' } }, { name: 'read_mcp_resource' })?.regra.text, 'sem o servidor');
 });
 
 test('ferramenta, busca na web e comando proibidos', async () => {
@@ -256,6 +295,36 @@ test('sem dependência nova: o comando que instala, a edição do manifesto e o 
   assert.deepEqual(s.travas.restaura().feitos, ['package.json']);
   assert.deepEqual(JSON.parse(fs.readFileSync('package.json', 'utf8')), { dependencies: { a: '1' }, version: '2' });
   s.fecha();
+});
+
+test('sem dependência nova: instalar o que um manifesto já declara não é novidade, em nenhuma linguagem', () => {
+  poe('requirements.txt', 'Zope.Interface==1\n'); poe('Cargo.toml', '[dependencies]\nserde_json = "1"\n'); poe('go.mod', 'module x\n\nrequire a.com/b v1\n');
+  regra('sem dependências novas', { type: 'packages' });
+  fs.mkdirSync('sub');
+  process.chdir('sub');
+  const t = new Travas();
+  const pega = (comando) => t.antes({ f: {}, comando, caminhos: [], valores: {} }, { name: 'shell' })?.fato;
+  assert.deepEqual(['pip install zope-interface', 'cargo add serde-json', 'go get a.com/b@v2'].map(pega), [undefined, undefined, undefined]);
+  assert.deepEqual(['pip install flask', 'cargo add zope-interface', 'pip install zope-interface flask'].map(pega), ['installing flask', 'installing zope-interface', 'installing flask']);
+});
+
+test('comando que tem de passar: o de uma pasta acrescentada roda nela, e o de todos os projetos uma vez só', async () => {
+  const outra = path.join(raiz, `outra-${n}`);
+  fs.mkdirSync(path.join(outra, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(outra, 'so-la.cjs'), '');
+  poe('so-aqui.cjs', '');
+  regra('testes de lá', { type: 'check', command: 'node so-la.cjs' }, { scope: outra });
+  regra('testes de todos', { type: 'check', command: 'node so-aqui.cjs' }, { scope: 'all' });
+  const pedidos = api([usa('write_file', { path: 'a.txt', content: 'x' })]);
+  const s = new Sessao(); // uma conversa nova começa sem pastas acrescentadas
+  usaPastas([{ pasta: outra, real: outra }]);
+  try {
+    const ui = tela();
+    await s.turno('faça', opcoes(ui));
+    assert.equal(pedidos.length, 2, ui.avisos.join('\n'));
+    assert.equal(ui.avisos.filter((x) => x.startsWith('rodando o que a sua regra pede')).length, 2);
+    assert.deepEqual(s.turnos[0].prova.filter((p) => p.tom === 'erro'), []);
+  } finally { usaPastas([]); s.fecha(); }
 });
 
 test('comando que tem de passar: segura uma vez, só pelo código de saída, e só se algo mudou', async () => {
@@ -385,6 +454,12 @@ test('/rules que não vira trava diz isso e oferece as instruções, sem fingir;
   assert.match(t.ditos.at(-1), /^erro: Não consegui a proposta[\s\S]*\/rules add edit/);
   assert.equal(guardadas().length, 0);
   s.fecha();
+});
+
+test('/rules add com parênteses, espaço e aspas no caminho protege só aquele caminho', () => {
+  const de = (t) => { const { paths, except } = travas.leDigitada(t).locks[0]; return [paths, except]; };
+  assert.deepEqual(de('edit app/(auth)/ !app/(auth)/a.tsx'), [['app/(auth)'], ['app/(auth)/a.tsx']]);
+  assert.deepEqual(de(`read "com espaço/x" !'com espaço/x/y' src\\[id]\\$a.js C#/`), [['com espaço/x', 'src/[id]/$a.js', 'C#'], ['com espaço/x/y']]);
 });
 
 test('/rules add escreve a trava direto, sem modelo; e o que um comando mudou volta por um menu', async () => {

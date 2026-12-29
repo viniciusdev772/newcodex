@@ -196,6 +196,8 @@ export function linhas(x) {
   const aqui = x.solto ? tr`${x.atual} (com o que ainda não tem commit)` : x.atual;
   if (estado === 'conflito') {
     saida.push({ tom: 'erro', texto: [tr`Juntar ${ramo} com ${aqui} dá conflito em ${x.conflitos.length} arquivo(s):`, ...x.conflitos.slice(0, MOSTRA).map((c) => `- ${c.path}${c.tipo && c.tipo !== 'contents' ? ` (${c.tipo})` : ''}`), ...(x.conflitos.length > MOSTRA ? [`  … +${x.conflitos.length - MOSTRA}`] : [])].join('\n') });
+    const duvida = x.conflitos.map((c) => c.path).filter((p) => x.filtrados.includes(p));
+    if (duvida.length) saida.push({ tom: 'aviso', texto: tr`Estes passam por um filtro do Git, como o LFS, que o ensaio não roda, e o conflito pode não existir: ${alguns(duvida)}. Rode git status e ensaie de novo para tirar a dúvida.` });
   } else saida.push({ tom: 'ok', texto: tr`${ramo} se junta com ${aqui} sem conflito de texto.` });
   for (const { comando, estado: e, codigo } of x.conferidos) saida.push({
     tom: { passou: 'ok', soma: 'erro' }[e] ?? 'aviso',

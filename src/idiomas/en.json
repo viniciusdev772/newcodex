@@ -1905,6 +1905,7 @@
  "{0} esconde o próprio código de saída, então não dá para comparar": "{0} hides its own exit code, so there is no way to compare",
  "Nenhum teste rodou. Diga um comando, /merge {0} npm test, ou guarde um com /check add.": "No test ran. Give a command, /merge {0} npm test, or save one with /check add.",
  "As cópias usam as dependências instaladas aqui. Se {0} mudou as dele, a falha pode ser por isso.": "The copies use the dependencies installed here. If {0} changed its own, that may be why it fails.",
+ "Estes passam por um filtro do Git, como o LFS, que o ensaio não roda, e o conflito pode não existir: {0}. Rode git status e ensaie de novo para tirar a dúvida.": "These go through a Git filter, such as LFS, which the rehearsal does not run, so the conflict may not be real: {0}. Run git status and rehearse again to be sure.",
  "O ensaio não roda filtros do Git, como o LFS: na versão de {0}, estes arquivos ficaram como estão guardados, sem o conteúdo de verdade: {1}": "The rehearsal does not run Git filters, such as LFS: in the {0} version, these files stayed as they are stored, without the real content: {1}",
  "Os submódulos não vão nas cópias, e o merge só troca o commit para onde apontam: {0}": "Submodules do not go into the copies, and a merge only changes the commit they point to: {0}",
  "{0} (arquivo novo, +{1})": "{0} (new file, +{1})",
