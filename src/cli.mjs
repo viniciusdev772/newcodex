@@ -4,6 +4,7 @@ import { text as leTudo } from 'node:stream/consumers';
 import { parseArgs, styleText } from 'node:util';
 import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
+import { OPCOES_BENCH, comandoBench } from './agente/bench-cli.mjs';
 import { frase, notavel } from './agente/comentarios.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
@@ -35,6 +36,7 @@ const AJUDA = () => [
   tr`  newcodex resume              continua a última conversa desta pasta`,
   tr`  newcodex setup               abre de novo as boas-vindas: idioma e conta`,
   tr`  newcodex mcp                 servidores MCP: list, add, remove, login, logout, import`,
+  tr`  newcodex bench               compara modelos e esforços no seu projeto; bench --help explica`,
   tr`  newcodex login [--new]       entra com o ChatGPT (--new: outra conta)`,
   tr`  newcodex logout              sai da conta`,
   tr`  newcodex openrouter          gasto da chave; login [--code] conecta (--code: sem navegador aqui), logout sai`,
@@ -61,6 +63,7 @@ const { values: op, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(),
+    ...(cru[0] === 'bench' && OPCOES_BENCH),
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
     // Como eram em português: continuam valendo, para não quebrar o script de ninguém.
     plano: chave(), objetivo: chave('o'), modelo: texto(), esforco: texto(), rapido: chave('r'), pasta: texto(), nova: chave(), codigo: chave(), ajuda: chave(), versao: chave(),
@@ -264,12 +267,12 @@ async function conversa(primeiro, { retomar = false, refazer = false, avisos }) 
 }
 
 async function principal() {
-  if (op.help) return console.log(AJUDA());
+  if (op.help && positionals[0] !== 'bench') return console.log(AJUDA());
   if (op.version) return console.log(VERSAO);
   const [cmd, ...resto] = positionals;
   const avisos = [];
   // Só ao abrir a conversa: um script com `exec` não pode mudar de versão no meio. E antes do chdir, que a versão nova refaz.
-  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'mcp', 'exec'].includes(cmd)) {
+  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'mcp', 'exec', 'bench'].includes(cmd)) {
     const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
   }
@@ -281,6 +284,12 @@ async function principal() {
       : tr`Você saiu neste computador, mas a OpenAI não confirmou a revogação. Desconecte o app nas configurações do ChatGPT.`);
   }
   if (cmd === 'openrouter') return comandoOpenRouter(resto[0]);
+  if (cmd === 'bench') {
+    return comandoBench(resto, op, { prepara: () => {
+      if (!conta().refresh_token && !openrouter.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT) ou "newcodex openrouter login".`);
+      return escolheModelo(ui.aviso);
+    } });
+  }
   if (cmd === 'mcp') {
     return comandoMcp(cru.slice(1), {
       le: () => leJson(CONFIG).mcp, grava: (mcp) => gravaJson(CONFIG, { ...leJson(CONFIG), mcp }), autoriza: autorizador({ avisa: console.log }), escreve: console.log,

@@ -7,14 +7,16 @@ import { Sessao } from '../agente/agente.mjs';
 import { textoDe, transcreve } from '../agente/compacta.mjs';
 import { JUIZ, juizDe } from '../agente/decide.mjs';
 import { comecou, leve } from '../agente/escolha.mjs';
+import { leModelos } from '../agente/bench.mjs';
+import * as melhor from '../agente/melhor.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { listaDe, notavel } from '../agente/comentarios.mjs';
-import { escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
+import { Conta, escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
 import { pecas } from '../agente/pecas.mjs';
 import { ENXUGAR, INICIAR, REVISAR } from '../agente/prompts.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
-import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, limpa, listaArquivos, resume, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { Tela as Janela } from '../ferramentas/janela.mjs';
@@ -781,6 +783,108 @@ export class Tui {
     }).finally(() => { this.fase = tr`Pensando`; });
   }
 
+  // ---------- /best ----------
+
+  /** Pergunta sem resposta livre: o que você escrever vai como o próximo pedido. */
+  #escolha(sinal, titulo, itens, i = 0) {
+    return this.#espera(sinal, {
+      titulo, itens, i, cor: COR.acento, rodape: tr`Enter ou número escolhe · Esc interrompe`, dica: tr`Escolha acima; o que você escrever vai como o próximo pedido`,
+      responde: (t) => { this.fila.push(t); this.editor.define(''); this.pede(); },
+    });
+  }
+
+  /** O comando que decide quais tentativas deram certo. Perguntado uma vez: vale até fechar o programa. */
+  async #conferenciaDoBest(sinal) {
+    if (this.conferenciaDoBest !== undefined) return this.conferenciaDoBest;
+    let teste;
+    try { teste = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts?.test; } catch { /* sem package.json legível */ }
+    return this.conferenciaDoBest = await this.#espera(sinal, {
+      titulo: tr`Que comando mostra que o pedido deu certo?`, cor: COR.acento, rodape: tr`Enter escolhe · ou escreva o comando · Esc interrompe`, dica: tr`Escreva o comando, como npm test`,
+      itens: [...(teste ? [{ rotulo: 'npm test', detalhe: tr`o do package.json`, valor: 'npm test' }] : []), { rotulo: tr`Nenhum`, detalhe: tr`eu escolho olhando o diff de cada uma`, valor: '' }],
+    });
+  }
+
+  /** /best N: tentativas independentes do mesmo pedido, em cópias; só a escolhida entra no projeto. */
+  async melhor(arg) {
+    const { n, models, check, pedido: texto } = melhor.lePedido(arg);
+    if (this.planejando) return this.poe('aviso', tr`No modo plano nada muda: saia dele (Shift+Tab) para usar /best.`);
+    const candidatos = melhor.candidatosDe(n, models && leModelos(models, this.lista), { modelo: this.modelo, esforco: this.esforco });
+    const pedido = this.comColados(texto);
+    const { sessao } = this;
+    await this.trabalha(async (sinal) => {
+      if (check !== undefined) this.conferenciaDoBest = check; // --check "" volta a não ter
+      const comando = await this.#conferenciaDoBest(sinal);
+      const { orcamento } = this;
+      if (!(await this.#escolha(sinal, tr`${n} tentativas gastam cerca de ${n} vezes o que um pedido gasta. Começar?`, [
+        { rotulo: tr`Começar`, detalhe: [...new Set(candidatos.map(melhor.nomeDe)), comando || tr`sem conferência`, orcamento && tr`${mostraOrcamento(orcamento)} ao todo`].filter(Boolean).join(' · '), valor: true },
+        { rotulo: tr`Desistir`, valor: false },
+      ]))) return;
+      this.poePedido(pedido);
+      const conta = new Conta(sessao.gasto, () => orcamento);
+      const antes = await sessao.fotos.tira();
+      const blocos = candidatos.map((c, i) => this.novaAcao(tr`Tentativa ${i + 1} · ${melhor.nomeDe(c)}`, { name: 'best', call_id: `best-${this.blocos.length}-${i}` }));
+      const contado = candidatos.map(() => ({}));
+      const { tentativas, fecha } = await melhor.corre({
+        candidatos, pedido, comando, antes, orcamento, sinal, fotos: sessao.fotos, rapido: this.rapido, desativadas: this.desativadas, agentes: this.agentes,
+        fundoPara: sessao.registro.pedidos.length ? (id) => sessao.fundoPara(id, '') : undefined,
+        avisa: (i, m) => {
+          const gasto = m.gasto ?? m.fim?.gasto;
+          for (const [k, v] of Object.entries(gasto ?? {})) { sessao.gasto[k] += v - (contado[i][k] ?? 0); contado[i][k] = v; } // chega o total dela, e não a diferença
+          if (m.fazendo) this.muda(blocos[i], { andamento: limpa(m.fazendo).replace(/\s+/g, ' ') });
+        },
+      });
+      try {
+        for (const t of tentativas) this.fecha(blocos[t.i], `${melhor.situacao(t)}\n\n${t.texto || t.erro || ''}`, melhor.serve(t) && (!comando || melhor.passou(t)) ? 'ok' : 'erro');
+        const t = await this.#escolheTentativa(sinal, tentativas, { comando, pedido: pedidoDe(pedido) });
+        if (!t) return void this.poe('info', tr`Nada foi aplicado: o projeto está como estava.`);
+        conta.fecha();
+        const { avisos, outros } = await sessao.adota({ pedido, nota: melhor.notaDa(t, tentativas, comando), resposta: t.texto, antes, mudancas: t.arquivos, pasta: t.copia.pasta, conta, modelo: this.modelo, mcp: this.mcp });
+        for (const a of avisos) this.poe('aviso', a);
+        if (t.texto) this.poe('texto', t.texto);
+        this.poe('info', tr`A tentativa ${t.i + 1} está no projeto. /undo volta atrás.`);
+        if (outros.length) this.poe('aviso', tr`Estes outros arquivos mudaram no projeto enquanto isso, e a conferência rodou sem eles: ${outros.slice(0, 10).join(', ')}`);
+        await this.poeResumo(Date.now() - this.inicio);
+        this.atualizaEdicoes();
+        this.listaArquivos();
+      } finally { for (const raiz of fecha()) this.poe('aviso', tr`não consegui apagar a cópia temporária em ${raiz}`); }
+    });
+  }
+
+  /** Devolve a tentativa que você quer, ou null. Com uma só aprovada e sem perguntas ligado, é ela. */
+  async #escolheTentativa(sinal, tentativas, { comando, pedido }) {
+    this.poe('info', tentativas.map((t) => `${t.i + 1}. ${t.nome}: ${melhor.situacao(t)}`).join('\n'));
+    const servem = tentativas.filter(melhor.serve);
+    if (!servem.length) { this.poe('aviso', tr`Nenhuma tentativa terminou com alguma mudança.`); return null; }
+    const passaram = servem.filter(melhor.passou);
+    if (passaram.length === 1 && (this.auto || this.bypass) && !this.assentando) return passaram[0];
+    const lista = passaram.length ? [...passaram, ...servem.filter((t) => !passaram.includes(t))] : servem;
+    let indicada = passaram[0] ?? (comando ? null : servem[0]); // se nenhuma passou, o Enter distraído não aplica nada
+    for (let julgou = false; ;) {
+      const itens = [
+        ...lista.map((t) => ({ rotulo: tr`Aplicar a ${t.i + 1}`, detalhe: `${t.nome} · ${melhor.situacao(t)}`, valor: { t } })),
+        ...lista.map((t) => ({ rotulo: tr`Ver o diff da ${t.i + 1}`, detalhe: encurta(limpa(t.texto).replace(/\s+/g, ' '), 100), valor: { ve: t } })),
+        ...(lista.length > 1 && !julgou ? [{ rotulo: tr`Pedir a um modelo que compare`, detalhe: tr`${this.modelo.slug} lê os diffs, em uma chamada`, valor: { julga: true } }] : []),
+        { rotulo: tr`Descartar todas`, valor: {} },
+      ];
+      const r = await this.#escolha(sinal, comando && !passaram.length ? tr`Nenhuma passou na conferência. O que fazer?` : tr`Qual tentativa vai para o projeto?`, itens, indicada ? lista.indexOf(indicada) : itens.length - 1);
+      if (r.t) return r.t;
+      if (!r.ve && !r.julga) return null;
+      if (r.ve) {
+        const b = this.novaAcao(tr`Diff da tentativa ${r.ve.i + 1}`, { name: 'best', call_id: `best-diff-${this.blocos.length}` }, { aberto: true });
+        this.fecha(b, resume(await r.ve.diff(), 200_000), 'ok');
+        continue;
+      }
+      julgou = true;
+      const entre = passaram.length > 1 ? passaram : lista;
+      this.fase = tr`Comparando as tentativas`;
+      let v = null;
+      try { v = melhor.leJuizo(await this.sessao.compara(this.modelo, melhor.JULGAR, await melhor.material(pedido, entre, comando), sinal), entre); } catch (e) { sinal.throwIfAborted(); this.poe('aviso', tr`a comparação falhou: ${e.message}`); continue; }
+      if (!v) { this.poe('aviso', tr`O modelo não escolheu nenhuma. Decida pelos diffs.`); continue; }
+      indicada = entre.find((t) => t.i === v.i);
+      this.poe('info', tr`O ${this.modelo.slug} ficaria com a ${v.i + 1}.\n${v.porque}`);
+    }
+  }
+
   /** Fim do modo plano: implementar aqui, com um time, ou ajustar. */
   async perguntaPlano(sinal, plano) {
     this.vendo = null;
@@ -1187,6 +1291,7 @@ export class Tui {
         if (!this.conversas.size) return this.poe('info', tr`Nenhum agente nesta conversa. Escreva /team e o trabalho a dividir.`);
         return escolhe(tr`Time`, [...this.conversas.values()].map((c) => ({ rotulo: c.agente.nome, detalhe: `${nomeDoEstado(c.agente.estado)} · ${encurta(limpa(c.agente.tarefa).replace(/\s+/g, ' '), 80)}`, valor: c })), 0, (c) => this.abreAgente(c));
       }
+      case '/best': return parado() && this.melhor(arg);
       case '/skills': {
         const skills = this.extras.skills ?? [];
         const [, acao, qual] = arg.match(/^(on|off)\s+\$?(\S+)$/) ?? [];
@@ -1529,7 +1634,7 @@ export class Tui {
       const comBarra = texto.replace(/^\/\w+/, (n) => canonico(n));
       if (this.vendo && texto && !texto.startsWith('/')) return this.falaComAgente(texto);
       if (texto && !(this.naAba && /^(\/(todo|panel)\b|!)/.test(comBarra))) this.aba = 'conversa'; // a resposta aparece lá
-      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(goal|team|plan|todo)\s/.test(comBarra))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
+      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(goal|team|plan|todo|best)\s/.test(comBarra))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
       if (/^!\s*\S/.test(texto)) return this.roda(this.expande(texto.slice(1).trim()));
       return texto ? this.envia(texto) : undefined;
     }

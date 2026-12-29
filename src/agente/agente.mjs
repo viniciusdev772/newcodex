@@ -4,6 +4,7 @@ import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FERRAMENTAS_ANTES } from '../ferramentas/antes.mjs';
+import { barraCopia } from '../ferramentas/copias.mjs';
 import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
@@ -87,10 +88,10 @@ const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (deLa(model
 export class Sessao {
   /**
    * `extras` traz { skills, memoria }, quando houver. `pai` e `agente` existem na conversa de um subagente: ela divide
-   * com a do líder as fotos, o consumo e as permissões já dadas.
+   * com a do líder as fotos, o consumo e as permissões já dadas. `isolada` vem de uma cópia do projeto (copias.mjs): nada fora dela pode ser usado.
    */
-  constructor({ id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, historico = [], registro, extras = {}, pai, agente } = {}) {
-    Object.assign(this, { extras, pai, agente });
+  constructor({ id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, historico = [], registro, extras = {}, pai, agente, isolada = pai?.isolada } = {}) {
+    Object.assign(this, { extras, pai, agente, isolada });
     // O líder pode aprender a primeira skill no meio da conversa, e as ferramentas dela não mudam depois.
     const deSkills = extras.skills?.length || (!agente && extras.aprendidas) ? Object.keys(FERRAMENTAS_SKILLS) : [];
     // Das memórias, o subagente só lê: quem grava e apaga é o líder, que ouviu você.
@@ -444,7 +445,7 @@ export class Sessao {
     if (mcp?.tem(chamada.namespace)) {
       const args = JSON.parse(bruto || '{}');
       const nome = `${chamada.namespace.slice(4)}.${chamada.name}`;
-      return { bruto, args, caminhos: [], perigo: false, livre: false, muda: !mcp.le?.(chamada.namespace, chamada.name), chave: nome, f: {
+      return { bruto, args, caminhos: [], fora: [], perigo: false, livre: false, muda: !mcp.le?.(chamada.namespace, chamada.name), chave: nome, f: {
         mostra: () => `mcp ${nome}\n${JSON.stringify(args, null, 2)}`,
         executa: async (a, { sinal, ui, inteiro, opcoes }) => {
           // Pode estar mudando algo: o fim do programa não a corta no meio, só o Esc.
@@ -460,17 +461,19 @@ export class Sessao {
     const caminhos = f.caminhos(args);
     // O que é do NewCodex pode ser lido fora do projeto: saídas longas, a transcrição desta conversa e as skills.
     const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || (this.extras.skills ?? []).some((s) => dentro(p, s.pasta));
-    const fora = caminhos.some((p) => !dentro(p) && !(f.le && nosso(path.resolve(p))));
+    const longe = caminhos.filter((p) => !dentro(p) && !(f.le && nosso(path.resolve(p))));
+    const fora = longe.length > 0;
     // Perigo pergunta sempre, mesmo no modo automático e mesmo depois de um "sempre".
     // A nossa pasta também, mesmo com o projeto sendo a pasta pessoal: é nela que ficam os hooks, que rodam sozinhos.
     const perigo = Boolean(f.perigo?.(args) || (f.edita && (fora || caminhos.some((p) => dentro(path.resolve(p), PASTA)))));
     const soOlha = Boolean(f.interna || f.olha?.(args));
     const muda = NO_SHELL.includes(chamada.name) ? !soLe(args.command) : !(f.le || soOlha);
-    return { f, bruto, args, caminhos, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: NO_SHELL.includes(chamada.name) ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
+    return { f, bruto, args, caminhos, fora: longe, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: NO_SHELL.includes(chamada.name) ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
   }
 
   /** O que esta conversa não pode fazer, com ou sem aprovação. */
   #barra(a, nome, planejando) {
+    if (this.isolada) barraCopia(a, this.isolada);
     if (this.agente?.papel === 'explore' && a.muda) throw new Error('you are an explore agent: read only. Report what should change instead.');
     if (this.agente && a.f.edita) {
       const alheio = a.caminhos.find((c) => !podeEditar(this.agente, c, process.cwd()));
@@ -745,6 +748,22 @@ export class Sessao {
     });
   }
 
+  /** O que outra conversa precisa saber desta. A transcrição leva o id dela no nome: ela lê sem pedir aprovação. O que já foi compactado vai junto. */
+  fundoPara(id, colegas) {
+    const transcricao = path.join(SESSOES, `${id}.antes-lider.md`);
+    const antes = Array.from({ length: this.registro.vezes }, (_, k) => path.join(SESSOES, `${this.id}.antes-${k + 1}.md`)).filter((f) => fs.existsSync(f));
+    fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(transcricao, [...antes.map((f) => fs.readFileSync(f, 'utf8')), transcreve(this.historico)].join('\n\n'), { mode: 0o600 });
+    return this.registro.paraAgente({ colegas, transcricao });
+  }
+
+  /** Apaga do disco esta conversa e o que ela deixou: a de uma tentativa numa cópia não é para ser retomada. */
+  apaga() {
+    this.fecha();
+    if (!fs.existsSync(SESSOES)) return;
+    for (const f of fs.readdirSync(SESSOES)) if (f.startsWith(`${this.id}.`)) fs.rmSync(path.join(SESSOES, f), { force: true });
+  }
+
   /** Um pedido do líder a um agente. A conversa dele continua de onde parou na vez anterior. */
   async #rodaAgente(agente, pedido, { sinal, recados, avisa }) {
     const { ui, esforco } = this.opcoes;
@@ -755,12 +774,7 @@ export class Sessao {
       const extras = { ...this.extras, skills: this.extras.skills?.filter((s) => s.modelo) };
       filha = new Sessao({ id: `${this.id}.agente-${this.filhas.size + 1}`, pai: this, agente, extras, historico: agente.copia ? copiaDe(this.historico) : [] });
       this.filhas.set(agente.nome, filha);
-      // O nome começa com o id do agente: ele lê sem pedir aprovação. O que o líder já compactou vai junto.
-      const transcricao = path.join(SESSOES, `${filha.id}.antes-lider.md`);
-      const antes = Array.from({ length: this.registro.vezes }, (_, k) => path.join(SESSOES, `${this.id}.antes-${k + 1}.md`)).filter((f) => fs.existsSync(f));
-      fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(transcricao, [...antes.map((f) => fs.readFileSync(f, 'utf8')), transcreve(this.historico)].join('\n\n'), { mode: 0o600 });
-      filha.fundo = this.registro.paraAgente({ colegas: this.equipe.resumo(agente), transcricao });
+      filha.fundo = this.fundoPara(filha.id, this.equipe.resumo(agente));
       if (agente.arquivos.length) pedido += `\n\nYour files, which you may create if they do not exist yet, with their folders: ${agente.arquivos.join(', ')}`;
     }
     const dele = ui.agente?.(agente, pedido) ?? { mensagem() {}, texto() {}, raciocinio() {}, aviso() {}, ferramenta() {}, resultado() {}, uso() {}, aprova: ui.aprova };
@@ -843,6 +857,9 @@ export class Sessao {
     }
     ui.escolheu?.(opcoes.normal);
   }
+
+  /** Outra leitura, fora da conversa, compara o que `material` traz (/best). Conexão própria, como a das sugestões. */
+  compara(modelo, instrucoes, material, sinal) { return this.#aParte(modelo, instrucoes, material, sinal, 'medium'); }
 
   /** O que você provavelmente vai pedir agora. Nunca lança: sem sugestão, a caixa só fica vazia. */
   async sugere(modelo, { sinal, planejando } = {}) {
@@ -1044,12 +1061,12 @@ export class Sessao {
           opcoes.sinal.throwIfAborted();
           if (this.hooks?.parou) throw new Error(tr`Um hook seu encerrou o pedido: ${this.hooks.parou}`);
           if (vigia.travado) {
-            if (!objetivo || travou) throw new Error(tr`O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.`);
+            if (!objetivo || travou) throw Object.assign(new Error(tr`O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.`), { doAgente: true });
             travou = true; // no objetivo, uma chance de largar o item que emperrou e seguir com os outros
             vigia.destrava();
             this.guarda(aviso('You repeated the same action 8 times with the same result. Stop doing it. Record this item as blocked, with why, and go on with the next one. If it happens again the run ends.'));
           }
-          if (vencido && passos - vencido > 15) throw new Error(porque === 'orcamento' ? tr`O limite de gasto acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.` : tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`);
+          if (vencido && passos - vencido > 15) throw Object.assign(new Error(porque === 'orcamento' ? tr`O limite de gasto acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.` : tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`), { doAgente: true });
           const volta = lembrete(++passos, { tarefa: objetivo?.texto ?? turno.pedido, plano: turno.plano, notas: this.registro.notas, ms: Date.now() - inicio });
           if (volta) this.guarda(aviso(volta));
         }
@@ -1130,6 +1147,42 @@ export class Sessao {
   /** Os comentários que um pedido acrescentou (o último que mudou arquivos, se não disser qual). null: não há pedido assim, ou não deu para medir. */
   async comentarios(turno = this.turnos.findLast((t) => t.antes && t.depois && t.antes !== t.depois)) {
     return turno?.antes && turno.depois ? mede(this.fotos, turno.antes, turno.depois).catch(() => null) : null;
+  }
+
+  /**
+   * Traz para o projeto o que uma tentativa fez numa cópia (/best), como se fosse um pedido: tem foto, resumo e /undo. `antes` é a foto de onde
+   * as cópias saíram; se um arquivo que ela mudou também mudou aqui desde então, nada é tocado. `mudancas` é [{ tipo, path }], com caminho a partir do topo.
+   * A conversa ganha o pedido, um fato nosso e a resposta da tentativa, com o peso de resposta e não de instrução. Devolve os outros arquivos que mudaram aqui.
+   */
+  async adota({ pedido, nota, resposta, antes, mudancas, pasta, conta, modelo, mcp }) {
+    const agora = await this.fotos.tira();
+    const seus = new Set((await this.fotos.mudancas(antes, agora)).map((m) => m.path));
+    const topo = this.fotos.git.cwd;
+    const st = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+    // Um arquivo ignorado pelo Git não está na foto: por isso o disco também é olhado.
+    const choca = mudancas.filter((m) => seus.has(m.path) || (m.tipo === 'A' && st(path.join(topo, m.path)))).map((m) => m.path);
+    if (choca.length) throw new Error(tr`Nada foi aplicado: estes arquivos mudaram no projeto enquanto as tentativas trabalhavam: ${choca.join(', ')}`);
+    const estranho = mudancas.find((m) => !dentro(path.join(topo, m.path), topo) || (m.tipo !== 'D' && !st(path.join(pasta, m.path))?.isFile()));
+    if (estranho) throw new Error(tr`Nada foi aplicado: ${estranho.path} não é um arquivo comum do projeto`);
+    const alvos = mudancas.map((m) => path.join(topo, m.path));
+    const avisos = avisosDe(alvos);
+    const turno = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null, antes: agora, conta };
+    try {
+      for (const m of mudancas) if (m.tipo === 'D') fs.rmSync(path.join(topo, m.path), { force: true });
+      for (const m of mudancas) if (m.tipo !== 'D') { fs.mkdirSync(path.dirname(path.join(topo, m.path)), { recursive: true }); fs.copyFileSync(path.join(pasta, m.path), path.join(topo, m.path)); }
+      turno.depois = await this.fotos.tira();
+    } catch (e) { // pela metade seria pior que nada
+      await this.fotos.desfaz(agora, await this.fotos.tira());
+      throw e;
+    }
+    this.base ??= agora;
+    editou(alvos);
+    this.opcoes = { ...this.opcoes, mcp: await mcp };
+    this.prepara(modelo);
+    this.guarda({ type: 'message', role: 'user', content: pedido }, aviso(nota), ...(resposta ? [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: resposta }] }] : []));
+    this.registro.tarefa = this.registro.pedidos.length - 1;
+    this.turnos.push(turno);
+    return { avisos, outros: [...seus] };
   }
 
   /** Volta arquivos e conversa para antes do último pedido. Devolve null se não há o que desfazer. */

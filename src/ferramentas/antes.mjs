@@ -5,19 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tr } from '../idioma.mjs';
 import { PASTA } from '../provedores/auth.mjs';
+import { apagaCopia, ligaDependencias } from './copias.mjs';
 import { dentro, perigoso, shell } from './ferramentas.mjs';
 
-const COPIAS = path.join(PASTA, 'antes');
-/** Dependências: caras de instalar, e ninguém as gera a partir do código. O que um build escreve não entra: a versão antiga escreveria por cima da sua. */
-const DEPENDENCIAS = /(^|\/)(node_modules|\.venv|venv|vendor|bower_components|Pods)\/$/;
+export { apagaCopia };
 
-/** Apaga a cópia. As ligações saem antes, uma a uma: seguir uma delas apagaria as dependências de verdade. */
-export function apagaCopia(pasta, ligacoes) {
-  for (const l of ligacoes) { try { fs.unlinkSync(l); } catch { try { fs.rmdirSync(l); } catch { /* confere abaixo */ } } }
-  if (ligacoes.some((l) => fs.lstatSync(l, { throwIfNoEntry: false }))) return false;
-  fs.rmSync(pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  return true;
-}
+const COPIAS = path.join(PASTA, 'antes');
 
 async function executa({ command, with: com = [], timeout_s }, { sessao, turno, sinal, ui, chamada, inteiro }) {
   const dono = sessao.pai ?? sessao;
@@ -33,22 +26,14 @@ async function executa({ command, with: com = [], timeout_s }, { sessao, turno, 
   try {
     fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
     await fotos.copia(antes, pasta);
-    for (const f of await fotos.ignorados()) {
-      const [de, para] = [path.join(topo, f), path.join(pasta, f)];
-      if (DEPENDENCIAS.test(f)) {
-        fs.mkdirSync(path.dirname(para), { recursive: true });
-        const l = para.replace(/[\\/]$/, '');
-        fs.symlinkSync(de.replace(/[\\/]$/, ''), l, 'junction'); // junção: no Windows não pede administrador
-        ligacoes.push(l);
-      } else if (/(^|\/)\.env[^/]*$/.test(f)) { fs.mkdirSync(path.dirname(para), { recursive: true }); fs.copyFileSync(de, para); }
-    }
+    ligaDependencias({ topo, pasta, ignorados: await fotos.ignorados(), ligacoes });
     for (const c of com) {
       const para = path.join(pasta, path.relative(topo, path.resolve(c)));
       fs.mkdirSync(path.dirname(para), { recursive: true });
       fs.copyFileSync(c, para);
     }
     const saida = await shell({ command, timeout_s }, { sinal, ui, chamada, inteiro, pasta: path.join(pasta, path.relative(topo, process.cwd())) });
-    return `[This ran on a temporary copy of the code as it was before the current request${com.length ? `, with your current ${com.join(', ')}` : ''}.${ligacoes.length ? ' Installed dependencies are shared with the project; a workspace package linked inside them is the current one.' : ''} Build output and other ignored files are not in it. Compare which checks fail, not only the exit code.]\n${saida}`;
+    return `[This ran on a temporary copy of the code as it was before the current request${com.length ? `, with your current ${com.join(', ')}` : ''}.${ligacoes.length ? ' Installed dependencies are shared with the project; a workspace package of this repository is the old one, like the rest of the copy.' : ''} Build output and other ignored files are not in it. Compare which checks fail, not only the exit code.]\n${saida}`;
   } finally {
     try { sobrou = !apagaCopia(pasta, ligacoes); } catch { sobrou = true; }
     if (sobrou) ui?.aviso?.(tr`não consegui apagar a cópia temporária em ${pasta}`);

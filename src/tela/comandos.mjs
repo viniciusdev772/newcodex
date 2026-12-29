@@ -15,6 +15,7 @@ export const COMANDOS = porIdioma(() => [
   ['/dual', tr`um modelo e esforço para planejar, outro para implementar: /dual high low`],
   ['/goal', tr`trabalha até cumprir, com você longe: /goal 3h migrar os testes; "continuar" retoma`],
   ['/team', tr`divide um trabalho grande entre subagentes; sem pedido, mostra o time`],
+  ['/best', tr`o mesmo pedido em 2 a 4 tentativas separadas, para ficar com a melhor: /best 3 corrigir o login`],
   ['/skills', tr`lista as skills; use com /nome ou $nome`],
   ['/mcp', tr`servidores MCP: aprovar, entrar, religar, importar`],
   ['/hooks', tr`seus comandos em pontos fixos do trabalho: ver, aprovar, desligar, testar e as últimas execuções`],
