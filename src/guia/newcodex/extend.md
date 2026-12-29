@@ -18,7 +18,20 @@ Steps, exact commands, how to check the result.
 
 The description decides whether it gets opened: say what it does and when to use it. Put long material in other files of the folder and name them in the text. `$ARGUMENTS`, `$0`, `$1` receive what comes after the name. `disable-model-invocation: true` leaves it only for the user. New skills count from the next start.
 
-Which one to use: a fact or a preference is memory, a rule that always holds is `AGENTS.md`, a procedure is a skill, and what must happen every time without depending on you is a hook.
+Which one to use: a fact or a preference is memory, a rule that always holds is `AGENTS.md`, a procedure is a skill, and what must never happen is a `/rules` lock, and what must happen every time without depending on you is a hook.
+
+## Rules that are locks
+
+`/rules don't touch migrations/`: one call to a light model proposes the lock, the user sees what it catches and what it does not, and turns it on for this project or all. From then on it holds you, your agents, programs, `/best` attempts and `exec`, even in `/bypass`. A rule about taste cannot be a lock; it goes to `AGENTS.md`. The user can also type it, with `--ask` (ask instead of blocking) and `--all` (every project) after `add`:
+
+- `/rules add edit migrations/ !migrations/README.md`: no editing, creating, moving or deleting there. Paths work like `.gitignore`.
+- `/rules add read .env.production`: no reading, searching or naming it in a command.
+- `/rules add tool web_search mcp:github`: a tool or an MCP server is never used.
+- `/rules add command git push`: never run, also inside `bash -c` or after `&&`. What a script runs by itself is not seen.
+- `/rules add check npm test`: must exit with 0 before a request that changed files ends. It holds you once.
+- `/rules add packages`: no new dependencies.
+
+What a command changes in protected files is only known after it runs: the disk is measured, the user is told, and `/rules restore` brings the files back. If a rule stops you, say so; do not look for another route. Only the user changes `~/.newcodex/regras.json`.
 
 ## Hooks
 

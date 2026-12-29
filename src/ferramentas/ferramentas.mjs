@@ -269,13 +269,17 @@ async function achaArquivos({ glob }, { sinal, inteiro } = {}) {
 }
 
 // ponytail: varre arquivo por arquivo em JS; troque por ripgrep se ficar lento em projeto gigante.
-async function busca({ pattern, path: onde, glob, context, ignore_case }, { sinal, inteiro } = {}) {
+async function busca({ pattern, path: onde, glob, context, ignore_case }, { sinal, inteiro, sessao } = {}) {
   const maximo = inteiro ? MUITOS : 200;
   const umArquivo = Boolean(onde) && fs.statSync(onde).isFile();
-  const arquivos = umArquivo ? [onde] : (await listaArquivos(sinal)).filter((a) => !onde || dentro(path.resolve(a), path.resolve(onde)));
+  let arquivos = umArquivo ? [onde] : (await listaArquivos(sinal)).filter((a) => !onde || dentro(path.resolve(a), path.resolve(onde)));
+  const naoLe = umArquivo ? null : sessao?.travas?.naoLe; // uma regra da pessoa (/rules) proíbe ler estes
+  const todos = arquivos.length;
+  if (naoLe) arquivos = arquivos.filter((a) => !naoLe(a));
+  const nota = arquivos.length < todos ? `\n[${todos - arquivos.length} files not searched: a rule the user set does not allow reading them]` : '';
   cofre.perto(arquivos.filter(ehEnv)); // um .env fundo demais para já ser conhecido
   const { texto, parou } = await procura({ arquivos, glob, pattern, context, ignore_case, maximo, inteiro, umArquivo, prefixos: prefixos(), segredos: cofre.paraBusca }, { sinal });
-  return resume(parou ? `${texto}\n[stopped at ${maximo} matches; narrow the search]` : texto, visivel(inteiro)) || (inteiro ? '' : 'No matches.');
+  return (resume(parou ? `${texto}\n[stopped at ${maximo} matches; narrow the search]` : texto, visivel(inteiro)) || (inteiro ? '' : 'No matches.')) + (inteiro ? '' : nota);
 }
 
 export function edita({ path: p, old_text, new_text, replace_all = false }, ctx) {

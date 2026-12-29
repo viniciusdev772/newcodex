@@ -11,6 +11,7 @@ import { FERRAMENTAS_CODIGO } from '../ferramentas/codigo.mjs';
 import { AVISO, SEGREDOS, cofre, ehEnv } from '../ferramentas/cofre.mjs';
 import { ensaia, ensaiavel, relatorio } from '../ferramentas/ensaio.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
+import { Escondidos } from '../ferramentas/escondido.mjs';
 import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos, oca, olha } from '../ferramentas/fotos.mjs';
 import { TITULO as PASTAS, confereSalvas, contem, examina, pastas as asPastas, relato, usaPastas } from '../ferramentas/pastas.mjs';
@@ -51,8 +52,9 @@ import { carimba, lugares } from './horas.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
 import { GUIAR, Revisao, avisaRecusas, leGuia, materialDoGuia } from './revisao.mjs';
 import { COBRAR, FERRAMENTAS_REVISOR, cabe, junta, mudancaDe, pedidoDeConferir, pedidoDoRevisor } from './revisores.mjs';
-import { automatica, fatos, linhas as linhasDaConferencia, passou } from './regressao.mjs';
+import { automatica, fatos, linhas as linhasDaConferencia, mede as medeComando, passou } from './regressao.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
+import { ORIGINAIS, PROPOR, TITULO as REGRAS, Travas, leProposta, materialDaRegra } from './travas.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
 import { IDIOMAS, idioma, local, tr } from '../idioma.mjs';
 
@@ -85,7 +87,7 @@ const FOTOS = path.join(PASTA, 'fotos');
 /** Apaga fotos e saídas nossas com mais de 7 dias (sobras de execuções que não terminaram direito). */
 export function limpaVelhos() {
   varreAntigas();
-  for (const pasta of [FOTOS, SAIDAS, ABERTOS]) {
+  for (const pasta of [FOTOS, SAIDAS, ABERTOS, ORIGINAIS]) {
     if (!fs.existsSync(pasta)) continue;
     for (const f of fs.readdirSync(pasta)) {
       const alvo = path.join(pasta, f);
@@ -99,6 +101,15 @@ export function limpaVelhos() {
 const ehChamada = (i) => i.type === 'function_call' || i.type === 'custom_tool_call';
 const saidaDe = (c, output) => ({ type: `${c.type}_output`, call_id: c.call_id, output });
 const aviso = (content) => ({ type: 'message', role: 'developer', content });
+const linhaCurta = (t) => t.split('\n')[0].slice(0, 120);
+/** A saída de um comando vai em arquivo, para o modelo a ler como resultado de ferramenta, e não com peso de instrução. */
+function guardaSaida(saida) {
+  fs.mkdirSync(SAIDAS, { recursive: true, mode: 0o700 });
+  const arq = path.join(SAIDAS, `rule-${Date.now()}-${randomUUID().slice(0, 4)}.txt`);
+  fs.writeFileSync(arq, saida, { mode: 0o600 });
+  return arq;
+}
+const SEM_REGRAS = `${REGRAS}\nThere are none now.`;
 const NEGADO = 'The user denied this action.';
 const INTERROMPIDO = 'Interrupted by the user before finishing.';
 /** O que a pessoa lê antes de aprovar: que segredos a ação usa, pelo nome, e se algum vai parar num arquivo que hoje não o tem. */
@@ -145,6 +156,8 @@ export class Sessao {
     this.processos.aoAcabar = (p) => { if (p.fim === 'exit code 0' && !p.terminal && !this.isolada) passou(p.command); };
     this.falhasDaEscolha = 0; // de /effort auto e /model auto, seguidas
     this.hooks = extras.hooks ? new HooksDaSessao(this, extras.hooks) : null; // comandos da pessoa em pontos fixos
+    this.travas = pai?.travas ?? new Travas(extras.travas); // as regras da pessoa que viraram trava (/rules)
+    this.escondidos = new Escondidos(pai?.escondidos); // o que veio de fora e não aparece na tela (/hidden)
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
   }
 
@@ -305,6 +318,9 @@ export class Sessao {
     const quer = cofre.esconde(perfil(modelo.slug)); // como guarda() o deixaria: se diferisse, entraria de novo a cada passo
     if (textoDe(atual?.content) !== quer) this.guarda(aviso(quer));
     if (asPastas().length || this.disseDePastas) { this.disseDePastas = true; this.#contaPastas(); }
+    const regras = cofre.esconde(this.travas.paraModelo()) || SEM_REGRAS;
+    const ditas = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(REGRAS))?.content);
+    if (regras !== (ditas || SEM_REGRAS)) this.guarda(aviso(regras));
     // O que o subagente sabe do líder: uma vez só, antes do primeiro pedido, e de novo quando a compactação o leva embora.
     if (this.fundo && !this.historico.some((i) => i.role === 'developer' && textoDe(i.content) === this.fundo)) this.guarda(aviso(this.fundo = cofre.esconde(this.fundo)));
   }
@@ -320,6 +336,16 @@ export class Sessao {
       if (!this.agente && !this.avisouSegredos) ui?.aviso(tr`os valores secretos dos arquivos .env não vão para o modelo: ele vê só os nomes. /secrets mostra quais`);
       this.avisouSegredos = true;
     }
+    this.#olhaInstrucoes(ui);
+  }
+
+  /** Um AGENTS.md, uma skill ou a nota de um servidor MCP com texto invisível: entra na conversa com peso de instrução, então é onde ele mais engana. */
+  #olhaInstrucoes(ui) {
+    if (this.olhadas > this.historico.length) this.olhadas = 0; // compactou
+    const novas = this.historico.slice(this.olhadas ?? 0).filter((i) => i.role === 'developer');
+    this.olhadas = this.historico.length;
+    const fato = novas.map((i) => this.escondidos.olha(textoDe(i.content), { onde: tr`instruções do projeto ou de uma skill`, caminho: '', avisa: ui?.aviso })).filter(Boolean).join('\n');
+    if (fato) { this.guarda(aviso(fato)); this.olhadas = this.historico.length; }
   }
 
   /**
@@ -354,7 +380,7 @@ export class Sessao {
       ...(this.comConselho ? [espaco('advisor', 'A second model the user chose, to consult on a decision that is expensive to get wrong: the approach before big work, a failure two attempts did not fix, a risky change before finishing.', Object.keys(FERRAMENTAS_CONSELHO))] : []),
       ...(this.agente ? [] : [espaco('team', 'Parallel sub-agents, for large independent parts of a job, or when the user asks for them or approved a team.', Object.keys(FERRAMENTAS_LIDER))]),
     ];
-    const web = this.web ? [{ type: 'web_search' }] : [];
+    const web = this.web && !this.travas.semWeb ? [{ type: 'web_search' }] : [];
     const adia = (lista) => lista.map((e) => ({ ...e, tools: e.tools.map((t) => ({ ...t, defer_loading: true })) }));
     const grandes = JSON.stringify(outras).length > ADIAR_ACIMA;
     if (!this.adiar || !(grandes || raras.length)) return [...fixas, ...outras, ...raras, ...web];
@@ -677,8 +703,9 @@ export class Sessao {
     if (avisos === undefined) return saida + pe;
     // Só uma negativa sua começa por esta frase: é por ela que a ficha a reconhece, também ao reabrir a conversa.
     if (textoDe(saida).startsWith('The user denied')) saida = Array.isArray(saida) ? [{ type: 'input_text', text: 'Output:' }, ...saida] : `Output:\n${saida}`;
+    const daPasta = falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas);
     const extra = avisos
-      + (falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas).replace(/^(?=.)/, '\n\n'))
+      + daPasta.replace(/^(?=.)/, '\n\n') + this.escondidos.olha(daPasta, { onde: tr`instruções do projeto ou de uma skill`, caminho: '', avisa: opcoes.ui.aviso }).replace(/^(?=.)/, '\n\n')
       + (confere ? await this.lsp.novos(this, opcoes.sinal) : '').replace(/^(?=.)/, '\n\n')
       + this.processos.novidades(true).replace(/^(?=.)/, '\n\n[harness] ')
       + (chamada.name === 'update_plan' ? '' : lembraLista(opcoes.turno, this.equipe?.agentes.filter((x) => x.estado === 'pronto' && !x.item).length)) + pe;
@@ -689,18 +716,33 @@ export class Sessao {
   /** Confere, pergunta se for o caso, e faz. É o mesmo caminho para a chamada direta e para a que vem de um programa. */
   async #faz(chamada, opcoes) {
     const { ui, auto, sinal, vigia, mcp, programa } = opcoes;
-    let a, hook;
+    let a, hook, trava, cerca;
+    let medido = ''; // o que mudou no disco apesar de uma regra
     const conclui = (saida, falhou) => {
       saida = cofre.atualiza().esconde(saida); // o comando pode ter acabado de criar o .env
       if (!(a?.f === FERRAMENTAS.shell && emSegundoPlano(saida)) && !this.processos.segue(chamada.call_id)) ui.resultado(falhou ? 'erro' : chamada.name, a?.rodape ? saida + a.rodape : saida, chamada); // o que segue rodando conta à tela quando acabar
       if (a?.f && !a.f.le && !a.f.interna) this.#anotaPassou(chamada, a, saida);
-      return { a, saida, falhou, avisos: vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou, Boolean(programa)) + (a?.ditos ?? '') + junta(hook?.dito) };
+      return { a, saida, falhou, avisos: vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou, Boolean(programa)) + (a?.ditos ?? '') + junta(hook?.dito) + junta(medido) + junta(olhaEscondido(saida, falhou)) };
+    };
+    /** Texto que não aparece na tela no que veio de fora. O que um programa leu também conta: ele pode imprimir. */
+    const olhaEscondido = (saida, falhou) => {
+      if (!a?.f || falhou || a.f.edita) return '';
+      const lido = chamada.name === 'read_file' ? a.args.path : undefined;
+      return this.escondidos.olha(textoDe(saida), { onde: linhaCurta(a.f.mostra(a.args, this)), caminho: lido, desde: lido ? Math.max(a.args.offset ?? 1, 1) : 1, avisa: ui.aviso }).replace(/^(?=.)/, '\n\n');
     };
     /** O que um hook diz ao modelo vai junto do resultado; dentro de um programa, junto do resultado dele, porque o da chamada é dado do programa. */
     const junta = (dito = '') => { if (!programa) return dito; programa.ditos = ((programa.ditos ?? '') + dito).slice(0, 10_000); return ''; };
     try {
       const mostra = () => a.f.mostra(a.args, this) + notaDeSegredo(a) + (a.liga ? `\n${a.liga}` : '');
       const confere = async () => {
+        await analisa();
+        trava = this.travas.antes(a, chamada);
+        if (trava?.efeito !== 'block') return;
+        this.travas.segurou(trava.regra);
+        ui.ferramenta(mostra(), false, chamada, a.args);
+        throw new Error(Travas.recusa(trava));
+      };
+      const analisa = async () => {
         a = this.#analisa(chamada, mcp);
         if (a.comando !== undefined) cofre.citados(a.comando);
         this.#barra(a, chamada.name, opcoes.planejando);
@@ -724,10 +766,10 @@ export class Sessao {
       if (pacotes?.mudos && guarda.primeiroMudo()) ui.aviso(tr`o registro de pacotes não respondeu; instalo sem conferir os nomes`);
       const duvidas = pacotes?.duvidas ?? [];
       const contaPacotes = duvidas.map(({ p, fatos }) => `\n${fatosPara(p, fatos)}`).join('');
-      const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (duvidas.length || a.perigo || (opcoes.planejando && (a.muda || a.liga)) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
+      const pede = () => Boolean(trava) || hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (duvidas.length || a.perigo || (opcoes.planejando && (a.muda || a.liga)) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
       let perguntar = Boolean(pede());
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura. E ele julga comandos: expressões do depurador, não.
-      const decisao = a.noShell && (!a.f.textos || a.comando === a.args.command) && hook?.pergunta === undefined && !a.perigo && !duvidas.length && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.comando, perguntar, opcoes) : null;
+      const decisao = a.noShell && (!a.f.textos || a.comando === a.args.command) && hook?.pergunta === undefined && !trava && !a.perigo && !duvidas.length && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.comando, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
@@ -738,8 +780,9 @@ export class Sessao {
       if (perguntar) pergunta(ensaio?.motivo ? `\n${tr`Não dá para ensaiar antes: ${ensaio.motivo}`}` : ''); else ui.ferramenta(mostra(), false, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
       if (hook?.pergunta !== undefined) { ui.aviso(tr`um hook seu pede que você confirme: ${hook.pergunta}`); ui.pedidoDeHook?.(chamada); }
+      if (trava) { this.travas.segurou(trava.regra); ui.situa?.(chamada, { regra: trava.regra.text }); }
       if (perguntar) {
-        const espera = () => this.#pergunta(opcoes, a.perigo || duvidas.length > 0 || hook?.pergunta !== undefined, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
+        const espera = () => this.#pergunta(opcoes, a.perigo || Boolean(trava) || duvidas.length > 0 || hook?.pergunta !== undefined, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
           () => pede() || (Boolean(decisao?.barra) && !semPermissoes()));
         let r = await espera();
         while (r === 'ensaia' && ensaio?.plano) { // roda numa cópia, mostra o que faria e pergunta de novo
@@ -751,11 +794,11 @@ export class Sessao {
           r = await espera();
         }
         if (r === 'sim' || r === 'sempre') guarda.aceita(duvidas);
-        if (r === 'sempre' && !a.perigo && !duvidas.length) this.liberadas.add(a.chave);
+        if (r === 'sempre' && !a.perigo && !trava && !duvidas.length) this.liberadas.add(a.chave);
         else if (r !== 'sim' && r !== 'sempre') {
           vigia.negou = true;
           if (programa) programa.negou = true;
-          return { a, falhou: true, saida: `${r ? `${NEGADO} They said: ${r}` : NEGADO}${hook?.pergunta === undefined ? '' : ` (One of the user's hooks asked for this confirmation: ${hook.pergunta})`}${duvidas.length ? `\nThe confirmation was asked because of: ${duvidas.map(({ p, fatos }) => fatosPara(p, fatos, true)).join('; ')}` : ''}` };
+          return { a, falhou: true, saida: `${r ? `${NEGADO} They said: ${r}` : NEGADO}${hook?.pergunta === undefined ? '' : ` (One of the user's hooks asked for this confirmation: ${hook.pergunta})`}${trava ? ` (The user's rule "${trava.regra.text}" asks for this confirmation.)` : ''}${duvidas.length ? `\nThe confirmation was asked because of: ${duvidas.map(({ p, fatos }) => fatosPara(p, fatos, true)).join('; ')}` : ''}` };
         }
       }
       sinal.throwIfAborted();
@@ -768,13 +811,17 @@ export class Sessao {
       const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.valores.to] : a.caminhos : [];
       for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
       const inicio = Date.now();
+      cerca = this.travas.cerca(a, chamada, { ui, turno: (this.pai ?? this).turnoAtual, confirma });
       if (editados.length) this.lsp.antes(this, editados);
       const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
+      if (cerca) { const { depois } = cerca; cerca = null; medido = (await depois()).replace(/^(?=.)/, '\n\n'); }
+      if (chamada.name === 'terminal' || (typeof saida === 'string' && emSegundoPlano(saida))) this.travas.solto = true;
       if (editados.length) { editou(editados); this.lsp.mudou(this, editados); } else if (!a.livre) this.lsp.mexeram();
       const r = conclui(saida);
       if (this.hooks?.tem('PostToolUse')) r.avisos += junta(await this.hooks.depois(a, chamada, r.saida, opcoes, Date.now() - inicio).catch((e) => { ui.aviso(e.message); return ''; })); // a ação já aconteceu: daqui não sai erro dela
       return r;
     } catch (e) {
+      if (cerca) try { medido = (await cerca.depois(true)).replace(/^(?=.)/, '\n\n'); } catch { /* o erro da ação vale mais */ }
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
     }
   }
@@ -1245,6 +1292,42 @@ export class Sessao {
     } catch { return linhasDaConferencia(conferiu); } // sem foto não há prova; o aviso já apareceu
   }
 
+  /**
+   * O que as regras da pessoa (/rules) cobram no fim: o comando que tem de passar, só pelo código de saída, e o que mudou apesar delas. `segura` é o que
+   * o modelo recebe, uma vez por pedido; `linhas`, o que a pessoa lê.
+   */
+  async #exige(turno, vigia, conferiu, { ui, sinal, podeSegurar }) {
+    if (this.agente || !this.travas.regras.length) return { linhas: [] };
+    const linhas = [];
+    const falhas = [];
+    try {
+      const { exigencias } = this.travas;
+      const mudou = exigencias.length && (turno.antes === false || (turno.antes && (await this.fotos.mudancas(turno.antes, await this.fotos.tira())).length)); // sem foto não dá para saber: roda
+      const feitos = new Map(conferiu.filter((r) => r.estado !== 'pulou').map((r) => [r.comando, r]));
+      if (turno.feito && !this.hooks?.tem('PostToolUse')) feitos.set(turno.feito, { codigo: 0 });
+      for (const { regra, comando } of mudou ? exigencias : []) {
+        if (!feitos.has(comando)) { ui.aviso(tr`rodando o que a sua regra pede: ${comando}`); feitos.set(comando, await medeComando(comando, { sinal })); }
+        const r = feitos.get(comando);
+        if (r.codigo !== null) vigia.ultima = { comando, codigo: r.codigo, velha: false };
+        if (r.codigo !== 0) falhas.push({ regra, comando, ...r });
+      }
+      const mudados = this.travas.fim(turno, { ui, rodando: this.processos.rodando.length });
+      if (mudados) linhas.push(mudados);
+    } catch (e) { sinal.throwIfAborted(); ui.aviso(tr`não consegui conferir as suas regras no fim do pedido: ${e.message}`); }
+    if (falhas.length && podeSegurar) {
+      for (const { regra } of falhas) this.travas.segurou(regra);
+      ui.aviso(tr`a sua regra segurou o fim do pedido: ${falhas.map((f) => f.comando).join(' · ')} não passou; contei ao agente`);
+      return { linhas, segura: `The user has a rule that a command must pass before a request ends. The harness ran it now:\n${falhas.map(({ regra, comando, codigo, saida }) => `- rule "${regra.text}": ${JSON.stringify(comando)} ${codigo === null ? 'did not finish' : `ended with exit code ${codigo}`}. Output: ${guardaSaida(saida ?? '')}`).join('\n')}\nRead the output and fix it, or say in the final answer why it cannot pass. Then write the complete final answer again; it replaces the previous one.` };
+    }
+    if (falhas.length) linhas.push({ tom: 'erro', texto: tr`a sua regra "${falhas[0].regra.text}" não foi cumprida: ${falhas.map((f) => f.comando).join(' · ')} não passou` });
+    return { linhas: linhas.length > 1 ? [{ tom: 'erro', texto: linhas.map((l) => l.texto).join(' · ') }] : linhas };
+  }
+
+  /** /rules: um modelo leve põe em trava o que a pessoa escreveu, numa chamada só. Quem confere e explica o que ele devolve é travas.mjs. Lança se não veio nada que sirva. */
+  async propoeRegra(regra, { modelo, esforco }, { sinal, servidores } = {}) {
+    return leProposta(await this.#aParte(modelo, PROPOR, materialDaRegra(regra, { servidores }), AbortSignal.any([sinal, AbortSignal.timeout(90_000)].filter(Boolean)), esforco ?? 'low'));
+  }
+
   /** /check auto: se o pedido mudou código, roda de novo o que já passava. Nada disso existe enquanto a pessoa não ligar. */
   async #confereOQuePassava(turno, { ui, sinal }) {
     if (this.agente || !turno.antes) return [];
@@ -1271,6 +1354,7 @@ export class Sessao {
     const { objetivo } = opcoes;
     if (!this.agente) cofre.atualiza({ anda: true });
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
+    if (!this.agente) try { this.travas.recarrega(); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // sem ler as regras, seguir seria ignorá-las
     let ditos;
     if (this.hooks) {
       opcoes.ui = this.hooks.vigia(opcoes);
@@ -1416,7 +1500,9 @@ export class Sessao {
           this.guarda(aviso(quebrou));
           continue;
         }
-        turno.prova = await this.#prova(turno, vigia, conferiu);
+        const exigido = await this.#exige(turno, vigia, conferiu, { ...opcoes, podeSegurar: !turno.segurouPorRegra && !vencido && !conta.passou });
+        if (exigido.segura) { turno.segurouPorRegra = true; this.guarda(aviso(exigido.segura)); continue; }
+        turno.prova = [...await this.#prova(turno, vigia, conferiu), ...exigido.linhas];
         if (soFaltaEste(turno.plano)) {
           // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';
@@ -1474,6 +1560,9 @@ export class Sessao {
     const st = olha;
     const estranho = mudancas.find((m) => !dentro(path.join(topo, m.path), topo) || (m.tipo !== 'D' && !st(path.join(pasta, m.path))?.isFile()));
     if (estranho) throw new Error(tr`Nada foi aplicado: ${estranho.path} não é um arquivo comum do projeto`);
+    const regra = this.travas.naMudanca(mudancas, topo, pasta);
+    if (regra?.efeito === 'block') { this.travas.segurou(regra.regra); throw new Error(tr`Nada foi aplicado: a sua regra "${regra.regra.text}" protege ${regra.onde}`); }
+    if (regra && !(await confirma?.(tr`a sua regra "${regra.regra.text}" protege ${regra.onde}`, true))) throw new Error(tr`Nada foi aplicado: a sua regra "${regra.regra.text}" protege ${regra.onde}`);
     if (this.hooks?.tem('PreToolUse')) {
       const le = (p) => (st(p)?.isFile() ? cofre.esconde(fs.readFileSync(p, 'utf8')) : '');
       const nao = await this.hooks.antesDeAplicar(mudancas.map((m) => ({ tipo: m.tipo, arquivo: path.join(topo, m.path), ...(m.tipo !== 'D' && { antes: le(path.join(topo, m.path)), depois: le(path.join(pasta, m.path)) }) })), { modelo, ui, sinal });

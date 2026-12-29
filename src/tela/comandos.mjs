@@ -25,6 +25,8 @@ export const COMANDOS = porIdioma(() => [
   ['/mcp', tr`servidores MCP: aprovar, entrar, religar, importar`],
   ['/lsp', tr`servidores de linguagem: o que há para este projeto, ligar, parar, acrescentar`],
   ['/hooks', tr`seus comandos em pontos fixos do trabalho: ver, aprovar, desligar, testar e as últimas execuções`],
+  ['/rules', tr`uma regra sua vira trava, que vale em todo modo: /rules não mexa em migrations/; sozinho, mostra, desliga e volta arquivos`],
+  ['/hidden', tr`o que o agente leu e não aparece na tela: caracteres invisíveis e comentários HTML`],
   ['/memory', tr`o que o agente lembra entre conversas`],
   ['/learned', tr`o que o agente aprendeu a fazer sozinho: ver, desfazer, apagar, desligar`],
   ['/learn', tr`guarda agora o que esta conversa ensinou: /learn como rodar os testes`],

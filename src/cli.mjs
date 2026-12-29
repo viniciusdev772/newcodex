@@ -249,6 +249,7 @@ async function exec(pedido, pastas) {
     await sessao.turno(pedido, { ...escolha, destinos, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
     comentarios = await sessao.comentarios(sessao.turnos.at(-1)); // antes do fecha(), que apaga as fotos
   } finally {
+    try { const originais = sessao.travas.guardaOriginais(); if (originais) ui.aviso(tr`os arquivos protegidos pelas suas regras, como estavam antes, ficaram em ${originais} por 7 dias`); } catch (e) { ui.aviso(e.message); }
     await sessao.hooks?.encerra('other');
     sessao.fecha(); // conexão ou servidor MCP aberto não deixaria o programa terminar
     mcp.fecha();

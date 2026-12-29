@@ -41,6 +41,7 @@ import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma
 import { contaEmUso } from '../provedores/auth.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { AgendaNaTela } from './agenda-tela.mjs';
+import { comandoRegras, ofereceVolta } from './regras-tela.mjs';
 import { ABAS, contador, conteudo, nomeDoEstado } from './abas.mjs';
 import { CABE_HORA, GIRO, agrupa, comHora, contagem, marca, monta, parcial, rodape, separador, tempo, titulo } from './blocos.mjs';
 import { linguaDe, prepara, realcaDiff } from './cores.mjs';
@@ -507,6 +508,7 @@ export class Tui {
     this.enviando = false;
     this.agendaNaTela.terminou(daAgenda, !seguiu ? (sinal.aborted ? 'parado' : 'falhou') : this.sessao.turnos.at(-1)?.conta?.encerrou ? 'gasto' : v && v.estado !== 'done' ? 'objetivo' : 'feito');
     if (seguiu && this.fila.length) return this.#soltaFila(true);
+    if (seguiu) ofereceVolta(this);
     if (!seguiu) this.#soltaFila(false); else if (!this.controle && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
     if (seguiu) this.aprende();
     this.pede();
@@ -823,7 +825,7 @@ export class Tui {
     const ensaio = b?.ensaio ? [{ rotulo: tr`Ensaiar antes`, detalhe: tr`roda numa cópia, mostra o que faria e pergunta de novo`, valor: 'ensaia' }] : [];
     try {
       const r = await this.#espera(sinal, {
-        titulo: de + (b?.hook ? tr`Um hook seu pede a sua confirmação. Permitir?` : b?.pacote ? tr`Pacote novo, quase sem uso ou abandonado. Instalar?` : perigo ? tr`Ação destrutiva ou fora do projeto. Permitir?` : b.decisao?.barra ? tr`O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : tr`Permitir esta ação?`),
+        titulo: de + (b?.regra ? tr`A sua regra "${encurta(linhaDe(b.regra), 60)}" pede a sua confirmação. Permitir?` : b?.hook ? tr`Um hook seu pede a sua confirmação. Permitir?` : b?.pacote ? tr`Pacote novo, quase sem uso ou abandonado. Instalar?` : perigo ? tr`Ação destrutiva ou fora do projeto. Permitir?` : b.decisao?.barra ? tr`O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : tr`Permitir esta ação?`),
         cor: perigo ? COR.erro : COR.aviso,
         rodape: tr`Enter confirma · número escolhe · ou escreva o que fazer diferente · Shift+Tab muda a permissão de tudo · Esc interrompe`,
         itens: [...(perigo ? [itens[0], itens[2]] : itens), ...ensaio],
@@ -950,7 +952,7 @@ export class Tui {
         if (!t) return void this.poe('info', tr`Nada foi aplicado: o projeto está como estava.`);
         conta.fecha();
         const { avisos, outros } = await sessao.adota({ pedido, nota: melhor.notaDa(t, tentativas, comando), resposta: t.texto, antes, mudancas: t.arquivos, pasta: t.copia.pasta, conta, modelo: this.modelo, mcp: this.mcp, ui: this.ui, sinal,
-          confirma: (motivo) => this.#escolha(sinal, tr`Um hook seu pede que você confirme: ${motivo}. Aplicar a tentativa ${t.i + 1}?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, aplicar`, valor: true }]) });
+          confirma: (motivo, deRegra) => this.#escolha(sinal, deRegra ? tr`Atenção: ${motivo}. Aplicar a tentativa ${t.i + 1}?` : tr`Um hook seu pede que você confirme: ${motivo}. Aplicar a tentativa ${t.i + 1}?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, aplicar`, valor: true }]) });
         for (const a of avisos) this.poe('aviso', a);
         if (t.texto) this.poe('texto', t.texto, { em: Date.now() });
         this.poe('info', tr`A tentativa ${t.i + 1} está no projeto. /undo volta atrás.`);
@@ -1677,6 +1679,8 @@ export class Tui {
       case '/mcp': return this.central ? this.menuMcp(escolhe) : this.poe('info', tr`Nenhum servidor MCP.`);
       case '/lsp': return this.menuLsp(arg, escolhe);
       case '/hooks': return this.menuHooks(escolhe);
+      case '/rules': return comandoRegras(this, arg, escolhe, parado);
+      case '/hidden': return this.poe('info', this.sessao.escondidos.mostra() || tr`Nada escondido no que o agente leu nesta conversa desde que você a abriu: nem caracteres invisíveis, nem comentários HTML.`);
       case '/packages': {
         guarda.ligada = arg === 'on' || arg === 'off' ? arg === 'on' : !guarda.ligada;
         this.salva({ pacotes: guarda.ligada });
