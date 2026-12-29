@@ -445,7 +445,7 @@ export class Tui {
     if (this.controle) { this.fila.push(pedido); this.sessao.equipe?.cutuca(); return this.pede(); }
     this.poePedido(pedido);
     this.objetivo = objetivo;
-    const seguiu = await this.trabalha(() => this.sessao.turno(pedido, { ...this.opcoes(), time, objetivo }));
+    const seguiu = await this.#ocupa(() => this.sessao.turno(pedido, { ...this.opcoes(), time, objetivo }));
     this.objetivo = null;
     const v = seguiu && this.sessao.turnos.at(-1)?.veredito;
     if (v) {
@@ -455,13 +455,18 @@ export class Tui {
     await this.poeResumo(Date.now() - this.inicio);
     this.atualizaEdicoes();
     this.listaArquivos();
-    if (this.fila.length) {
-      if (seguiu) return this.envia(this.fila.shift());
-      // Depois de parar, você decide se ainda quer.
-      const resto = this.fila.splice(0);
-      this.editor.define([...resto.map(pedidoDe), this.editor.texto].filter(Boolean).join('\n\n'));
-    } else if (seguiu) this.propoe();
+    if (seguiu && this.fila.length) return this.#soltaFila(true);
+    if (seguiu) this.propoe(); else this.#soltaFila(false);
     if (seguiu) this.aprende();
+    this.pede();
+  }
+
+  /** O que você escreveu enquanto a tela estava ocupada: vai como o próximo pedido. Depois de parar ou falhar, volta para a caixa e você decide se ainda quer. */
+  #soltaFila(seguiu) {
+    if (!this.fila.length) return;
+    if (seguiu) return this.envia(this.fila.shift());
+    const resto = this.fila.splice(0);
+    this.editor.define([...resto.map(pedidoDe), this.editor.texto].filter(Boolean).join('\n\n'));
     this.pede();
   }
 
@@ -582,8 +587,11 @@ export class Tui {
     this.pede();
   }
 
+  /** O que ocupa a tela sem ser um pedido: compactar, !comando, login. No fim, solta o que você escreveu enquanto isso. */
+  async trabalha(fn) { await this.#soltaFila(await this.#ocupa(fn)); }
+
   /** Tudo que demora e pode ser interrompido com Esc passa por aqui. Devolve false se falhou ou parou. */
-  async trabalha(fn) {
+  async #ocupa(fn) {
     this.esqueceProposta();
     this.topo = null;
     this.controle = new AbortController();

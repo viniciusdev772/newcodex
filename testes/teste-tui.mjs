@@ -552,6 +552,37 @@ test('fila visível, e a seta para cima tira o recado para corrigir', () => {
   assert.equal(t.fila.length, 1);
 });
 
+test('o que você escreve durante /compactar ou !comando sai da fila quando termina; se parar, volta para a caixa', async () => {
+  const t = monta();
+  t.listaArquivos = t.atualizaEdicoes = t.propoe = () => {};
+  const pedidos = [];
+  let solta;
+  Object.assign(t.sessao, {
+    historico: [{ role: 'user' }], prepara() {}, guarda() {},
+    compacta: () => new Promise((ok, falha) => { solta = { ok: () => ok({ antes: 65_000, depois: 15_000, transcricao: 'x.md' }), falha }; }),
+    turno: async (p, o) => { pedidos.push(p, ...o.recados()); },
+  });
+  const escreve = (texto) => { t.evento({ texto }); t.evento({ tecla: 'enter' }); };
+  escreve('/compactar'); await dorme(5);
+  escreve('a lâmina não corta'); escreve('e use tabs');
+  assert.deepEqual([pedidos, t.fila], [[], ['a lâmina não corta', 'e use tabs']]);
+  solta.ok(); await dorme(5);
+  assert.deepEqual([pedidos, t.fila], [['a lâmina não corta', 'e use tabs'], []]);
+  assert.match(t.ve(), /Conversa compactada[\s\S]*a lâmina não corta/);
+
+  escreve('/compactar'); await dorme(5);
+  escreve('ainda quero isto?');
+  solta.falha(new Error('caiu')); await dorme(5);
+  assert.deepEqual([pedidos.length, t.fila, t.editor.texto], [2, [], 'ainda quero isto?']);
+
+  t.editor.define('');
+  const rodou = t.roda('node -e "setTimeout(()=>{},300)"');
+  escreve('depois do comando');
+  assert.deepEqual(t.fila, ['depois do comando']);
+  await rodou;
+  assert.deepEqual([pedidos.at(-1), t.fila], ['depois do comando', []]);
+});
+
 test('tema segue o fundo do terminal; escolha manual vence', async () => {
   const t = monta();
   const escuro = COR.fraco;
