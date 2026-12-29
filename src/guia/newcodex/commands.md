@@ -34,6 +34,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 ## Models and spending
 
 - `/model [name|auto]`, `/effort [level|auto]`, `/fast` (about twice as fast, more quota).
+- `/game [on|off]` is Game Dev mode, for making games: more effort (more quota), and you play the game to test it. Also the Tab switch in `/model`. Counts from the next request. `NO_MOTION=1` turns its animations off.
 - `/dual <plan> <implement>`, such as `/dual high low` or `/dual <model:effort> <model:effort>`. `/dual off`.
 - `/budget 200k`, `/budget $2` (dollars only count for OpenRouter models), `/budget off`: a limit for each request.
 - `/context <thousands|max>` sets how much context is used before compacting. `/compact [focus]` compacts now, `/compact pick` chooses what stays whole.

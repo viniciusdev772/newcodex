@@ -5,6 +5,7 @@ export const COMANDOS = porIdioma(() => [
   ['/diff', tr`vê o que mudou nos arquivos e recusa o que não quiser (Ctrl+E); /diff guide sugere a ordem de leitura`],
   ['/undo', tr`volta arquivos e conversa para antes do último pedido`],
   ['/model', tr`troca o modelo; digite para filtrar, ou auto para escolher a cada conversa`],
+  ['/game', tr`liga e desliga o modo Game Dev, para criar jogos: mais esforço, e o agente joga o que fez; também é a chave (Tab) do /model`],
   ['/account', tr`suas contas do ChatGPT: trocar, acrescentar, ligar uma a esta pasta`],
   ['/openrouter', tr`conecta o OpenRouter: modelos de outras empresas, pagos por uso`],
   ['/decisions', tr`um modelo de decisão (Jev) aprova comando rotineiro no seu lugar; precisa do OpenRouter`],
@@ -71,7 +72,7 @@ export const COMANDOS = porIdioma(() => [
 
 // Os nomes de antes, em português, e os que a mão já digita vindo de outros agentes. Funcionam, mas não aparecem na lista.
 const APELIDOS = {
-  edicoes: 'diff', desfazer: 'undo', modelo: 'model', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo', orcamento: 'budget', segredos: 'secrets', conselheiro: 'advisor', conta: 'account', contas: 'account', accounts: 'account', bichinho: 'buddy',
+  edicoes: 'diff', desfazer: 'undo', modelo: 'model', modelos: 'model', models: 'model', jogo: 'game', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo', orcamento: 'budget', segredos: 'secrets', conselheiro: 'advisor', conta: 'account', contas: 'account', accounts: 'account', bichinho: 'buddy',
   rewind: 'undo', clear: 'new', quit: 'exit', agents: 'team', idioma: 'language', lang: 'language',
 };
 /** O nome de verdade de um comando. `ehSkill` diz se há uma skill com o nome digitado: ela vale mais que um apelido. */
