@@ -24,7 +24,7 @@ beforeEach(() => {
   const p = path.join(raiz, `p${n++}`);
   fs.mkdirSync(p);
   process.chdir(p);
-  gravaJson(path.join(PASTA, 'auth.json'), { client_id: 'c', access_token: 'a', refresh_token: 'r', expira: Date.now() + 3.6e6 });
+  gravaJson(path.join(PASTA, 'auth.json'), { client_id: 'c', access_token: 'a', refresh_token: 'r', expira: Date.now() + 864e5 });
 });
 
 const feito = (item) => ({ type: 'response.output_item.done', item });
@@ -235,7 +235,23 @@ test('WebSocket: manda só o novo; se cai, reconecta com tudo; interromper não 
     assert.equal(enviados.at(-1).previous_response_id, undefined); // manda tudo, e o cache da conexão reconhece
     assert.doesNotMatch(JSON.stringify(s.historico), /abandonada/);
     assert.match(JSON.stringify(s.historico.at(-1)), /quatro/);
+    // Perto dos 60 minutos o servidor a encerraria no meio de uma resposta: troca antes, entre uma e outra.
+    const agora = Date.now;
+    try {
+      Date.now = () => agora() + 56 * 60_000;
+      roteiro = [[fala('cinco'), fim(50_000, 'r9')]];
+      await s.turno('h', opcoes(grande));
+      assert.deepEqual([conexoes.length, ws.readyState], [quantas + 1, 3]);
+    } finally { Date.now = agora; }
     s.fecha();
+    // Aberta antes da hora, é ela que serve ao primeiro pedido.
+    const n = conexoes.length;
+    const cedo = new Sessao();
+    cedo.fio.adianta(); cedo.fio.adianta();
+    roteiro = [[fala('seis'), fim(10, 'r10')]];
+    await cedo.turno('i', opcoes());
+    assert.equal(conexoes.length, n + 1);
+    cedo.fecha();
   } finally { globalThis.WebSocket = undefined; }
 });
 

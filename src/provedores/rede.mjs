@@ -10,6 +10,7 @@ const USO = 'https://chatgpt.com/settings/usage';
 const SILENCIO = 300_000; // sem nenhum evento por este tempo, a conexão é dada como morta
 const VALE_GUARDAR = 20_000; // tokens: conversa menor que isto custa menos reenviar do que esperar
 const ABANDONADA = 30_000; // quanto uma resposta interrompida ainda pode gerar em segundo plano
+const VIDA = 55 * 60_000; // o servidor fecha a conexão aos 60 minutos
 const ESPERA_ABANDONADA = 5000; // e quanto o próximo pedido espera por ela
 const TEMPORARIOS = ['subscription_sharing_usage_unavailable', 'subscription_sharing_user_unavailable', 'server_error', 'server_is_overloaded',
   'slow_down', 'rate_limit_exceeded', 'websocket_connection_limit_reached', 'previous_response_not_found'];
@@ -84,6 +85,8 @@ export class Fio {
   #falhas = 0;
   #sabe = null; // { id, modelo, historico, ate }: até onde do histórico vai a última resposta
   #tokens = 0; // tamanho da conversa na última resposta
+  #desde = 0; // quando a conexão abriu
+  #abrindo = null; // promessa de adianta()
   #sobra = null; // promessa: a resposta interrompida que ainda ocupa a conexão terminou?
 
   /** O histórico foi reescrito: a próxima chamada manda tudo de novo. */
@@ -105,7 +108,15 @@ export class Fio {
     });
   }
 
-  async #liga(sinal) {
+  /** Abre a conexão antes de precisar dela: a primeira resposta não espera por isso. Se falhar, quem for usar tenta de novo. */
+  adianta() {
+    if (globalThis.WebSocket) this.#abrindo ??= this.#liga(AbortSignal.timeout(10_000), true).catch(() => {}).finally(() => { this.#abrindo = null; });
+  }
+
+  async #liga(sinal, adiantado) {
+    if (!adiantado) await this.#abrindo;
+    // O servidor encerra em 60 minutos, e no meio de uma resposta ela se perderia: troca entre uma e outra.
+    if (this.#ws && !this.#sobra && Date.now() - this.#desde > VIDA) this.fecha();
     if (this.#sobra) {
       const livre = await Promise.race([this.#sobra, espera(ESPERA_ABANDONADA, false, { signal: sinal, ref: false })]);
       this.#sobra = null;
@@ -121,6 +132,7 @@ export class Fio {
       ws.addEventListener('open', () => { prazo.removeEventListener('abort', desiste); ok(); }, { once: true });
       ws.addEventListener('error', desiste, { once: true });
     });
+    this.#desde = Date.now();
     return (this.#ws = ws);
   }
 

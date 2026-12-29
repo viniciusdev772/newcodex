@@ -116,12 +116,16 @@ Medido renomeando e conferindo 40 objetos por MCP: o GPT-6.3 Astra foi de 68 par
 
 `/tela` (só no Windows) deixa o agente ver e usar **uma** janela que você escolhe, com mouse e teclado: jogar o jogo que ele acabou de fazer, conferir um visual, usar um programa sem linha de comando. `/tela` de novo desliga. Para o que tem MCP, arquivo ou comando, esses caminhos continuam mais rápidos e certos.
 
-Não é tempo real: ele olha uma foto, age e olha de novo. Num teste, o GPT-6.3 Astra levou 28 segundos para pegar três moedas num jogo de navegador, escrever um nome e enviar.
+Quem age é um piloto: o GPT-6.1 Terra no modo rápido (que gasta mais cota), numa conexão WebSocket só dele, já aberta e com contexto curto. O modelo da conversa diz o objetivo e julga o resultado, com quadros de como foi. O piloto começa a agir antes de a resposta terminar e segura a tecla entre uma olhada e outra. Pelo OpenRouter, age o próprio modelo da conversa.
+
+Medido num jogo de navegador, só o piloto, poucas execuções: três moedas paradas em 12 segundos; três em movimento em 29 a 42; escrever um nome e enviar em 4. São cerca de 1,5 segundo por volta: serve para andar, perseguir e preencher, não para jogo de reflexo.
+
+Uma barra em cima da tela mostra o que ele faz, recebe pedidos e tem os botões Permitir, Não e Parar. "Ditar" abre o ditado do Windows (Win+H), que manda a sua voz à Microsoft. A barra não aparece nas fotos, e o modelo não consegue clicar nela. Ele também pode desenhar na sua tela um círculo com uma frase, para mostrar onde clicar.
 
 - **Só aquela janela.** As fotos mostram ela e os menus dela; o que for de outro programa por cima sai coberto de preto. Clique e tecla só saem se ela estiver na frente. Terminais, editores com terminal e gerenciadores de senha não podem ser escolhidos.
-- **Você para quando quiser.** Mexer no mouse interrompe na hora, e a próxima ação pergunta. Esc interrompe o pedido, também com a janela na frente.
+- **Você para quando quiser.** Mexer no mouse interrompe na hora. Em "Agir sem perguntar", ele espera você largar o mouse e continua; em "Perguntar antes de cada objetivo", a próxima ação pergunta. Esc e o botão Parar encerram o pedido, também com a janela na frente.
 - **Pergunta antes do que não tem volta**, mesmo se você liberou o resto ou está no automático: botão com nome como Enviar, Excluir ou Comprar, Enter num campo de texto, Delete, e o que o modelo disser que é delicado. Em campo de senha ele não digita.
-- **O limite disso:** a trava lê o nome do botão pela acessibilidade do Windows. Um botão desenhado dentro de um jogo, ou só com um ícone sem nome, passa sem ela reconhecer; ali sobra o aviso do modelo. Numa janela com coisa importante, escolha "Perguntar antes de agir".
+- **O limite disso:** a trava lê o nome do botão pela acessibilidade do Windows. Um botão desenhado dentro de um jogo, ou só com um ícone sem nome, passa sem ela reconhecer; ali sobra o aviso do modelo. Não use numa janela em que um clique errado custe caro.
 - **As fotos vão para o provedor do modelo** e ficam gravadas na conversa, no seu computador. Não deixe dados pessoais naquela janela.
 
 ## Planejar com um modelo, implementar com outro

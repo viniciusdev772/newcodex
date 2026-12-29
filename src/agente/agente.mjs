@@ -21,6 +21,7 @@ import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEdita
 import { Vigia, ambiente, pedeMemoria, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
+import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, soFaltaEste } from './tarefas.mjs';
@@ -137,8 +138,11 @@ export class Sessao {
   /** A janela que você divide com o agente, ou nada. Ela é desta conversa: numa nova, você escolhe de novo. */
   usaTela(tela) {
     this.tela?.fecha();
+    this.fioPiloto?.fecha();
     this.tela = tela;
-    this.liberadas.delete('screen');
+    this.fioPiloto = tela && new Fio();
+    this.fioPiloto?.adianta(); // quando você pedir, ela já está aberta
+    for (const n of Object.keys(FERRAMENTAS_TELA)) { this.liberadas.delete(n); if (tela?.solta) this.liberadas.add(n); }
   }
 
   fecha() {
@@ -447,17 +451,30 @@ export class Sessao {
   }
 
   /** Num objetivo, quem não responde em alguns minutos está longe: a ação fica negada, nunca aprovada, e o trabalho segue. */
-  async #pergunta({ ui, sinal, paciente, ausente = AUSENTE }, perigo, chamada) {
-    if (!paciente) return ui.aprova(sinal, perigo, chamada);
+  async #pergunta({ ui, sinal, paciente, ausente = AUSENTE }, perigo, chamada, motivo) {
+    const tela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name) ? this.tela : null;
+    if (!paciente && !tela) return ui.aprova(sinal, perigo, chamada);
     const relogio = new AbortController();
-    const t = setTimeout(() => relogio.abort(), ausente);
+    const t = paciente && setTimeout(() => relogio.abort(), ausente);
+    const junto = AbortSignal.any([sinal, relogio.signal]);
+    // No /tela você está olhando a janela: pergunta na barra por cima dela e no terminal, e vale a primeira resposta.
+    tela?.pergunta(motivo, junto).then((resposta) => relogio.abort({ resposta }));
     try {
-      return await ui.aprova(AbortSignal.any([sinal, relogio.signal]), perigo, chamada);
+      return await ui.aprova(junto, perigo, chamada);
     } catch (e) {
       if (sinal.aborted || !relogio.signal.aborted) throw e;
+      if (relogio.signal.reason?.resposta !== undefined) return relogio.signal.reason.resposta;
       ui.aviso('ninguém respondeu; a ação não foi feita e o trabalho segue sem ela');
       return 'nothing: they are away, so this was not approved. Do not work around it. Use a safe alternative, or record it as blocked and go on with the rest.';
-    } finally { clearTimeout(t); }
+    } finally { clearTimeout(t); relogio.abort(); }
+  }
+
+  /** O piloto do /tela: conversa e conexão só dele, sem levar nem trazer o contexto desta. */
+  #pilota(objetivo, chamada, opcoes, confirma) {
+    const modelo = opcoes.piloto ?? opcoes.modelo;
+    return pilota({ tela: this.tela, objetivo, modelo, rapido: true, sinal: opcoes.sinal, confirma, recados: opcoes.recados,
+      conversa: (corpo, historico) => conversaCom(this.fioPiloto, modelo, corpo, historico, [], opcoes.sinal), esquece: () => this.fioPiloto.esquece(),
+      soma: (uso) => this.#soma(uso), andamento: (t) => opcoes.ui.andamento?.(chamada, t) });
   }
 
   /** O que o modelo de decisão acha de um comando, ou null. Ele fora do ar não muda nada: vale a regra de sempre. */
@@ -508,11 +525,13 @@ export class Sessao {
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
       const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
-      if (perguntar || chamada.name !== 'screen') await this.tela?.volta(); // a janela do /tela estaria na frente do que você precisa ver
+      // A janela do /tela estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
+      const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
+      if (!daTela && (perguntar || !this.tela?.daBarra)) await this.tela?.volta();
       ui.ferramenta(a.f.mostra(a.args), perguntar, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
       if (perguntar) {
-        const r = await this.#pergunta(opcoes, a.perigo, chamada);
+        const r = await this.#pergunta(opcoes, a.perigo, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(/^tela: /, ''));
         if (r === 'sempre' && !a.perigo) this.liberadas.add(a.chave);
         else if (r !== 'sim' && r !== 'sempre') {
           vigia.negou = true;
@@ -526,8 +545,8 @@ export class Sessao {
         sinal.throwIfAborted();
       }
       // O perigo que só aparece no meio, como um botão "Enviar" debaixo do clique.
-      const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${a.f.mostra(a.args)}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada); };
-      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
+      const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${a.f.mostra(a.args)}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
+      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
     } catch (e) {
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
     }
@@ -850,7 +869,13 @@ export class Sessao {
       this.processos.para((p) => p.turno === turno); // o servidor de um pedido anterior continua
       throw e;
     } finally {
-      await this.tela?.volta();
+      if (this.tela) {
+        this.tela.para();
+        const dito = opcoes.sinal.aborted ? 'Parado.' : textoDe(this.historico.findLast((i) => i.role === 'assistant')?.content);
+        this.tela.diz(dito.replace(/[*`#]/g, '') || 'Pronto.');
+        if (!this.tela.daBarra) await this.tela.volta();
+        this.tela.daBarra = false;
+      }
       if (this.agente) this.processos.para(); // o líder não tem como ler nem parar os de um agente
       clearTimeout(semSono);
       sono?.();

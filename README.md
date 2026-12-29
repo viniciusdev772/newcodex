@@ -116,12 +116,16 @@ Measured by renaming and checking 40 objects through MCP: GPT-6.3 Astra went fro
 
 `/tela` (Windows only) lets the agent see and use **one** window you choose, with mouse and keyboard: play the game it has just made, check how something looks, use a program with no command line. `/tela` again turns it off. Where there is an MCP server, a file or a command, those are still faster and more reliable.
 
-It is not real time: it looks at a picture, acts and looks again. In one test, GPT-6.3 Astra took 28 seconds to pick up three coins in a browser game, type a name and submit it.
+A pilot does the acting: GPT-6.1 Terra in fast mode (which uses more quota), on a WebSocket connection of its own, already open and with a short context. The model of the conversation states the goal and judges the result, with frames of how it went. The pilot starts acting before its answer is finished and keeps keys held between one look and the next. Through OpenRouter, the model of the conversation acts itself.
+
+Measured in a browser game, the pilot alone, few runs: three still coins in 12 seconds; three moving ones in 29 to 42; typing a name and submitting it in 4. That is about 1.5 seconds per turn: good for walking, chasing and filling in, not for games of reflex.
+
+A bar at the top of the screen shows what it is doing, takes requests and has the buttons Permitir (allow), Não (no) and Parar (stop). "Ditar" opens Windows dictation (Win+H), which sends your voice to Microsoft. The bar does not show up in the pictures, and the model cannot click it. It can also draw a circle with a sentence on your screen, to show you where to click.
 
 - **Only that window.** The pictures show it and its menus; anything from another program on top of it is painted black. Clicks and keys are sent only while it is in front. Terminals, editors with a terminal and password managers cannot be chosen.
-- **You stop it whenever you want.** Moving the mouse interrupts it at once, and the next action asks. Esc interrupts the request, also with that window in front.
+- **You stop it whenever you want.** Moving the mouse interrupts it at once. In "Agir sem perguntar" (act without asking) it waits for you to let go of the mouse and goes on; in "Perguntar antes de cada objetivo" (ask before each goal) the next action asks. Esc and the Parar button end the request, also with that window in front.
 - **It asks before what cannot be undone**, even if you allowed the rest or are in automatic mode: a button with a name like Send, Delete or Buy, Enter in a text field, Delete, and whatever the model says is sensitive. It does not type in password fields.
-- **The limit of that:** the check reads the button's name through Windows accessibility. A button drawn inside a game, or an icon with no name, goes unrecognized; there, only the model's own warning is left. For a window with something important in it, choose "Perguntar antes de agir" (ask before acting).
+- **The limit of that:** the check reads the button's name through Windows accessibility. A button drawn inside a game, or an icon with no name, goes unrecognized; there, only the model's own warning is left. Do not use it on a window where a wrong click would be costly.
 - **The pictures go to the model's provider** and are stored in the conversation, on your computer. Keep personal data out of that window.
 
 ## Plan with one model, implement with another

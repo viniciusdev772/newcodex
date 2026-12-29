@@ -11,6 +11,7 @@ import { Tela } from '../src/tela/tela.mjs';
 import { COR, fatia, largura, larguraLinha, leDiff, markdown, pinta, quebra } from '../src/tela/texto.mjs';
 import { Tui } from '../src/tela/tui.mjs';
 
+globalThis.WebSocket = undefined; // abrir uma conversa já adianta a conexão, e teste não sai para a rede
 const texto = (linhas) => linhas.map((l) => l.map(([t]) => t).join(''));
 const dorme = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -132,19 +133,21 @@ test('/tela: você escolhe a janela e o modo; Esc desiste e fecha o ajudante; de
   const t = monta(120, 30);
   const s = t.sessao = Object.assign(new Sessao(), { edicoes: async () => [] });
   let fechou = 0;
-  const abre = () => ({ janelas: async () => [{ h: 1, titulo: 'Meu\x1b[31m jogo', exe: 'jogo' }, { h: 2, titulo: 'Outra', exe: 'x' }], escolhe: async (j) => { t.escolhida = j.h; }, fecha() { fechou++; }, volta() {} });
+  const abre = () => ({ janelas: async () => [{ h: 1, titulo: 'Meu\x1b[31m jogo', exe: 'jogo' }, { h: 2, titulo: 'Outra', exe: 'x' }], escolhe: async (j) => { t.escolhida = j.h; }, fecha() { fechou++; }, volta() {}, diz(d) { t.barra = d; } });
   const menu = t.menuTela.bind(t);
   t.menuTela = (escolhe) => menu(escolhe, abre);
   await t.comando('/tela');
   assert.match(t.ve(), /Que janela o agente pode ver e usar\?[\s\S]*Meu.*jogo[\s\S]*Outra/);
   t.evento({ tecla: 'enter' }); await dorme(1);
-  assert.match(t.ve(), /Agir em "Meu.*[\s\S]*Perguntar antes de agir/);
+  assert.match(t.ve(), /Agir em "Meu.*[\s\S]*Perguntar antes de cada objetivo/);
   t.evento({ tecla: 'esc' });
   assert.deepEqual([fechou, s.tela, t.menu], [1, undefined, null]);
   for (const [tecla, livre] of [['1', false], ['2', true]]) {
     await t.comando('/tela'); t.evento({ texto: '1' }); await dorme(1); t.evento({ texto: tecla }); await dorme(1);
     assert.match(t.ve(), /vendo uma janela/);
-    assert.deepEqual([t.escolhida, s.liberadas.has('screen')], [1, livre]);
+    assert.deepEqual([t.escolhida, s.liberadas.has('screen'), s.liberadas.has('use_window')], [1, livre, livre]);
+    const { envia } = t; let pedido; t.envia = (x) => { pedido = x; }; s.tela.aoRecado('pule'); t.envia = envia;
+    assert.deepEqual([pedido, s.tela.daBarra, t.barra], ['pule', true, 'Você: pule']);
     t.controle = new AbortController(); s.tela.aoEsc(); assert.ok(t.controle.signal.aborted); t.controle = null;
     await t.comando('/tela');
     assert.deepEqual([s.tela, s.liberadas.has('screen')], [undefined, false]);

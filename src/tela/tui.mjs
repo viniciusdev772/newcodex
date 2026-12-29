@@ -195,6 +195,7 @@ export class Tui {
     this.sessao?.fecha();
     Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
     sessao.fotos.tira().catch(() => {}); // a primeira foto é a demorada: adianta enquanto você digita
+    if (!openrouter.deLa(this.modelo.slug)) sessao.fio?.adianta(); // e a conexão também: a primeira resposta não espera por ela
     this.listaArquivos();
   }
 
@@ -400,7 +401,7 @@ export class Tui {
   opcoes() {
     return {
       modelo: this.modelo, esforco: this.esforco, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
-      planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, decidir: juizDe(this.decidir),
+      planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, decidir: juizDe(this.decidir), piloto: this.piloto(),
       auto: () => this.auto,
       sinal: this.controle.signal,
       recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
@@ -719,8 +720,8 @@ export class Tui {
       }, (t) => ({ s: 'sim', sim: 'sim', a: perigo ? '' : 'sempre', n: '', não: '', nao: '' }[t.toLowerCase()] ?? t));
       this.muda(b, { estado: r === 'sim' || r === 'sempre' ? 'rodando' : 'negado', inicio: Date.now() }); // o tempo que você pensou não conta
       return r;
-    } catch (e) { // interrompido, ou ninguém respondeu
-      this.muda(b, { estado: 'negado' });
+    } catch (e) { // interrompido, ninguém respondeu, ou a resposta veio pela barra do /tela
+      this.muda(b, { estado: e?.resposta === 'sim' ? 'rodando' : 'negado', inicio: Date.now() });
       throw e;
     } finally { this.vendo = vendo; }
   }
@@ -934,6 +935,9 @@ export class Tui {
   }
 
   /** /tela: você escolhe a janela e se ele pergunta antes de agir. Ligado, desliga. */
+  /** Quem age no /tela: o Terra, o da família feito para telas. No OpenRouter, ou sem ele, age o próprio modelo da conversa. */
+  piloto() { return openrouter.deLa(this.modelo.slug) ? undefined : this.lista.find((m) => /^gpt-[\d.]+-terra$/.test(m.slug)); }
+
   async menuTela(escolhe, abre = () => new Janela()) {
     const { sessao } = this;
     if (sessao.tela) {
@@ -951,14 +955,16 @@ export class Tui {
       escolhe('Que janela o agente pode ver e usar?', janelas.map((j) => ({ rotulo: encurta(limpa(j.titulo), 60), detalhe: limpa(j.exe), valor: j })), 0, async (janela) => {
         const nome = encurta(limpa(janela.titulo), 60);
         escolhe(`Agir em "${nome}"`, [
-          { rotulo: 'Perguntar antes de agir', detalhe: 'olhar não pergunta', valor: false },
-          { rotulo: 'Agir sem perguntar', detalhe: 'enviar, apagar e comprar ainda perguntam, quando dá para reconhecer', valor: true },
+          { rotulo: 'Perguntar antes de cada objetivo', detalhe: 'mexer no mouse para; enviar, apagar e comprar perguntam à parte', valor: false },
+          { rotulo: 'Agir sem perguntar', detalhe: 'mexer no mouse faz esperar; enviar, apagar e comprar ainda perguntam, quando dá para reconhecer', valor: true },
         ], 0, async (livre) => {
           try { await tela.escolhe(janela); } catch (e) { tela.fecha(); throw e; }
           tela.aoEsc = () => this.controle?.abort();
+          tela.aoRecado = (t) => { tela.daBarra = true; tela.diz(`Você: ${t}`); this.envia(t); };
+          tela.solta = livre;
           sessao.usaTela(tela);
-          if (livre) sessao.liberadas.add('screen');
-          this.poe('info', `O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? 'o OpenRouter' : 'a OpenAI'} e ficam nesta conversa: não deixe dados pessoais nela.\nMexer no mouse ou apertar Esc faz ele parar. /tela de novo desliga.`);
+          tela.diz('Pronto. Escreva aqui o que quer, ou aperte Ditar e fale.');
+          this.poe('info', `O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? 'o OpenRouter' : 'a OpenAI'} e ficam nesta conversa: não deixe dados pessoais nela.\nA barra em cima da tela recebe pedidos, escritos ou ditados, e para o agente. Esc também para. /tela de novo desliga.${this.piloto() ? `\nQuem age é o ${this.piloto().slug} no modo rápido, que gasta mais cota.` : ''}`);
         });
         this.menu.desistiu = desistiu;
       });
