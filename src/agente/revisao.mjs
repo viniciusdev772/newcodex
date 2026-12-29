@@ -179,6 +179,7 @@ export class Revisao {
     }
     if (!itens.length) return r;
     editou(itens.map((i) => this.#absoluto(i.path)));
+    this.sessao.lsp?.esquece(); // como no /undo: os documentos abertos no servidor de linguagem ficaram velhos
     const { trocas, dono } = await this.#acertaFotos(itens.map((i) => i.path), agora, turnos);
     const fatos = itens.flatMap(({ path: p, depois }) => this.#conta(p, plano.get(p), tipos.get(p), renomes, plano).map((linha) => ({ linha, path: p, depois, turno: dono.get(p) })));
     this.fatos.push(...fatos);
@@ -241,6 +242,7 @@ export class Revisao {
     }
     const voltaram = new Set(r.feitos.map((f) => f.path));
     editou([...voltaram].map((p) => this.#absoluto(p)));
+    this.sessao.lsp?.esquece(); // como no /undo: os documentos abertos no servidor de linguagem ficaram velhos
     for (const { t, campo, de, para, nomes } of lote.trocas.reverse()) {
       const seus = nomes.filter((p) => voltaram.has(p));
       if (seus.length) t[campo] = t[campo] === para && seus.length === nomes.length ? de : await fotos.encaixa(t[campo], seus);

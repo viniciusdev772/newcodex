@@ -18,6 +18,7 @@ export const COMANDOS = porIdioma(() => [
   ['/best', tr`o mesmo pedido em 2 a 4 tentativas separadas, para ficar com a melhor: /best 3 corrigir o login`],
   ['/skills', tr`lista as skills; use com /nome ou $nome`],
   ['/mcp', tr`servidores MCP: aprovar, entrar, religar, importar`],
+  ['/lsp', tr`servidores de linguagem: o que há para este projeto, ligar, parar, acrescentar`],
   ['/hooks', tr`seus comandos em pontos fixos do trabalho: ver, aprovar, desligar, testar e as últimas execuções`],
   ['/memory', tr`o que o agente lembra entre conversas`],
   ['/learned', tr`o que o agente aprendeu a fazer sozinho: ver, desfazer, apagar, desligar`],
