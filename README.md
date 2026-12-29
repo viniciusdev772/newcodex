@@ -185,7 +185,7 @@ You confirm once before your code goes to a company other than the one of your m
 
 ## Compare models and attempts
 
-`newcodex bench add <commit>` turns a past fix into a task: it starts from before the commit, hides its tests from the agent and proves, without a model, that the check tells right from wrong. `newcodex bench --models a:low,b:high` runs the tasks and compares success, time and spending. The exit code of the check decides, never what the model says, and it warns when the sample is too small. Tasks live in `.newcodex/bench.json`.
+`newcodex bench add <commit>` turns a past fix into a task: it starts from before the commit, hides its tests from the agent and proves, without a model, that the check tells right from wrong. `newcodex bench --models a:low,b:high` runs the tasks and compares success, time and spending. The exit code of the check decides, never what the model says, and it warns when the sample is too small. Tasks live in `.newcodex/bench.json`, and it shows their commands and asks before running anything.
 
 `/best 3 <request>` makes 2 to 4 attempts, each in its own copy, and only the chosen one enters the project. It costs about as much as making the request that many times.
 
@@ -441,6 +441,7 @@ Your own commands at fixed points: before and after each tool, when a request ar
 - Hooks of a project never run until you approve that exact text, not even with `/bypass`.
 - A guard that crashes or takes too long **blocks** the action, unless you say otherwise.
 - They also receive the tokens and dollars of the request, the model, the effort and the name of the sub-agent.
+- They run in each `/best` attempt, and check every file again before the chosen one enters the project. `newcodex bench` runs without them.
 
 ### Packages and rehearsal
 
