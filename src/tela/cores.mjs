@@ -1,32 +1,10 @@
-// Cores de sintaxe, com o highlight.js (BSD-3-Clause): 190 linguagens. Aqui só se traduz o resultado dele para o terminal.
-import { createRequire } from 'node:module';
+// Cores de sintaxe: traduz para o terminal o que src/sintaxe.mjs leu.
+import { MAXIMO, linguaDe, prepara, trechos } from '../sintaxe.mjs';
 import { COR } from './texto.mjs';
 
-const MAXIMO = 300_000; // caracteres; acima disto a cor não vale a espera
+export { linguaDe, prepara };
+
 const GUARDADOS = 200;
-
-let hljs;
-/** Carrega na primeira vez (~0,1 s). Sem o pacote instalado, o código só aparece sem cor. */
-export function prepara() {
-  if (hljs === undefined) try { hljs = createRequire(import.meta.url)('highlight.js'); } catch { hljs = null; }
-  return hljs;
-}
-
-// Extensões que ele não conhece, com a linguagem mais parecida.
-const PARECIDAS = {
-  vue: 'xml', svelte: 'xml', astro: 'xml', xaml: 'xml', csproj: 'xml', uxml: 'xml', hlsl: 'cpp', cginc: 'cpp', compute: 'cpp', usf: 'cpp', ush: 'cpp', shader: 'cpp', wgsl: 'rust', zig: 'rust', gd: 'python',
-  mdx: 'markdown', jsonl: 'json', uproject: 'json', uplugin: 'json', asmdef: 'json', webmanifest: 'json', unity: 'yaml', prefab: 'yaml', asset: 'yaml', meta: 'yaml', uss: 'css', env: 'ini', editorconfig: 'ini', tf: 'ini', prisma: 'graphql',
-  jl: 'julia', sol: 'javascript', pyi: 'python', mts: 'typescript', cts: 'typescript', gitignore: 'bash',
-};
-const PELO_NOME = { dockerfile: 'dockerfile', makefile: 'makefile', 'cmakelists.txt': 'cmake', gemfile: 'ruby', rakefile: 'ruby', jenkinsfile: 'groovy' };
-
-/** Linguagem de um caminho ("src/a.tsx") ou de uma cerca de Markdown ("tsx"), ou null. */
-export function linguaDe(nome) {
-  const base = String(nome ?? '').trim().split(/[\\/]/).pop().toLowerCase();
-  const l = Object.hasOwn(PELO_NOME, base) ? PELO_NOME[base] : base.split('.').pop();
-  if (!l || !prepara()) return null;
-  return Object.hasOwn(PARECIDAS, l) ? PARECIDAS[l] : hljs.getLanguage(l) && !/^(te?xt|plaintext|log)$/.test(l) ? l : null;
-}
 
 const GRUPO = {
   palavra: ['keyword', 'literal', 'selector-tag', 'template-tag', 'operator', 'selector-pseudo'],
@@ -52,29 +30,16 @@ function corDe(classes) {
   return DE[n] ? COR[DE[n]] : null;
 }
 
-const ENTIDADE = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" };
 const cache = new Map();
 
 /** Código -> uma lista de trechos [texto, estilo] por linha, ou null se não há o que colorir. */
 export function realca(codigo, lingua) {
-  if (!lingua || !codigo || codigo.length > MAXIMO || !prepara()) return null;
+  if (!lingua || !codigo || codigo.length > MAXIMO) return null;
   const chave = `${COR.palavra}\0${lingua}\0${codigo}`; // o tema faz parte: a cor já vai no resultado
   const pronto = cache.get(chave);
   if (pronto) { cache.delete(chave); cache.set(chave, pronto); return pronto; } // o mais usado fica por último
-  let html;
-  try { html = hljs.highlight(codigo, { language: lingua, ignoreIllegals: true }).value; } catch { return null; }
-  const linhas = [[]];
-  const pilha = [''];
-  for (const [parte, classes] of html.matchAll(/<span class="([^"]*)">|<\/span>|[^<]+/g)) {
-    if (classes !== undefined) pilha.push(corDe(classes) ?? pilha.at(-1));
-    else if (parte === '</span>') pilha.pop();
-    else {
-      parte.replace(/&(?:amp|lt|gt|quot|#x27);/g, (e) => ENTIDADE[e]).split('\n').forEach((t, i) => {
-        if (i) linhas.push([]);
-        if (t) linhas.at(-1).push([t, pilha.at(-1)]);
-      });
-    }
-  }
+  const linhas = trechos(codigo, lingua, '', (cor, classes) => corDe(classes) ?? cor);
+  if (!linhas) return null;
   cache.set(chave, linhas);
   if (cache.size > GUARDADOS) cache.delete(cache.keys().next().value);
   return linhas;

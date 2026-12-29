@@ -9,6 +9,8 @@ import { comSeus, seusAbertos, tarefasEm } from './tarefas.mjs';
 const PEDIDOS = 24_000; // caracteres de pedidos do usuário que voltam palavra por palavra
 const FUNDO = "# Background from the lead's conversation";
 const FICHA = '# Exact record of this conversation';
+/** Abre os trechos que você escolheu manter por inteiro (pecas.mjs). */
+export const ESCOLHIDAS = '# Kept word for word';
 const TITULO_PEDIDOS = 'User requests, verbatim and in order (continuation lines indented)';
 const SAIDA_COPIADA = 1500; // caracteres de cada saída de ferramenta na cópia da conversa
 
@@ -29,6 +31,9 @@ export class Registro {
   }
 
   anota(i) {
+    // Do rótulo até a próxima mensagem que não é do agente, são trechos mantidos: já foram anotados quando aconteceram.
+    if (i.type === 'message' && i.role !== 'assistant') this.citando = i.role === 'developer' && textoDe(i.content).startsWith(ESCOLHIDAS);
+    if (this.citando) return;
     if (i.type === 'message') {
       const t = textoDe(i.content).trim();
       // O fundo de um subagente e a ficha citam o que o usuário escreveu e o que foi lido: nada ali liga objetivo, tarefas ou skill.

@@ -10,6 +10,7 @@ import { PASTA } from '../provedores/auth.mjs';
 import { procura } from './busca.mjs';
 import { contemPastaPessoal } from './fotos.mjs';
 import * as patch from './patch.mjs';
+import { Vistos } from './vizinhos.mjs';
 import { tr } from '../idioma.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -150,22 +151,27 @@ function leTexto(arquivo) {
   if (!isUtf8(buf) || buf.includes(0)) throw new Error(`${arquivo} is not UTF-8 text`);
   return buf.toString('utf8');
 }
-const versao = (p) => { const st = fs.statSync(p, { throwIfNoEntry: false }); return st && `${st.mtimeMs}:${st.size}`; };
-/** Arquivos que o modelo leu nesta execução, para write_file não apagar conteúdo que ele nunca viu. */
-const vistos = new Map();
-const viu = (p) => vistos.set(path.resolve(p), versao(p));
+/** O que o modelo leu ou escreveu, para não apagar conteúdo que ele nunca viu. Cada conversa tem o seu; este é o de quem chama sem uma. */
+const avulsos = new Vistos();
+const vistosDe = (ctx) => ctx?.sessao?.vistos ?? avulsos;
+/** Substituir ou apagar o arquivo inteiro exige a versão de agora. Uma edição não: ela encaixa pelo contexto. */
+const exigeEmDia = (p, vistos, o) => { if (vistos.mudou(p)) throw new Error(`${p} changed on disk after you last read it, so it was not ${o}. Read it again first.`); };
 
-function grava(p, texto) {
+function grava(p, texto, vistos) {
+  const velha = vistos.mudou(p); // o trecho encaixou, mas o resto do arquivo o modelo ainda não viu
   fs.mkdirSync(path.dirname(path.resolve(p)), { recursive: true });
   fs.writeFileSync(p, texto);
-  viu(p);
+  if (!velha) vistos.viu(p, texto);
 }
 const exigeLivre = (p) => { if (fs.existsSync(p)) throw new Error(`${p} already exists`); };
 
-function le({ path: p, offset = 1, limit }, { inteiro } = {}) {
+function le({ path: p, offset = 1, limit }, ctx) {
+  const { inteiro } = ctx ?? {};
   limit ??= inteiro ? Infinity : 1000;
   const st = fs.statSync(p);
   if (st.isDirectory()) throw new Error(`${p} is a directory; use list_dir`);
+  const vistos = vistosDe(ctx);
+  vistos.esquece(p); // se virou imagem ou binário, não há versão de texto para cobrar
   const tipo = IMAGENS[path.extname(p).toLowerCase()];
   if (tipo) {
     if (st.size > 15e6) throw new Error('image larger than 15 MB');
@@ -176,13 +182,14 @@ function le({ path: p, offset = 1, limit }, { inteiro } = {}) {
     return [{ type: 'input_file', filename: path.basename(p), file_data: `data:application/pdf;base64,${fs.readFileSync(p, 'base64')}` }];
   }
   if (st.size > 50e6) throw new Error('file larger than 50 MB; read a part with shell');
-  const linhas = leTexto(p).split(/\r?\n/);
+  const texto = leTexto(p);
+  const linhas = texto.split(/\r?\n/);
   const ini = Math.max(offset, 1) - 1;
   let trecho = linhas.slice(ini, ini + limit).join('\n');
   const cortado = !inteiro && trecho.length > LEITURA;
   if (cortado) trecho = trecho.slice(0, LEITURA);
   const ate = cortado ? ini + trecho.split('\n').length : Math.min(ini + limit, linhas.length);
-  viu(p);
+  vistos.viu(p, texto, st);
   return trecho + (ini > 0 || ate < linhas.length || cortado ? `\n[lines ${ini + 1}-${ate} of ${linhas.length}${cortado ? '; cut by size, continue with offset' : ''}]` : '');
 }
 
@@ -234,7 +241,7 @@ async function busca({ pattern, path: onde, glob, context, ignore_case }, { sina
   return resume(parou ? `${texto}\n[stopped at ${maximo} matches; narrow the search]` : texto, visivel(inteiro)) || (inteiro ? '' : 'No matches.');
 }
 
-export function edita({ path: p, old_text, new_text, replace_all = false }) {
+export function edita({ path: p, old_text, new_text, replace_all = false }, ctx) {
   if (!old_text) throw new Error('old_text is empty; use write_file to create a file');
   const texto = leTexto(p);
   // O modelo só vê \n; preserva o CRLF dos arquivos do Windows.
@@ -243,24 +250,28 @@ export function edita({ path: p, old_text, new_text, replace_all = false }) {
   const n = partes.length - 1;
   if (!n) throw new Error(`old_text not found; ${patch.dica(texto, old_text)}`);
   if (n > 1 && !replace_all) throw new Error(`old_text appears ${n} times; include more context or use replace_all`);
-  grava(p, partes.join(nl(new_text)));
+  grava(p, partes.join(nl(new_text)), vistosDe(ctx));
   return `${p}: ${n} replacement(s).`;
 }
 
-export function escreve({ path: p, content }) {
-  const atual = versao(p);
-  if (atual && vistos.get(path.resolve(p)) !== atual) throw new Error(`${p} already exists and you have not read its current version; read it first, or use edit_file`);
+export function escreve({ path: p, content }, ctx) {
+  const vistos = vistosDe(ctx);
+  const atual = fs.existsSync(p);
+  if (atual) exigeEmDia(p, vistos, 'overwritten');
+  if (atual && !vistos.tem(p)) throw new Error(`${p} already exists and you have not read its current version; read it first, or use edit_file`);
   const velho = atual && fs.readFileSync(p); // como em edit_file: o modelo só vê \n, e o arquivo continua com o CRLF dele
   if (velho && isUtf8(velho) && !velho.includes(0) && velho.includes('\r\n')) content = content.replace(/\r?\n/g, '\r\n');
-  grava(p, content);
+  grava(p, content, vistos);
   return atual ? `${p} overwritten.` : `${p} created.`;
 }
 
-export function aplicaPatch({ patch: texto }) {
+export function aplicaPatch({ patch: texto }, ctx) {
+  const vistos = vistosDe(ctx);
   // Primeiro calcula tudo; só então grava. Um trecho que não encaixa não deixa o patch pela metade.
   const novo = new Map(); // caminho -> texto final, ou null para apagado
   const agora = (p) => { const c = path.resolve(p); return novo.has(c) ? novo.get(c) : fs.existsSync(p) ? leTexto(p) : null; };
   const feitos = [];
+  const levados = [];
   for (const op of patch.le(texto)) {
     const antes = agora(op.path);
     if (op.acao === 'Add') {
@@ -271,6 +282,7 @@ export function aplicaPatch({ patch: texto }) {
     }
     if (op.acao === 'Delete') {
       if (!fs.statSync(op.path, { throwIfNoEntry: false })?.isFile()) throw new Error(`${op.path} is not a file`);
+      exigeEmDia(op.path, vistos, 'deleted, and nothing in this patch was applied'); // apagar não tem contexto para conferir
       novo.set(path.resolve(op.path), null);
       feitos.push(`D ${op.path}`);
       continue;
@@ -280,31 +292,36 @@ export function aplicaPatch({ patch: texto }) {
     try { depois = patch.aplica(antes, op.partes); } catch (e) { throw new Error(`${op.path}: ${e.message}. Nothing was changed.`); }
     if (op.destino) {
       if (agora(op.destino) !== null) throw new Error(`${op.destino} already exists`);
+      if (vistos.mudou(op.path)) levados.push([op.path, op.destino]);
       novo.set(path.resolve(op.path), null);
     }
     novo.set(path.resolve(op.destino ?? op.path), depois);
     feitos.push(`M ${op.path}${op.destino ? ` -> ${op.destino}` : ''}`);
   }
-  for (const [p, t] of novo) if (t !== null) grava(p, t);
+  for (const [p, t] of novo) if (t !== null) grava(p, t, vistos);
   for (const [p, t] of novo) if (t === null) fs.rmSync(p);
+  for (const [de, para] of levados) vistos.leva(de, para); // continua desatualizado no nome novo
   return `Applied:\n${feitos.join('\n')}`;
 }
 
-function move({ from, to }) {
+function move({ from, to }, ctx) {
   exigeLivre(to);
   fs.mkdirSync(path.dirname(path.resolve(to)), { recursive: true });
   fs.renameSync(from, to);
+  vistosDe(ctx).leva(from, to);
   return `${from} -> ${to}`;
 }
 
-function copia({ from, to }) {
+function copia({ from, to }, ctx) {
   exigeLivre(to);
   fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false });
+  vistosDe(ctx).leva(from, to);
   return `${from} copied to ${to}`;
 }
 
-function apaga({ path: p }) {
+function apaga({ path: p }, ctx) {
   const st = fs.lstatSync(p);
+  if (st.isFile()) exigeEmDia(p, vistosDe(ctx), 'deleted');
   if (st.isDirectory()) fs.rmdirSync(p); // só pasta vazia; o resto passa pelo shell, com o freio
   else fs.rmSync(p);
   return `${p} deleted.`;

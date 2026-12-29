@@ -77,7 +77,7 @@ test('write_file não apaga arquivo que o modelo não leu', () => {
   escreve({ path: 'y', content: '1' });
   escreve({ path: 'y', content: '2' }); // acabou de escrever, então conhece
   fs.writeFileSync('y', 'usuário mexeu');
-  assert.throws(() => escreve({ path: 'y', content: '3' }), /not read/);
+  assert.throws(() => escreve({ path: 'y', content: '3' }), /changed on disk/);
 });
 
 test('sem permissões, ainda pergunta: a pasta pessoal ou uma acima dela, e desligar ou formatar', { skip: process.platform !== 'win32' }, () => {
@@ -269,6 +269,18 @@ test('desfazer nunca apaga arquivo seu que era grande demais para a foto', async
   const r = await f.desfaz(antes1, await f.tira());
   assert.deepEqual(r.feitos, ['novo.txt']);
   assert.ok(fs.existsSync('grande.bin') && !fs.existsSync('novo.txt'));
+});
+
+test('foto: arquivo que virou pasta do mesmo nome volta no /undo', async () => {
+  fs.mkdirSync('virou'); process.chdir('virou');
+  try {
+    fs.writeFileSync('a.js', 'um');
+    const f = new Fotos(path.join(raiz, 'foto-virou'));
+    const antes = await f.tira();
+    fs.rmSync('a.js'); fs.mkdirSync('a.js'); fs.writeFileSync('a.js/b.js', 'dois');
+    await f.desfaz(antes, await f.tira());
+    assert.equal(fs.readFileSync('a.js', 'utf8'), 'um');
+  } finally { process.chdir('..'); }
 });
 
 test('cada modelo tem prompt; modelo novo herda o da família', () => {

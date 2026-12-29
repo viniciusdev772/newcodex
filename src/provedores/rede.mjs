@@ -58,7 +58,7 @@ async function chama(caminho, { sinal, ...opcoes } = {}) {
 export async function modelos() {
   const { models } = await (await chama('/models', { sinal: AbortSignal.timeout(30_000) })).json();
   return models.filter((m) => m.visibility === 'list').map((m) => ({
-    slug: m.slug,
+    slug: m.slug, descricao: m.description, // a descrição só ajuda o /model auto a escolher
     // context_window é o padrão do Codex; max_context_window é o que o modelo aguenta.
     contexto: m.max_context_window ?? m.context_window,
     esforcos: (m.supported_reasoning_levels ?? []).map((e) => e.effort).filter((e) => e !== 'persistent' && e !== 'ultra'), // só existem dentro do Codex

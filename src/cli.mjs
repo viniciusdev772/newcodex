@@ -4,14 +4,17 @@ import { text as leTudo } from 'node:stream/consumers';
 import { parseArgs, styleText } from 'node:util';
 import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
+import { frase, notavel } from './agente/comentarios.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
+import { leOrcamento } from './agente/orcamento.mjs';
 import { atualiza } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { descobre } from './ferramentas/skills.mjs';
+import * as vizinhos from './ferramentas/vizinhos.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp/mcp-config.mjs';
 import { abreNavegador, autorizador } from './mcp/mcp-login.mjs';
 import { conecta } from './mcp/mcp.mjs';
@@ -40,9 +43,10 @@ const AJUDA = () => [
   tr`      --bypass          sem permissões: não pergunta nada, nem ação destrutiva ou fora do projeto`,
   tr`  -p, --plan            só lê e propõe; nada muda antes de você aprovar`,
   tr`  -g, --goal            no exec: trabalha até uma conferência confirmar; "3h <pedido>" dá um prazo`,
-  tr`  -m, --model <nome>    modelo desta execução`,
-  tr`  -e, --effort <nível>  esforço de raciocínio desta execução`,
+  tr`  -m, --model <nome>    modelo desta execução, ou auto (pelo 1º pedido)`,
+  tr`  -e, --effort <nível>  esforço desta execução, ou auto (a cada pedido)`,
   tr`  -f, --fast            respostas ~2x mais velozes, com mais gasto de cota`,
+  tr`      --budget <valor>  limite por pedido: 200k (tokens), 2usd ou off`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
   tr`  -l, --lang <idioma>   idioma da tela nesta execução: en, pt ou es`,
   tr`  -v, --version         mostra a versão`,
@@ -55,7 +59,7 @@ const { values: op, positionals } = parseArgs({
   args: cru[0] === 'mcp' ? ['mcp'] : cru,
   allowPositionals: true,
   options: {
-    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'),
+    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(),
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
     // Como eram em português: continuam valendo, para não quebrar o script de ninguém.
     plano: chave(), objetivo: chave('o'), modelo: texto(), esforco: texto(), rapido: chave('r'), pasta: texto(), nova: chave(), codigo: chave(), ajuda: chave(), versao: chave(),
@@ -110,6 +114,7 @@ const ui = {
     if (fim) linha(`  ${fim.frase}`, 'dim');
   },
   uso() {},
+  escolheu({ modelo, esforco }) { linha(tr`· automático: ${`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim()}`, 'dim'); },
   decidiu(_, d) { linha(`  ${d.frase}${d.aprova ? tr` · aprovado` : d.barra ? tr` · barrado` : ''}`, 'dim'); },
   aprova: async (_, perigo) => (perigo ? 'non-interactive session: destructive or out-of-project actions are blocked. Use a safer way or report it.'
     : 'non-interactive session; this needs the --auto flag.'),
@@ -145,13 +150,23 @@ function centralMcp(gancho, avisa) {
 
 async function escolheModelo(avisa) {
   const config = leJson(CONFIG);
+  let orcamento = op.budget === undefined ? null : leOrcamento(op.budget);
+  if (op.budget === undefined && config.orcamento) try { orcamento = leOrcamento(config.orcamento); } catch (e) { avisa(e.message); }
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };
   const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], openrouter.modelosDeLa().catch(falhou)])).flat();
-  const slug = op.model ?? config.modelo;
+  const ehAuto = (v) => v?.toLowerCase() === 'auto';
+  const fixo = (v) => (ehAuto(v) ? undefined : v);
+  const escolher = { modelo: op.model ? ehAuto(op.model) : Boolean(config.escolher?.modelo), esforco: op.effort ? ehAuto(op.effort) : Boolean(config.escolher?.esforco) };
+  const [quer, nivel] = [fixo(op.model), fixo(op.effort)];
+  const slug = quer ?? config.modelo;
   if (openrouter.deLa(op.model) && !openrouter.chave()) throw new Error(tr`${op.model} é do OpenRouter. Conecte com "newcodex openrouter login".`);
-  const modelo = lista.find((m) => m.slug === slug) ?? (op.model || !lista.length ? slug && { slug, esforcos: [] } : lista[0]);
+  const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length ? slug && { slug, esforcos: [] } : lista[0]);
   if (!modelo) throw new Error(tr`Nenhum modelo disponível para esta conta.`);
-  const esforco = op.effort ?? config.esforco;
+  if (escolher.modelo && openrouter.deLa(modelo.slug)) {
+    escolher.modelo = false;
+    avisa(tr`O modelo automático é só para os do plano ChatGPT; seguindo com ${modelo.slug}.`);
+  }
+  const esforco = nivel ?? config.esforco;
   const mp = lista.find((m) => m.slug === config.planejar?.modelo);
   const aprendido = config.aprender === false ? null : aprendidas();
   const paradas = aprendido?.poda() ?? [];
@@ -159,11 +174,11 @@ async function escolheModelo(avisa) {
   const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [] });
   avisos.forEach(avisa);
   return {
-    lista, modelo, esforco: op.effort || modelo.esforcos.includes(esforco) ? esforco : undefined,
+    lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria() },
-    rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
+    orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
   };
 }
 
@@ -174,6 +189,7 @@ async function exec(pedido) {
   const controle = new AbortController();
   process.on('SIGINT', () => controle.abort());
   const escolha = await escolheModelo(ui.aviso);
+  vizinhos.abre().forEach(ui.aviso);
   const central = centralMcp({}, ui.aviso);
   const mcp = await central.liga();
   mcp.avisos.forEach(ui.aviso);
@@ -181,16 +197,19 @@ async function exec(pedido) {
   const sessao = new Sessao({ extras: escolha.extras });
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
+  let comentarios;
   try {
-    await sessao.turno(pedido, { ...escolha, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
+    await sessao.turno(pedido, { ...escolha, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
+    comentarios = await sessao.comentarios(sessao.turnos.at(-1)); // antes do fecha(), que apaga as fotos
   } finally {
     sessao.fecha(); // conexão ou servidor MCP aberto não deixaria o programa terminar
     mcp.fecha();
   }
   const v = sessao.turnos.at(-1)?.veredito;
-  if (v) linha(tr`\n· conferência: ${{ done: tr`objetivo cumprido`, blocked: tr`depende de você`, prazo: tr`o prazo acabou`, missing: tr`ficou faltando` }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
-  if (v && v.estado !== 'done') process.exitCode = 2; // para um script saber que não terminou
+  if (v) linha(tr`\n· conferência: ${{ done: tr`objetivo cumprido`, blocked: tr`depende de você`, prazo: tr`o prazo acabou`, orcamento: tr`o limite de gasto acabou`, missing: tr`ficou faltando` }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
+  if ((v && v.estado !== 'done') || sessao.turnos.at(-1)?.conta.encerrou) process.exitCode = 2; // para um script saber que não terminou
   for (const p of sessao.turnos.at(-1)?.prova ?? []) linha(`${{ ok: '✓', erro: '✗' }[p.tom] ?? '!'} ${limpa(p.texto)}`, { ok: 'green', erro: 'red', aviso: 'yellow' }[p.tom]);
+  if (notavel(comentarios)) linha(`· ${frase(comentarios)}`, 'dim');
   const g = sessao.gasto;
   linha(tr`\n· ${g.pedidos} chamadas, ${g.entrada} tokens enviados (${g.entrada - g.cache} fora do cache), ${g.saida} gerados${g.dolares ? tr`, ${openrouter.dolar(g.dolares)} no OpenRouter` : ''}`, 'dim');
   process.stdout.write(`${semCitacao(final).trim()}\n`);
@@ -232,6 +251,7 @@ async function conversa(primeiro, { retomar = false, refazer = false, avisos }) 
   let tui; // a central só o usa depois de aberto
   const central = centralMcp({ pergunta: (...a) => tui.perguntaMcp(...a), andamento: (nome, t) => tui.avisa(`${nome}: ${limpa(t)}`) }, (t) => tui.poe('aviso', t));
   tui = new Tui({ ...escolha, central, mcp: central.liga(), auto: op.auto, bypass: op.bypass, salva });
+  avisos.push(...vizinhos.abre());
   tui.abre({ primeiro, retomar });
   if (de) tui.poe('info', tr`NewCodex atualizado: ${limpa(de)} → ${VERSAO}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
   for (const t of avisos) tui.poe('aviso', t);

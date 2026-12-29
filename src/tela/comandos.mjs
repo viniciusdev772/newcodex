@@ -4,10 +4,11 @@ import { porIdioma, tr } from '../idioma.mjs';
 export const COMANDOS = porIdioma(() => [
   ['/diff', tr`vê o que mudou nos arquivos (Ctrl+E)`],
   ['/undo', tr`volta arquivos e conversa para antes do último pedido`],
-  ['/model', tr`troca o modelo; digite para filtrar`],
+  ['/model', tr`troca o modelo; digite para filtrar, ou auto para escolher a cada conversa`],
   ['/openrouter', tr`conecta o OpenRouter: modelos de outras empresas, pagos por uso`],
   ['/decisions', tr`um modelo de decisão (Jev) aprova comando rotineiro no seu lugar; precisa do OpenRouter`],
-  ['/effort', tr`troca o esforço de raciocínio`],
+  ['/effort', tr`troca o esforço de raciocínio; auto escolhe a cada pedido`],
+  ['/budget', tr`limite de gasto por pedido: /budget 200k ou /budget $2 (OpenRouter); ao chegar lá, pergunto se continuo`],
   ['/fast', tr`liga e desliga o modo rápido (~2x mais veloz, gasta mais cota)`],
   ['/plan', tr`liga e desliga o modo plano: só lê, e propõe antes de mexer (Shift+Tab)`],
   ['/todo', tr`lista de tarefas: /todo corrigir o login acrescenta; sozinho, mostra, risca e manda fazer`],
@@ -21,10 +22,11 @@ export const COMANDOS = porIdioma(() => [
   ['/learn', tr`guarda agora o que esta conversa ensinou: /learn como rodar os testes`],
   ['/auto', tr`liga e desliga a execução sem perguntas; ação destrutiva ou fora do projeto ainda pergunta`],
   ['/bypass', tr`sem permissões: não pergunta nada, nem o destrutivo, e vale para o time`],
-  ['/compact', tr`resume a conversa para liberar contexto; aceita um foco: /compact o login`],
+  ['/compact', tr`resume a conversa para liberar contexto; aceita um foco: /compact o login, ou /compact pick para marcar o que fica por inteiro`],
   ['/context', tr`escolhe quanto contexto usar antes de compactar`],
   ['/status', tr`mostra contexto, cache, consumo e servidores MCP`],
   ['/review', tr`procura problemas nas suas mudanças ainda sem commit`],
+  ['/trim', tr`tira os comentários desnecessários que o último pedido acrescentou`],
   ['/init', tr`cria ou melhora o AGENTS.md do projeto`],
   ['/paste', tr`cola a imagem copiada (Ctrl+V ou Alt+V)`],
   ['/view', tr`mostra uma imagem do projeto aqui: /view logo.png`],
@@ -44,7 +46,7 @@ export const COMANDOS = porIdioma(() => [
 
 // Os nomes de antes, em português, e os que a mão já digita vindo de outros agentes. Funcionam, mas não aparecem na lista.
 const APELIDOS = {
-  edicoes: 'diff', desfazer: 'undo', modelo: 'model', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo',
+  edicoes: 'diff', desfazer: 'undo', modelo: 'model', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo', orcamento: 'budget',
   rewind: 'undo', clear: 'new', quit: 'exit', agents: 'team', idioma: 'language', lang: 'language',
 };
 /** O nome de verdade de um comando. `ehSkill` diz se há uma skill com o nome digitado: ela vale mais que um apelido. */

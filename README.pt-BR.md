@@ -85,8 +85,10 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/goal` | [trabalha por horas](#trabalho-de-horas) até cumprir |
 | `/team` | [divide o trabalho](#time-de-subagentes) entre subagentes |
 | `/todo` | a [lista de tarefas](#perguntas-e-tarefas) |
-| `/compact`, `/context` | libera contexto, ou limita quanto usar |
+| `/budget` | [limite de gasto](#gasto) por pedido |
+| `/compact`, `/context` | libera contexto, ou limita quanto usar; `/compact pick` deixa você [escolher o que fica](#contexto-e-compactação) |
 | `/review`, `/init` | revisa suas mudanças ainda sem commit; cria ou melhora o `AGENTS.md` |
+| `/trim` | tira os [comentários desnecessários](#comentário-desnecessário) do último pedido |
 | `/new`, `/resume` | começa uma conversa, ou abre uma anterior |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memória](#memória) e [o que ele aprendeu](#aprende-com-o-que-deu-certo) |
 | `/mcp`, `/openrouter`, `/decisions` | servidores [MCP](#mcp), [OpenRouter](#openrouter) e quem aprova os comandos |
@@ -124,6 +126,8 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 | Ação destrutiva não pedida | `rm -rf`, `git reset --hard`, `taskkill` e parecidos perguntam mesmo no modo automático; só o [`/bypass`](#segurança) os libera |
 | Troca silenciosa de modelo | Avisa quando o servidor informa um modelo diferente do escolhido |
 | `AGENTS.md` de subpasta ignorado | Entregue ao modelo quando ele toca na pasta |
+| Apaga o que outro mudou | Um arquivo que mudou no disco depois que o agente o leu, por você, outro agente ou outro NewCodex, não pode ser sobrescrito nem apagado antes de ser lido de novo. Edição pontual passa |
+| Dois agentes na mesma pasta | Avisa você quando outro NewCodex está aberto na pasta, e uma vez por arquivo que os dois editarem em 10 minutos. Nada é bloqueado |
 | Insiste na mesma tentativa | Avisa o modelo na 3ª repetição idêntica e para na 8ª |
 | Gasto de cota | Prompt e ferramentas curtos, leituras em paralelo, saída longa em arquivo em vez de no contexto, e [um programa](#programas-que-chamam-ferramentas) no lugar de muitas chamadas |
 
@@ -131,10 +135,10 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 
 O agente diz "todos os testes passam" depois de pular um, ou "isso já falhava" sem ter olhado. O NewCodex mede, sem modelo no meio, pelos códigos de saída e pela foto que ele já guarda para o `/undo`:
 
-- **Teste afrouxado.** No fim do pedido, compara os testes com o que eles eram: caso ou verificação que sumiu, foi comentado, pulado, isolado com `.only` ou que nunca falha. O agente tem de restaurar ou explicar. Você vê mesmo que ele não faça nenhum dos dois.
+- **Teste afrouxado.** No fim do pedido, compara os testes com o que eles eram: caso ou verificação que sumiu, foi comentado, pulado, isolado com `.only` ou que nunca falha. Você vê no fim do pedido.
 - **O código antigo como testemunha.** `run_before` roda um comando numa cópia temporária do código de antes do pedido. Separa a falha antiga da nova e mostra se um teste novo falha mesmo sem a correção. O seu projeto não é tocado; as dependências são ligadas, não copiadas.
-- **Vermelho no fim.** Se o último teste ou build falhou, o agente é cobrado uma vez, a não ser que o código antigo tenha sido medido e falhe também.
-- **Cano não é aprovação.** `npm test | tail` esconde a falha: o agente é avisado, e aquilo não conta como aprovado.
+- **O último teste ou build.** Se passou, falhou, falha também no código antigo, ou rodou antes da última mudança.
+- **Cano não é aprovação.** `npm test | tail` esconde a falha, então não conta como aprovado.
 
 O resumo de cada pedido termina com o que foi medido, por exemplo:
 
@@ -143,7 +147,21 @@ O resumo de cada pedido termina com o que foi medido, por exemplo:
 ! testes pulados: 1 em cart.test.js
 ```
 
-Os limites: ele reconhece as ferramentas e os nomes de arquivo de teste mais comuns, não percebe um valor esperado trocado por outro errado, e o teste rodado por um subagente não conta como do principal.
+Isto só informa você: reconhecer um teste pelo texto é palpite, então nunca cobra nem interrompe o modelo. Os limites: ele reconhece as ferramentas e os nomes de arquivo de teste mais comuns, não percebe um valor esperado trocado por outro errado, e o teste rodado por um subagente não conta como do principal.
+
+### Comentário desnecessário
+
+Quando pelo menos 8 das linhas novas, e um quarto do código novo, são só comentário, o resumo do pedido diz. A conta usa a gramática de cada linguagem: um `#` dentro de um texto ou um `//` num endereço não contam, nem o comentário que só mudou de lugar.
+
+`/trim` pede ao agente para tirar os que repetem o código e manter os que explicam um porquê, licenças, documentação e diretivas de ferramentas, sem mudar código. `/undo` desfaz. Até você usar o comando, o modelo não fica sabendo de nada.
+
+## Gasto
+
+A linha de atividade e o resumo mostram quanto cada pedido usou: tokens enviados fora do cache mais os gerados, que é o que pesa na cota, com o time incluído.
+
+`/budget 200k` limita cada pedido, e `/budget $2` faz isso em dólares, só para modelos do OpenRouter. No limite, o agente para entre um passo e outro, nunca no meio de uma ação, e pergunta: mais um tanto igual, sem limite neste pedido, ou arrematar. Sem ninguém para responder, no `exec` ou num objetivo com você longe, ele deixa o projeto funcionando e diz o que falta. O `exec` então sai com o código 2, e `/goal continue` retoma um objetivo. Para uma execução: `--budget 200k` ou `--budget 2usd`.
+
+`/effort auto` deixa um modelo leve, o Luna no plano ChatGPT, escolher o esforço antes de cada pedido. `/model auto` escolhe também o modelo, no primeiro pedido, e fica com ele a conversa inteira; só vale para os modelos do plano ChatGPT. Os dois vêm desligados. Cada escolha custa cerca de 250 a 1.900 tokens e no máximo 4 segundos; se falhar, o pedido segue como estava. Trocar de esforço no meio da conversa faz o servidor lê-la de novo, então quem escolhe é instruído a só trocar quando valer mesmo a pena. O `/dual` manda no modo plano, e escolher à mão desliga o automático.
 
 ## Contexto e compactação
 
@@ -154,6 +172,8 @@ A compactação deixa três coisas no lugar da conversa:
 1. **O resumo nativo da OpenAI**, que guarda o raciocínio, mas perde valores exatos.
 2. **Uma ficha escrita pelo harness**, sem modelo no meio: seus pedidos palavra por palavra, arquivos mudados e lidos, comandos e seus códigos de saída, o que você negou, o plano e as últimas respostas.
 3. **O caminho da transcrição completa**, onde o agente procura o que faltar.
+
+`/compact pick` mostra o que mais pesa na conversa (arquivos lidos, saídas de comandos, resultados de MCP, respostas) e você marca o que volta palavra por palavra, até um tamanho que ainda deixe espaço para trabalhar. Volta como saída de ferramenta, e não como instrução. A compactação seguinte tira, se você não marcar de novo.
 
 A conversa vai por WebSocket, com HTTP de reserva. Medido em dezembro de 2026 nesta rota, ~97% do histórico sai do cache por WebSocket; por HTTP, quase só as ferramentas. Pelo mesmo motivo, o histórico nunca é reescrito: trocar de modelo só acrescenta uma mensagem.
 
@@ -352,9 +372,12 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `cli.mjs` | argumentos, login e modo `exec` |
 | `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm |
 | `idioma.mjs`, `idiomas/` | idioma da tela: detecção, busca e um dicionário por idioma |
+| `sintaxe.mjs` | lê a sintaxe do código, sobre o highlight.js |
 | **`agente/`** | **o que pensa e decide** |
 | `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
-| `compacta.mjs` | ficha exata, transcrição e estimativa de tokens |
+| `compacta.mjs`, `pecas.mjs` | ficha exata, transcrição e estimativa de tokens; as peças que você mantém no `/compact pick` |
+| `orcamento.mjs`, `escolha.mjs` | limite de gasto por pedido; esforço e modelo automáticos |
+| `comentarios.mjs` | quantas das linhas novas são só comentário |
 | `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
 | `harness.mjs`, `prova.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar; teste afrouxado e o que foi conferido de fato |
 | `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
@@ -371,6 +394,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `processos.mjs` | comandos em segundo plano |
 | `busca.mjs` | busca de arquivos e de texto, numa thread que o Esc mata até no meio de uma expressão sem fim |
 | `fotos.mjs`, `antes.mjs` | estado dos arquivos para `/undo` e as edições; rodar um comando no código de antes |
+| `vizinhos.mjs` | o que cada conversa viu de cada arquivo, e os outros NewCodex abertos |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
@@ -379,7 +403,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`tela/`** | **o terminal** |
 | `tui.mjs`, `abas.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba |
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
-| `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe, sobre o highlight.js |
+| `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 
 O login segue o fluxo oficial [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) para apps locais e open source, que ainda está em preview.

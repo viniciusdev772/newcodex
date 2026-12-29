@@ -1,4 +1,5 @@
 // Como cada bloco da conversa vira linhas. Regra geral: uma linha de resumo, conteúdo só ao clicar.
+import { frase } from '../agente/comentarios.mjs';
 import { FERRAMENTAS, limpa, semCitacao } from '../ferramentas/ferramentas.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
 import { decimal, porIdioma, tr } from '../idioma.mjs';
@@ -236,13 +237,16 @@ export const marca = (tipo) => ({ A: ['+', COR.ok], D: ['−', COR.erro] }[tipo]
 /** O que o pedido mudou, no fim dele. Clicar num arquivo abre o diff. */
 function resumo(b, max) {
   const soma = (c) => b.arquivos.reduce((s, e) => s + (e[c] ?? 0), 0);
-  const saida = [linha([['● ', COR.acento], [tr`${plural(b.arquivos.length, tr`arquivo mudou`, tr`arquivos mudaram`)} em ${tempo(b.ms)}`, COR.forte], ['  ', ''], ...contagem({ mais: soma('mais'), menos: soma('menos') })], { pre: 2 })];
+  const cabeca = [['● ', COR.acento], [tr`${plural(b.arquivos.length, tr`arquivo mudou`, tr`arquivos mudaram`)} em ${tempo(b.ms)}`, COR.forte], ['  ', ''], ...contagem({ mais: soma('mais'), menos: soma('menos') })];
+  const custo = [['  ', ''], [b.gasto ?? '', COR.fraco]];
+  const saida = [linha([...cabeca, ...(b.gasto && larguraLinha([...cabeca, ...custo]) <= max ? custo : [])], { pre: 2 })];
   for (const e of b.arquivos.slice(0, 8)) {
     const [s, cor] = marca(e.tipo);
     saida.push(linha([[`  ${s} `, cor], [encurtaCaminho(e.path, max - 8 - larguraLinha(contagem(e))), ''], ['  ', ''], ...contagem(e), ['  ▸', COR.borda]], { pre: 4, arquivo: e.path }));
   }
   if (b.arquivos.length > 8) saida.push(linha([[tr`    … mais ${b.arquivos.length - 8}`, COR.borda]], { arquivo: b.arquivos[8].path }));
   for (const { tom, texto } of b.prova ?? []) saida.push(...quebra([[texto, tom === 'ok' ? COR.fraco : COR[tom]]], max - 4).map((l, i) => linha([[i ? '    ' : `  ${{ ok: '✓', erro: '✗' }[tom] ?? '!'} `, COR[tom]], ...l], { pre: 4, junta: l.junta })));
+  if (b.comentarios) saida.push(...quebra([[`${frase(b.comentarios)}${tr` · /trim tira os desnecessários`}`, COR.fraco]], max - 4).map((l, i) => linha([[i ? '    ' : '  · ', COR.fraco], ...l], { pre: 4, junta: l.junta })));
   return saida;
 }
 

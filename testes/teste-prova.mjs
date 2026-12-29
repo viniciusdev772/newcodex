@@ -58,17 +58,12 @@ test('reconhece arquivos de teste, comandos que conferem e saída mascarada', ()
 
 const m = (text) => [{ content: [{ text }] }];
 const roda = (v, command, codigo, nome = 'shell', extra) => v.registra(nome, JSON.stringify({ command, ...extra }), [], `saída\n[exit code ${codigo}]`, false);
-test('cobra o teste vermelho no fim, uma vez; não cobra se ele falhava antes e isso foi medido', () => {
+test('o que é palpite sobre o texto de um comando não cobra nem avisa o modelo', () => {
   const v = new Vigia();
-  roda(v, 'npm test', 1);
-  assert.match(v.falta(m('pronto')), /failed \(exit 1\): npm test[\s\S]*run_before/);
+  assert.equal(roda(v, 'npm test', 1), '');
+  assert.equal(roda(v, 'npm test | tail -3', 0), '');
   assert.equal(v.falta(m('pronto')), null);
-  const medido = new Vigia();
-  roda(medido, 'npm test', 1); roda(medido, 'npm test', 1, 'run_before');
-  assert.equal(medido.falta(m('já falhava')), null);
-  const verde = new Vigia();
-  roda(verde, 'npm test', 1); roda(verde, 'npm test', 0);
-  assert.equal(verde.falta(m('pronto')), null);
+  assert.deepEqual(laudo({ ultima: v.ultima }).map((l) => l.tom), ['aviso']); // só a pessoa fica sabendo que o cano esconde o resultado
   // rodar no código antigo não conta como testar o novo
   const so = new Vigia();
   so.registra('edit_file', '1', ['a.js'], 'ok', false); roda(so, 'npm test', 0, 'run_before');
@@ -76,17 +71,7 @@ test('cobra o teste vermelho no fim, uma vez; não cobra se ele falhava antes e 
   const solto = new Vigia();
   solto.registra('shell', '{"command":"npm run build"}', [], 'x\n[running in the background as c1. To wait for it, call. Do not start it again. You are told when it ends.]', false);
   solto.registra('background_command', '{"id":"c1"}', [], 'erro\n[c1: exit code 2]', false);
-  assert.match(solto.falta(m('pronto')), /exit 2\): npm run build/);
-  const fraco = Object.assign(new Vigia(), { achados: afrouxou(diff("+it.only('a', () => {")) });
-  assert.match(fraco.falta(m('pronto')), /tests are weaker: 1 skipped or focused[\s\S]*a\.test\.js/);
-  assert.equal(Object.assign(new Vigia(), { achados: fraco.achados, negou: true }).falta(m('pronto')), null);
-});
-
-test('cano que esconde o resultado: avisa o modelo uma vez, e o laudo não chama de aprovado', () => {
-  const v = new Vigia();
-  assert.match(roda(v, 'npm test | tail -3', 0), /no proof that the check passed/);
-  assert.equal(roda(v, 'npm test | tail -4', 0), '');
-  assert.deepEqual(laudo({ ultima: v.ultima }).map((l) => l.tom), ['aviso']);
+  assert.deepEqual(solto.ultima, { comando: 'npm run build', codigo: 2, velha: false });
 });
 
 test('laudo: passou, falhou, já falhava, prova a mudança, velho ou nada', () => {
@@ -147,14 +132,14 @@ test('run_before: roda no código de antes, com o teste de agora, sem tocar no p
   s.fecha();
 });
 
-test('no agente: teste afrouxado volta para ele uma vez e aparece para você mesmo que ele não conserte', async () => {
+test('no agente: teste afrouxado aparece para você, e o modelo segue sem interrupção', async () => {
   fs.writeFileSync('a.js', 'module.exports = 1;');
   fs.writeFileSync('a.test.js', "it('um', () => { expect(a).toBe(1) });\nit('dois', () => { expect(b).toBe(2) });\n");
   const pedidos = api([usa('read_file', { path: 'a.test.js' })], [usa('edit_file', { path: 'a.test.js', old_text: "it('dois'", new_text: "it.skip('dois'" })], [fala('todos passam')], [fala('deixei assim')]);
   const s = new Sessao();
   await s.turno('conserte', opcoes());
-  assert.match(pedidos[3].input.at(-1).content, /tests are weaker: 1 skipped/);
-  assert.equal(pedidos.length, 4);
+  assert.equal(pedidos.length, 4); // a 4ª é a cobrança de sempre: mudou código e não rodou nada
+  assert.doesNotMatch(JSON.stringify(pedidos[3].input), /weaker/);
   assert.deepEqual(s.turnos[0].prova.map((p) => p.tom), ['aviso', 'aviso']);
   assert.match(s.turnos[0].prova[1].texto, /testes pulados: 1 em a\.test\.js/);
   s.fecha();

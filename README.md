@@ -85,8 +85,10 @@ Type `/` for the list. The names are in English in every language.
 | `/goal` | [works for hours](#work-that-takes-hours) until it is done |
 | `/team` | [splits the work](#teams-of-sub-agents) among sub-agents |
 | `/todo` | the [task list](#questions-and-tasks) |
-| `/compact`, `/context` | frees context, or limits how much is used |
+| `/budget` | [spending limit](#spending) per request |
+| `/compact`, `/context` | frees context, or limits how much is used; `/compact pick` lets you [choose what stays](#context-and-compaction) |
 | `/review`, `/init` | reviews your uncommitted changes; creates or improves `AGENTS.md` |
+| `/trim` | removes the [needless comments](#needless-comments) of the last request |
 | `/new`, `/resume` | starts a conversation, or opens an earlier one |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memory](#memory) and [what it learned](#learns-from-what-worked) |
 | `/mcp`, `/openrouter`, `/decisions` | [MCP](#mcp) servers, [OpenRouter](#openrouter) and who approves commands |
@@ -124,6 +126,8 @@ Each rule answers a recurring complaint in the openai/codex issues.
 | Destructive actions nobody asked for | `rm -rf`, `git reset --hard`, `taskkill` and the like ask even in automatic mode; only [`/bypass`](#security) lets them through |
 | Silent model switch | Warns when the server reports a model other than the one you chose |
 | Subfolder `AGENTS.md` ignored | Handed to the model when it touches that folder |
+| Erases what someone else changed | A file that changed on disk after the agent read it, by you, another agent or another NewCodex, cannot be overwritten or deleted until it is read again. Targeted edits go through |
+| Two agents in the same folder | Tells you when another NewCodex is open in the folder, and once per file that both edit within 10 minutes. Nothing is blocked |
 | Keeps trying the same thing | Warns the model on the 3rd identical repeat and stops on the 8th |
 | Quota usage | Short prompt and tools, parallel reads, long output kept in a file instead of the context, and [one program](#programs-that-call-tools) in place of many calls |
 
@@ -131,10 +135,10 @@ Each rule answers a recurring complaint in the openai/codex issues.
 
 Agents say "all tests pass" after skipping one, or "that was already failing" without looking. NewCodex measures it, with no model involved, from the exit codes and from the snapshot it already keeps for `/undo`:
 
-- **Weakened tests.** At the end of a request it compares the tests with how they were: cases or assertions removed, commented out, skipped, focused with `.only`, or that can never fail. The agent has to restore them or explain. You see it even if it does neither.
+- **Weakened tests.** At the end of a request it compares the tests with how they were: cases or assertions removed, commented out, skipped, focused with `.only`, or that can never fail. You see it at the end of the request.
 - **The old code as a witness.** `run_before` runs a command on a temporary copy of the code from before the request. It tells an old failure from a new one, and shows whether a new test really fails without the fix. Your project is not touched; dependencies are shared, not copied.
-- **Red at the end.** If the last test or build failed, the agent is held once, unless the old code was measured and fails too.
-- **A pipe is not a pass.** `npm test | tail` hides a failure: the agent is told, and it does not count as passed.
+- **The last test or build.** Whether it passed, failed, also fails on the old code, or ran before the last change.
+- **A pipe is not a pass.** `npm test | tail` hides a failure, so it does not count as passed.
 
 The summary of each request ends with what was measured, for example:
 
@@ -143,7 +147,21 @@ The summary of each request ends with what was measured, for example:
 ! skipped tests: 1 in cart.test.js
 ```
 
-The limits: it recognizes the usual test tools and file names, it does not notice an expected value swapped for a wrong one, and a check run by a sub-agent does not count as the main agent's.
+This only informs you: recognizing a test by its text is a guess, so it never holds or interrupts the model. The limits: it recognizes the usual test tools and file names, it does not notice an expected value swapped for a wrong one, and a check run by a sub-agent does not count as the main agent's.
+
+### Needless comments
+
+When at least 8 of the new lines, and a quarter of the new code, are only comments, the summary of the request says so. The count uses the grammar of each language, so a `#` inside a string or a `//` in an address does not count, nor does a comment that only moved.
+
+`/trim` asks the agent to remove the ones that restate the code and keep the ones that explain a why, licenses, documentation and tool directives, without changing code. `/undo` reverts it. Until you run it, the model is told nothing.
+
+## Spending
+
+The activity line and the summary show what each request used: tokens sent outside the cache plus the ones generated, which is what weighs on the quota, with the team included.
+
+`/budget 200k` limits each request, and `/budget $2` does it in dollars, only for OpenRouter models. At the limit the agent stops between steps, never in the middle of an action, and asks: the same amount again, no limit for this request, or wrap up. With nobody to answer, in `exec` or in a goal with you away, it leaves the project working and says what is missing. `exec` then exits with code 2, and `/goal continue` resumes a goal. For one run: `--budget 200k` or `--budget 2usd`.
+
+`/effort auto` lets a light model, Luna on the ChatGPT plan, pick the effort before each request. `/model auto` picks the model too, on the first request, and keeps it for the whole conversation; it works only with the models of the ChatGPT plan. Both are off by default. Each choice costs about 250 to 1,900 tokens and at most 4 seconds; if it fails, the request goes on as it was. Changing effort in the middle of a conversation makes the server read it again, so the chooser is told to change only when it is clearly worth it. `/dual` wins in plan mode, and choosing by hand turns the automatic off.
 
 ## Context and compaction
 
@@ -154,6 +172,8 @@ Compaction leaves three things in place of the conversation:
 1. **OpenAI's native summary**, which keeps the reasoning but loses exact values.
 2. **A record written by the harness**, with no model involved: your requests word for word, files changed and read, commands and exit codes, what you denied, the plan and the last answers.
 3. **The path to the full transcript**, where the agent looks up anything missing.
+
+`/compact pick` shows what weighs most in the conversation (files read, command output, MCP results, answers) and you mark what comes back word for word, up to a size that still leaves room to work. It comes back as tool output, not as instructions. The next compaction drops it unless you mark it again.
 
 The conversation goes over WebSocket, with HTTP as a fallback. Measured in December 2026 on this route, about 97% of the history comes from the cache over WebSocket; over HTTP, little more than the tools does. For the same reason the history is never rewritten: switching models only adds a message.
 
@@ -352,9 +372,12 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | `cli.mjs` | arguments, sign-in and `exec` mode |
 | `atualiza.mjs`, `versao.mjs` | automatic update from npm |
 | `idioma.mjs`, `idiomas/` | language of the screen: detection, lookup and one dictionary per language |
+| `sintaxe.mjs` | reads the syntax of the code, on top of highlight.js |
 | **`agente/`** | **what thinks and decides** |
 | `agente.mjs` | the agent loop, retries and the conversation on disk |
-| `compacta.mjs` | exact record, transcript and token estimate |
+| `compacta.mjs`, `pecas.mjs` | exact record, transcript and token estimate; the pieces you keep in `/compact pick` |
+| `orcamento.mjs`, `escolha.mjs` | spending limit per request; automatic effort and model |
+| `comentarios.mjs` | how many of the new lines are only comments |
 | `decide.mjs` | decision model for shell commands, and the list of what it can never approve |
 | `harness.mjs`, `prova.mjs` | initial context, `AGENTS.md`, repeats and the check before finishing; weakened tests and what was really checked |
 | `objetivo.mjs` | work that takes hours: check, reminders, deadline and keeping the computer awake |
@@ -371,6 +394,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | `processos.mjs` | commands in the background |
 | `busca.mjs` | file and text search, in a thread that Esc can kill even in the middle of an endless expression |
 | `fotos.mjs`, `antes.mjs` | file states for `/undo` and the edits; running a command on the code from before |
+| `vizinhos.mjs` | what each conversation has seen of each file, and the other NewCodex open |
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |
 | `skills.mjs`, `memoria.mjs` | skills and memory across conversations |
@@ -379,7 +403,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | **`tela/`** | **the terminal** |
 | `tui.mjs`, `abas.mjs` | conversation, viewer, menus, mouse; the content of each tab |
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
-| `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors, on top of highlight.js |
+| `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
 
 Sign-in follows the official [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) flow for local and open source apps, which is still in preview.

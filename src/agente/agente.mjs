@@ -15,6 +15,7 @@ import { FERRAMENTAS_MEMORIA } from '../ferramentas/memoria.mjs';
 import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
+import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
@@ -22,11 +23,15 @@ import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
 import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
+import { DESISTE, PRAZO, comecou, instrucao, leResposta, leve, material, opcoesDe } from './escolha.mjs';
 import { Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
+import { guardadas, teto } from './pecas.mjs';
+import { Conta, semDolar } from './orcamento.mjs';
 import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
+import { mede } from './comentarios.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
@@ -58,7 +63,7 @@ const FOTOS = path.join(PASTA, 'fotos');
 
 /** Apaga fotos e saídas nossas com mais de 7 dias (sobras de execuções que não terminaram direito). */
 export function limpaVelhos() {
-  for (const pasta of [FOTOS, SAIDAS]) {
+  for (const pasta of [FOTOS, SAIDAS, ABERTOS]) {
     if (!fs.existsSync(pasta)) continue;
     for (const f of fs.readdirSync(pasta)) {
       const alvo = path.join(pasta, f);
@@ -99,6 +104,7 @@ export class Sessao {
     this.liberadas = pai?.liberadas ?? new Set(); // ferramentas com "sempre" nesta sessão
     this.turnos = []; // ponytail: só na memória, então /undo vale enquanto o programa está aberto
     this.fotos = pai?.fotos ?? new Fotos(path.join(FOTOS, `${id}-${process.pid}`), ignoradas());
+    this.vistos = new Vistos(agente?.copia ? pai?.vistos : undefined); // com a conversa copiada, ele viu o que o líder viu
     this.fio = new Fio();
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
     this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter cobra por uso
@@ -106,6 +112,7 @@ export class Sessao {
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
     this.processos = new Processos(); // comandos em segundo plano
+    this.falhasDaEscolha = 0; // de /effort auto e /model auto, seguidas
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
   }
 
@@ -139,6 +146,7 @@ export class Sessao {
     if (!fs.readFileSync(s.arquivo, 'utf8').endsWith('\n')) fs.appendFileSync(s.arquivo, '\n'); // linha cortada não engole a próxima
     for (const i of itens) s.registro.anota(i);
     s.enxuga();
+    s.modeloAuto = cabeca?.modelo;
     // Se o programa morreu no meio de uma ferramenta, a API recusaria a chamada sem resposta.
     const prontas = new Set(s.historico.filter((i) => i.type?.endsWith('_call_output')).map((i) => i.call_id));
     s.guarda(...s.historico.filter((i) => ehChamada(i) && !prontas.has(i.call_id)).map((i) => saidaDe(i, INTERROMPIDO)));
@@ -159,6 +167,7 @@ export class Sessao {
     if (this.tela) this.usaTela(); // um subagente não tem: fechá-lo tiraria a permissão da janela do líder, que é a mesma lista
     this.fio.fecha();
     this.fioLeve?.fecha();
+    this.fioEscolha?.fecha();
     this.programa?.abort();
     this.processos.para();
     this.#dispensa();
@@ -178,7 +187,7 @@ export class Sessao {
   #regrava() {
     fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
     const tmp = `${this.arquivo}.tmp`;
-    fs.writeFileSync(tmp, [{ cwd: process.cwd(), registro: this.registroBase }, ...this.historico].map((i) => `${JSON.stringify(i)}\n`).join(''), { mode: 0o600 });
+    fs.writeFileSync(tmp, [{ cwd: process.cwd(), registro: this.registroBase, modelo: this.modeloAuto }, ...this.historico].map((i) => `${JSON.stringify(i)}\n`).join(''), { mode: 0o600 });
     fs.renameSync(tmp, this.arquivo);
   }
 
@@ -290,7 +299,9 @@ export class Sessao {
       else if (e.type === 'response.completed') {
         this.#confereModelo(modelo.slug, e.response.model, ui);
         return { itens, uso: this.#soma(e.response.usage ?? undefined) };
-      } else if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
+      }
+      if (e.type.startsWith('response.') && e.response?.usage) this.#soma(e.response.usage); // falhou ou veio pela metade, mas foi cobrada
+      if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
       else if (e.type === 'response.incomplete') throw new Error(tr`Resposta incompleta: ${e.response.incomplete_details?.reason ?? tr`sem motivo`}`);
       else if (e.type === 'error') throw erroDaResposta(e.error ?? e);
     }
@@ -352,8 +363,11 @@ export class Sessao {
   /**
    * Troca o histórico por três coisas: o resumo nativo da OpenAI (guarda também o raciocínio) ou, no OpenRouter, o que o
    * modelo escrever; a ficha exata do harness; e o caminho da transcrição completa, onde o modelo procura o que faltar.
+   * `escolhidas` são peças de pecas(historico) que você quis manter: voltam por inteiro, depois da ficha.
    */
-  async compacta(opcoes, foco) {
+  async compacta(opcoes, foco, escolhidas = []) {
+    const ficam = guardadas(this.historico, escolhidas);
+    if (ficam.length && escolhidas.reduce((s, p) => s + p.tokens, 0) > this.tetoDasPecas(opcoes)) throw new Error(tr`O que você escolheu manter não deixa espaço para trabalhar. Nada foi compactado: escolha menos.`);
     const antes = this.contexto;
     this.registro.vezes++;
     const transcricao = path.join(SESSOES, `${this.id}.antes-${this.registro.vezes}.md`);
@@ -381,9 +395,16 @@ export class Sessao {
     this.#regrava();
     this.prepara(opcoes.modelo);
     this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '') + (this.processos.rodando.length ? `\n\n## Background commands\n${this.processos.resumo()}` : '')));
+    this.guarda(...ficam);
     this.aposCompactar = this.historico.length;
     this.piso = this.contexto;
     return { antes, depois: this.contexto, transcricao };
+  }
+
+  /** Quantos tokens podem ficar por inteiro numa compactação, para ela ainda deixar espaço. */
+  tetoDasPecas(opcoes) {
+    const instrucoes = this.historico.filter((i) => i.role === 'developer' && [NUCLEO.slice(0, 40), PERFIL].some((t) => textoDe(i.content).startsWith(t)));
+    return teto(opcoes, estima([...instrucoes, aviso(this.registro.ficha('', this.historico))]));
   }
 
   async #cabe(opcoes) {
@@ -494,7 +515,7 @@ export class Sessao {
     const modelo = opcoes.piloto ?? opcoes.modelo;
     return pilota({ tela: this.tela, objetivo, modelo, rapido: true, sinal: opcoes.sinal, confirma, recados: opcoes.recados,
       conversa: (corpo, historico) => conversaCom(this.fioPiloto, modelo, corpo, historico, [], opcoes.sinal), esquece: () => this.fioPiloto.esquece(),
-      soma: (uso) => this.#soma(uso), andamento: (t) => opcoes.ui.andamento?.(chamada, t) });
+      soma: (uso) => this.#soma(uso), basta: () => Boolean(this.turnoAtual?.conta?.passou), andamento: (t) => opcoes.ui.andamento?.(chamada, t) });
   }
 
   /** O que o modelo de decisão acha de um comando, ou null. Ele fora do ar não muda nada: vale a regra de sempre. */
@@ -571,7 +592,11 @@ export class Sessao {
       }
       // O perigo que só aparece no meio, como um botão "Enviar" debaixo do clique.
       const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${a.f.mostra(a.args)}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
-      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
+      const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.args.to] : a.caminhos : [];
+      for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
+      const saida = await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
+      if (editados.length) editou(editados);
+      return conclui(saida);
     } catch (e) {
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
     }
@@ -679,6 +704,7 @@ export class Sessao {
   #equipe() {
     return this.equipe ??= new Equipe({
       maximo: this.opcoes.agentes,
+      basta: () => Boolean(this.turnoAtual?.conta?.passou),
       aoMudar: () => {
         const plano = this.turnoAtual?.plano;
         if (this.equipe && marcaPeloTime([plano, this.registro.plano], this.equipe.agentes)) this.opcoes.ui.plano?.(plano ?? this.registro.plano);
@@ -746,6 +772,47 @@ export class Sessao {
     throw Object.assign(new Error(tr`a conexão terminou antes da resposta`), { temporario: true });
   }
 
+  /**
+   * /effort auto e /model auto: decide antes de o pedido entrar na conversa. O modelo, só enquanto nada foi respondido: depois,
+   * trocar perderia o cache e o raciocínio. O modo plano do /dual já tem os dois escolhidos por você. Nunca lança: na dúvida, fica como estava.
+   */
+  async #escolhe(pedido, opcoes) {
+    const { escolher, ui, sinal, planejando, planejar, objetivo, time, normal } = opcoes;
+    if (!(escolher?.modelo || escolher?.esforco) || this.agente || (planejando && planejar)) return;
+    const primeiro = !this.registro.vezes && !comecou(this.historico);
+    const possiveis = opcoesDe({ escolher, ...normal, primeiro });
+    let r;
+    // Modelo grátis tem limite de chamadas por dia: fica no padrão.
+    if (possiveis.length > 1 && !normal.modelo.slug.endsWith(':free') && this.falhasDaEscolha < DESISTE) {
+      const quem = leve(normal.modelo, escolher.lista);
+      const entrada = material(pedido, { registro: this.registro, planejando, objetivo, time, ...(!primeiro && escolher.esforco && { atual: this.esforcoUsado, contexto: this.contexto }) });
+      const prazo = new AbortController();
+      const relogio = setTimeout(() => prazo.abort(), escolher.prazo ?? PRAZO);
+      const para = AbortSignal.any([sinal, prazo.signal]);
+      try {
+        // A corrida garante o prazo: abrir a conexão e renovar o login não param com o sinal.
+        r = leResposta(await Promise.race([
+          this.#aParte(quem.modelo, instrucao(possiveis, { escolher }), entrada, para, quem.esforco, this.fioEscolha ??= new Fio()),
+          new Promise((_, nao) => { if (para.aborted) nao(para.reason); para.addEventListener('abort', () => nao(para.reason), { once: true }); }),
+        ]), possiveis);
+      } catch { /* sem rede, sem cota, demorou ou Esc */ } finally { clearTimeout(relogio); }
+      if (sinal.aborted) return;
+      this.falhasDaEscolha = r ? 0 : this.falhasDaEscolha + 1;
+      if (this.falhasDaEscolha === DESISTE) ui.aviso(tr`a escolha automática falhou ${DESISTE} vezes seguidas: esta conversa segue sem ela`);
+    }
+    // O modelo de partida pode não aceitar o esforço que você fixou: aí vale o primeiro que aceita, sem precisar perguntar.
+    if (!r && !possiveis.some((o) => o.modelo.slug === normal.modelo.slug)) r = possiveis[0];
+    // Sem resposta no meio da conversa, fica o esforço de antes: voltar ao padrão faria o servidor ler tudo de novo.
+    const antes = !primeiro && this.modeloUsado === normal.modelo.slug ? this.esforcoUsado : undefined;
+    opcoes.normal = { modelo: r?.modelo ?? normal.modelo, esforco: r ? r.esforco : escolher.esforco ? antes : normal.esforco };
+    if (!(opcoes.planejando && opcoes.planejar)) Object.assign(opcoes, opcoes.normal); // você pode ter ligado o plano no meio
+    if (escolher.modelo && primeiro) {
+      this.modeloAuto = opcoes.normal.modelo.slug; // no arquivo: a conversa retomada continua com ele
+      if (fs.existsSync(this.arquivo)) this.#regrava();
+    }
+    ui.escolheu?.(opcoes.normal);
+  }
+
   /** O que você provavelmente vai pedir agora. Nunca lança: sem sugestão, a caixa só fica vazia. */
   async sugere(modelo, { sinal, planejando } = {}) {
     const ultima = this.#ultimaResposta;
@@ -809,6 +876,32 @@ export class Sessao {
     }
   }
 
+  // ---------- limite de gasto ----------
+
+  /** O pedido chegou ao limite: a pessoa decide. Sem ninguém para responder, é não. */
+  async #segueAlemDoTeto(conta, { ui, sinal, modelo, orcamento, paciente, ausente = AUSENTE }) {
+    if (!ui.passouDoTeto) return false;
+    const longe = paciente ? AbortSignal.timeout(ausente) : null; // num objetivo, quem não responde está longe
+    try {
+      const r = await ui.passouDoTeto(longe ? AbortSignal.any([sinal, longe]) : sinal, { usado: conta.texto(deLa(modelo.slug)), limite: orcamento() });
+      if (r === 'mais') conta.renova();
+      else if (r === 'livre') conta.libera();
+      else return false;
+      return true;
+    } catch (e) {
+      if (sinal.aborted || !longe?.aborted) throw e;
+      return false;
+    }
+  }
+
+  /** Um agente não pergunta: no limite, para antes do próximo passo até o líder resolver. Olha de novo em vez de ser chamado, porque /budget também resolve. */
+  async #esperaLider(conta, sinal) {
+    while (conta.passou) {
+      this.pai.equipe?.cutuca('limite'); // ele pode estar esperando este agente
+      await espera(200, undefined, { signal: sinal });
+    }
+  }
+
   // ---------- turno ----------
 
   /** O que dá para provar deste pedido, medido e não perguntado: os testes que ficaram mais fracos e a última conferência. Vazio num subagente: quem fecha é o líder. */
@@ -818,22 +911,26 @@ export class Sessao {
       const agora = await this.fotos.tira();
       const mudou = await this.fotos.mudancas(turno.antes, agora);
       const testes = mudou.filter((m) => m.tipo !== 'A' && ehTeste(m.path)).length ? mudou.filter((m) => ehTeste(m.path)).slice(0, 200) : [];
-      vigia.achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await this.fotos.diff(turno.antes, agora, p) }))));
-      return laudo({ codigo: mudou.filter((m) => ehCodigo(m.path)), ultima: vigia.ultima, antes: vigia.noAntigo, achados: vigia.achados });
+      const achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await this.fotos.diff(turno.antes, agora, p) }))));
+      return laudo({ codigo: mudou.filter((m) => ehCodigo(m.path)), ultima: vigia.ultima, antes: vigia.noAntigo, achados });
     } catch { return []; } // sem foto não há prova; o aviso já apareceu
   }
 
   /**
    * Um pedido do usuário até a resposta final. `pedido` é texto, ou partes quando leva imagem.
    * `opcoes.planejando` começa no modo plano, com o modelo e o esforço de `opcoes.planejar`; `opcoes.time` já pede um time.
+   * `opcoes.escolher` { modelo, esforco, lista } deixa um modelo leve decidir um, outro ou os dois.
    * `opcoes.objetivo` { texto, ms? } só encerra quando a conferência confirma, ou quando o prazo acaba.
+   * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
    */
   async turno(pedido, opcoes) {
-    const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, plano: null };
+    const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null };
+    const conta = turno.conta = this.pai?.turnoAtual?.conta ?? new Conta(this.gasto, opcoes.orcamento);
     const vigia = new Vigia();
     const { modelo, esforco, planejando, planejar } = opcoes;
     const { objetivo } = opcoes;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
+    await this.#escolhe(pedido, opcoes);
     const recado = (content) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
       this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto));
@@ -845,16 +942,35 @@ export class Sessao {
     if (opcoes.time) { this.liberadas.add('spawn_agents'); this.guarda(aviso(LIDER)); }
     if (objetivo) this.guarda(aviso(abreObjetivo(objetivo.texto)));
     else if (this.registro.objetivo) this.guarda(aviso(PAUSA_OBJETIVO)); // você interrompeu e pediu outra coisa
+    const teto = this.agente ? null : opcoes.orcamento?.();
+    if (teto?.tipo === 'dolares' && !deLa(opcoes.modelo.slug) && !this.avisouDolar) {
+      this.avisouDolar = true;
+      opcoes.ui.aviso(semDolar(teto));
+    }
     const inicio = Date.now();
     const fim = objetivo?.ms ? inicio + objetivo.ms : Infinity;
     let sono;
     const semSono = this.agente ? undefined : setTimeout(() => { sono = seguraSono(); }, objetivo ? 0 : 120_000);
     semSono?.unref();
-    let [passos, checagens, passosNaUltima, vencido, travou] = [0, 0, -1, 0, false];
+    let [passos, checagens, passosNaUltima, vencido, travou, porque, ordem] = [0, 0, -1, 0, false, null, null];
+    /** Acabou o prazo ou o limite de gasto: um aviso só, e o modelo tem 15 passos para arrematar. */
+    const arremata = (motivo, praPessoa, praEle) => {
+      [vencido, porque, ordem] = [passos || 1, motivo, aviso(praEle)];
+      opcoes.ui.aviso(praPessoa);
+    };
     try {
+      opcoes.sinal.throwIfAborted(); // Esc durante a escolha automática
       for (let encheu = false; ;) {
         this.#situa(opcoes);
-        if (opcoes.compactaAntes) { // escolhido no fim do plano: a investigação sai, o plano aprovado fica
+        if (Date.now() > fim && !vencido) {
+          arremata('prazo', tr`prazo do objetivo esgotado: encerrando o que está aberto`, 'The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.');
+        }
+        if (this.agente) await this.#esperaLider(conta, opcoes.sinal);
+        else if (conta.passou) conta.encerrou = Boolean(vencido) || !(await this.#segueAlemDoTeto(conta, opcoes));
+        if (conta.encerrou && !vencido) {
+          arremata('orcamento', tr`limite de gasto do pedido atingido: encerrando o que está aberto`, 'The spending limit the user set for this request was reached. Do not start anything new: leave the project in a working state, then write the final answer with what is done and what is missing.');
+        }
+        if (opcoes.compactaAntes && !vencido) { // escolhido no fim do plano: a investigação sai, o plano aprovado fica
           opcoes.compactaAntes = false;
           opcoes.ui.aviso(tr`compactando a conversa antes de implementar`);
           const feita = await this.compacta(opcoes, 'what you learned that is needed to implement the approved plan: files, lines, names and exact values');
@@ -862,11 +978,8 @@ export class Sessao {
           this.guarda(aviso('The user approved the plan in the record and asked to implement it with a clean context. Nothing of it is done yet. Implement all of it now, then check the result.'));
         }
         await this.#cabe(opcoes);
-        if (Date.now() > fim && !vencido) {
-          vencido = passos || 1;
-          opcoes.ui.aviso(tr`prazo do objetivo esgotado: encerrando o que está aberto`);
-          this.guarda(aviso('The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.'));
-        }
+        if (vencido && !this.historico.includes(ordem)) this.guarda(ordem); // na primeira vez, e de novo se uma compactação a levou
+        [this.modeloUsado, this.esforcoUsado] = [opcoes.modelo.slug, opcoes.esforco ?? opcoes.modelo.padrao];
         let r;
         try {
           r = await this.#insiste(opcoes);
@@ -899,7 +1012,7 @@ export class Sessao {
             vigia.destrava();
             this.guarda(aviso('You repeated the same action 8 times with the same result. Stop doing it. Record this item as blocked, with why, and go on with the next one. If it happens again the run ends.'));
           }
-          if (vencido && passos - vencido > 15) throw new Error(tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`);
+          if (vencido && passos - vencido > 15) throw new Error(porque === 'orcamento' ? tr`O limite de gasto acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.` : tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`);
           const volta = lembrete(++passos, { tarefa: objetivo?.texto ?? turno.pedido, plano: turno.plano, notas: this.registro.notas, ms: Date.now() - inicio });
           if (volta) this.guarda(aviso(volta));
         }
@@ -923,21 +1036,20 @@ export class Sessao {
         // Depois da resposta final ninguém mais lê o resultado de um comando que ficou rodando: pergunta uma vez se era para ficar.
         const soltos = turno.soltos || vigia.falou ? [] : this.processos.rodando.filter((p) => p.turno === turno);
         turno.soltos ||= soltos.length > 0;
-        const prova = await this.#prova(turno, vigia);
         const falta = [vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano), soltos.length && `Still running in the background: ${soltos.map((p) => `${p.id} (${p.command.slice(0, 200)})`).join('; ')}. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer. Then write the complete final answer again; it replaces the previous one.`].filter(Boolean).join('\n\n');
         if (falta && !vencido) {
           opcoes.ui.aviso(tr`o NewCodex pediu ao agente para conferir antes de encerrar: ${[...vigia.motivos, ...(soltos.length ? [tr`comando ainda rodando`] : [])].join(' · ')}`);
           this.guarda(aviso(falta));
           continue;
         }
-        turno.prova = prova;
+        turno.prova = await this.#prova(turno, vigia);
         if (soFaltaEste(turno.plano)) {
           // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';
           opcoes.ui.plano?.(turno.plano);
         }
         if (!objetivo) return;
-        if (vencido) return void (turno.veredito = { estado: 'prazo', itens: '' });
+        if (vencido) return void (turno.veredito = { estado: porque, itens: '' });
         opcoes.ui.aviso(tr`conferindo o objetivo, item por item`);
         const v = await this.#confere(opcoes);
         // Faltar de novo sem ele ter feito nada no meio, ou depois de muitas voltas, é sinal de que não vai sair sozinho.
@@ -951,6 +1063,7 @@ export class Sessao {
       this.processos.para((p) => p.turno === turno); // o servidor de um pedido anterior continua
       throw e;
     } finally {
+      if (!this.agente) conta.fecha();
       if (this.tela) {
         this.tela.para();
         const dito = opcoes.sinal.aborted ? tr`Parado.` : textoDe(this.historico.findLast((i) => i.role === 'assistant')?.content);
@@ -962,10 +1075,16 @@ export class Sessao {
       clearTimeout(semSono);
       sono?.();
       // Interrompido, o objetivo continua aberto na ficha, inclusive depois de fechar o programa: /goal continue retoma dele.
-      if (objetivo && turno.veredito) this.guarda(aviso(FECHA_OBJETIVO));
+      // O mesmo vale quando foi o limite de gasto que o parou.
+      if (objetivo && turno.veredito && turno.veredito.estado !== 'orcamento') this.guarda(aviso(FECHA_OBJETIVO));
       if (turno.antes) turno.depois = await this.fotos.tira().catch(() => null);
       this.turnos.push(turno);
     }
+  }
+
+  /** Os comentários que um pedido acrescentou (o último que mudou arquivos, se não disser qual). null: não há pedido assim, ou não deu para medir. */
+  async comentarios(turno = this.turnos.findLast((t) => t.antes && t.depois && t.antes !== t.depois)) {
+    return turno?.antes && turno.depois ? mede(this.fotos, turno.antes, turno.depois).catch(() => null) : null;
   }
 
   /** Volta arquivos e conversa para antes do último pedido. Devolve null se não há o que desfazer. */
@@ -976,6 +1095,7 @@ export class Sessao {
     this.turnos.pop();
     if (this.base === t.antes && !this.turnos.some((x) => x.antes === t.antes)) this.base = null;
     this.historico = t.historico.slice(0, t.tamanho);
+    this.vistos = t.vistos; // compara o conteúdo: o arquivo que voltou a ser o que era está em dia
     this.registro = new Registro(t.registro); // a cópia guardada é só dados: sem isto, o pedido depois do /undo caía
     this.registroBase = t.registroBase;
     this.aposCompactar = 0;
