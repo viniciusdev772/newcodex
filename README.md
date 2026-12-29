@@ -42,7 +42,7 @@ To release: `npm version patch` (or `minor`) with everything committed. It creat
 | Tab, with a suggestion in the box | accepts the suggested request without sending it; ↓ shows another, Esc dismisses it |
 | ↑ with an empty box | takes back a message the agent has not read yet; otherwise brings earlier requests |
 | Click a tab, Alt+1 to Alt+5, or F3 | switches tabs; F3 goes to the next one (in VS Code, Alt+number usually belongs to the editor) and Esc goes back to the conversation |
-| Shift+Tab | turns plan mode on and off |
+| Shift+Tab | switches the permission: ask → plan → automatic → [no permissions](#security) |
 | Esc or Ctrl+C | interrupts the agent |
 | `/` | lists the commands; F1 shows every key |
 | `@name` | completes the path of a project file |
@@ -277,6 +277,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 
 - Commands and edits ask for approval, and so does reading outside the project folder.
 - `/auto` (or `--auto`) runs without asking, except for destructive actions or ones outside the project. `/bypass` (or `--bypass`) asks **nothing**: deleting, working outside the project, publishing and MCP go straight through, for the team too. At the end of a plan, "Implementar com um time, sem permissões" (implement with a team, no permissions) turns both on at once. It lasts until you close the program or type `/bypass` again, and the box stays red meanwhile.
+- Shift+Tab switches between the modes at any time, also while the agent works or with a question open, and it applies to everything, the team included. Approvals the new mode no longer needs go ahead on their own. It takes effect only after 0.8 seconds without pressing again, so that you can pass through "no permissions" without letting anything through.
 - Even with `/bypass`, it still asks before deleting your home folder or one above it, shutting down the computer or formatting a disk, and before what is sensitive in `/tela`. Plan mode still changes nothing. The questions the agent asks about the work also remain. Use it with Git, and preferably in a folder or machine with nothing you cannot afford to lose.
 - **There is no sandbox.** The brake recognizes destructive commands by their text, and a disguised one gets through. Whatever runs has your permissions.
 - In your home folder, `/desfazer` and the edits cover only what the agent changes with its tools, not what a command changes.

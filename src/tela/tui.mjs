@@ -74,7 +74,7 @@ const TECLAS = `**Conversa**
 - Você pode escrever enquanto o agente trabalha: ele recebe o recado no próximo passo
 - \`@\` completa nomes de arquivo. \`!comando\` roda no seu terminal e mostra o resultado ao agente
 - \`/nome\` ou \`$nome\` usa uma skill
-- Shift+Tab liga e desliga o modo plano
+- Shift+Tab troca a permissão de tudo, inclusive do time e com uma pergunta aberta: pergunta → plano → automático → sem permissões. Vale depois de um instante parado no modo
 
 **Imagens e texto colado**
 - Ctrl+V cola texto ou imagem. Se o seu terminal não deixar a imagem passar, Alt+V. Arrastar o arquivo para cá, ou colar o caminho dele, também anexa
@@ -137,6 +137,9 @@ export class Tui {
   aba = 'conversa';
   topoAba = 0; // primeira linha visível de uma aba que não é a conversa
   planejando = false;
+  decidindoPlano = false; // o plano está pronto, esperando você escolher como seguir
+  ouvintes = new Set(); // perguntas abertas, que uma permissão nova pode dispensar
+  assentando = null; // relógio: a permissão escolhida no atalho ainda não vale
   propostas = []; // o que você talvez peça agora
   iProp = 0;
   colados = new Map(); // etiqueta -> imagem ou { texto }. Vale a sessão toda: a etiqueta pode voltar pela seta para cima ou pelo /desfazer
@@ -359,7 +362,11 @@ export class Tui {
         }
       },
       compactou: (r) => this.contaCompactacao(r, c),
-      aprova: (sinal, perigo, chamada) => this.naVez(sinal, () => this.pergunta(sinal, perigo, chamada, c)),
+      aprova: (sinal, perigo, chamada) => this.naVez(sinal, () => this.pergunta(sinal, perigo, chamada, c)).catch((e) => {
+        const b = e?.resposta === 'sim' && c.blocos.findLast((x) => x.id === chamada.call_id); // dispensada ainda na fila
+        if (b) this.muda(b, { estado: 'rodando', inicio: Date.now() });
+        throw e;
+      }),
       ...(c === this && {
         aprovaPlano: (sinal, plano) => this.naVez(sinal, () => this.perguntaPlano(sinal, plano)),
         perguntaUsuario: (sinal, q, onde, chamada) => this.naVez(sinal, () => this.perguntaUsuario(sinal, q, onde, chamada)),
@@ -415,7 +422,8 @@ export class Tui {
     return {
       modelo: this.modelo, esforco: this.esforco, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
       planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, decidir: juizDe(this.decidir), piloto: this.piloto(),
-      auto: () => this.auto, bypass: () => this.bypass,
+      auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
+      aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
       sinal: this.controle.signal,
       recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
     };
@@ -752,7 +760,7 @@ export class Tui {
       const r = await this.#espera(sinal, {
         titulo: de + (perigo ? 'Ação destrutiva ou fora do projeto. Permitir?' : b.decisao?.barra ? `O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : 'Permitir esta ação?'),
         cor: perigo ? COR.erro : COR.aviso,
-        rodape: 'Enter confirma · 1 a 3 escolhe · ou escreva o que fazer diferente · Esc interrompe',
+        rodape: 'Enter confirma · 1 a 3 escolhe · ou escreva o que fazer diferente · Shift+Tab muda a permissão de tudo · Esc interrompe',
         itens: perigo ? [itens[0], itens[2]] : itens,
         i: perigo ? 1 : 0, // no perigo o Enter distraído nega
       }, (t) => ({ s: 'sim', sim: 'sim', a: perigo ? '' : 'sempre', n: '', não: '', nao: '' }[t.toLowerCase()] ?? t));
@@ -784,13 +792,15 @@ export class Tui {
   /** Só nesta execução: não vai para a configuração, então abrir de novo volta a perguntar. */
   ligaBypass() {
     this.bypass = true;
-    this.poe('aviso', 'SEM PERMISSÕES: nada mais pergunta, nem apagar nem mexer fora do projeto, e o /desfazer não cobre o que está fora dele. Vale também para o time. /bypass de novo desliga.');
+    this.poe('aviso', 'SEM PERMISSÕES: nada mais pergunta, nem apagar nem mexer fora do projeto, e o /desfazer não cobre o que está fora dele. Vale também para o time. Shift+Tab ou /bypass desliga.');
+    this.avisaPermissao();
   }
 
   /** Fim do modo plano: implementar aqui, com um time, ou ajustar. */
   async perguntaPlano(sinal, plano) {
     this.vendo = null;
     this.poe('texto', plano);
+    this.decidindoPlano = true;
     const r = await this.#espera(sinal, {
       titulo: 'O plano está pronto. Como seguir?',
       cor: COR.acento,
@@ -803,11 +813,11 @@ export class Tui {
         { rotulo: 'Implementar com um time, sem permissões', detalhe: 'liga o /bypass: ninguém pergunta nada, nem para apagar', valor: { acao: 'time', bypass: true } },
         { rotulo: 'Continuar planejando', valor: { acao: 'nao' } },
       ],
-    }, (texto) => ({ acao: 'nao', texto }));
+    }, (texto) => ({ acao: 'nao', texto })).finally(() => { this.decidindoPlano = false; });
     if (r.texto) this.poe('usuario', r.texto);
     if (r.acao !== 'nao') this.planejando = false;
     if (r.auto) this.auto = true;
-    if (r.bypass) this.ligaBypass();
+    if (r.bypass) this.ligaBypass(); else this.avisaPermissao();
     return r;
   }
 
@@ -841,6 +851,27 @@ export class Tui {
   }
 
   /** Liga e desliga o modo plano, inclusive no meio de um pedido. */
+  /** Shift+Tab: gira entre os modos, com o agente parado, trabalhando ou com uma pergunta aberta, e vale também para o time. */
+  trocaPermissao() {
+    const ordem = ['perguntar', ...(this.decidindoPlano ? [] : ['plano']), 'auto', 'bypass'];
+    const atual = this.planejando && !this.decidindoPlano ? 'plano' : this.bypass ? 'bypass' : this.auto ? 'auto' : 'perguntar';
+    const modo = ordem[(ordem.indexOf(atual) + 1) % ordem.length];
+    if (!this.decidindoPlano && this.planejando !== (modo === 'plano')) this.alternaPlano(modo === 'plano');
+    Object.assign(this, { auto: modo === 'auto', bypass: modo === 'bypass' });
+    if (modo !== 'plano') this.avisa({ perguntar: 'Pergunta antes de agir', auto: 'Automático: só pergunta no destrutivo ou fora do projeto', bypass: 'SEM PERMISSÕES: não pergunta nada' }[modo]);
+    // Só vale depois de um instante parado: quem gira até o modo seguinte passa pelo "sem permissões" sem liberar nada.
+    clearTimeout(this.assentando);
+    this.assentando = setTimeout(() => { if (modo === 'bypass') this.ligaBypass(); else this.avisaPermissao(); }, 800);
+  }
+
+  /** A permissão de agora vale já, e as perguntas abertas que ela dispensa seguem sozinhas. */
+  avisaPermissao() {
+    clearTimeout(this.assentando);
+    this.assentando = null;
+    for (const f of [...this.ouvintes]) f();
+    this.pede();
+  }
+
   alternaPlano(liga = !this.planejando) {
     this.planejando = liga;
     const o = this.controle && this.sessao.opcoes;
@@ -1155,13 +1186,14 @@ export class Tui {
       case '/ajuda': return this.poe('texto', `${COMANDOS.map(([c, d]) => `- \`${c}\` ${d}`).join('\n')}\n\n${TECLAS}`);
       case '/sair': return process.exit(0);
       case '/bypass':
-        if (this.bypass) { this.bypass = false; return this.poe('info', 'Permissões de volta: pergunto antes de agir.'); }
+        if (this.bypass) { this.bypass = false; this.avisaPermissao(); return this.poe('info', 'Permissões de volta: pergunto antes de agir.'); }
         return escolhe('Rodar sem nenhuma permissão?', [
           { rotulo: 'Não', valor: false },
           { rotulo: 'Sim, sem perguntar nada', detalhe: 'comandos, apagar, fora do projeto e MCP, também no time; use Git', valor: true },
         ], 0, (sim) => { if (sim) this.ligaBypass(); });
       case '/auto':
         this.auto = !this.auto;
+        this.avisaPermissao();
         return this.poe('info', this.auto ? 'Modo automático ligado: só pergunto em ação destrutiva ou fora do projeto.' : 'Modo automático desligado.');
       case '/copiar': {
         const b = this.blocos.findLast((x) => x.tipo === 'texto');
@@ -1348,6 +1380,7 @@ export class Tui {
       else if (t === 'esquerda' || t === 'shift+tab') this.passaArquivo(-1);
       return;
     }
+    if (t === 'shift+tab') return this.trocaPermissao(); // antes do menu: vale com uma pergunta aberta
     if (this.menu) return this.teclaDoMenu(e);
     const sugestoes = this.sugestoes();
     if (sugestoes.length) {
@@ -1360,7 +1393,6 @@ export class Tui {
     }
     if (t === 'tab') { if (this.proposta) this.editor.define(this.proposta); return; }
     if (t === 'baixo' && !this.editor.texto && this.proposta) { this.iProp = (this.iProp + 1) % this.propostas.length; return; }
-    if (t === 'shift+tab') return this.alternaPlano();
     if (t === 'esc') { if (this.vendo) return Object.assign(this, { vendo: null, topo: null }); if (this.naAba) return this.abreAba('conversa'); if (this.controle) this.controle.abort(); else this.esqueceProposta(); return; }
     if (t === 'enter') {
       if (this.colando.size) return void Promise.all(this.colando).then(() => { this.evento(e); this.pede(); }); // a imagem ainda está chegando: envia quando chegar

@@ -454,10 +454,13 @@ export class Sessao {
   }
 
   /** Num objetivo, quem não responde em alguns minutos está longe: a ação fica negada, nunca aprovada, e o trabalho segue. */
-  async #pergunta({ ui, sinal, paciente, ausente = AUSENTE }, perigo, chamada, motivo) {
+  async #pergunta({ ui, sinal, paciente, ausente = AUSENTE, aoMudarPermissao }, perigo, chamada, motivo, pede) {
     const tela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name) ? this.tela : null;
-    if (!paciente && !tela) return ui.aprova(sinal, perigo, chamada);
+    if (pede && !pede()) return 'sim'; // a permissão mudou enquanto isto chegava aqui
+    if (!paciente && !tela && !(pede && aoMudarPermissao)) return ui.aprova(sinal, perigo, chamada);
     const relogio = new AbortController();
+    // Você trocou a permissão com a pergunta aberta: se a nova já não pede por isto, a ação segue sem resposta.
+    const esquece = pede && aoMudarPermissao?.(() => { if (!pede()) relogio.abort({ resposta: 'sim' }); });
     const t = paciente && setTimeout(() => relogio.abort(), ausente);
     const junto = AbortSignal.any([sinal, relogio.signal]);
     // No /tela você está olhando a janela: pergunta na barra por cima dela e no terminal, e vale a primeira resposta.
@@ -469,7 +472,7 @@ export class Sessao {
       if (relogio.signal.reason?.resposta !== undefined) return relogio.signal.reason.resposta;
       ui.aviso('ninguém respondeu; a ação não foi feita e o trabalho segue sem ela');
       return 'nothing: they are away, so this was not approved. Do not work around it. Use a safe alternative, or record it as blocked and go on with the rest.';
-    } finally { clearTimeout(t); relogio.abort(); }
+    } finally { esquece?.(); clearTimeout(t); relogio.abort(); }
   }
 
   /** O piloto do /tela: conversa e conexão só dele, sem levar nem trazer o contexto desta. */
@@ -525,10 +528,11 @@ export class Sessao {
       // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
       if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
       // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
-      const semPermissoes = !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(chamada.name === 'shell' && catastrofe(a.args.command));
-      let perguntar = Boolean(a.f.pausada?.(this)) || (!semPermissoes && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave))));
+      const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(chamada.name === 'shell' && catastrofe(a.args.command));
+      const pede = () => Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave))));
+      let perguntar = pede();
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
-      const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando && !semPermissoes ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
+      const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /tela estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
@@ -536,7 +540,8 @@ export class Sessao {
       ui.ferramenta(a.f.mostra(a.args), perguntar, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
       if (perguntar) {
-        const r = await this.#pergunta(opcoes, a.perigo, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(/^tela: /, ''));
+        const r = await this.#pergunta(opcoes, a.perigo, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(/^tela: /, ''),
+          () => pede() || (Boolean(decisao?.barra) && !semPermissoes()));
         if (r === 'sempre' && !a.perigo) this.liberadas.add(a.chave);
         else if (r !== 'sim' && r !== 'sempre') {
           vigia.negou = true;

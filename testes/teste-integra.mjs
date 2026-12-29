@@ -338,6 +338,17 @@ test('sem permissões: ninguém pergunta, nem para apagar nem o time; modo plano
   assert.deepEqual(await roda({}), [['líder', 'líder', 'agente'], nada]); // só o automático: o destrutivo e o de fora perguntam
   assert.deepEqual(await roda({ bypass: () => true }), [[], { lider: true, agente: true, fora: true }]);
   assert.deepEqual(await roda({ bypass: () => true, auto: () => false }), [[], { lider: true, agente: true, fora: true }]);
+  // Ligado com as perguntas já abertas, no líder e no agente: seguem sozinhas, sem ninguém responder.
+  const ouvintes = new Set();
+  let [bypass, esperando] = [false, 0];
+  const espera = (sinal) => new Promise((_, erro) => { esperando++; sinal.addEventListener('abort', () => erro(sinal.reason)); setTimeout(() => { bypass = true; for (const f of ouvintes) f(); }, 20); });
+  const aoMudarPermissao = (f) => { ouvintes.add(f); return () => ouvintes.delete(f); };
+  assert.deepEqual((await roda({ bypass: () => bypass, aoMudarPermissao, ui: ui({ aprova: espera }) }))[1], { lider: true, agente: true, fora: true });
+  assert.deepEqual([esperando, ouvintes.size], [1, 0]); // a primeira abriu; depois dela, nada mais pergunta
+  // O automático não dispensa a do que é destrutivo.
+  let auto = false;
+  const nega = (sinal) => new Promise((ok, erro) => { sinal.addEventListener('abort', () => erro(sinal.reason)); auto = true; for (const f of ouvintes) f(); setTimeout(() => ok(''), 20); });
+  assert.deepEqual((await roda({ auto: () => auto, aoMudarPermissao, ui: ui({ aprova: nega, agente: () => ui({ aprova: nega }) }) }))[1], nada);
   // Planejando, nada muda: quem libera é a aprovação do plano.
   api((_, __, vez) => (vez === 1 ? [apaga('lixo')] : [fala('ok?')]));
   fs.mkdirSync('lixo');

@@ -845,6 +845,50 @@ test('modo plano: Shift+Tab, aprovação com time e texto que vira ajuste', asyn
   await assert.rejects(t.comando('/duplo m9:high low'), /Modelo desconhecido/);
 });
 
+test('Shift+Tab gira a permissão, só vale parado no modo, e solta as perguntas abertas que ela dispensa', async (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const t = monta(120, 34);
+  const gira = () => t.evento({ tecla: 'shift+tab' });
+  const vale = () => { const o = t.opcoes(); return [o.auto(), o.bypass(), t.planejando]; };
+  t.controle = new AbortController(); t.inicio = Date.now();
+  const modos = [];
+  for (let i = 0; i < 4; i++) { gira(); ctx.mock.timers.tick(800); modos.push(vale()); }
+  assert.deepEqual(modos, [[false, false, true], [true, false, false], [false, true, false], [false, false, false]]);
+  // Girando sem parar, passa pelo "sem permissões" sem liberar nada, e sem o aviso dele.
+  t.blocos = [];
+  for (let i = 0; i < 4; i++) { gira(); ctx.mock.timers.tick(200); assert.deepEqual(vale().slice(0, 2), [false, false]); }
+  ctx.mock.timers.tick(2000);
+  assert.deepEqual([vale(), t.blocos.length], [[false, false, false], 0]);
+
+  // Duas ações esperando, uma na tela e outra na fila: a do agente e a de um subagente.
+  const quer = { valor: true };
+  const abre = (id) => {
+    const c = chamada('shell', id);
+    const { signal, abort } = (() => { const x = new AbortController(); return { signal: x.signal, abort: (r) => x.abort(r) }; })();
+    t.opcoes().aoMudarPermissao(() => { if (!quer.valor || t.opcoes().bypass()) abort({ resposta: 'sim' }); });
+    t.ui.ferramenta('$ npm run x', true, c);
+    return t.ui.aprova(signal, false, c).catch((e) => e.resposta);
+  };
+  const [a, b] = [abre('a'), abre('b')];
+  assert.match(t.ve(), /Permitir esta ação\?[\s\S]*Shift\+Tab muda a permissão/);
+  t.editor.insere('rascunho');
+  gira(); gira(); gira(); // com a pergunta aberta: plano, automático, sem permissões
+  assert.match(t.ve(), /SEM PERMISSÕES/);
+  assert.ok(t.menu); // ainda não vale
+  ctx.mock.timers.tick(800);
+  assert.deepEqual(await Promise.all([a, b]), ['sim', 'sim']);
+  assert.equal(t.menu, null);
+  assert.deepEqual(t.blocos.filter((x) => x.tipo === 'acao').map((x) => x.estado), ['rodando', 'rodando']);
+
+  // Com o plano pronto na tela, gira só a permissão: o plano continua esperando a sua escolha.
+  t.planejando = true; t.bypass = false;
+  const p = t.ui.aprovaPlano(t.controle.signal, 'plano');
+  gira(); ctx.mock.timers.tick(800);
+  assert.deepEqual([t.planejando, t.auto, t.bypass], [true, true, false]);
+  t.menu.desde = 1; t.evento({ texto: '1' }); await p;
+  assert.deepEqual([t.planejando, t.auto, t.decidindoPlano], [false, true, false]);
+});
+
 test('pergunta do agente: opções à vista, uma ou várias, resposta escrita, e o que você respondeu no resumo', async () => {
   const t = monta(110, 34);
   t.controle = new AbortController(); t.inicio = Date.now();

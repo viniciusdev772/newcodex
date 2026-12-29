@@ -42,7 +42,7 @@ Para lançar uma versão: `npm version patch` (ou `minor`), com tudo já em comm
 | Tab, com uma sugestão na caixa | aceita o próximo pedido sugerido, sem enviar; ↓ mostra outra, Esc dispensa |
 | ↑ com a caixa vazia | tira da fila o recado ainda não lido, para corrigir; sem fila, traz pedidos anteriores |
 | Clique numa aba, Alt+1 a Alt+5, ou F3 | troca de aba; F3 vai para a próxima (no VS Code, o Alt+número costuma ser do editor) e Esc volta para a conversa |
-| Shift+Tab | liga e desliga o modo plano |
+| Shift+Tab | troca a permissão: pergunta → plano → automático → [sem permissões](#segurança) |
 | Esc ou Ctrl+C | interrompe o agente |
 | `/` | lista os comandos; F1 mostra todas as teclas |
 | `@nome` | completa o caminho de um arquivo do projeto |
@@ -277,6 +277,7 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 
 - Comandos e edições pedem aprovação, assim como leitura fora da pasta do projeto.
 - `/auto` (ou `--auto`) roda sem perguntar, menos em ação destrutiva ou fora do projeto. `/bypass` (ou `--bypass`) não pergunta **nada**: apagar, mexer fora do projeto, publicar e MCP passam direto, também para o time. No fim de um plano, "Implementar com um time, sem permissões" liga os dois de uma vez. Vale até você fechar o programa ou digitar `/bypass` de novo, e a caixa fica vermelha enquanto isso.
+- Shift+Tab troca entre os modos a qualquer momento, também com o agente trabalhando ou com uma pergunta aberta, e vale para tudo, inclusive o time. As aprovações que o modo novo dispensa seguem sozinhas. Ele só vale depois de 0,8 segundo parado, para você poder passar pelo "sem permissões" sem liberar nada.
 - Mesmo com o `/bypass`, ainda pergunta para apagar a sua pasta pessoal ou uma acima dela, desligar o computador ou formatar disco, e para o que é delicado no `/tela`. O modo plano continua sem mudar nada. As perguntas que o agente faz sobre o trabalho também continuam. Use com Git, e de preferência numa pasta ou máquina sem nada que você não aceite perder.
 - **Não há sandbox.** O freio reconhece comandos destrutivos pelo texto, e um comando disfarçado passa. O que roda usa as suas permissões.
 - Na pasta pessoal, `/desfazer` e as edições cobrem só o que o agente editar pelas ferramentas, não o que um comando mudar.
