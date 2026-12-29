@@ -898,5 +898,8 @@
  "nenhum teste ou build rodou neste pedido": "ninguna prueba ni build se ejecutó en este pedido",
  "rodar no código de antes: {0}{1}": "ejecutar en el código de antes: {0}{1}",
  " (com {0} de agora)": " (con {0} de ahora)",
- "não consegui apagar a cópia temporária em {0}": "no pude borrar la copia temporal en {0}"
+ "não consegui apagar a cópia temporária em {0}": "no pude borrar la copia temporal en {0}",
+ "Outro NewCodex está aberto nesta pasta. Se os dois mexerem no mesmo arquivo, eu aviso.": "Otro NewCodex está abierto en esta carpeta. Si los dos tocan el mismo archivo, te aviso.",
+ "Outro NewCodex está aberto em {0}. Se os dois mexerem no mesmo arquivo, eu aviso.": "Otro NewCodex está abierto en {0}. Si los dos tocan el mismo archivo, te aviso.",
+ "Outro NewCodex aberto editou {0} há poucos minutos. Confira se os dois não estão fazendo a mesma coisa.": "Otro NewCodex abierto editó {0} hace pocos minutos. Comprueba que los dos no estén haciendo lo mismo."
 }

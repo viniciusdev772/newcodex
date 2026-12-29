@@ -12,6 +12,7 @@ import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { descobre } from './ferramentas/skills.mjs';
+import * as vizinhos from './ferramentas/vizinhos.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp/mcp-config.mjs';
 import { abreNavegador, autorizador } from './mcp/mcp-login.mjs';
 import { conecta } from './mcp/mcp.mjs';
@@ -174,6 +175,7 @@ async function exec(pedido) {
   const controle = new AbortController();
   process.on('SIGINT', () => controle.abort());
   const escolha = await escolheModelo(ui.aviso);
+  vizinhos.abre().forEach(ui.aviso);
   const central = centralMcp({}, ui.aviso);
   const mcp = await central.liga();
   mcp.avisos.forEach(ui.aviso);
@@ -232,6 +234,7 @@ async function conversa(primeiro, { retomar = false, refazer = false, avisos }) 
   let tui; // a central só o usa depois de aberto
   const central = centralMcp({ pergunta: (...a) => tui.perguntaMcp(...a), andamento: (nome, t) => tui.avisa(`${nome}: ${limpa(t)}`) }, (t) => tui.poe('aviso', t));
   tui = new Tui({ ...escolha, central, mcp: central.liga(), auto: op.auto, bypass: op.bypass, salva });
+  avisos.push(...vizinhos.abre());
   tui.abre({ primeiro, retomar });
   if (de) tui.poe('info', tr`NewCodex atualizado: ${limpa(de)} → ${VERSAO}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
   for (const t of avisos) tui.poe('aviso', t);

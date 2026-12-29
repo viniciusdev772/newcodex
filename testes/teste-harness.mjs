@@ -77,7 +77,7 @@ test('write_file não apaga arquivo que o modelo não leu', () => {
   escreve({ path: 'y', content: '1' });
   escreve({ path: 'y', content: '2' }); // acabou de escrever, então conhece
   fs.writeFileSync('y', 'usuário mexeu');
-  assert.throws(() => escreve({ path: 'y', content: '3' }), /not read/);
+  assert.throws(() => escreve({ path: 'y', content: '3' }), /changed on disk/);
 });
 
 test('sem permissões, ainda pergunta: a pasta pessoal ou uma acima dela, e desligar ou formatar', { skip: process.platform !== 'win32' }, () => {
