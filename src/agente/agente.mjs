@@ -7,6 +7,7 @@ import { FERRAMENTAS_ANTES } from '../ferramentas/antes.mjs';
 import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
 import { AVISO, SEGREDOS, cofre } from '../ferramentas/cofre.mjs';
+import { ensaia, ensaiavel, relatorio } from '../ferramentas/ensaio.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
 import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
@@ -16,6 +17,7 @@ import { FERRAMENTAS_MEMORIA } from '../ferramentas/memoria.mjs';
 import { le as lePatch } from '../ferramentas/patch.mjs';
 import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
+import { fatosPara, frasesDosAusentes, guarda } from '../ferramentas/registros.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
@@ -618,25 +620,44 @@ export class Sessao {
       if (hook?.nova) { chamada = hook.nova; confere(); } // trocada pelo hook, ela passa por tudo de novo
       // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
       const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(NO_SHELL.includes(chamada.name) && (catastrofe(a.args.command) || (a.usa.length && catastrofe(cofre.revela(a.args.command)))));
-      const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
-      let perguntar = pede();
+      // Pacote novo: um nome que não existe nem chega a rodar; o recém-criado, quase sem uso ou abandonado é você quem decide, até no automático.
+      const pacotes = NO_SHELL.includes(chamada.name) ? await guarda.confere(a.args.command, { sinal }) : null;
+      if (pacotes?.ausentes.length) { ui.ferramenta(mostra(), false, chamada, a.args); throw new Error(frasesDosAusentes(pacotes.ausentes)); }
+      if (pacotes?.mudos && guarda.primeiroMudo()) ui.aviso(tr`o registro de pacotes não respondeu; instalo sem conferir os nomes`);
+      const duvidas = pacotes?.duvidas ?? [];
+      const contaPacotes = duvidas.map(({ p, fatos }) => `\n${fatosPara(p, fatos)}`).join('');
+      const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (duvidas.length || a.perigo || (opcoes.planejando && a.muda) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
+      let perguntar = Boolean(pede());
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
-      const decisao = NO_SHELL.includes(chamada.name) && hook?.pergunta === undefined && !a.perigo && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
+      const decisao = NO_SHELL.includes(chamada.name) && hook?.pergunta === undefined && !a.perigo && !duvidas.length && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
       if (!daTela && (perguntar || !this.tela?.daBarra)) await this.tela?.volta();
-      ui.ferramenta(mostra(), perguntar, chamada, a.args);
+      if (duvidas.length && !perguntar) ui.aviso(tr`pacote para você conferir:${contaPacotes}`); // sem permissões, só conta
+      const ensaio = perguntar && ui.situa && chamada.name === 'shell' && !a.usa.length ? ensaiavel(a.args.command) : null;
+      const pergunta = (mais = '') => { ui.ferramenta(mostra() + contaPacotes + mais, true, chamada, a.args); ui.situa?.(chamada, { pacote: duvidas.length > 0 && !a.perigo, ensaio: Boolean(ensaio?.plano) }); };
+      if (perguntar) pergunta(ensaio?.motivo ? `\n${tr`Não dá para ensaiar antes: ${ensaio.motivo}`}` : ''); else ui.ferramenta(mostra(), false, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
       if (hook?.pergunta !== undefined) { ui.aviso(tr`um hook seu pede que você confirme: ${hook.pergunta}`); ui.pedidoDeHook?.(chamada); }
       if (perguntar) {
-        const r = await this.#pergunta(opcoes, a.perigo || hook?.pergunta !== undefined, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
+        const espera = () => this.#pergunta(opcoes, a.perigo || duvidas.length > 0 || hook?.pergunta !== undefined, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
           () => pede() || (Boolean(decisao?.barra) && !semPermissoes()));
-        if (r === 'sempre' && !a.perigo) this.liberadas.add(a.chave);
+        let r = await espera();
+        while (r === 'ensaia' && ensaio?.plano) { // roda numa cópia, mostra o que faria e pergunta de novo
+          ui.andamento?.(chamada, tr`ensaiando numa cópia`);
+          let visto;
+          try { visto = relatorio(await ensaia(a.args.command, ensaio.plano, { sinal, ui })); } catch (e) { sinal.throwIfAborted(); visto = tr`Não deu para ensaiar: ${e.message}`; }
+          ui.andamento?.(chamada, '');
+          pergunta(`\n${cofre.esconde(visto)}`);
+          r = await espera();
+        }
+        if (r === 'sim' || r === 'sempre') guarda.aceita(duvidas);
+        if (r === 'sempre' && !a.perigo && !duvidas.length) this.liberadas.add(a.chave);
         else if (r !== 'sim' && r !== 'sempre') {
           vigia.negou = true;
           if (programa) programa.negou = true;
-          return { a, falhou: true, saida: `${r ? `${NEGADO} They said: ${r}` : NEGADO}${hook?.pergunta === undefined ? '' : ` (One of the user's hooks asked for this confirmation: ${hook.pergunta})`}` };
+          return { a, falhou: true, saida: `${r ? `${NEGADO} They said: ${r}` : NEGADO}${hook?.pergunta === undefined ? '' : ` (One of the user's hooks asked for this confirmation: ${hook.pergunta})`}${duvidas.length ? `\nThe confirmation was asked because of: ${duvidas.map(({ p, fatos }) => fatosPara(p, fatos, true)).join('; ')}` : ''}` };
         }
       }
       sinal.throwIfAborted();

@@ -23,6 +23,7 @@ import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { Tela as Janela } from '../ferramentas/janela.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
+import { guarda } from '../ferramentas/registros.mjs';
 import { comandoDe, resumoHook } from '../hooks/hooks-config.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
@@ -289,6 +290,7 @@ export class Tui {
       decidiu: (chamada, decisao) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { decisao }); },
       segundoPlano: (chamada) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { solto: true }); },
       hook: (t) => { c.fase = limpa(t).split('\n')[0] || tr`Pensando`; this.pede(); },
+      situa: (chamada, campos) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, campos); },
       pedidoDeHook: (chamada) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { hook: true }); },
       plano: (passos) => { this.plano = passos.map((s) => ({ ...s, step: limpa(s.step) })); this.pede(); },
       andamento: (chamada, t) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { andamento: limpa(t).replace(/\s+/g, ' ') }); },
@@ -732,12 +734,14 @@ export class Tui {
     this.vendo = c === this ? null : c; // mostra de quem é e o que vai rodar
     const de = c.agente ? `${c.agente.nome}: ` : '';
     const itens = [{ rotulo: tr`Sim`, valor: 'sim' }, { rotulo: tr`Sempre nesta conversa`, detalhe: tr`não pergunta mais por ${chamada.name}`, valor: 'sempre' }, { rotulo: tr`Não`, valor: '' }];
+    // No fim da lista: os números que a mão já conhece não mudam.
+    const ensaio = b?.ensaio ? [{ rotulo: tr`Ensaiar antes`, detalhe: tr`roda numa cópia, mostra o que faria e pergunta de novo`, valor: 'ensaia' }] : [];
     try {
       const r = await this.#espera(sinal, {
-        titulo: de + (b?.hook ? tr`Um hook seu pede a sua confirmação. Permitir?` : perigo ? tr`Ação destrutiva ou fora do projeto. Permitir?` : b.decisao?.barra ? tr`O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : tr`Permitir esta ação?`),
+        titulo: de + (b?.hook ? tr`Um hook seu pede a sua confirmação. Permitir?` : b?.pacote ? tr`Pacote novo, quase sem uso ou abandonado. Instalar?` : perigo ? tr`Ação destrutiva ou fora do projeto. Permitir?` : b.decisao?.barra ? tr`O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : tr`Permitir esta ação?`),
         cor: perigo ? COR.erro : COR.aviso,
-        rodape: tr`Enter confirma · 1 a 3 escolhe · ou escreva o que fazer diferente · Shift+Tab muda a permissão de tudo · Esc interrompe`,
-        itens: perigo ? [itens[0], itens[2]] : itens,
+        rodape: tr`Enter confirma · número escolhe · ou escreva o que fazer diferente · Shift+Tab muda a permissão de tudo · Esc interrompe`,
+        itens: [...(perigo ? [itens[0], itens[2]] : itens), ...ensaio],
         i: perigo ? 1 : 0, // no perigo o Enter distraído nega
       }, (t) => ({ s: 'sim', sim: 'sim', y: 'sim', yes: 'sim', si: 'sim', sí: 'sim', a: perigo ? '' : 'sempre', n: '', não: '', nao: '', no: '' }[t.toLowerCase()] ?? t));
       this.muda(b, { estado: r === 'sim' || r === 'sempre' ? 'rodando' : 'negado', inicio: Date.now() }); // o tempo que você pensou não conta
@@ -1375,6 +1379,11 @@ export class Tui {
       case '/secrets': return this.menuSegredos(arg, escolhe);
       case '/mcp': return this.central ? this.menuMcp(escolhe) : this.poe('info', tr`Nenhum servidor MCP.`);
       case '/hooks': return this.menuHooks(escolhe);
+      case '/packages': {
+        guarda.ligada = arg === 'on' || arg === 'off' ? arg === 'on' : !guarda.ligada;
+        this.salva({ pacotes: guarda.ligada });
+        return this.poe('info', guarda.ligada ? tr`Conferência de pacotes ligada: antes de instalar um pacote novo, pergunto ao registro público se ele existe, desde quando e se é usado. Só o nome sai daqui; o que é de um registro seu não é perguntado.` : tr`Conferência de pacotes desligada: instalo sem conferir os nomes.`);
+      }
       case '/fast':
         if (!this.modelo.rapido) return this.poe('aviso', tr`Este modelo não tem modo rápido.`);
         troca({ rapido: !this.rapido });

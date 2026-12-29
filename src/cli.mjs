@@ -14,6 +14,7 @@ import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
 import { cofre } from './ferramentas/cofre.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
+import { guarda } from './ferramentas/registros.mjs';
 import { descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
 import { Hooks } from './hooks/hooks.mjs';
@@ -176,6 +177,7 @@ async function escolheModelo(avisa) {
   if (paradas.length) avisa(tr`arquivei o que aprendi e não usei mais: ${paradas.join(', ')}`);
   const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [] });
   avisos.forEach(avisa);
+  guarda.ligada = config.pacotes !== false;
   const hooks = new Hooks();
   hooks.avisos.forEach(avisa);
   const novos = hooks.pendentes.length;

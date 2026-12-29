@@ -7,9 +7,9 @@ import { tr } from '../idioma.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { dentro, perigoso, shell } from './ferramentas.mjs';
 
-const COPIAS = path.join(PASTA, 'antes');
+export const COPIAS = path.join(PASTA, 'antes');
 /** Dependências: caras de instalar, e ninguém as gera a partir do código. O que um build escreve não entra: a versão antiga escreveria por cima da sua. */
-const DEPENDENCIAS = /(^|\/)(node_modules|\.venv|venv|vendor|bower_components|Pods)\/$/;
+export const DEPENDENCIAS = /(^|\/)(node_modules|\.venv|venv|vendor|bower_components|Pods)\/$/;
 
 /** Apaga a cópia. As ligações saem antes, uma a uma: seguir uma delas apagaria as dependências de verdade. */
 export function apagaCopia(pasta, ligacoes) {
