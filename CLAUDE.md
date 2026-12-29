@@ -36,7 +36,7 @@ Lançar versão: `npm version patch` (ou `minor`) com tudo commitado. O `postver
 
 **O agente não conhece o terminal.** Tudo sai pelo objeto `ui` (`aprova`, `ferramenta`, `resultado`, `aviso`…). Há duas implementações: a do modo `exec`, em `src/cli.mjs`, e a de tela cheia, em `src/tela/tui.mjs`. Método novo precisa valer nas duas ou ser chamado com `?.`.
 
-**O histórico só cresce.** Nunca reescreva mensagens anteriores: o cache do servidor depende disso. Trocar de modelo, de modo ou de regras acrescenta uma mensagem `developer` (`prepara`, `#situa`). Só a compactação substitui o histórico. Cada conversa é um `.jsonl` em `~/.newcodex/sessoes`. Ao lado dele, o `Registro` (`compacta.mjs`) guarda os fatos exatos (pedidos, arquivos, comandos, negativas) sem modelo no meio, e deles dependem a compactação, as sugestões e o aprendizado.
+**O histórico só cresce.** Nunca reescreva mensagens anteriores: o cache do servidor depende disso. Trocar de modelo, de modo ou de regras acrescenta uma mensagem `developer` (`prepara`, `#situa`). Só a compactação substitui o histórico. Cada conversa é um `.jsonl` em `~/.newcodex/sessoes`. Ao lado dele, o `Registro` (`compacta.mjs`) guarda os fatos exatos (pedidos, arquivos, comandos, negativas) sem modelo no meio, e deles dependem a compactação e as sugestões do próximo pedido.
 
 **Ferramentas.** Todas acabam no objeto `FERRAMENTAS` (`src/ferramentas/ferramentas.mjs`); os outros módulos exportam `FERRAMENTAS_*`, juntadas em `agente.mjs`. Os campos de cada uma decidem como é tratada:
 - `le`: não muda nada, roda em paralelo e sem aprovação dentro do projeto.
