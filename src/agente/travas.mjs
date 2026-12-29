@@ -11,6 +11,7 @@ import { nomeDe, programas, separa } from '../ferramentas/lexico.mjs';
 import { instalados } from '../ferramentas/pacotes.mjs';
 import { contem, daqui, pastas } from '../ferramentas/pastas.mjs';
 import { tr } from '../idioma.mjs';
+import { limpaNome } from '../mcp/mcp.mjs';
 import { pastasDoProjeto } from '../mcp/mcp-config.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
 
@@ -182,6 +183,19 @@ export function dependenciasDe(arquivo, conteudo) {
   }
   return saida;
 }
+/** De que registro são os nomes de cada manifesto, como em pacotes.mjs. */
+const ecoDe = (n) => ({ 'package.json': 'npm', 'composer.json': 'composer', 'go.mod': 'go', 'Cargo.toml': 'crates', Gemfile: 'gems' }[n] ?? (/\.(?:csproj|props)$/.test(n) ? 'nuget' : 'pypi'));
+const semTraco = (nome) => nome.toLowerCase().replace(/[-_.]+/g, '-');
+/** Um manifesto da pasta atual, ou de uma acima dela até a raiz, já declara este pacote? Instalar de novo não o acrescenta. */
+function declarado({ eco, nome }, raiz) {
+  const aqui = real(process.cwd());
+  for (let d = contem(raiz, aqui) ? aqui : raiz; ; d = path.dirname(d)) {
+    let nomes = [];
+    try { nomes = fs.readdirSync(d).filter((n) => ehManifesto(n) && ecoDe(n) === eco); } catch { /* sem acesso: não declara */ }
+    for (const n of nomes) for (const x of dependenciasDe(n, leBytes(path.join(d, n))?.toString('utf8') ?? '') ?? []) if (semTraco(x) === semTraco(nome)) return true;
+    if (d === raiz || path.dirname(d) === d) return false;
+  }
+}
 const ganhou = (arquivo, antes, depois) => {
   const [a, d] = [antes === null ? new Set() : dependenciasDe(arquivo, antes.toString('utf8')), depois === null ? new Set() : dependenciasDe(arquivo, depois.toString('utf8'))];
   return a && d ? [...d].filter((x) => !a.has(x)) : [];
@@ -193,8 +207,10 @@ const ganhou = (arquivo, antes, depois) => {
 export function ehEsteComando({ program, args }, p) {
   if (p.nome !== program) return false;
   let de = 0;
+  // Letras juntas valem em qualquer ordem e separadas: `rm -rf` é `rm -fr` e `rm -r -f`. Uma opção mais comprida é uma palavra, como -name.
+  const letras = (quer) => /^-[A-Za-z]{1,3}$/.test(quer) && [...quer.slice(1)].every((c) => p.args.some(({ t }) => (quer.length === 2 ? /^-[A-Za-z]+$/ : /^-[A-Za-z]{1,4}$/).test(t) && t.includes(c)));
   return args.every((quer) => {
-    if (quer.startsWith('-')) return p.args.some(({ t }) => t === quer || t.startsWith(`${quer}=`) || (/^-[A-Za-z]$/.test(quer) && /^-[A-Za-z]+$/.test(t) && t.includes(quer[1])));
+    if (quer.startsWith('-')) return p.args.some(({ t }) => t === quer || t.startsWith(`${quer}=`)) || letras(quer);
     for (let i = de; i < p.args.length; i++) {
       const { t, certa } = p.args[i];
       if (t === quer) { de = i + 1; return true; }
@@ -209,9 +225,8 @@ export function ehEsteComando({ program, args }, p) {
 
 const MUDAM_DE_PASTA = ['cd', 'chdir', 'pushd', 'set-location', 'sl', 'push-location'];
 const semTil = (a) => (a.til ? os.homedir() + a.t.slice(1) : a.t);
-/** Os caminhos que um comando cita, contando os `cd` dele. */
-function citados(comando) {
-  let pasta = process.cwd();
+/** Os caminhos que um comando cita, contando os `cd` dele. `pasta` é onde ele começa. */
+function citados(comando, pasta) {
   const saida = [];
   for (const p of programas(comando, SHELL)) {
     const palavras = p.args.filter((a) => a.certa).map(semTil);
@@ -221,8 +236,7 @@ function citados(comando) {
   return saida;
 }
 /** De onde ele lê (<) ou para onde escreve (>), também contando os `cd`. */
-function redireciona(comando, sinal) {
-  let pasta = process.cwd();
+function redireciona(comando, sinal, pasta) {
   return separa(comando, SHELL).comandos.flatMap((c) => {
     const alvos = c.redir.filter((r) => r.op.startsWith(sinal) && r.alvo.certa).map((r) => path.resolve(pasta, semTil(r.alvo)));
     const [nome, para] = c.palavras;
@@ -359,7 +373,11 @@ export class Travas {
   }
 
   get semWeb() { return this.#de('tool').some(([, t]) => t.names.includes('web_search')); }
-  get exigencias() { return this.#de('check').map(([r, t]) => ({ regra: r, comando: t.command })); }
+  /** `pasta`: onde rodar, se a regra é de uma pasta acrescentada (/add-dir); a de todos os projetos roda uma vez, aqui. */
+  get exigencias() {
+    const minha = this.copia ? this.copia.raiz : raizDoProjeto();
+    return this.#de('check').filter(([r]) => r.raiz === minha || r.scope !== 'all').map(([r, t]) => ({ regra: r, comando: t.command, pasta: r.raiz === minha ? undefined : r.raiz }));
+  }
   /** Diz se este arquivo não pode ser lido, para a busca o pular; null quando nenhuma regra fala de leitura. */
   get naoLe() { const ts = this.#de('read'); return ts.length ? (p) => ts.some(([r, t]) => alcanca(t, r.raiz, p)) : null; }
 
@@ -379,22 +397,23 @@ export class Travas {
   #pega(r, t, a, name, namespace) {
     const { raiz } = r;
     const comando = a.comando === undefined ? undefined : cofre.revela(a.comando);
+    const inicio = path.resolve(name === 'terminal' && a.valores.action === 'start' && a.valores.cwd ? a.valores.cwd : '.'); // ponytail: num terminal já aberto, um cd digitado antes não é visto
     const caminho = (ps, verbo, fn = alcanca) => { const p = ps.find((x) => fn(t, raiz, x)); return p === undefined ? null : `${verbo} ${path.isAbsolute(p) ? daqui(p) || p : p}`; };
     switch (t.type) {
       case 'edit': {
         const alvos = a.f.edita ? (name === 'copy_file' ? [a.valores.to] : a.caminhos) : name === 'render_image' && a.valores.output ? [a.valores.output] : [];
-        return caminho(alvos, 'changing', name === 'move_file' ? alcancaDentro : alcanca) ?? (comando === undefined ? null : caminho(redireciona(comando, '>'), 'the command writes to'));
+        return caminho(alvos, 'changing', name === 'move_file' ? alcancaDentro : alcanca) ?? (comando === undefined ? null : caminho(redireciona(comando, '>', inicio), 'the command writes to'));
       }
       case 'read': {
         const alvos = name === 'copy_file' || name === 'move_file' ? [a.valores.from] : name === 'generate_image' ? (a.valores.references ?? []).map(String) : name === 'list_dir' || a.f.edita ? [] : a.caminhos;
-        return caminho(alvos, 'reading', DE_PASTA.includes(name) ? alcancaDentro : alcanca) ?? (comando === undefined ? null : caminho([...citados(comando), ...redireciona(comando, '<')].filter((p) => olha(p) || /[*?]/.test(p)), 'the command names'));
+        return caminho(alvos, 'reading', DE_PASTA.includes(name) ? alcancaDentro : alcanca) ?? (comando === undefined ? null : caminho([...citados(comando, inicio), ...redireciona(comando, '<', inicio)].filter((p) => olha(p) || /[*?]/.test(p)), 'the command names'));
       }
       case 'tool': {
-        const servidor = namespace?.startsWith('mcp_') ? namespace.slice(4) : name === 'read_mcp_resource' ? a.valores.server : null;
+        const servidor = namespace?.startsWith('mcp_') ? namespace.slice(4) : name === 'read_mcp_resource' ? limpaNome(a.valores.server) : null; // ali vem o nome da configuração, e a regra usa o das ferramentas
         return t.names.some((n) => n === (namespace?.startsWith('mcp_') ? null : name) || (servidor !== null && (n === `mcp:${servidor}` || n === `mcp:${servidor}.${name}`))) ? `using ${servidor === null ? name : `${servidor}.${name}`}` : null;
       }
       case 'command': return comando !== undefined && programas(comando, SHELL).some((p) => ehEsteComando(t, p)) ? `running ${[t.program, ...t.args].join(' ')}` : null;
-      case 'packages': { const novos = comando === undefined ? [] : instalados(comando, SHELL); return novos.length ? `installing ${novos.slice(0, 10).join(', ')}` : null; }
+      case 'packages': { const novos = comando === undefined ? [] : instalados(comando, SHELL).filter((x) => !declarado(x, raiz)).map((x) => x.nome); return novos.length ? `installing ${novos.slice(0, 10).join(', ')}` : null; }
       default: return null;
     }
   }
@@ -445,6 +464,13 @@ export class Travas {
 
   /** Guarda o que foi achado para o /rules restore e conta à pessoa. Devolve o fato, para o modelo. */
   #anota(achados, { ui, turno, quem }) {
+    // Voltou a ser o que era antes do primeiro comando, porque o agente desfez, por exemplo: não há mais o que contar nem o que voltar.
+    achados = achados.filter(({ path: p, y }) => {
+      const m = this.mudados.get(p);
+      const voltou = m && (m.antes === null ? !y : Boolean(m.antes && y?.bytes?.equals(m.antes)));
+      if (voltou) this.mudados.delete(p);
+      return !voltou;
+    });
     const inedito = achados.filter(({ path: p, y }) => { const m = this.mudados.get(p); return !m || m.depois !== (y ? digest(y.bytes ?? null) ?? 'grande' : null); }); // dois agentes medem a mesma mudança
     for (const { path: p, regra, x, y } of inedito) {
       const m = this.mudados.get(p);
@@ -471,13 +497,14 @@ export class Travas {
       // Uma edição que a pessoa permitiu não é o comando em segundo plano mexendo.
       if (!pacotes.length || !a.caminhos.some(ehManifesto)) return this.solto && this.#de('edit').length ? { depois: () => { this.#ultimo = this.#retrato(); return ''; } } : null;
       const antes = new Map(a.caminhos.map((p) => [path.resolve(p), leBytes(p)]));
+      const aceita = () => { if (this.solto) this.#ultimo = this.#retrato(); return ''; }; // senão a mudança dela pareceria do comando que ficou rodando
       return { depois: async (falhou) => {
         const novos = falhou ? [] : [...antes].filter(([p]) => ehManifesto(p)).flatMap(([p, b]) => ganhou(p, b, leBytes(p)));
-        if (!novos.length) return '';
+        if (!novos.length) return aceita();
         const regra = pacotes.map(([r]) => r).find((r) => r.effect === 'block') ?? pacotes[0][0];
         this.segurou(regra);
         const resposta = regra.effect === 'ask' ? await confirma(tr`A sua regra "${regra.text}": esta edição acrescenta ${novos.join(', ')}. Permitir?`).catch(() => '') : '';
-        if (resposta === 'sim' || resposta === 'sempre') return '';
+        if (resposta === 'sim' || resposta === 'sempre') return aceita();
         for (const [p, b] of antes) if (b === null) fs.rmSync(p, { force: true }); else fs.writeFileSync(p, b);
         throw new Error(`${Travas.recusa({ regra, fato: `adding ${novos.join(', ')}` })} The edit was taken back: the files are as they were.${resposta ? ` The user said: ${resposta}` : ''}`);
       } };
@@ -630,7 +657,8 @@ export function leDigitada(arg, o) {
   if (!m) return null;
   const [, opcoes, type, resto = ''] = m;
   const { comandos } = separa(resto, 'bash');
-  const palavras = type === 'check' ? [] : (type === 'command' ? comandos : separa(resto.replaceAll('\\', '/'), 'bash').comandos).flatMap((c) => c.palavras.map((p) => p.t));
+  // Um caminho não é comando: em app/(auth)/, os parênteses são do nome da pasta. Só as aspas contam.
+  const palavras = type === 'check' ? [] : type === 'command' ? comandos.flatMap((c) => c.palavras.map((p) => p.t)) : [...resto.replaceAll('\\', '/').matchAll(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g)].map(([x]) => x.replace(/"([^"]*)"|'([^']*)'/g, '$1$2'));
   const [sim, nao] = [palavras.filter((p) => !p.startsWith('!')), palavras.filter((p) => p.startsWith('!')).map((p) => p.slice(1))];
   if (type !== 'packages' && !resto.trim()) problema(tr`Diga o quê: /rules add ${type} …`);
   const t = { edit: { paths: sim, except: nao }, read: { paths: sim, except: nao }, tool: { names: palavras }, command: { program: palavras[0], args: palavras.slice(1) }, check: { command: resto }, packages: {} }[type];

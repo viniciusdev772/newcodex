@@ -1395,13 +1395,15 @@ export class Sessao {
     try {
       const { exigencias } = this.travas;
       const mudou = exigencias.length && (turno.antes === false || (turno.antes && (await this.fotos.mudancas(turno.antes, await this.fotos.tira())).length)); // sem foto não dá para saber: roda
-      const feitos = new Map(conferiu.filter((r) => r.estado !== 'pulou').map((r) => [r.comando, r]));
-      if (turno.feito && !this.hooks?.tem('PostToolUse')) feitos.set(turno.feito, { codigo: 0 });
-      for (const { regra, comando } of mudou ? exigencias : []) {
-        if (!feitos.has(comando)) { ui.aviso(tr`rodando o que a sua regra pede: ${comando}`); feitos.set(comando, await medeComando(comando, { sinal })); }
-        const r = feitos.get(comando);
+      const chave = (comando, pasta = '') => `${pasta}\0${comando}`;
+      const feitos = new Map(conferiu.filter((r) => r.estado !== 'pulou').map((r) => [chave(r.comando), r]));
+      if (turno.feito && !this.hooks?.tem('PostToolUse')) feitos.set(chave(turno.feito), { codigo: 0 });
+      for (const { regra, comando, pasta } of mudou ? exigencias : []) {
+        const k = chave(comando, pasta);
+        if (!feitos.has(k)) { ui.aviso(tr`rodando o que a sua regra pede: ${comando}`); feitos.set(k, await medeComando(comando, { sinal, pasta })); }
+        const r = feitos.get(k);
         if (r.codigo !== null) vigia.ultima = { comando, codigo: r.codigo, velha: false };
-        if (r.codigo !== 0) falhas.push({ regra, comando, ...r });
+        if (r.codigo !== 0) falhas.push({ regra, pasta, ...r, comando });
       }
       const mudados = this.travas.fim(turno, { ui, rodando: this.processos.rodando.length });
       if (mudados) linhas.push(mudados);
@@ -1409,7 +1411,7 @@ export class Sessao {
     if (falhas.length && podeSegurar) {
       for (const { regra } of falhas) this.travas.segurou(regra);
       ui.aviso(tr`a sua regra segurou o fim do pedido: ${falhas.map((f) => f.comando).join(' · ')} não passou; contei ao agente`);
-      return { linhas, segura: `The user has a rule that a command must pass before a request ends. The harness ran it now:\n${falhas.map(({ regra, comando, codigo, saida }) => `- rule "${regra.text}": ${JSON.stringify(comando)} ${codigo === null ? 'did not finish' : `ended with exit code ${codigo}`}. Output: ${guardaSaida(saida ?? '')}`).join('\n')}\nRead the output and fix it, or say in the final answer why it cannot pass. Then write the complete final answer again; it replaces the previous one.` };
+      return { linhas, segura: `The user has a rule that a command must pass before a request ends. The harness ran it now:\n${falhas.map(({ regra, comando, pasta, codigo, saida }) => `- rule "${regra.text}": ${JSON.stringify(comando)}${pasta ? ` in ${JSON.stringify(pasta)}` : ''} ${codigo === null ? 'did not finish' : `ended with exit code ${codigo}`}. Output: ${guardaSaida(saida ?? '')}`).join('\n')}\nRead the output and fix it, or say in the final answer why it cannot pass. Then write the complete final answer again; it replaces the previous one.` };
     }
     if (falhas.length) linhas.push({ tom: 'erro', texto: tr`a sua regra "${falhas[0].regra.text}" não foi cumprida: ${falhas.map((f) => f.comando).join(' · ')} não passou` });
     return { linhas: linhas.length > 1 ? [{ tom: 'erro', texto: linhas.map((l) => l.texto).join(' · ') }] : linhas };
