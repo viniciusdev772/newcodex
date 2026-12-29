@@ -11,7 +11,9 @@ import { comPrazo } from '../agente/objetivo.mjs';
 import { listaDe, notavel } from '../agente/comentarios.mjs';
 import { escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
 import { pecas } from '../agente/pecas.mjs';
-import { ENXUGAR, INICIAR, REVISAR } from '../agente/prompts.mjs';
+import { escreve as escreveOrigem, leAlvo, origem } from '../agente/origem.mjs';
+import { ENXUGAR, EXPLICAR, INICIAR, PERGUNTAR, REVISAR } from '../agente/prompts.mjs';
+import { comentario } from '../agente/revisao.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
@@ -60,6 +62,7 @@ export class Tui {
   controle = null;
   menu = null;
   visor = null;
+  guia = null; // { passos, i } do /diff guide
   cliques = [];
   mapa = []; // por linha da tela: o texto que dá para selecionar
   selecao = null; // { de, ate } em coordenadas da tela, enquanto o botão está apertado
@@ -158,7 +161,7 @@ export class Tui {
     if (this.escolher.esforco || (this.escolher.modelo && comecou(sessao.historico) && !this.modelo.esforcos?.includes(this.esforco))) this.esforco = undefined;
     this.sessao?.hooks?.encerra(origem === 'startup' ? 'other' : origem);
     this.sessao?.fecha();
-    Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
+    Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, guia: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
     sessao.fotos.tira().catch(() => {}); // a primeira foto é a demorada: adianta enquanto você digita
     if (!openrouter.deLa(this.modelo.slug)) sessao.fio?.adianta(); // e a conexão também: a primeira resposta não espera por ela
     this.listaArquivos();
@@ -602,7 +605,7 @@ export class Tui {
 
   /** O que o terminal colou. Vazio quer dizer que ele não tinha texto para colar: é a imagem copiada (Windows Terminal 1.25+, GNOME). */
   cola(texto) {
-    if (this.visor) return;
+    if (this.visor) { this.visor.comenta?.editor.insere(texto.replace(/\s+/g, ' ')); return; }
     if (this.menu) return this.menu.todos ? this.filtra(this.menu.filtro + texto.trim()) : this.menu.responde && this.editor.insere(texto);
     if (!texto) return this.colaImagem();
     const fotos = this.editor.texto.startsWith('!') ? [] : imagensNo(texto); // num !comando, o caminho é o que se quer
@@ -1308,7 +1311,28 @@ export class Tui {
         return this.fecha(b, '', 'ok');
       }
       case '/window': return parado() && this.menuTela(escolhe);
-      case '/diff': return this.abreEdicoes();
+      case '/diff':
+        if (arg.toLowerCase() === 'guide') return parado() && this.guiaDoDiff();
+        this.guia = null;
+        return this.abreEdicoes();
+      case '/explain': {
+        const quiz = /^quiz(?=\s|$)/i.test(arg);
+        const foco = quiz ? arg.slice(4).trim() : arg;
+        const t = this.sessao.turnos.findLast((x) => x.antes && x.depois && x.antes !== x.depois);
+        const mudou = t ? await this.sessao.fotos.resumo(t.antes, t.depois).catch(() => []) : [];
+        return this.envia([EXPLICAR, quiz && PERGUNTAR, foco && `Focus on: ${foco}`, mudou.length ? `Files that request changed, measured on disk:\n${mudou.slice(0, 100).map((m) => `- ${m.path}${m.mais === null ? '' : ` +${m.mais} -${m.menos}`}`).join('\n')}${mudou.length > 100 ? `\n(and ${mudou.length - 100} more)` : ''}` : 'There is no measured list of changed files. If this conversation does not show which ones, use git diff or the last commit, and say which you explained.'].filter(Boolean).join('\n\n'));
+      }
+      case '/why': {
+        const alvo = leAlvo(this.expande(arg));
+        if (!alvo) return this.poe('info', tr`Diga o arquivo e a linha: /why src/a.js:42. O @ completa o caminho.`);
+        const { sessao } = this;
+        const r = await origem(alvo, sessao, { trabalhando: Boolean(this.controle) });
+        if (sessao !== this.sessao) return;
+        this.poe('info', escreveOrigem(r, sessao.id));
+        const outra = r.edicao && r.edicao.id !== sessao.id && r.edicao.id;
+        if (!outra || this.controle || this.menu) return;
+        return escolhe(tr`Continuar aquela conversa?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Abrir`, detalhe: tr`esta fica guardada em /resume`, valor: true }], 0, (sim) => { if (sim) this.retoma(outra); });
+      }
       case '/help': return this.poe('texto', `${COMANDOS().map(([c, d]) => `- \`${c}\` ${d}`).join('\n')}\n\n${TECLAS()}`);
       case '/exit': return this.sai();
       case '/language': {
@@ -1454,21 +1478,169 @@ export class Tui {
 
   // ---------- visualizador de edições ----------
 
-  async abreEdicoes(arquivo) {
+  /** `vai` é o trecho a mostrar: a posição, ou a chave dele no guia. */
+  async abreEdicoes(arquivo, vai) {
     if (!this.edicoes.length) {
       this.visor = null;
       return this.poe('info', this.sessao.turnos.some((t) => t.antes === false) ? tr`Sem lista de edições: esta pasta ficou sem foto.` : tr`Nenhum arquivo mudou nesta conversa.`);
     }
-    const e = this.edicoes.find((x) => x.path === arquivo) ?? this.edicoes[0];
-    const v = this.visor = { path: e.path, topo: this.visor?.path === e.path ? this.visor.topo : 0, linhas: this.visor?.path === e.path ? this.visor.linhas : null };
+    const era = this.visor;
+    // O arquivo recusado por inteiro sai da lista: fica o que tomou o lugar dele.
+    const i = Math.max(this.edicoes.findIndex((x) => x.path === arquivo), arquivo === undefined ? 0 : -1);
+    const e = this.edicoes[i] ?? this.edicoes[Math.min(era?.i ?? 0, this.edicoes.length - 1)];
+    const mesmo = era?.path === e.path;
+    const v = this.visor = { i: this.edicoes.indexOf(e), k: 0, topo: 0, linhas: null, trechos: [], ...(mesmo && era), path: e.path, vai: vai ?? (mesmo ? era.vai : undefined), confirma: era?.confirma, comenta: era?.comenta };
     this.pede();
-    const linhas = leDiff(await this.sessao.diff(e.path).catch((erro) => `Binary files\n${erro.message}`));
-    if (this.visor === v) { v.linhas = linhas.map((l) => ({ ...l, texto: limpa(l.texto).replaceAll('\t', '    ') })); this.pede(); }
+    const { base, agora } = this.sessao;
+    const patch = await this.sessao.diff(e.path).catch((erro) => `Binary files\n${erro.message}`);
+    if (this.visor !== v) return;
+    v.linhas = leDiff(patch).map((l) => ({ ...l, texto: limpa(l.texto).replaceAll('\t', '    ') }));
+    v.mostrado = { base, agora };
+    v.trechos = (this.sessao.revisao?.le(e.path, e.tipo, patch) ?? []).slice(0, Math.max(1, v.linhas.filter((l) => l.tipo === '@').length)); // num diff cortado, só os que aparecem
+    this.pede();
+    if (typeof v.vai !== 'string') { v.k = Math.max(0, Math.min(v.vai ?? v.k, v.trechos.length - 1)); v.rola = v.vai !== undefined; v.vai = undefined; return; }
+    const k = v.trechos.findIndex((t) => t.chave === v.vai);
+    v.vai = undefined;
+    if (k < 0) return this.passaGuia(this.guia?.d ?? 1); // já foi recusado, ou o código mudou: segue para o próximo
+    Object.assign(v, { k, rola: true });
   }
 
-  passaArquivo(d) {
+  passaArquivo(d, vai) {
     const i = this.edicoes.findIndex((e) => e.path === this.visor.path);
-    this.abreEdicoes(this.edicoes[(i + d + this.edicoes.length) % this.edicoes.length].path);
+    this.abreEdicoes(this.edicoes[(i + d + this.edicoes.length) % this.edicoes.length].path, vai);
+  }
+
+  // ---------- revisão dos trechos ----------
+
+  /** O trecho seguinte, ou o anterior, passando de um arquivo para o outro. Com um guia, na ordem dele. */
+  passaTrecho(d) {
+    const v = this.visor;
+    if (this.guia) return this.passaGuia(d);
+    if (v.trechos[v.k + d]) { Object.assign(v, { k: v.k + d, rola: true }); return; }
+    if (this.edicoes.length > 1) this.passaArquivo(d, d > 0 ? 0 : Infinity);
+  }
+
+  passaGuia(d) {
+    const { guia } = this;
+    if (!guia) return;
+    const passo = guia.passos[guia.i + d];
+    if (!passo) return this.avisa(d > 0 ? tr`Fim do guia. /diff volta à ordem de sempre` : tr`É o começo do guia`);
+    Object.assign(guia, { i: guia.i + d, d: Math.sign(d) || 1 });
+    return this.abreEdicoes(passo.path, passo.chave);
+  }
+
+  async guiaDoDiff() {
+    if (!this.edicoes.length) return this.abreEdicoes();
+    const { sessao } = this;
+    const { gasto } = sessao;
+    const antes = gasto.entrada + gasto.saida;
+    let r = null;
+    await this.trabalha(async (sinal) => {
+      this.fase = tr`Escolhendo a ordem de leitura`;
+      try { r = await sessao.guiaDoDiff(leve(this.modelo, this.lista), { sinal }); } catch (e) { sinal.throwIfAborted(); r = { passos: null, erro: e.message, trechos: [] }; }
+    });
+    if (!r || sessao !== this.sessao || this.controle) return; // Esc, ou você já pediu outra coisa
+    const custo = gasto.entrada + gasto.saida - antes;
+    this.guia = r.passos && { passos: r.passos, i: 0, d: 1 };
+    if (r.passos) this.poe('info', tr`Guia de leitura: ${r.passos.length} trechos, ${mil(custo)} tokens. N vai para o próximo.`);
+    else if (r.erro || r.trechos.length > 1) this.poe('aviso', tr`Sem guia desta vez${r.erro ? `: ${r.erro}` : tr`: a resposta não servia`}. Vale a ordem de sempre.`);
+    return r.passos ? this.abreEdicoes(r.passos[0].path, r.passos[0].chave) : this.abreEdicoes();
+  }
+
+  marcaVisto(k = this.visor.k) {
+    const t = this.visor.trechos[k];
+    if (t && this.sessao.revisao.marca(t.chave) && k === this.visor.k) this.passaTrecho(1);
+  }
+
+  /** O agente mexe nos mesmos arquivos: recusar no meio do trabalho dele misturaria os dois. */
+  #podeRecusar() {
+    if (this.controle) this.avisa(tr`Espere o agente terminar para recusar, ou interrompa com Esc na conversa`);
+    return !this.controle && !this.recusando && Boolean(this.sessao.revisao && this.visor?.mostrado);
+  }
+
+  /** `alvos` são trechos, ou { path } para o arquivo todo; sem eles, a última recusa é desfeita. */
+  async recusa(alvos, mostrado = this.visor?.mostrado) {
+    if (!this.#podeRecusar()) return;
+    this.recusando = true;
+    const { sessao } = this;
+    const { path: arquivo, k } = this.visor;
+    try {
+      const r = alvos ? await sessao.revisao.recusa(mostrado, alvos) : await sessao.revisao.volta();
+      if (sessao !== this.sessao) return;
+      const [n, m] = [r?.feitos.length, r?.mudaram.length];
+      this.avisa(!r ? tr`Nenhuma recusa para desfazer` : r.falhas.length ? tr`Não consegui gravar ${limpa(r.falhas[0].path)}: ${r.falhas[0].erro}` : m ? tr`${limpa(r.mudaram[0])} mudou enquanto você lia: não toquei nele, e o que está na tela agora é o de agora`
+        : !alvos ? tr`A recusa foi desfeita` : n > 1 ? tr`Recusado em ${n} arquivos · U desfaz` : tr`Recusado · U desfaz`);
+      await this.atualizaEdicoes();
+      if (this.visor) await this.abreEdicoes(arquivo, this.visor.path === arquivo ? k : 0);
+    } catch (e) { this.avisa(e.message); } finally { this.recusando = false; }
+  }
+
+  /** Pergunta no pé da tela antes de voltar mais de um trecho. */
+  recusaVarios(alvos, texto) {
+    if (!this.#podeRecusar() || !alvos.length) return;
+    const { mostrado } = this.visor;
+    this.visor.confirma = { texto, faz: () => this.recusa(alvos, mostrado) };
+  }
+
+  recusaArquivo() {
+    const { path: arquivo, trechos } = this.visor;
+    this.recusaVarios([{ path: arquivo }], tr`Recusar ${limpa(arquivo)} inteiro? ${trechos.length === 1 ? tr`1 trecho volta` : tr`${trechos.length} trechos voltam`} ao que era.`);
+  }
+
+  async recusaNaoVistos() {
+    if (!this.#podeRecusar()) return;
+    const { revisao } = this.sessao;
+    const v = this.visor;
+    const alvos = (await revisao.todos(v.mostrado).catch(() => [])).filter((t) => !revisao.vistos.has(t.chave));
+    if (this.visor !== v) return;
+    if (!alvos.length) return this.avisa(tr`Você marcou tudo como visto`);
+    const n = new Set(alvos.map((t) => t.path)).size;
+    this.recusaVarios(alvos, tr`Recusar tudo o que você não marcou como visto: ${alvos.length === 1 ? tr`1 trecho` : tr`${alvos.length} trechos`} em ${n === 1 ? tr`1 arquivo` : tr`${n} arquivos`}?`);
+    this.pede();
+  }
+
+  comenta(k = this.visor.k) {
+    const t = this.visor.trechos[k];
+    if (t) this.visor.comenta = { t, editor: new Editor() };
+  }
+
+  #teclaDoVisor(e) {
+    const v = this.visor;
+    const t = e.tecla;
+    const letra = e.texto === 'X' || e.texto === 'A' ? e.texto : e.texto?.toLowerCase(); // com o Caps Lock ligado, o X ainda pergunta antes
+    if (v.comenta) {
+      const { editor, t: trecho } = v.comenta;
+      if (t === 'esc') v.comenta = undefined;
+      else if (t === 'enter') {
+        const texto = editor.texto.trim();
+        v.comenta = undefined;
+        if (!texto) return;
+        this.visor = null;
+        this.aba = 'conversa';
+        return void this.envia(comentario(texto, trecho, this.sessao.revisao.daqui(trecho.path)));
+      } else if (e.texto) editor.insere(e.texto);
+      else if (t !== 'cima' && t !== 'baixo') editor.tecla(t);
+      return;
+    }
+    if (v.confirma) {
+      const { faz } = v.confirma;
+      if (t === 'enter') { v.confirma = undefined; return faz(); }
+      if (t === 'esc') v.confirma = undefined;
+      return;
+    }
+    if (t === 'esc' || letra === 'q') this.visor = null;
+    else if (t === 'cima') this.rola(-1);
+    else if (t === 'baixo') this.rola(1);
+    else if (t === 'direita' || t === 'tab') this.passaArquivo(1);
+    else if (t === 'esquerda' || t === 'shift+tab') this.passaArquivo(-1);
+    else if (!this.sessao.revisao) return;
+    else if (letra === 'n') this.passaTrecho(1);
+    else if (letra === 'p') this.passaTrecho(-1);
+    else if (letra === ' ') this.marcaVisto();
+    else if (letra === 'x') { if (v.trechos[v.k]) this.recusa([v.trechos[v.k]]); } else if (letra === 'X') this.recusaArquivo();
+    else if (letra === 'A') this.recusaNaoVistos();
+    else if (letra === 'u') this.recusa();
+    else if (letra === 'c') this.comenta();
   }
 
   // ---------- entrada ----------
@@ -1527,14 +1699,7 @@ export class Tui {
     if (t === 'f3') return this.abreAba((ABAS.findIndex(([id]) => id === this.aba) + 1) % (ABAS.length - 1)); // as edições têm o Ctrl+E
     if (t === 'f1') { this.abreAba('conversa'); return this.comando('/help'); }
     if ((t === 'alt+v' || t === 'ctrl+v') && !this.visor && !this.menu) return void this.colaImagem(t === 'ctrl+v');
-    if (this.visor) {
-      if (t === 'esc' || e.texto === 'q') this.visor = null;
-      else if (t === 'cima') this.rola(-1);
-      else if (t === 'baixo') this.rola(1);
-      else if (t === 'direita' || t === 'tab') this.passaArquivo(1);
-      else if (t === 'esquerda' || t === 'shift+tab') this.passaArquivo(-1);
-      return;
-    }
+    if (this.visor) return void this.#teclaDoVisor(e);
     if (t === 'shift+tab') return this.trocaPermissao(); // antes do menu: vale com uma pergunta aberta
     if (this.menu) return this.teclaDoMenu(e);
     const sugestoes = this.sugestoes();
@@ -1966,29 +2131,38 @@ export class Tui {
     const v = this.visor;
     const esq = L >= 80 ? Math.min(40, Math.floor(L * 0.3)) : 0;
     const w = L - esq;
-    const altura = this.altura = A - 3;
+    const { revisao } = this.sessao;
+    // Por que ler este trecho, quando há guia: uma ou duas linhas embaixo, sem empurrar o diff.
+    const dito = this.guia?.passos.find((p) => p.chave === v.trechos?.[v.k]?.chave);
+    const nota = dito && A >= 12 ? quebra([[tr` Guia ${this.guia.passos.indexOf(dito) + 1}/${this.guia.passos.length}  `, COR.acento], [dito.porque, ''], ...(dito.risco ? [[tr`  Risco: ${dito.risco}`, COR.aviso]] : [])], L - 1).slice(0, 2) : [];
+    const altura = this.altura = A - 3 - nota.length;
     const e = this.edicoes.find((x) => x.path === v.path) ?? { path: v.path, mais: 0, menos: 0 };
     const n = contagem(e);
-    const cab = pinta([[tr` Edições `, `${COR.forte};${COR.acento}`], [encurtaCaminho(limpa(e.path), Math.max(5, L - 14 - larguraLinha(n))), COR.forte], ['  ', ''], ...n], L);
+    const vistos = (v.trechos ?? []).filter((t) => revisao?.vistos.has(t.chave)).length;
+    const quantos = v.trechos?.length ? [[tr`  trecho ${v.k + 1} de ${v.trechos.length}`, COR.fraco], [vistos ? tr` · ${vistos} vistos` : '', COR.ok]] : [];
+    const cab = pinta([[tr` Edições `, `${COR.forte};${COR.acento}`], [encurtaCaminho(limpa(e.path), Math.max(5, L - 14 - larguraLinha(n) - larguraLinha(quantos))), COR.forte], ['  ', ''], ...n, ...quantos], L);
 
     const casas = String((v.linhas ?? []).reduce((m, l) => Math.max(m, l.novo ?? l.velho ?? 0), 1)).length;
     const calha = casas * 2 + 3; // números de linha, antes e depois
     if (v.quebradas?.origem !== v.linhas || v.quebradas.w !== w || v.quebradas.tema !== COR.palavra) { // linha comprida continua embaixo, em vez de sumir na borda
       const cores = realcaDiff(v.linhas ?? [], linguaDe(e.path));
-      v.quebradas = Object.assign((v.linhas ?? []).flatMap((l, k) => fatiaLinha(cores[k] ?? [[l.texto, '']], Math.max(4, w - calha - 4)).map((spans, i) => {
+      let trecho = -1;
+      v.quebradas = Object.assign((v.linhas ?? []).flatMap((l, k) => (l.tipo === '@' ? [{ ...l, trecho: ++trecho }] : fatiaLinha(cores[k] ?? [[l.texto, '']], Math.max(4, w - calha - 4)).map((spans, i) => {
         const texto = spans.map(([t]) => t).join('');
         return i ? { tipo: l.tipo, texto, spans, resto: true } : { ...l, texto, spans };
-      })), { origem: v.linhas, w, tema: COR.palavra });
+      }))), { origem: v.linhas, w, tema: COR.palavra });
     }
     const linhas = v.quebradas;
+    if (v.rola && v.linhas) { v.topo = Math.max(0, linhas.findIndex((l) => l.trecho === v.k)); v.rola = false; }
     v.topo = Math.max(0, Math.min(v.topo, linhas.length - altura));
+    v.k = this.#trechoNaTela(v, altura);
     const barra = this.#barra(altura, linhas.length, v.topo);
     const num = (x) => String(x ?? '').padStart(casas);
     const direita = Array.from({ length: altura }, (_, i) => {
       const l = linhas[v.topo + i];
       let s;
       if (!l) s = pinta(i === 0 && !linhas.length ? [[v.linhas ? tr` Só mudou a existência do arquivo.` : tr` Carregando…`, COR.fraco]] : [], w - 1);
-      else if (l.tipo === '@') s = pinta([[` ${'┄'.repeat(calha)} ${l.texto}`, COR.acento]], w - 1);
+      else if (l.tipo === '@') s = this.#cabecaDoTrecho(l, { y: i + 1, x: esq, w: w - 1, calha });
       else if (l.tipo === 'i') s = pinta([[` ${l.texto}`, COR.fraco]], w - 1);
       else {
         const fundo = l.tipo === '+' ? COR.mais : l.tipo === '-' ? COR.menos : '';
@@ -2013,8 +2187,55 @@ export class Tui {
     });
 
     const pos = linhas.length > altura ? `${Math.round((v.topo / (linhas.length - altura)) * 100)}%` : '';
-    const pe = pinta([[tr` ← → troca de arquivo · ↑ ↓ PgUp PgDn ou roda rola · arraste copia · Esc volta `, COR.fraco], [pos, COR.acento], [this.recado?.ate > Date.now() ? `  ${this.recado.texto}` : '', COR.ok]], L);
-    const quadro = [cab, ...direita.map((l, i) => (lista[i] ?? '') + l), pinta([['─'.repeat(L), COR.borda]], L), pe];
-    this.#mostra(quadro.slice(0, A), null);
+    const recado = this.recado?.ate > Date.now() && this.recado.texto;
+    let cursor = null;
+    let pe;
+    if (v.comenta) {
+      const rotulo = tr` Comentar o trecho (Enter envia, Esc desiste): `;
+      const { antes, texto } = v.comenta.editor;
+      const cabe = Math.max(4, L - largura(rotulo) - 1);
+      let de = 0;
+      while (largura(antes.slice(de)) >= cabe) de++;
+      pe = pinta([[rotulo, COR.acento], [texto.slice(de), '']], L);
+      cursor = { x: Math.min(L - 1, largura(rotulo) + largura(antes.slice(de))), y: A - 1 };
+    } else if (v.confirma) {
+      const sim = tr` Enter recusa `;
+      const nao = tr` Esc desiste `;
+      const texto = encurta(` ${v.confirma.texto} `, Math.max(4, L - largura(sim) - largura(nao) - 1));
+      const x = largura(texto);
+      this.cliques.push({ y: A - 1, de: x, ate: x + largura(sim), faz: () => this.evento({ tecla: 'enter' }) }, { y: A - 1, de: x + largura(sim) + 1, ate: x + largura(sim) + 1 + largura(nao), faz: () => this.evento({ tecla: 'esc' }) });
+      pe = pinta([[texto, `${COR.forte};${COR.erro}`], [sim, COR.selecao], [' ', ''], [nao, COR.selecao]], L);
+    } else if (recado) pe = pinta([[` ${recado}`, COR.ok]], L);
+    else pe = pinta([[revisao ? tr` N P trecho · Espaço visto · X recusa · U desfaz · C comenta · Shift+X arquivo · Shift+A não vistos · ← → arquivo · Esc volta ` : tr` ← → troca de arquivo · ↑ ↓ PgUp PgDn ou roda rola · arraste copia · Esc volta `, COR.fraco], [pos, COR.acento]], L);
+    const quadro = [cab, ...direita.map((l, i) => (lista[i] ?? '') + l), pinta([['─'.repeat(L), COR.borda]], L), ...nota.map((l) => pinta(l, L)), pe];
+    this.#mostra(quadro.slice(0, A), cursor);
+  }
+
+  /** O trecho de agora é o último escolhido, enquanto alguma linha dele estiver à vista; quem rolou para longe passa a estar no do topo. */
+  #trechoNaTela(v, altura) {
+    const cabecas = v.quebradas.flatMap((l, i) => (l.trecho === undefined ? [] : [i]));
+    if (!cabecas.length || (cabecas[v.k] < v.topo + altura && (cabecas[v.k + 1] ?? Infinity) > v.topo)) return v.k;
+    return Math.max(0, cabecas.findLastIndex((i) => i <= v.topo));
+  }
+
+  /** A linha que abre um trecho: qual é o de agora, se já foi visto, e os botões. */
+  #cabecaDoTrecho(l, { y, x, w, calha }) {
+    const v = this.visor;
+    const t = v.trechos?.[l.trecho];
+    if (!t || !this.sessao.revisao) return pinta([[` ${'┄'.repeat(calha)} ${l.texto}`, COR.acento]], w);
+    const visto = this.sessao.revisao.vistos.has(t.chave);
+    const largo = w >= 76;
+    const botoes = [
+      [largo ? visto ? tr` ✓ visto ` : tr` marcar visto ` : ' ✓ ', visto ? COR.ok : COR.fraco, () => this.marcaVisto(l.trecho)],
+      [largo ? tr` recusar ` : ' ✗ ', COR.erro, () => this.recusa([t])],
+      ...(largo ? [[tr` comentar `, COR.acento, () => this.comenta(l.trecho)]] : []),
+    ];
+    const total = botoes.reduce((s, [r]) => s + largura(r), 0);
+    if (total > w - 6) return pinta([[` ${l.texto}`, COR.acento]], w);
+    this.cliques.push({ y, de: x, ate: x + w - total, faz: () => { v.k = l.trecho; } });
+    let de = x + w - total;
+    for (const [rotulo, , faz] of botoes) { this.cliques.push({ y, de, ate: de + largura(rotulo), faz }); de += largura(rotulo); }
+    const atual = l.trecho === v.k;
+    return pinta([[atual ? '▸' : ' ', COR.acento], [`${'┄'.repeat(calha)} ${l.texto}`, visto ? COR.fraco : COR.acento]], w - total, atual ? COR.selecao : '') + pinta(botoes.map(([r, cor]) => [r, cor]), total);
   }
 }

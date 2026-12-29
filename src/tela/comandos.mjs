@@ -2,7 +2,7 @@
 import { porIdioma, tr } from '../idioma.mjs';
 
 export const COMANDOS = porIdioma(() => [
-  ['/diff', tr`vê o que mudou nos arquivos (Ctrl+E)`],
+  ['/diff', tr`vê o que mudou nos arquivos e recusa o que não quiser (Ctrl+E); /diff guide sugere a ordem de leitura`],
   ['/undo', tr`volta arquivos e conversa para antes do último pedido`],
   ['/model', tr`troca o modelo; digite para filtrar, ou auto para escolher a cada conversa`],
   ['/openrouter', tr`conecta o OpenRouter: modelos de outras empresas, pagos por uso`],
@@ -28,6 +28,8 @@ export const COMANDOS = porIdioma(() => [
   ['/context', tr`escolhe quanto contexto usar antes de compactar`],
   ['/status', tr`mostra contexto, cache, consumo e servidores MCP`],
   ['/review', tr`procura problemas nas suas mudanças ainda sem commit`],
+  ['/explain', tr`explica o que o último pedido mudou: /explain um arquivo ou pergunta; /explain quiz também confere se você entendeu`],
+  ['/why', tr`que pedido escreveu esta linha, nesta conversa ou em outra: /why src/a.js:42`],
   ['/trim', tr`tira os comentários desnecessários que o último pedido acrescentou`],
   ['/init', tr`cria ou melhora o AGENTS.md do projeto`],
   ['/paste', tr`cola a imagem copiada (Ctrl+V ou Alt+V)`],
@@ -92,6 +94,7 @@ export const TECLAS = porIdioma(() => [
   '',
   tr`**Detalhes**`,
   tr`- Clique em uma ação para ver o conteúdo dela; clique de novo no título para recolher`,
+  tr`- Nas edições: N e P trocam de trecho, Espaço marca como visto, X recusa o trecho (volta o que era), Shift+X o arquivo, Shift+A tudo o que você não marcou, U desfaz a recusa, C comenta o trecho com o agente. O mouse também serve`,
   tr`- Ctrl+E abre as edições de arquivos. Ctrl+O abre ou fecha tudo de uma vez, inclusive o raciocínio`,
   '',
   tr`**Copiar**`,

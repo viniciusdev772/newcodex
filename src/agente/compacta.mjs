@@ -5,6 +5,7 @@ import { ehDeHook } from '../hooks/nomes.mjs';
 import * as patch from '../ferramentas/patch.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
 import { objetivoEm } from './objetivo.mjs';
+import { recusasEm } from './revisao.mjs';
 import { comSeus, seusAbertos, tarefasEm } from './tarefas.mjs';
 
 const PEDIDOS = 24_000; // caracteres de pedidos do usuário que voltam palavra por palavra
@@ -40,6 +41,7 @@ export class Registro {
       // O fundo de um subagente e a ficha citam o que o usuário escreveu e o que foi lido: nada ali liga objetivo, tarefas ou skill.
       if (i.role === 'developer' && (t.startsWith(FUNDO) || t.startsWith(FICHA))) return;
       if (i.role === 'developer') Object.assign(this, objetivoEm(t, this), tarefasEm(t, this));
+      if (i.role === 'developer') this.negados = recusasEm(t, this.negados) ?? this.negados;
       if (i.role === 'developer') for (const [, nome] of t.matchAll(/^<skill name="([^"]+)">$/gm)) this.#skill(nome);
       if (i.role === 'user' && t) this.pedidos.push(t);
       if (i.role === 'assistant' && t && i.phase !== 'commentary') poeNoFim(this.respostas, corta(t, 2000), 3);

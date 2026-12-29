@@ -37,9 +37,10 @@ import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { mede } from './comentarios.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
+import { GUIAR, Revisao, avisaRecusas, leGuia, materialDoGuia } from './revisao.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
-import { local, tr } from '../idioma.mjs';
+import { IDIOMAS, idioma, local, tr } from '../idioma.mjs';
 
 const BASE = Object.keys(FERRAMENTAS);
 const DE_PROGRAMA = BASE.filter((n) => !['run_program', 'update_plan'].includes(n)); // o que um programa pode chamar, além do MCP
@@ -114,6 +115,7 @@ export class Sessao {
     this.turnos = []; // ponytail: só na memória, então /undo vale enquanto o programa está aberto
     this.fotos = pai?.fotos ?? new Fotos(path.join(FOTOS, `${id}-${process.pid}`), ignoradas());
     this.vistos = new Vistos(agente?.copia ? pai?.vistos : undefined); // com a conversa copiada, ele viu o que o líder viu
+    if (!agente) this.revisao = new Revisao(this); // o que você viu e recusou no /diff
     this.fio = new Fio();
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
     this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter cobra por uso
@@ -137,6 +139,14 @@ export class Sessao {
     this.guarda(aviso(avisaTarefas(this.novasTarefas.splice(0))));
     if (this.turnoAtual) this.turnoAtual.plano = this.registro.plano;
     return true;
+  }
+
+  /** O que você recusou no /diff desde o último pedido. O que ele não ouviu até o programa fechar fica no arquivo. */
+  #contaRecusas(turno) {
+    const recusas = this.revisao?.fatos.splice(0) ?? [];
+    if (!recusas.length) return;
+    this.guarda(aviso(avisaRecusas(recusas)));
+    if (turno) turno.recusas = recusas;
   }
 
   /** Sessões desta pasta, da mais nova para a mais velha. */
@@ -183,6 +193,7 @@ export class Sessao {
     this.hooks?.fecha();
     this.#dispensa();
     if (this.pai) return;
+    try { if (this.historico.length) this.#contaRecusas(); } catch { /* disco cheio: fechar não pode falhar por isto */ }
     try { this.fotos.apaga(); } catch { /* foto ainda em andamento; limpaVelhos cuida depois */ }
   }
 
@@ -979,6 +990,7 @@ export class Sessao {
    * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
    */
   async turno(pedido, opcoes) {
+    if (this.revisao?.vez) await this.revisao.vez; // uma recusa do /diff ainda gravando
     const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null };
     const conta = turno.conta = this.pai?.turnoAtual?.conta ?? new Conta(this.gasto, opcoes.orcamento);
     const vigia = new Vigia();
@@ -999,6 +1011,7 @@ export class Sessao {
     this.#situa(opcoes);
     if (this.hooks) this.guarda(...this.hooks.abertura);
     recado(pedido, ditos);
+    this.#contaRecusas(turno);
     this.#contaTarefas();
     this.registro.tarefa = this.registro.pedidos.length - 1; // na compactação, é a este pedido que ele volta, e não ao último recado
     if (opcoes.time) { this.liberadas.add('spawn_agents'); this.guarda(aviso(LIDER)); }
@@ -1159,10 +1172,12 @@ export class Sessao {
 
   /** Volta arquivos e conversa para antes do último pedido. Devolve null se não há o que desfazer. */
   async desfaz() {
+    if (this.revisao?.vez) await this.revisao.vez;
     const t = this.turnos.at(-1);
     if (!t) return null;
     const r = t.antes && t.depois ? await this.fotos.desfaz(t.antes, t.depois) : { feitos: [], pulados: [] };
     this.turnos.pop();
+    this.revisao?.aposDesfazer(t);
     if (this.base === t.antes && !this.turnos.some((x) => x.antes === t.antes)) this.base = null;
     this.historico = t.historico.slice(0, t.tamanho);
     this.vistos = t.vistos; // compara o conteúdo: o arquivo que voltou a ser o que era está em dia
@@ -1180,6 +1195,18 @@ export class Sessao {
     if (!this.base) return [];
     this.agora = await this.fotos.tira();
     return this.base ? this.fotos.resumo(this.base, this.agora) : []; // a base some se um /undo passou na frente
+  }
+
+  /**
+   * /diff guide: um modelo leve põe os trechos na ordem em que é melhor lê-los. Devolve { passos, trechos }; `passos` é null se ele não
+   * respondeu algo que sirva, e aí vale a ordem de sempre.
+   */
+  async guiaDoDiff({ modelo, esforco }, { sinal } = {}) {
+    if (!(await this.edicoes()).length) return { passos: null, trechos: [] };
+    const trechos = await this.revisao.todos({ base: this.base, agora: this.agora });
+    if (trechos.length < 2) return { passos: null, trechos };
+    const texto = await this.#aParte(modelo, GUIAR(IDIOMAS[idioma()]), materialDoGuia(trechos, this.registro.pedidos, (p) => this.revisao.daqui(p)), AbortSignal.any([sinal, AbortSignal.timeout(90_000)].filter(Boolean)), esforco ?? 'low');
+    return { passos: leGuia(texto, trechos), trechos };
   }
 
   /** Diff de um arquivo da lista de edicoes(). */
