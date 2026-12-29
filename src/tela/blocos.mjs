@@ -1,4 +1,5 @@
 // Como cada bloco da conversa vira linhas. Regra geral: uma linha de resumo, conteúdo só ao clicar.
+import { frase } from '../agente/comentarios.mjs';
 import { FERRAMENTAS, limpa, semCitacao } from '../ferramentas/ferramentas.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
 import { decimal, porIdioma, tr } from '../idioma.mjs';
@@ -243,6 +244,7 @@ function resumo(b, max) {
   }
   if (b.arquivos.length > 8) saida.push(linha([[tr`    … mais ${b.arquivos.length - 8}`, COR.borda]], { arquivo: b.arquivos[8].path }));
   for (const { tom, texto } of b.prova ?? []) saida.push(...quebra([[texto, tom === 'ok' ? COR.fraco : COR[tom]]], max - 4).map((l, i) => linha([[i ? '    ' : `  ${{ ok: '✓', erro: '✗' }[tom] ?? '!'} `, COR[tom]], ...l], { pre: 4, junta: l.junta })));
+  if (b.comentarios) saida.push(...quebra([[`${frase(b.comentarios)}${tr` · /trim tira os desnecessários`}`, COR.fraco]], max - 4).map((l, i) => linha([[i ? '    ' : '  · ', COR.fraco], ...l], { pre: 4, junta: l.junta })));
   return saida;
 }
 

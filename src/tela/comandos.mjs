@@ -25,6 +25,7 @@ export const COMANDOS = porIdioma(() => [
   ['/context', tr`escolhe quanto contexto usar antes de compactar`],
   ['/status', tr`mostra contexto, cache, consumo e servidores MCP`],
   ['/review', tr`procura problemas nas suas mudanças ainda sem commit`],
+  ['/trim', tr`tira os comentários desnecessários que o último pedido acrescentou`],
   ['/init', tr`cria ou melhora o AGENTS.md do projeto`],
   ['/paste', tr`cola a imagem copiada (Ctrl+V ou Alt+V)`],
   ['/view', tr`mostra uma imagem do projeto aqui: /view logo.png`],

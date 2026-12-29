@@ -27,6 +27,7 @@ import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjet
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
+import { mede } from './comentarios.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
@@ -965,6 +966,11 @@ export class Sessao {
       if (turno.antes) turno.depois = await this.fotos.tira().catch(() => null);
       this.turnos.push(turno);
     }
+  }
+
+  /** Os comentários que um pedido acrescentou (o último que mudou arquivos, se não disser qual). null: não há pedido assim, ou não deu para medir. */
+  async comentarios(turno = this.turnos.findLast((t) => t.antes && t.depois && t.antes !== t.depois)) {
+    return turno?.antes && turno.depois ? mede(this.fotos, turno.antes, turno.depois).catch(() => null) : null;
   }
 
   /** Volta arquivos e conversa para antes do último pedido. Devolve null se não há o que desfazer. */

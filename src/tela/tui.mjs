@@ -7,7 +7,8 @@ import { Sessao } from '../agente/agente.mjs';
 import { textoDe, transcreve } from '../agente/compacta.mjs';
 import { JUIZ, juizDe } from '../agente/decide.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
-import { INICIAR, REVISAR } from '../agente/prompts.mjs';
+import { listaDe, notavel } from '../agente/comentarios.mjs';
+import { ENXUGAR, INICIAR, REVISAR } from '../agente/prompts.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
@@ -410,7 +411,9 @@ export class Tui {
     const t = this.sessao.turnos.at(-1);
     if (!t?.antes || !t.depois) return;
     const arquivos = await this.sessao.fotos.resumo(t.antes, t.depois).catch(() => []);
-    if (arquivos.length) this.poe('resumo', '', { ms, prova: (t.prova ?? []).map((p) => ({ ...p, texto: limpa(p.texto) })), arquivos: arquivos.map((e) => ({ ...e, path: limpa(e.path) })) });
+    // Depois de um /trim, o que sobrou foi escolhido: sugerir outro seria insistir.
+    const m = arquivos.length && !t.pedido?.startsWith(ENXUGAR) ? await this.sessao.comentarios?.(t) : null;
+    if (arquivos.length) this.poe('resumo', '', { ms, comentarios: notavel(m) ? m : null, prova: (t.prova ?? []).map((p) => ({ ...p, texto: limpa(p.texto) })), arquivos: arquivos.map((e) => ({ ...e, path: limpa(e.path) })) });
   }
 
   // ---------- cópia e seleção ----------
@@ -1100,6 +1103,16 @@ export class Tui {
           tr`**MCP** ${m?.resumo.join(' · ') || tr`nenhum servidor`}`, tr`**Conversa** ${this.sessao.arquivo}`, tr`**Cota do plano** ${USO}`].join('\n'));
       }
       case '/review': return this.envia(arg ? `${REVISAR}\n\nFocus on: ${arg}` : REVISAR);
+      case '/trim': {
+        if (!parado()) return;
+        const { turnos } = this.sessao;
+        const mudou = turnos.some((t) => t.antes && t.depois && t.antes !== t.depois);
+        if (!mudou) return this.poe('info', turnos.some((t) => t.antes === false) ? tr`Não dá para saber quais comentários são novos: esta pasta ficou sem foto.` : tr`Nenhum pedido mudou arquivos desde que você abriu esta conversa.`);
+        const m = await this.sessao.comentarios();
+        if (!m) return this.poe('info', tr`O último pedido mudou arquivos demais para separar os comentários novos.`);
+        if (!m.comentarios) return this.poe('info', tr`Nada para enxugar: o último pedido que mudou arquivos não acrescentou linhas de comentário.`);
+        return this.envia(`${ENXUGAR}${arg ? `\n\nFocus on: ${arg}` : ''}\n\n${listaDe(m)}`);
+      }
       case '/init': return this.envia(INICIAR);
       case '/paste': return this.colaImagem();
       case '/view': {

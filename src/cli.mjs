@@ -4,6 +4,7 @@ import { text as leTudo } from 'node:stream/consumers';
 import { parseArgs, styleText } from 'node:util';
 import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
+import { frase, notavel } from './agente/comentarios.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
 import { atualiza } from './atualiza.mjs';
@@ -181,8 +182,10 @@ async function exec(pedido) {
   const sessao = new Sessao({ extras: escolha.extras });
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
+  let comentarios;
   try {
     await sessao.turno(pedido, { ...escolha, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
+    comentarios = await sessao.comentarios(sessao.turnos.at(-1)); // antes do fecha(), que apaga as fotos
   } finally {
     sessao.fecha(); // conexão ou servidor MCP aberto não deixaria o programa terminar
     mcp.fecha();
@@ -191,6 +194,7 @@ async function exec(pedido) {
   if (v) linha(tr`\n· conferência: ${{ done: tr`objetivo cumprido`, blocked: tr`depende de você`, prazo: tr`o prazo acabou`, missing: tr`ficou faltando` }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
   if (v && v.estado !== 'done') process.exitCode = 2; // para um script saber que não terminou
   for (const p of sessao.turnos.at(-1)?.prova ?? []) linha(`${{ ok: '✓', erro: '✗' }[p.tom] ?? '!'} ${limpa(p.texto)}`, { ok: 'green', erro: 'red', aviso: 'yellow' }[p.tom]);
+  if (notavel(comentarios)) linha(`· ${frase(comentarios)}`, 'dim');
   const g = sessao.gasto;
   linha(tr`\n· ${g.pedidos} chamadas, ${g.entrada} tokens enviados (${g.entrada - g.cache} fora do cache), ${g.saida} gerados${g.dolares ? tr`, ${openrouter.dolar(g.dolares)} no OpenRouter` : ''}`, 'dim');
   process.stdout.write(`${semCitacao(final).trim()}\n`);

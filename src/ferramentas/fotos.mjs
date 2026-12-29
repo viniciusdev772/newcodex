@@ -155,6 +155,11 @@ export class Fotos {
     return roda(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--patch', a, b, ...(arquivo ? ['--', arquivo] : [])], this.git);
   }
 
+  /** Como diff(), de vários arquivos e com o conteúdo inteiro de cada um, na ordem de mudancas(). Não segue o diff.* do Git da pessoa, que mudaria a ordem. */
+  inteiros(a, b, arquivos) {
+    return roda(['diff-tree', '-r', '--no-ext-diff', '--no-textconv', '--no-renames', '--patch', '-U10000000', a, b, '--', ...arquivos], this.git);
+  }
+
   /** Arquivos que mudaram, com linhas somadas e tiradas (null em arquivo binário). */
   async resumo(a, b) {
     const tipos = new Map((await this.mudancas(a, b)).map((m) => [m.path, m.tipo]));

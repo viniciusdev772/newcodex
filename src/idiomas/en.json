@@ -898,5 +898,12 @@
  "nenhum teste ou build rodou neste pedido": "no test or build ran in this request",
  "rodar no código de antes: {0}{1}": "run on the code from before: {0}{1}",
  " (com {0} de agora)": " (with the current {0})",
- "não consegui apagar a cópia temporária em {0}": "could not delete the temporary copy at {0}"
+ "não consegui apagar a cópia temporária em {0}": "could not delete the temporary copy at {0}",
+ "tira os comentários desnecessários que o último pedido acrescentou": "removes the needless comments the last request added",
+ "{0} de {1} linhas novas são comentário": "{0} of {1} new lines are comments",
+ " · /trim tira os desnecessários": " · /trim cuts the needless ones",
+ "Não dá para saber quais comentários são novos: esta pasta ficou sem foto.": "Can't tell which comments are new: this folder has no snapshot.",
+ "Nenhum pedido mudou arquivos desde que você abriu esta conversa.": "No request has changed files since you opened this conversation.",
+ "O último pedido mudou arquivos demais para separar os comentários novos.": "The last request changed too many files to tell the new comments apart.",
+ "Nada para enxugar: o último pedido que mudou arquivos não acrescentou linhas de comentário.": "Nothing to trim: the last request that changed files added no comment lines."
 }

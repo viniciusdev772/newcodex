@@ -898,5 +898,12 @@
  "nenhum teste ou build rodou neste pedido": "ninguna prueba ni build se ejecutó en este pedido",
  "rodar no código de antes: {0}{1}": "ejecutar en el código de antes: {0}{1}",
  " (com {0} de agora)": " (con {0} de ahora)",
- "não consegui apagar a cópia temporária em {0}": "no pude borrar la copia temporal en {0}"
+ "não consegui apagar a cópia temporária em {0}": "no pude borrar la copia temporal en {0}",
+ "tira os comentários desnecessários que o último pedido acrescentou": "quita los comentarios innecesarios que añadió el último pedido",
+ "{0} de {1} linhas novas são comentário": "{0} de {1} líneas nuevas son comentarios",
+ " · /trim tira os desnecessários": " · /trim quita los innecesarios",
+ "Não dá para saber quais comentários são novos: esta pasta ficou sem foto.": "No se puede saber qué comentarios son nuevos: esta carpeta quedó sin foto.",
+ "Nenhum pedido mudou arquivos desde que você abriu esta conversa.": "Ningún pedido cambió archivos desde que abriste esta conversación.",
+ "O último pedido mudou arquivos demais para separar os comentários novos.": "El último pedido cambió demasiados archivos para separar los comentarios nuevos.",
+ "Nada para enxugar: o último pedido que mudou arquivos não acrescentou linhas de comentário.": "Nada que recortar: el último pedido que cambió archivos no añadió líneas de comentario."
 }
