@@ -414,9 +414,9 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 
 `src/agente/prompts.mjs` has a common core and a section for each model. A new model inherits its family's: `gpt-6.4-sol` uses the one for `gpt-6.2-sol`. OpenAI's guide for GPT-6.3 recommends removing broad instructions, so prefer cutting to adding.
 
-[`docs/prompting-openai.md`](docs/prompting-openai.md) (in Portuguese) lists what OpenAI recommends for each model, with links, and what NewCodex deliberately does not follow. Two sentences come from studies that measured them:
+[`docs/prompting-openai.md`](docs/prompting-openai.md) (in Portuguese) lists what OpenAI recommends for each model, with links, and what NewCodex deliberately does not follow. Two sentences come from studies:
 
-- **The code outranks an outdated `AGENTS.md`**: choices that follow the code went [from 4% to 91%](https://arxiv.org/abs/2610.30571).
+- **The code outranks an outdated `AGENTS.md`**: choices that follow the code went [from 4% to 91%](https://arxiv.org/abs/2610.30571) in one study, with Claude Code and Codex. [Another](https://arxiv.org/abs/2612.33355), smaller and only with Claude models, saw no gain from a similar sentence.
 - **What you say about the code is checked before acting**: without the sentence, the GPT models tested went along with a false claim in [96% or more](https://arxiv.org/abs/2612.01056) of the cases; with it, they pointed it out in 96% or more. The cost is a few more questions when you were right.
 
 ## Security

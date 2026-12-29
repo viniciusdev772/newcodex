@@ -414,9 +414,9 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 
 `src/agente/prompts.mjs` tem um núcleo comum e um trecho para cada modelo. Modelo novo herda o da família: `gpt-6.4-sol` usa o de `gpt-6.2-sol`. O guia da OpenAI para o GPT-6.3 recomenda tirar instruções amplas, então prefira cortar a acrescentar.
 
-[`docs/prompting-openai.md`](docs/prompting-openai.md) lista o que a OpenAI recomenda para cada modelo, com links, e o que o NewCodex deixa de seguir de propósito. Duas frases vêm de estudos que as mediram:
+[`docs/prompting-openai.md`](docs/prompting-openai.md) lista o que a OpenAI recomenda para cada modelo, com links, e o que o NewCodex deixa de seguir de propósito. Duas frases vêm de estudos:
 
-- **O código vale mais que um `AGENTS.md` velho**: as escolhas que seguem o código foram [de 4% para 91%](https://arxiv.org/abs/2610.30571).
+- **O código vale mais que um `AGENTS.md` velho**: as escolhas que seguem o código foram [de 4% para 91%](https://arxiv.org/abs/2610.30571) num estudo, com Claude Code e Codex. [Outro](https://arxiv.org/abs/2612.33355), menor e só com modelos Claude, não viu ganho com uma frase parecida.
 - **O que você afirma sobre o código é conferido antes de agir**: sem a frase, os GPT testados seguiram uma afirmação falsa em [96% ou mais](https://arxiv.org/abs/2612.01056) das vezes; com ela, avisaram em 96% ou mais. O custo são algumas perguntas a mais quando você estava certo.
 
 ## Segurança
