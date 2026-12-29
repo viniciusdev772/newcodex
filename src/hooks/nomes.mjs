@@ -28,12 +28,28 @@ const comando = (a) => ({
   volta: (n) => ({ ...a, command: n.command, timeout_s: n.timeout === undefined ? undefined : Math.ceil(n.timeout / 1000), background: n.run_in_background }),
 });
 
+/** As expressões do depurador rodam dentro do programa, como um comando rodaria: numa vista à parte, e sem volta. */
+const expressoes = (a) => {
+  const todas = [...(a.evaluate ?? []), ...(a.breakpoints ?? []).flatMap((b) => [b?.condition, ...[b?.log ?? []].flat()])].filter((x) => typeof x === 'string' && x.trim());
+  return todas.length ? [{ ...comando({ command: todas.join('\n') }), volta: undefined }] : [];
+};
+/** O que se digita num terminal também é comando, mesmo tecla por tecla: quem vigia o Bash precisa ver tudo. */
+const digitado = (a) => {
+  const teclas = (a.keys ?? []).map((k) => (k === 'space' ? ' ' : k)).filter((k) => typeof k === 'string' && [...k].length === 1).join('');
+  const command = (a.text ?? '') + teclas;
+  return command ? [{ ...comando({ command }), volta: teclas ? undefined : (n) => ({ ...a, text: n.command }) }] : [];
+};
+
 const COMO = {
   shell: (a) => [comando(a)],
   run_before: (a) => [comando(a)],
-  debug: (a) => [comando(a)],
-  // O que se digita num terminal também é comando: quem vigia o Bash precisa ver os dois.
-  terminal: (a) => { const campo = { start: 'command', send: 'text' }[a.action]; return campo && a[campo] ? [{ ...comando({ command: a[campo] }), volta: (n) => ({ ...a, [campo]: n.command }) }] : []; },
+  debug: (a) => [comando(a), ...expressoes(a)],
+  debug_control: expressoes,
+  terminal: (a) => (a.action === 'start' && a.command ? [{ ...comando({ command: a.command }), volta: (n) => ({ ...a, command: n.command }) }] : a.action === 'send' ? digitado(a) : []),
+  // Os arquivos que ela cita saem daqui, para o modelo do conselheiro: é uma leitura.
+  ask_advisor: (a) => (a.files ?? []).map((p) => ({ nomes: ['Read'], input: { file_path: cheio(p) } })),
+  generate_image: (a) => [escreve({ file_path: cheio(a.path) })],
+  render_image: (a) => (a.output ? [escreve({ file_path: cheio(a.output) })] : []),
   read_file: (a) => [{ nomes: ['Read'], input: semVazios({ file_path: cheio(a.path), offset: a.offset, limit: a.limit }), volta: (n) => ({ path: n.file_path, offset: n.offset, limit: n.limit }) }],
   write_file: (a) => [escreve({ file_path: cheio(a.path), content: a.content }, (n) => ({ path: n.file_path, content: n.content }))],
   edit_file: (a) => [edita(semVazios({ file_path: cheio(a.path), old_string: a.old_text, new_string: a.new_text, replace_all: a.replace_all }),
@@ -61,6 +77,26 @@ export function vistasDe({ name, namespace }, args) {
   }
   const nossa = { nomes: [name], input: name === 'apply_patch' ? { command: args.patch, ...args } : args, volta: name === 'apply_patch' ? (n) => ({ patch: n.command === args.patch ? n.patch ?? n.command : n.command }) : igual };
   return { outras: (Object.hasOwn(COMO, name) ? COMO[name](args) : []).filter((v) => v.nomes.length), nossa };
+}
+
+/**
+ * Um arquivo inteiro que vai mudar, sem uma chamada por trás. O modificado atende por Edit e por Write: não se sabe com qual ele foi feito, e quem
+ * vigia um dos dois precisa vê-lo. Leva só a parte que mudou, em linhas, e o conteúdo final.
+ */
+export function vistasDeArquivo({ tipo, arquivo, antes, depois }) {
+  const file_path = cheio(arquivo);
+  if (tipo === 'D') return { outras: [edita({ file_path })], nossa: { nomes: ['delete_file'], input: { path: file_path }, arquivo: file_path } };
+  if (tipo === 'A') return { outras: [escreve({ file_path, content: depois })], nossa: { nomes: ['write_file'], input: { path: file_path, content: depois }, arquivo: file_path } };
+  const [a, b] = [antes, depois].map((t) => t.split('\n'));
+  let de = 0;
+  while (de < a.length && de < b.length && a[de] === b[de]) de++;
+  let fim = 0;
+  while (fim < a.length - de && fim < b.length - de && a.at(-1 - fim) === b.at(-1 - fim)) fim++;
+  const [velho, novo] = [a, b].map((l) => l.slice(de, l.length - fim).join('\n'));
+  return {
+    outras: [{ nomes: ['Edit', 'MultiEdit', 'Write'], input: { file_path, old_string: velho, new_string: novo, content: depois }, arquivo: file_path }],
+    nossa: { nomes: ['edit_file', 'write_file'], input: { path: file_path, old_text: velho, new_text: novo, content: depois }, arquivo: file_path },
+  };
 }
 
 /**

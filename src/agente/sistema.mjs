@@ -8,10 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { limpa } from '../ferramentas/ferramentas.mjs';
+import { confereSalvas } from '../ferramentas/pastas.mjs';
 import { tr } from '../idioma.mjs';
 import { PASTA, gravaJson } from '../provedores/auth.mjs';
 import { VEZES, dono, vivo } from './agenda.mjs';
-import { mostraDuracao, mostraRegra, proximaHora } from './horario.mjs';
+import { mostraDuracao, mostraHora, mostraRegra, proximaHora } from './horario.mjs';
 
 const TAREFAS = path.join(PASTA, 'tarefas');
 const CLI = path.join(path.dirname(path.dirname(import.meta.dirname)), 'cli.mjs');
@@ -32,11 +33,12 @@ export function lista() {
 }
 
 /** Ainda não registra nem grava nada. */
-export function nova({ tipo, ms, hora, quando }, { texto, objetivo }, { auto, orcamento, cwd = process.cwd(), plataforma = process.platform }) {
+export function nova({ tipo, ms, hora, quando }, { texto, objetivo }, { auto, orcamento, pastas = [], cwd = process.cwd(), plataforma = process.platform }) {
   const repete = tipo === 'cada' || tipo === 'dia';
   if (tipo === 'cada' && ms < MINIMO_FORA) throw new Error(tr`Com o programa fechado, o intervalo mínimo é de ${mostraDuracao(MINIMO_FORA)}.`);
+  if (tipo === 'em') quando = Math.ceil(quando / 60_000) * 60_000; // os agendadores só contam minutos inteiros
   const id = randomUUID().slice(0, 8);
-  const t = { id, texto, ...(objetivo && { objetivo }), pasta: cwd, auto, orcamento: orcamento ?? null, tipo, ...(ms && { ms }), ...(hora && { hora }), quando, feitas: 0, limite: repete ? VEZES : 1,
+  const t = { id, texto, ...(objetivo && { objetivo }), pasta: cwd, ...(pastas.length && { pastas: pastas.map(({ pasta, real }) => ({ pasta, real })) }), auto, orcamento: orcamento ?? null, tipo, ...(ms && { ms }), ...(hora && { hora }), quando, feitas: 0, limite: repete ? VEZES : 1,
     // O cron e o launchd dão um PATH mínimo, em que o agente não acharia git nem npm.
     ...(plataforma !== 'win32' && { path: process.env.PATH }), saidas: path.join(TAREFAS, id), criada: Date.now() };
   registro(t, { plataforma }); // o que o agendador daqui não sabe repetir já para aqui
@@ -175,6 +177,7 @@ function comando(programa, args, entrada) {
 export function descreve(t, mostraLimite, reg = registro(t)) {
   return [tr`**Tarefa do sistema** · ${mostraRegra(t)}`, `> ${limpa(t.texto).replaceAll('\n', '\n> ')}`, '',
     tr`- Pasta: \`${t.pasta}\``,
+    ...(t.pastas?.length ? [tr`- Pastas acrescentadas, que contam como projeto: ${t.pastas.map((p) => `\`${p.pasta}\``).join(', ')}`] : []),
     t.auto ? tr`- Permissões: automático (--auto). Edita arquivos e roda comandos sem perguntar; ação destrutiva ou fora do projeto é negada`
       : tr`- Permissões: só lê e responde. Tudo o que pediria a sua aprovação é negado`,
     tr`- Limite de gasto: ${mostraLimite ?? tr`nenhum (/budget define um antes de agendar)`}`,
@@ -186,6 +189,8 @@ export function descreve(t, mostraLimite, reg = registro(t)) {
 }
 
 export async function registra(t, { roda = comando, ...alvo } = {}) {
+  // Entre digitar a hora e dizer sim ela pode ter passado: o cron e o launchd só a veriam de novo daqui a um ano, e o Windows nunca.
+  if (t.limite === 1 && new Date(t.quando).setSeconds(0, 0) <= Date.now()) throw new Error(tr`Esta hora já passou: ${mostraHora(t.quando)}`);
   grava(t);
   try { await registro(t, alvo).poe(roda); } catch (e) { fs.rmSync(arquivoDe(t.id), { force: true }); throw e; }
 }
@@ -212,7 +217,7 @@ export async function renova(t, { roda = comando, ...alvo } = {}) {
 // ---------- quando o sistema chama ----------
 
 /**
- * `newcodex exec --task <id>`. `faz(tarefa)` roda o pedido; o que ele escreve no terminal vai também para o arquivo de saída.
+ * `newcodex exec --task <id>`. `faz(tarefa)` roda o pedido, com as pastas acrescentadas que ainda valem; o que ele escreve no terminal vai também para o arquivo de saída.
  * Conta a vez antes de rodar: uma tarefa que derruba o programa também chega ao fim das vezes dela.
  */
 export async function executa(id, faz, { roda = comando, saidas = [process.stderr, process.stdout], ...alvo } = {}) {
@@ -233,7 +238,10 @@ export async function executa(id, faz, { roda = comando, saidas = [process.stder
   try {
     if (t.path) process.env.PATH = t.path;
     process.chdir(t.pasta);
-    await faz(t);
+    // Quem está por trás do nome é conferido como ao retomar uma conversa: uma pasta que hoje leva a outro lugar não entra.
+    const { valem, mudaram } = confereSalvas(t.pastas);
+    for (const m of mudaram) saidas[0]?.write(`${tr`! Uma pasta acrescentada ficou de fora desta vez: ${limpa(m.motivo)}`}\n`);
+    await faz({ ...t, pastas: valem });
     ok = !process.exitCode;
   } catch (e) {
     anota(`\n${tr`Erro: ${limpa(e.message)}`}\n`);

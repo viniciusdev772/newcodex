@@ -418,6 +418,8 @@ test('hooks veem o comando e o que se digita como Bash', () => {
   assert.equal(outras[0].input.command, 'ls\n');
   assert.deepEqual(outras[0].volta({ command: 'dir\n' }), { action: 'send', id: 'c1', text: 'dir\n' });
   assert.deepEqual(vistasDe({ name: 'terminal' }, { action: 'read', id: 'c1' }).outras, []);
+  assert.equal(vistasDe({ name: 'terminal' }, { action: 'send', id: 'c1', text: 'l', keys: ['s', 'space', '.', 'enter'] }).outras[0].input.command, 'ls .');
+  assert.deepEqual(vistasDe({ name: 'terminal' }, { action: 'send', id: 'c1', keys: ['down', 'enter'] }).outras, []);
 });
 
 // ---------- a tela da pessoa ----------

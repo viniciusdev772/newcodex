@@ -2,6 +2,7 @@
 // Usa o Git só como depósito, num repositório nosso e temporário: o do usuário não é tocado.
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -180,7 +181,8 @@ export class Fotos {
 
   /** Escreve uma foto numa pasta vazia, sem tocar no projeto nem no índice das fotos. */
   async copia(foto, pasta) {
-    const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, `index-${path.basename(pasta)}`) } };
+    // Um índice por cópia: o bench tira várias ao mesmo tempo, todas com o nome do projeto, e uma apagaria o da outra no meio.
+    const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, `index-${randomUUID().slice(0, 8)}`) } };
     await roda(['read-tree', foto], git);
     await roda(['checkout-index', '-a', '-f', `--prefix=${pasta.replaceAll('\\', '/')}/`], git);
     fs.rmSync(git.env.GIT_INDEX_FILE, { force: true });
@@ -252,6 +254,20 @@ export class Fotos {
       const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, 'index-toca') } };
       await roda(['read-tree', foto], git);
       await roda(['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { ...git, entrada: arquivos.join('\0') });
+      return (await roda(['write-tree'], git)).trim();
+    });
+    this.fila = vez.catch(() => {});
+    return vez;
+  }
+
+  /** Uma cópia desta foto com estes arquivos trocados, sem passar pelo disco: caminho -> { modo, conteudo }, ou null para tirar. */
+  monta(foto, itens) {
+    const vez = Promise.resolve(this.fila).then(async () => {
+      const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, 'index-toca') } };
+      const linhas = [];
+      for (const [p, x] of itens) linhas.push(x ? `${x.modo} ${(await roda(['hash-object', '-w', '--no-filters', '--stdin'], { ...git, entrada: x.conteudo })).trim()}\t${p}` : `0 ${'0'.repeat(foto.length)}\t${p}`);
+      await roda(['read-tree', foto], git);
+      await roda(['update-index', '--replace', '-z', '--index-info'], { ...git, entrada: linhas.map((l) => `${l}\0`).join('') });
       return (await roda(['write-tree'], git)).trim();
     });
     this.fila = vez.catch(() => {});

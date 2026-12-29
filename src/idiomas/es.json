@@ -1677,5 +1677,21 @@
  "depuração: olhar": "depuración: mirar",
  "Depurando": "Depurando",
  "Depurou": "Depuró",
- "parou em {0}": "se detuvo en {0}"
+ "parou em {0}": "se detuvo en {0}",
+ "Os seus hooks de PreToolUse e PostToolUse rodam em cada cópia, com a pasta dela, e os de PreToolUse conferem cada arquivo de novo, com o caminho de verdade, antes de a escolhida entrar no projeto. Um que decide pelo caminho inteiro do projeto só vale nessa segunda vez.": "Tus hooks de PreToolUse y PostToolUse se ejecutan en cada copia, con su carpeta, y los de PreToolUse revisan cada archivo otra vez, con la ruta real, antes de que el intento elegido entre en el proyecto. Uno que decide por la ruta completa del proyecto solo vale esa segunda vez.",
+ "Tentativa {0}: o hook {1} \"{2}\" barrou uma ação": "Intento {0}: el hook {1} \"{2}\" bloqueó una acción",
+ "Tentativa {0}: o hook {1} \"{2}\" falhou, e o trabalho seguiu": "Intento {0}: el hook {1} \"{2}\" falló, y el trabajo siguió",
+ "Um hook seu pede que você confirme: {0}. Aplicar a tentativa {1}?": "Un hook tuyo pide que confirmes: {0}. ¿Aplicar el intento {1}?",
+ "Sim, aplicar": "Sí, aplicar",
+ "O /mutate só mexe no projeto: estes arquivos das pastas acrescentadas ficaram de fora: {0}{1}": "/mutate solo actúa sobre el proyecto: estos archivos de las carpetas añadidas quedaron fuera: {0}{1}",
+ "voltou junto, ao menos em parte, o que você tinha recusado no /diff: {0}": "también volvió, al menos en parte, algo que habías rechazado en /diff: {0}",
+ "ele quis trocar o conteúdo, e aqui só dá para aplicar ou não": "quiso cambiar el contenido, y aquí solo se puede aplicar o no",
+ "Nada foi aplicado: o hook \"{0}\", de {1}, barrou {2}: {3}": "No se aplicó nada: el hook \"{0}\", de {1}, bloqueó {2}: {3}",
+ "a mudança": "el cambio",
+ "Nada foi aplicado: um hook seu pediu confirmação ({0})": "No se aplicó nada: un hook tuyo pidió confirmación ({0})",
+ "Atenção: o bench trabalha em cópias só do projeto. O --add-dir foi ignorado: {0}": "Atención: bench trabaja en copias solo del proyecto. Se ignoró --add-dir: {0}",
+ "Os seus hooks não rodam nas cópias do bench, nem os que barram ações.": "Tus hooks no se ejecutan en las copias de bench, ni siquiera los que bloquean acciones.",
+ "- Pastas acrescentadas, que contam como projeto: {0}": "- Carpetas añadidas, que cuentan como parte del proyecto: {0}",
+ "! Uma pasta acrescentada ficou de fora desta vez: {0}": "! Una carpeta añadida quedó fuera esta vez: {0}",
+ "o agente mudou {0}, de que os seus hooks dependem; dali em diante, o que eles conferem não rodou": "el agente cambió {0}, de lo que dependen tus hooks; desde entonces, lo que ellos revisan no se ejecutó"
 }

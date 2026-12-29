@@ -148,7 +148,7 @@ export function separa(texto, sh) {
       if (c === '"') { aspasDuplas(); continue; }
       if (!ps && c === '`') { i++; dentroDe('`'); continue; }
       if (c === '$') {
-        if (!ps && s[i + 1] === "'") { i++; palavra().certa = false; continue; } // $'a\tb': os escapes ficam por conta do shell
+        if (!ps && (s[i + 1] === "'" || s[i + 1] === '"')) { i++; palavra().certa = false; continue; } // $'a\tb' e $"a": o cifrão não faz parte do texto, e os escapes ficam por conta do shell
         if (expande()) continue;
         poe(c); i++;
         continue;

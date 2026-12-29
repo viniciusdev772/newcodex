@@ -117,6 +117,8 @@ test('nomes: cada hook recebe a chamada no dialeto que pediu, um arquivo por vez
   assert.deepEqual(vistas({ matcher: 'mcp__unity__.*' }, { namespace: 'mcp_unity', name: 'cria' }, { a: 1 }), [['mcp__unity__cria', { a: 1 }]]);
   assert.deepEqual(vistas({ matcher: 'Write' }, { name: 'move_file' }, { from: 'a', to: 'b' }), [['Write', 'b']]);
   assert.deepEqual(vistas({ matcher: 'Read' }, { name: 'shell' }, { command: 'ls' }), []);
+  assert.deepEqual(vistas({ matcher: 'Read' }, { name: 'ask_advisor' }, { question: 'q', files: ['a', 'b'] }), [['Read', 'a'], ['Read', 'b']]); // o conteúdo vai para outro modelo
+  assert.deepEqual(vistas({ matcher: 'Write' }, { name: 'render_image' }, { path: 'a.svg', output: 'a.png' }), [['Write', 'a.png']]);
   // a regra do Claude Code: nome exato, a não ser que haja um caractere de expressão regular
   assert.deepEqual([casaFiltro('Edit', ['NotebookEdit']), casaFiltro('Edit.*', ['NotebookEdit']), casaFiltro('Edit, Write', ['Write']), casaFiltro('*', ['x']), casaFiltro('mcp__a', ['mcp__a__b'])], [undefined, 'NotebookEdit', 'Write', 'x', undefined]);
 });

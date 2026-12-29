@@ -321,6 +321,11 @@ test('Windows: o XML tem os caminhos escapados, a hora local, e nada do pedido; 
   const tira = [];
   await sistema.desregistra(t, { ...alvo('win32'), roda: async (p, a) => { tira.push(a[0]); } });
   assert.deepEqual([tira, sistema.le(t.id)], [['/query', '/delete'], null]);
+  // a hora passou entre digitar e dizer sim: registrada, ela só valeria daqui a um ano, ou nunca
+  const velha = { ...cria('in 5m x', {}, 'win32'), quando: Date.now() - 1000 };
+  await assert.rejects(sistema.registra(velha, { ...alvo('win32'), roda: async () => assert.fail('não devia registrar') }), /já passou/);
+  assert.equal(sistema.le(velha.id), null);
+  assert.equal(cria('in 1m x', {}, 'win32').quando % 60_000, 0); // minuto inteiro, para cima
   const f = cria('18:30 x', {}, 'win32'); // recusado pelo Windows: não fica ficha de uma tarefa que não existe
   await assert.rejects(sistema.registra(f, { ...alvo('win32'), roda: async () => { throw new Error('acesso negado'); } }), /acesso negado/);
   assert.equal(sistema.le(f.id), null);

@@ -277,6 +277,9 @@ test('/explain: um pedido comum, com os arquivos medidos; o quiz só quando pedi
 
 // ---------- /why ----------
 
+const sessoes = path.join(PASTA, 'sessoes');
+const linha = (i) => `${JSON.stringify(i)}\n`;
+const chama = (id, name, args, output) => linha({ type: 'function_call', call_id: id, name, arguments: JSON.stringify(args) }) + linha({ type: 'function_call_output', call_id: id, output });
 const porque = async (s, alvo, extra) => { const r = await origem(leAlvo(alvo), s, extra); return { ...r, dito: escreve(r, s.id) }; };
 
 test('/why: o alvo, o alinhamento e a conta das linhas', () => {
@@ -334,9 +337,6 @@ test('/why em conversas anteriores: edição, patch, arquivo novo, renome, repet
 });
 
 test('/why: o agente de um time, o que a compactação tirou, segredo e conversa de outro projeto', async () => {
-  const sessoes = path.join(PASTA, 'sessoes');
-  const linha = (i) => `${JSON.stringify(i)}\n`;
-  const chama = (id, name, args, output) => linha({ type: 'function_call', call_id: id, name, arguments: JSON.stringify(args) }) + linha({ type: 'function_call_output', call_id: id, output });
   const diz = (role, content) => linha({ type: 'message', role, content });
   fs.mkdirSync(sessoes, { recursive: true });
   poe('t.js', 'do agente\ndo compacto\nde fora\nnegado\n'); poe('.env', 'CHAVE=segredo-muito-secreto-123456\n'); poe('k.js', 'k = "segredo-muito-secreto-123456";\n');
@@ -356,6 +356,20 @@ test('/why: o agente de um time, o que a compactação tirou, segredo e conversa
   assert.equal((await porque(s, 't.js:3')).como, 'nada');
   assert.equal((await porque(s, 't.js:4')).como, 'nada');
   assert.equal((await porque(s, 'k.js:1')).edicao?.pedido, 'outro pedido');
+});
+
+test('/why: a conversa de outra conta abre pela conta dela, e nunca na que está em uso', async () => {
+  fs.mkdirSync(sessoes, { recursive: true });
+  poe('t.js', 'da outra conta\n');
+  const id = '2026-01-03T03-04-05-000Z-abcdef14';
+  poe(path.join(sessoes, `${id}.jsonl`), linha({ cwd: process.cwd(), conta: 'aaaa1111' }) + linha({ type: 'message', role: 'user', content: 'pedido do trabalho' }) + chama('w1', 'edit_file', { path: 't.js', old_text: 'x', new_text: 'da outra conta' }, 't.js: 1 replacement(s).'));
+  const t = tela(new Sessao());
+  const abertas = [];
+  t.contasNaTela.retoma = async (x) => { abertas.push([x.id, x.conta]); };
+  t.retoma = () => assert.fail('abriria com a conta em uso');
+  await t.comando('/why t.js:1');
+  await t.menu.escolhe(t.menu.itens[1]);
+  assert.deepEqual(abertas, [[id, 'aaaa1111']]);
 });
 
 test('/why: reescrita inteira, programa e arquivo apagado antes', () => {

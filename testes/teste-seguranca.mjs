@@ -121,6 +121,14 @@ test('pacotes: o que não instala nada novo, ou que não é do registro, fica de
     'npm --registry https://npm.empresa.com i segredo', 'pip install --index-url https://pypi.empresa.com/simple segredo', 'npm_config_registry=https://e.com npm i segredo']) assert.deepEqual(quais(c), [], c);
 });
 
+test('pacotes: o irmão do workspace do Cargo e do uv, e o que o projeto diz de onde vem, não são do registro público', () => {
+  poe('Cargo.toml', '[workspace]\r\nmembers = [\r\n  "crates/*", # todos\r\n]\r\n\r\n[workspace.dependencies]\r\nda_empresa = { path = "../x" }\r\n');
+  poe('crates/nucleo/Cargo.toml', '[package]\nname = "loja-nucleo"\n[dependencies.outra]\npath = "../y"\n'); poe('crates/app/Cargo.toml', '[package]\nname = "loja-app"\n');
+  poe('pyproject.toml', '[project]\nname = "loja"\n[tool.uv.workspace]\nmembers = ["libs/*"]\n[tool.uv.sources]\nparticular = { path = "../p" }\n'); poe('libs/a/pyproject.toml', "[project]\nname = 'Loja_Lib'\n");
+  for (const c of ['cd crates/app && cargo add loja-nucleo', 'cargo add -p loja-app loja_nucleo da-empresa', 'cd crates/nucleo; cargo add outra', 'uv add loja-lib particular', 'cd libs/a && uv add loja']) assert.deepEqual(quais(c), [], c);
+  assert.deepEqual(quais('cargo add serde; uv add httpx'), ['crates:serde', 'pypi:httpx']);
+});
+
 test('pacotes: nome de registro particular não sai daqui', () => {
   poe('.npmrc', '@empresa:registry=https://npm.empresa.com/\n//npm.empresa.com/:_authToken=x\n');
   assert.deepEqual(quais('npm i @empresa/x react'), ['npm:react']);
@@ -319,6 +327,28 @@ test('ensaio: node_modules sai na cópia, e o de verdade (com ligações para fo
   }
 });
 
+test('ensaio: um cd que falha, ou que vai para outro lugar, não leva o resto do comando para fora da cópia', async () => {
+  poe('sub/a.txt', '1'); poe('sub/x/b.txt', '1'); poe('c.txt', '1');
+  for (const c of ['cd nada/x; rm -rf ../../*', 'cd nada/x || true; rm ../../c.txt', 'true || cd sub/x && rm ../../c.txt', 'cd sub/x | true; rm ../../c.txt', 'rm -rf sub; cd sub/x; rm ../../c.txt', 'cd nada/x && ls; rm ../../c.txt', `rm -rf ../${path.basename(process.cwd())}/c.txt`, 'rm -rf $"../c.txt"']) assert.equal(typeof pode(c), 'string', c);
+  for (const c of ['cd sub/x; rm ../../c.txt', 'cd nada/x && rm -rf ../../c.txt', 'mkdir -p n/x && cd n/x && rm ../../c.txt']) assert.equal(pode(c), true, c);
+  assert.equal(typeof pode('Set-Location nada\\x; Remove-Item ..\\..\\* -Recurse', 'powershell'), 'string');
+  assert.equal(pode('Set-Location sub; Remove-Item ..\\c.txt', 'powershell'), true);
+  if (WINDOWS) return;
+  const fora = path.join(raiz, `cdpath${n}`);
+  poe(path.join(fora, 'sub/precioso'), 'x');
+  process.env.CDPATH = fora;
+  try { assert.deepEqual(nomes((await roda('cd sub && rm -rf *')).apagados), ['sub/a.txt', 'sub/x/']); } finally { delete process.env.CDPATH; }
+  assert.ok(fs.existsSync(path.join(fora, 'sub/precioso')));
+  // uma ligação que só existe no commit volta com o reset: na cópia, ela não pode levar a lugar nenhum
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', ...a], { stdio: 'ignore' });
+  fs.symlinkSync(path.join(fora, 'sub'), 'ligada');
+  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'um');
+  fs.unlinkSync('ligada');
+  await roda('git reset --hard; rm -rf ligada/*');
+  assert.ok(fs.existsSync(path.join(fora, 'sub/precioso')));
+  semSobra();
+});
+
 test('ensaio: diz o que muda, cria e some, e a falha do comando', async () => {
   poe('a.txt', 'a'); poe('b.txt', 'b'); poe('c.txt', 'a'); poe('p/1', ''); poe('p/2', '');
   const antes = tudo();
@@ -385,4 +415,13 @@ test('o shell daqui aceita o que o leitor leu', async () => {
   const r = await shell({ command: WINDOWS ? "Write-Output 'a;b'" : "echo 'a;b'" });
   assert.match(r, /a;b/);
   assert.ok(['bash', 'pwsh', 'powershell'].includes(SHELL));
+});
+
+test('ensaio: o comando roda pelo menos doze pastas abaixo da nossa, e só há pastas vazias no caminho', async () => {
+  poe('a.txt', '1');
+  const r = await ensaia(`node -e "console.log(process.cwd())"`, { git: false, fundo: false }); // só pergunta onde está
+  const onde = path.relative(fs.realpathSync.native(PASTA), r.saida.trim()).split(path.sep);
+  assert.notEqual(onde[0], '..', r.saida);
+  assert.ok(onde.length >= 13, r.saida);
+  assert.deepEqual(fs.readdirSync(path.join(PASTA, 'antes')), []); // e não sobra nada
 });
