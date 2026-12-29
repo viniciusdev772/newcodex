@@ -8,7 +8,7 @@ import path from 'node:path';
 import { comSeus, semAtraso, soFaltaEste } from '../agente/tarefas.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { procura } from './busca.mjs';
-import { cofre } from './cofre.mjs';
+import { cofre, ehEnv } from './cofre.mjs';
 import { contemPastaPessoal } from './fotos.mjs';
 import { contem, pastas } from './pastas.mjs';
 import * as patch from './patch.mjs';
@@ -99,13 +99,19 @@ export function mata(filho) {
   else try { process.kill(-filho.pid, 'SIGKILL'); } catch { /* já saiu */ }
 }
 
+/**
+ * Sem este fim, toda falha chegaria ao modelo como código 1. E no PowerShell 5.1 o contrário também acontecia: com `2>&1`, qualquer linha que um
+ * programa escreva em stderr vira um erro (NativeCommandError) e derruba o `$?`, mesmo que ele saia com 0. Ali vale o código dele.
+ */
+export const FIM_DO_POWERSHELL = "if (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; if ($LASTEXITCODE -eq 0 -and $Error.Count -and $Error[0].FullyQualifiedErrorId -like 'NativeCommandError*') { exit 0 }; exit 1 }";
+
 /** `ambiente` soma variáveis, e `aoLigar({ texto, para })` deixa quem chamou acompanhar e parar o comando. Com `processos`, o que passa do prazo continua em segundo plano em vez de morrer: matar um build de minutos é jogar o trabalho fora. */
 export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno, inteiro, pasta, ambiente, aoLigar, instante = 1500 } = {}) {
   const segue = Boolean(processos) && !processos.cheio;
   if (background && !segue) throw new Error('too many background commands; stop one with background_command');
   const { comando, env } = cofre.noShell(command, SHELL);
   const args = !WINDOWS ? ['-c', comando] : ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand',
-    Buffer.from(`$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n${comando}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }`, 'utf16le').toString('base64')]; // sem o fim, toda falha chegaria ao modelo como código 1
+    Buffer.from(`$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n${comando}\n${FIM_DO_POWERSHELL}`, 'utf16le').toString('base64')]; // sem o fim, toda falha chegaria ao modelo como código 1
   return new Promise((ok) => {
     const pedacos = [];
     let total = 0;
@@ -225,7 +231,10 @@ export function lista({ path: raiz, depth = 2 }, ctx, maximo = ctx?.inteiro ? MU
 
 /** Os arquivos do projeto e, depois, os de cada pasta acrescentada, com o caminho a partir da atual ("../outro/src/a.js"). */
 export async function listaArquivos(sinal) {
-  const daqui = await arquivosDe('.', sinal);
+  let daqui = await arquivosDe('.', sinal);
+  // Com a pasta pessoal como projeto (e mais ainda se ela é um repositório), a nossa cairia na lista, com o login e as conversas.
+  const nossa = path.relative(process.cwd(), PASTA).replaceAll('\\', '/');
+  if (nossa && !nossa.startsWith('..') && !path.isAbsolute(nossa)) daqui = daqui.filter((f) => !f.replaceAll('\\', '/').startsWith(`${nossa}/`));
   for (const { pasta } of pastas()) {
     let dela = [];
     try { dela = await arquivosDe(pasta, sinal); } catch { sinal?.throwIfAborted(); } // a pasta sumiu: as outras continuam valendo
@@ -264,6 +273,7 @@ async function busca({ pattern, path: onde, glob, context, ignore_case }, { sina
   const maximo = inteiro ? MUITOS : 200;
   const umArquivo = Boolean(onde) && fs.statSync(onde).isFile();
   const arquivos = umArquivo ? [onde] : (await listaArquivos(sinal)).filter((a) => !onde || dentro(path.resolve(a), path.resolve(onde)));
+  cofre.perto(arquivos.filter(ehEnv)); // um .env fundo demais para já ser conhecido
   const { texto, parou } = await procura({ arquivos, glob, pattern, context, ignore_case, maximo, inteiro, umArquivo, prefixos: prefixos(), segredos: cofre.paraBusca }, { sinal });
   return resume(parou ? `${texto}\n[stopped at ${maximo} matches; narrow the search]` : texto, visivel(inteiro)) || (inteiro ? '' : 'No matches.');
 }

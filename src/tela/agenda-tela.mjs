@@ -12,7 +12,7 @@ import { local, porIdioma, tr } from '../idioma.mjs';
 import { COMANDOS, canonico, palavra } from './comandos.mjs';
 import { COR, encurta } from './texto.mjs';
 
-const DIGITANDO = 30_000; // um agendado não começa com você no meio de uma frase
+const DIGITANDO = 30_000; // um agendado não começa com você no meio de uma frase, nem de uma revisão no /diff
 const PORQUE = porIdioma(() => ({ voce: tr`você parou`, parado: tr`foi interrompido`, falhou: tr`falhou`, gasto: tr`chegou ao limite de gasto`, objetivo: tr`o objetivo não fechou e depende de você`, fechou: tr`o programa foi fechado`, limite: tr`chegou ao limite de repetições` }));
 const uma = (t, max = 70) => encurta(limpa(t).replace(/\s+/g, ' ').trim(), max);
 
@@ -46,7 +46,7 @@ export class AgendaNaTela {
     if (!agenda.temAlgo) { clearInterval(this.relogio); this.relogio = null; return undefined; }
     if (!this.relogio) { this.relogio = setInterval(() => this.pulsa(), 1000); this.relogio.unref(); }
     if (t.controle || t.enviando || t.menu || t.saindo || t.fila.length || t.colando.size) return undefined;
-    const vez = agenda.proximo(agora, agora - (t.ultimaTecla ?? 0) < DIGITANDO && Boolean(t.editor.texto));
+    const vez = agenda.proximo(agora, agora - (t.ultimaTecla ?? 0) < DIGITANDO && Boolean(t.editor.texto || t.visor));
     return vez ? this.#roda(vez, agora) : undefined;
   }
 

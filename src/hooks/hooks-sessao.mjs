@@ -18,7 +18,7 @@ const PAPEL = { explore: 'Explore', implement: 'general-purpose' }; // como o Cl
 
 /** O segredo sai antes do corte: cortado no meio, ele não seria mais reconhecido. */
 const corta = (t, n) => { t = cofre.esconde(t); return t.length <= n ? t : `${t.slice(0, n)}\n[cut, ${t.length} characters in all]`; };
-const quem = (h) => `${h.evento} hook the user configured in ${h.arquivo}: ${comandoDe(h).replace(/\s+/g, ' ').slice(0, 200)}`;
+const quem = (h) => `${h.evento} hook the user configured in ${h.arquivo}: ${cofre.esconde(comandoDe(h)).replace(/\s+/g, ' ').slice(0, 200)}`;
 const rotula = (ditos, n = POR_VEZ) => ditos.map(({ h, texto }) => `[${quem(h)}]\n${corta(texto, n)}`).join('\n\n');
 
 /** Como mensagem, o que um hook imprimiu entra com o peso de um pedido, nunca de regra, e dizendo que não foi digitado. */

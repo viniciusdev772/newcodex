@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cofre } from '../ferramentas/cofre.mjs';
+import { cofre, ehEnv } from '../ferramentas/cofre.mjs';
 import { dentro, limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 
@@ -96,6 +96,7 @@ export async function mudancaDe(alvo) {
 
 /** O diff que cabe no pedido, já sem segredos, e os arquivos que ficaram só citados. */
 export function cabe(partes) {
+  cofre.perto(partes.map((p) => p.path).filter(ehEnv)); // um .env fundo demais para já ser conhecido
   let resta = TOTAL;
   const [dentroDele, fora] = [[], []];
   for (const { path: p, texto } of partes) {

@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { naCopia } from '../ferramentas/antes.mjs';
+import { citaProjeto, naCopia } from '../ferramentas/antes.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { SAIDAS, perigoso, shell } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
@@ -94,7 +94,7 @@ export async function conferir(comandos, { fotos, antes, sinal, ui, total = Infi
     if (r.estado === 'passou') {
       try { muda((t) => { const c = t.comandos.find((x) => x.comando === comando); if (c) Object.assign(c, { passou: new Date().toISOString(), ms: r.ms }); }); } catch { /* só a data deixa de ser atualizada */ }
     }
-    if (r.estado !== 'falhou' || !antes || fotos.pontual) continue;
+    if (r.estado !== 'falhou' || !antes || fotos.pontual || citaProjeto(cofre.revela(comando), fotos)) continue; // com o caminho inteiro, ele rodaria no projeto as três vezes
     aoComparar?.(comando);
     try {
       const em = async (foto) => (resta() < 1 ? null : (await naCopia(fotos, foto, ({ cwd }) => mede(comando, { limite: limite(), sinal, pasta: cwd }), { ui })).codigo);

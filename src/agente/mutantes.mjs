@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { naCopia } from '../ferramentas/antes.mjs';
+import { citaProjeto, naCopia } from '../ferramentas/antes.mjs';
 import { tr } from '../idioma.mjs';
 import { MAXIMO, linguaDe, prepara, trechos } from '../sintaxe.mjs';
 import { separa } from './comentarios.mjs';
@@ -146,6 +146,7 @@ export async function alvos({ fotos, turnos }, aoPular = () => {}) {
  * se sabe que uma não atrapalha a outra. Lança se ele não passa na cópia sem mudança.
  */
 export async function testa(comando, lista, { fotos, foto, sinal, ui, total = TEMPO, copias = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2))), aoAndar, r = {} }) {
+  if (citaProjeto(comando, fotos)) throw new Error(tr`${comando} cita a pasta do projeto pelo caminho inteiro, e aqui ele roda numa cópia: escreva-o a partir da pasta atual`);
   Object.assign(r, { feitos: 0, pegos: 0, tempo: 0, vivos: [], copias: 0 });
   const fim = Date.now() + total * 1000;
   const resta = () => Math.floor((fim - Date.now()) / 1000);

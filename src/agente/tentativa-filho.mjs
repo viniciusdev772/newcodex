@@ -24,9 +24,10 @@ function resumoDasCorridas(corridas) {
   return [...por.values()];
 }
 
-async function roda({ id, pedido, fundo, isolada, nota, web, idioma, desativadas, orcamento, segredos, conta: dona, hooks, ...opcoes }) {
+async function roda({ id, pedido, fundo, isolada, nota, web, idioma, desativadas, orcamento, segredos, cofre: herdados, conta: dona, hooks, ...opcoes }) {
   if (dona) usaConta(dona); // a de quem pediu: a cópia fica em outra pasta
   usaIdioma(idioma);
+  cofre.herda(herdados);
   cofre.configura(segredos); // o que a pessoa decidiu em /secrets vale para os .env da cópia
   const { skills } = descobre({ desativadas }); // as suas valem; o que o agente aprendeu, a memória e o MCP ficam de fora
   // Os hooks vêm de quem abriu este processo: um arquivo de hooks da cópia, que o agente pode mudar, nunca é lido.

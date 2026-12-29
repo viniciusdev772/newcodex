@@ -153,7 +153,7 @@ export async function abreCopia({ fotos, foto, commit, sem = [], hooks = [] }) {
     const pasta = path.join(raiz, path.basename(topo) || 'projeto');
     fs.mkdirSync(pasta);
     if (commit) await escreveCommit(topo, commit, pasta); else await fotos.copia(foto, pasta);
-    for (const s of sem) fs.rmSync(path.join(pasta, s), { recursive: true, force: true });
+    for (const s of sem) { exigeNaCopia(pasta, s); fs.rmSync(path.join(pasta, s), { recursive: true, force: true }); }
     const meu = (...a) => git([...['core.hooksPath=.git/hooks', 'commit.gpgsign=false', 'gc.auto=0', 'core.safecrlf=false', 'user.name=newcodex', 'user.email=newcodex@localhost'].flatMap((c) => ['-c', c]), ...a], { cwd: pasta });
     await meu('init', '-q', '--template=');
     await meu('add', '-A', '-f', '.');
@@ -170,6 +170,21 @@ export async function abreCopia({ fotos, foto, commit, sem = [], hooks = [] }) {
   } catch (e) { fecha(); throw e; }
 }
 
+/** Um caminho da cópia que passa por uma ligação para fora dela levaria ao arquivo de verdade. */
+export function exigeNaCopia(pasta, p) {
+  if (!dentro(path.dirname(path.join(pasta, p)), pasta)) throw new Error(tr`${p} passa por uma ligação para fora do projeto`);
+}
+
+/** O comando cita uma destas pastas pelo caminho inteiro? "/a/loja" não é "/a/loja-2", nem o fim de "./src/a/loja"; em "-C/a/loja" e "//a/loja", é. */
+export function citaPasta(comando, pastas) {
+  const c = caminhoDe(comando);
+  const comeca = (i) => { const antes = /[^\s"'`=;|&(){}<>,:]*$/.exec(c.slice(Math.max(0, i - 300), i))[0]; return !antes || antes[0] === '-' || /[\\/]$/.test(antes); };
+  return pastas.map(caminhoDe).some((r) => {
+    for (let i = c.indexOf(r); i >= 0; i = c.indexOf(r, i + 1)) if (!/[\p{L}\d_-]/u.test(c[i + r.length] ?? '') && comeca(i)) return true;
+    return false;
+  });
+}
+
 /** O que um agente que trabalha numa cópia não pode, com ou sem aprovação. `fora` são os caminhos da chamada que saem da pasta dele. */
 export function barraCopia({ f, args, fora }, { reais, ligacoes }) {
   for (const c of fora) {
@@ -177,12 +192,5 @@ export function barraCopia({ f, args, fora }, { reais, ligacoes }) {
     if (f.le && ligacoes.some((l) => p === l || p.startsWith(l + path.sep))) continue; // ler uma dependência ligada
     throw new Error(`${c} is outside this copy of the project. Only files inside the current directory can be used.`);
   }
-  if (typeof args.command !== 'string') return;
-  const comando = caminhoDe(args.command);
-  for (const r of reais.map(caminhoDe)) {
-    for (let i = comando.indexOf(r); i >= 0; i = comando.indexOf(r, i + 1)) {
-      // "/a/loja" não é "/a/loja-2"
-      if (!/[\p{L}\d_-]/u.test(comando[i + r.length] ?? '')) throw new Error('not run: the command names the folder of the original project, and you work on a copy of it. Use paths relative to the current directory.');
-    }
-  }
+  if (typeof args.command === 'string' && citaPasta(args.command, reais)) throw new Error('not run: the command names the folder of the original project, and you work on a copy of it. Use paths relative to the current directory.');
 }

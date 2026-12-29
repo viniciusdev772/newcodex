@@ -12,15 +12,24 @@ const LIMITES = [10e6, 1e6, 200e3]; // por arquivo; desce um degrau enquanto a f
 const TOTAL = 200e6; // soma dos arquivos de uma foto
 const MAXIMO = 50_000; // arquivos por foto
 
-function roda(args, { entrada, ...opcoes }) {
+/** `aceita`: um código de saída que também é resposta. */
+function roda(args, { entrada, aceita, ...opcoes }) {
   return new Promise((ok, erro) => {
-    const p = execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.longpaths=true', '--literal-pathspecs', ...args],
+    const p = execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.longpaths=true', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...args],
       { maxBuffer: 200e6, windowsHide: true, timeout: 120_000, ...opcoes },
-      (e, saida, stderr) => (e ? erro(new Error(String(stderr).trim().split('\n').at(-1) || e.message)) : ok(saida)));
+      (e, saida, stderr) => (e && !(aceita && e.code === aceita) ? erro(new Error(String(stderr).trim().split('\n').at(-1) || e.message)) : ok(saida)));
     p.stdin.on('error', () => {}).end(entrada ?? '');
   });
 }
 const lista = (s) => s.split('\0').filter(Boolean);
+/** lstat, ou undefined se não existe, também quando uma pasta do caminho virou arquivo: aí o throwIfNoEntry não basta fora do Windows. */
+export function olha(p) {
+  try { return fs.lstatSync(p, { throwIfNoEntry: false }); } catch (e) { if (['ENOTDIR', 'ELOOP'].includes(e.code)) return undefined; throw e; }
+}
+/** Pasta para o Git: no Windows, ele entra numa junção como numa pasta comum. */
+const ehPasta = (p, st = olha(p)) => Boolean(st?.isDirectory() || (process.platform === 'win32' && st?.isSymbolicLink() && fs.statSync(p, { throwIfNoEntry: false })?.isDirectory()));
+/** Pasta sem nenhum arquivo, nem nas de dentro. */
+export const oca = (p) => fs.readdirSync(p, { withFileTypes: true }).every((e) => e.isDirectory() && oca(path.join(p, e.name)));
 
 /** Pasta do usuário, ou uma acima dela: varrer isso levaria minutos e não é um projeto. */
 export function contemPastaPessoal(pasta) {
@@ -99,14 +108,28 @@ export class Fotos {
 
   async #tira() {
     await this.prepara();
-    const mudados = this.pontual ? this.tocados : new Set([...lista(await roda(['ls-files', '-omdz', '--exclude-standard'], this.git)), ...this.versionados]);
+    const vistos = this.pontual ? [] : lista(await roda(['ls-files', '-omdtz', '--exclude-standard'], this.git)); // "? novo", "C mudado", "R apagado"
+    const quando = Date.now() + 1;
+    const novos = new Set(this.ultima ? vistos.filter((l) => l[0] === '?').map((l) => l.slice(2)) : []);
+    // Atrás de uma pasta que hoje é uma ligação, o Git acharia outro arquivo e se recusaria a guardá-lo.
+    const ligadas = new Map([['.', false]]);
+    const ligada = (d) => { if (!ligadas.has(d)) ligadas.set(d, ligada(path.posix.dirname(d)) || Boolean(olha(path.join(this.git.cwd, d))?.isSymbolicLink() && !ehPasta(path.join(this.git.cwd, d)))); return ligadas.get(d); };
+    const sairam = new Set(vistos.filter((l) => l[0] === 'R' || (l[0] === 'C' && ligada(path.posix.dirname(l.slice(2))))).map((l) => l.slice(2)));
+    this.versionados = this.versionados.filter((f) => !ligada(path.posix.dirname(f)));
+    const mudados = this.pontual ? this.tocados : new Set([...vistos.map((l) => l.slice(2)), ...this.versionados]);
     if (mudados.size > MAXIMO) throw new Error(tr`mais de ${MAXIMO} arquivos no projeto`);
     const tamanho = new Map();
+    const velhos = []; // aparecem agora, mas nasceram antes da última foto
     for (const f of mudados) {
       if (f.endsWith('/') || this.fora.has(f)) continue; // barra no fim: outro repositório dentro deste
-      const st = fs.lstatSync(path.join(this.git.cwd, f), { throwIfNoEntry: false });
-      if (!st?.isDirectory()) tamanho.set(f, st?.size ?? 0);
+      const st = sairam.has(f) ? undefined : olha(path.join(this.git.cwd, f));
+      if (st?.isDirectory()) { if (!this.versionados.includes(f)) sairam.add(f); continue; } // era arquivo e virou pasta; uma versionada é um submódulo
+      if (sairam.has(f)) continue;
+      tamanho.set(f, st?.size ?? 0);
+      if (st && st.birthtimeMs < this.ultima?.quando && novos.has(f)) velhos.push(f);
     }
+    // Um pedido que muda o .gitignore faria um .env que já existia parecer criado por ele, e desfazer o apagaria.
+    if (velhos.length) for (const f of await this.#ignoradosEm(this.ultima.foto, velhos)) { this.fora.add(f); tamanho.delete(f); }
     const cabe = (limite) => [...tamanho.values()].reduce((s, t) => (t <= limite ? s + t : s), 0) <= TOTAL;
     const limite = LIMITES.find((l) => l <= this.limite && cabe(l));
     if (!limite) throw new Error(tr`mais de ${TOTAL / 1e6} MB só em arquivos pequenos`);
@@ -117,9 +140,37 @@ export class Fotos {
       else this.fora.add(par[0]);
     }
     if (guarda.length > 200) await this.#importa(guarda);
-    if (guarda.length) await roda(['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { ...this.git, entrada: guarda.map(([f]) => f).join('\0') });
+    await this.#indexa(this.git, guarda.map(([f]) => f), [...sairam].filter((f) => !this.fora.has(f)));
     this.versionados = []; // já estão no nosso índice; daqui em diante só o que mudar
-    return (await roda(['write-tree'], this.git)).trim();
+    const foto = (await roda(['write-tree'], this.git)).trim();
+    this.ultima = { foto, quando };
+    return foto;
+  }
+
+  /** Os que saem vão antes e sem olhar o disco: o Git se recusa a tirar um cujo lugar é hoje uma pasta, ou cuja pasta virou uma ligação. */
+  async #indexa(git, entram, saem) {
+    if (saem.length) await roda(['update-index', '--force-remove', '-z', '--stdin'], { ...git, entrada: saem.join('\0') });
+    if (entram.length) await roda(['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { ...git, entrada: entram.join('\0') });
+  }
+
+  /** Este arquivo não está mais no lugar dele. O que se acha seguindo uma ligação é outro arquivo. */
+  #sumiu(p) {
+    const partes = p.split('/');
+    const st = olha(path.join(this.git.cwd, p));
+    return !st || st.isDirectory() || !partes.slice(1).every((_, i) => ehPasta(path.join(this.git.cwd, ...partes.slice(0, i + 1))));
+  }
+
+  /** Quais destes caminhos os .gitignore de uma foto escondiam. */
+  async #ignoradosEm(foto, caminhos) {
+    const regras = lista(await roda(['ls-tree', '-r', '-z', '--name-only', foto], this.git)).filter((f) => path.posix.basename(f) === '.gitignore');
+    const pasta = path.join(this.pasta, `regras-${randomUUID().slice(0, 8)}`);
+    fs.mkdirSync(pasta);
+    try {
+      if (regras.length) await this.copia(foto, pasta, regras);
+      // Sai com 1 quando nenhum está. Não aceita --literal-pathspecs: o "./" impede que um nome com ":" no começo vire outra coisa.
+      const git = { cwd: pasta, env: { ...this.git.env, GIT_WORK_TREE: pasta } };
+      return await roda(['check-ignore', '--no-index', '-z', '--stdin'], { ...git, entrada: caminhos.map((c) => `./${c}`).join('\0'), aceita: 1 }).then((s) => lista(s).map((c) => c.slice(2)));
+    } finally { fs.rmSync(pasta, { recursive: true, force: true, maxRetries: 3 }); }
   }
 
   /**
@@ -132,7 +183,7 @@ export class Fotos {
         .filter((f) => !f.startsWith('../') && !path.isAbsolute(f) && !this.tocados.has(f) && !this.fora.has(f));
       const existem = [];
       for (const f of novos) {
-        const st = fs.lstatSync(path.join(this.git.cwd, f), { throwIfNoEntry: false });
+        const st = olha(path.join(this.git.cwd, f));
         if (st && (!st.isFile() || st.size > this.limite)) { this.fora.add(f); continue; }
         this.tocados.add(f);
         if (st) existem.push(f);
@@ -179,12 +230,12 @@ export class Fotos {
     });
   }
 
-  /** Escreve uma foto numa pasta vazia, sem tocar no projeto nem no índice das fotos. */
-  async copia(foto, pasta) {
+  /** Escreve uma foto, ou só estes arquivos dela, numa pasta vazia, sem tocar no projeto nem no índice das fotos. */
+  async copia(foto, pasta, arquivos) {
     // Um índice por cópia: o bench tira várias ao mesmo tempo, todas com o nome do projeto, e uma apagaria o da outra no meio.
     const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, `index-${randomUUID().slice(0, 8)}`) } };
     await roda(['read-tree', foto], git);
-    await roda(['checkout-index', '-a', '-f', `--prefix=${pasta.replaceAll('\\', '/')}/`], git);
+    await roda(['checkout-index', ...(arquivos ? ['-z', '--stdin'] : ['-a']), '-f', `--prefix=${pasta.replaceAll('\\', '/')}/`], { ...git, entrada: arquivos?.join('\0') });
     fs.rmSync(git.env.GIT_INDEX_FILE, { force: true });
   }
 
@@ -197,13 +248,25 @@ export class Fotos {
   async desfaz(antes, depois) {
     const seus = new Set((await this.mudancas(depois, await this.tira())).map((m) => m.path));
     const todas = await this.mudancas(antes, depois);
-    const voltar = todas.filter((m) => !seus.has(m.path));
+    let voltar = todas.filter((m) => !seus.has(m.path));
     for (const m of voltar) if (m.tipo === 'A') fs.rmSync(path.join(this.git.cwd, m.path), { force: true });
-    const restaurar = voltar.filter((m) => m.tipo !== 'A').map((m) => m.path);
-    if (restaurar.length) {
-      await this.repoe(antes, restaurar);
+    // O que ainda ocupa o lugar de um arquivo a restaurar não é do pedido.
+    const presos = new Set(voltar.filter((m) => m.tipo !== 'A' && this.#ocupado(m.path)).map((m) => m.path));
+    voltar = voltar.filter((m) => !presos.has(m.path));
+    await this.repoe(antes, voltar.filter((m) => m.tipo !== 'A').map((m) => m.path));
+    return { feitos: voltar.map((m) => m.path), pulados: todas.filter((m) => seus.has(m.path) || presos.has(m.path)).map((m) => m.path) };
+  }
+
+  /** Há outra coisa no lugar deste arquivo: uma pasta com algo dentro, ou um arquivo onde deveria haver uma pasta. O Git apagaria os dois sem dizer nada. */
+  #ocupado(p) {
+    const partes = p.split('/');
+    for (let i = 1; i <= partes.length; i++) {
+      const aqui = path.join(this.git.cwd, ...partes.slice(0, i));
+      const st = fs.lstatSync(aqui, { throwIfNoEntry: false });
+      if (!st) return false;
+      if (i === partes.length) return st.isDirectory() && !oca(aqui);
+      if (!ehPasta(aqui, st)) return true;
     }
-    return { feitos: voltar.map((m) => m.path), pulados: todas.filter((m) => seus.has(m.path)).map((m) => m.path) };
   }
 
   /** O que há destes arquivos numa foto, sem o conteúdo: caminho -> "modo sha". Dois iguais são o mesmo arquivo. */
@@ -245,6 +308,8 @@ export class Fotos {
 
   /** Escreve no projeto estes arquivos como estão numa foto, com permissão e ligação simbólica. */
   async repoe(foto, arquivos) {
+    const preso = arquivos.find((p) => this.#ocupado(p));
+    if (preso) throw new Error(tr`há outra coisa no lugar de ${preso}`);
     if (arquivos.length) await roda(['restore', `--source=${foto}`, '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...this.git, entrada: arquivos.join('\0') });
   }
 
@@ -253,7 +318,8 @@ export class Fotos {
     const vez = Promise.resolve(this.fila).then(async () => {
       const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, 'index-toca') } };
       await roda(['read-tree', foto], git);
-      await roda(['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { ...git, entrada: arquivos.join('\0') });
+      const saem = new Set(arquivos.filter((f) => this.#sumiu(f)));
+      await this.#indexa(git, arquivos.filter((f) => !saem.has(f)), [...saem]);
       return (await roda(['write-tree'], git)).trim();
     });
     this.fila = vez.catch(() => {});

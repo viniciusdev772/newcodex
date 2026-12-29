@@ -75,7 +75,7 @@ const CONSULTAS = {
     const fuga = (m) => [...m].map((c) => (c >= 'A' && c <= 'Z' ? `!${c.toLowerCase()}` : c)).join('');
     const partes = nome.split('/');
     // O que se pede pode ser uma pasta do módulo: golang.org/x/tools/cmd/goimports vive em golang.org/x/tools.
-    const nomes = partes.map((_, i) => partes.slice(0, partes.length - i).join('/')).filter((m) => m.includes('/')).slice(0, 5);
+    const nomes = partes.map((_, i) => partes.slice(0, partes.length - i).join('/')).filter((m) => m.includes('/')).slice(-12);
     const rs = await Promise.all(nomes.map((m) => pega(`https://proxy.golang.org/${fuga(m)}/@latest`, sinal)));
     const i = rs.findIndex(Boolean);
     if (i < 0) return null;

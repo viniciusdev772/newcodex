@@ -118,7 +118,7 @@ function lidos(nome, args) {
     if (o.tem('--no-install', '--no')) return null;
     const dito = o.todos('-p', '--package');
     if (dito.length) return doNode(o, dito.filter((a) => a.certa).map((a) => doNpm(a.t)).filter(Boolean));
-    if (o.tem('-c', '--call', '--shell-mode')) return null;
+    if (o.tem('-c', '--call', '--shell-mode', '-w', '--workspace', '--workspaces', '-ws')) return null; // o programa pode ser de um pacote do workspace
     return doNode(o, sobra(o.soltos, doNpm, 0), { local: true });
   };
   switch (nome) {

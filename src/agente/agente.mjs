@@ -3,16 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FERRAMENTAS_ANTES } from '../ferramentas/antes.mjs';
+import { FERRAMENTAS_ANTES, varreAntigas } from '../ferramentas/antes.mjs';
 import { barraCopia } from '../ferramentas/copias.mjs';
 import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS_CODIGO } from '../ferramentas/codigo.mjs';
-import { AVISO, SEGREDOS, cofre } from '../ferramentas/cofre.mjs';
+import { AVISO, SEGREDOS, cofre, ehEnv } from '../ferramentas/cofre.mjs';
 import { ensaia, ensaiavel, relatorio } from '../ferramentas/ensaio.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
 import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
-import { Fotos } from '../ferramentas/fotos.mjs';
+import { Fotos, oca, olha } from '../ferramentas/fotos.mjs';
 import { TITULO as PASTAS, confereSalvas, contem, examina, pastas as asPastas, relato, usaPastas } from '../ferramentas/pastas.mjs';
 import { VariasFotos } from '../ferramentas/varias-fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
@@ -84,6 +84,7 @@ const FOTOS = path.join(PASTA, 'fotos');
 
 /** Apaga fotos e saídas nossas com mais de 7 dias (sobras de execuções que não terminaram direito). */
 export function limpaVelhos() {
+  varreAntigas();
   for (const pasta of [FOTOS, SAIDAS, ABERTOS]) {
     if (!fs.existsSync(pasta)) continue;
     for (const f of fs.readdirSync(pasta)) {
@@ -569,7 +570,9 @@ export class Sessao {
     const usa = f.edita || comando !== undefined ? cofre.citadosEm(COM_VALOR.includes(chamada.name) || chamada.name === 'apply_patch' ? args : args.command ?? args.text ?? '') : [];
     // O que é do NewCodex pode ser lido fora do projeto: saídas longas, a transcrição desta conversa e as skills.
     const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || (this.extras.skills ?? []).some((s) => dentro(p, s.pasta));
-    const longe = caminhos.filter((p) => !dentro(p) && !(f.le && nosso(path.resolve(p))));
+    // Com a pasta pessoal como projeto, a nossa fica dentro dele, e com ela o login e as outras conversas: ler dali pergunta, como fora do projeto.
+    const reservado = (p) => dentro(p, PASTA) && !dentro(process.cwd(), PASTA);
+    const longe = caminhos.filter((p) => (!dentro(p) || reservado(path.resolve(p))) && !(f.le && nosso(path.resolve(p))));
     const fora = longe.length > 0;
     // Perigo pergunta sempre, mesmo no modo automático e mesmo depois de um "sempre".
     // A nossa pasta também, mesmo com o projeto sendo a pasta pessoal: é nela que ficam os hooks, que rodam sozinhos.
@@ -655,7 +658,7 @@ export class Sessao {
     if (!decidir || this.juiz.falhas >= 3 || (!perguntaria && soLe(comando))) return null;
     const tarefa = [objetivo?.texto, ...this.registro.pedidos.slice(-3)].filter(Boolean).join('\n---\n');
     try {
-      const d = await decide({ comando, tarefa, perguntaria, modelo: decidir, sinal });
+      const d = await decide({ comando, tarefa, perguntaria, modelo: decidir, sinal, conta: this.conta });
       this.juiz.falhas = 0;
       if (d) { this.gasto.decisoes++; this.gasto.dolares += d.custo; }
       return d;
@@ -769,7 +772,7 @@ export class Sessao {
       const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
       if (editados.length) { editou(editados); this.lsp.mudou(this, editados); } else if (!a.livre) this.lsp.mexeram();
       const r = conclui(saida);
-      if (this.hooks?.tem('PostToolUse')) r.avisos += junta(await this.hooks.depois(a, chamada, saida, opcoes, Date.now() - inicio).catch((e) => { ui.aviso(e.message); return ''; })); // a ação já aconteceu: daqui não sai erro dela
+      if (this.hooks?.tem('PostToolUse')) r.avisos += junta(await this.hooks.depois(a, chamada, r.saida, opcoes, Date.now() - inicio).catch((e) => { ui.aviso(e.message); return ''; })); // a ação já aconteceu: daqui não sai erro dela
       return r;
     } catch (e) {
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
@@ -1025,13 +1028,17 @@ export class Sessao {
     turno.consultas = (turno.consultas ?? 0) + 1;
     if (turno.consultas > CONSULTAS) throw new Error(`the limit of ${CONSULTAS} consultations per request was reached. Decide with what you have.`);
     this.#avisaDestinos([conselheiro.modelo], this.opcoes);
-    const diff = turno.antes ? await this.fotos.tira().then((agora) => this.fotos.diff(turno.antes, agora)).catch(() => null) : turno.antes === undefined ? '' : null;
+    const mede = async (agora) => {
+      cofre.perto((await this.fotos.mudancas(turno.antes, agora)).map((m) => path.resolve(this.fotos.git.cwd, m.path)).filter(ehEnv)); // um .env fundo demais para já ser conhecido
+      return this.fotos.diff(turno.antes, agora);
+    };
+    const diff = turno.antes ? await this.fotos.tira().then(mede).catch(() => null) : turno.antes === undefined ? '' : null;
     const material = cofre.esconde(pacote({ pergunta, plano, arquivos, diff, ficha: this.registro.ficha(null, this.historico) }));
     let uso;
     const prazo = AbortSignal.timeout(PRAZO_DO_CONSELHO);
     let texto;
     try {
-      texto = await this.#aParte(conselheiro.modelo, ACONSELHAR, material, AbortSignal.any([sinal, prazo]), conselheiro.esforco ?? conselheiro.modelo.padrao ?? 'medium', this.fioConselho ??= new Fio(), (u) => { uso = u; });
+      texto = await this.#aParte(conselheiro.modelo, ACONSELHAR, material, AbortSignal.any([sinal, prazo]), conselheiro.esforco ?? conselheiro.modelo.padrao ?? 'medium', this.fioConselho ??= new Fio(this.conta), (u) => { uso = u; });
     } catch (e) {
       sinal.throwIfAborted();
       throw new Error(`the advisor did not answer (${prazo.aborted ? 'it took too long' : e.message}). Go on without it.`);
@@ -1364,7 +1371,7 @@ export class Sessao {
             this.guarda(aviso('You repeated the same action 8 times with the same result. Stop doing it. Record this item as blocked, with why, and go on with the next one. If it happens again the run ends.'));
           }
           if (vencido && passos - vencido > 15) throw Object.assign(new Error(porque === 'orcamento' ? tr`O limite de gasto acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.` : tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`), { doAgente: true });
-          const volta = lembrete(++passos, { tarefa: objetivo?.texto ?? turno.pedido, plano: turno.plano, notas: this.registro.notas, ms: Date.now() - inicio });
+          const volta = lembrete(++passos, { tarefa: cofre.esconde(objetivo?.texto ?? turno.pedido), plano: turno.plano, notas: this.registro.notas, ms: Date.now() - inicio });
           if (volta) this.guarda(aviso(volta));
         }
         const recados = []; // o que você escreveu enquanto ele trabalhava
@@ -1464,7 +1471,7 @@ export class Sessao {
    */
   async adota({ pedido, nota, resposta, antes, mudancas, pasta, conta, modelo, mcp, ui, sinal, confirma }) {
     const topo = this.fotos.git.cwd;
-    const st = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+    const st = olha;
     const estranho = mudancas.find((m) => !dentro(path.join(topo, m.path), topo) || (m.tipo !== 'D' && !st(path.join(pasta, m.path))?.isFile()));
     if (estranho) throw new Error(tr`Nada foi aplicado: ${estranho.path} não é um arquivo comum do projeto`);
     if (this.hooks?.tem('PreToolUse')) {
@@ -1477,14 +1484,20 @@ export class Sessao {
     const agora = await this.fotos.tira();
     const seus = new Set((await this.fotos.mudancas(antes, agora)).map((m) => m.path));
     // Um arquivo ignorado pelo Git não está na foto: por isso o disco também é olhado.
-    const choca = mudancas.filter((m) => seus.has(m.path) || (m.tipo === 'A' && st(path.join(topo, m.path)))).map((m) => m.path);
+    const choca = mudancas.filter((m) => seus.has(m.path) || (m.tipo === 'A' && st(path.join(topo, m.path)) && !st(path.join(topo, m.path)).isDirectory())).map((m) => m.path);
     if (choca.length) throw new Error(tr`Nada foi aplicado: estes arquivos mudaram no projeto enquanto as tentativas trabalhavam: ${choca.join(', ')}`);
     const alvos = mudancas.map((m) => path.join(topo, m.path));
     const avisos = avisosDe(alvos);
     const turno = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null, antes: agora, conta };
     try {
       for (const m of mudancas) if (m.tipo === 'D') fs.rmSync(path.join(topo, m.path), { force: true });
-      for (const m of mudancas) if (m.tipo !== 'D') { fs.mkdirSync(path.dirname(path.join(topo, m.path)), { recursive: true }); fs.copyFileSync(path.join(pasta, m.path), path.join(topo, m.path)); }
+      for (const m of mudancas) if (m.tipo !== 'D') {
+        const [de, para] = [path.join(pasta, m.path), path.join(topo, m.path)];
+        fs.mkdirSync(path.dirname(para), { recursive: true });
+        if (st(para)?.isDirectory() && oca(para)) fs.rmSync(para, { recursive: true }); // a pasta virou arquivo; se ainda tem algo, a cópia falha e tudo volta
+        fs.copyFileSync(de, para);
+        if (process.platform !== 'win32') fs.chmodSync(para, st(de).mode); // por cima de um arquivo, copiar não leva a permissão
+      }
       turno.depois = await this.fotos.tira();
     } catch (e) { // pela metade seria pior que nada
       await this.fotos.desfaz(agora, await this.fotos.tira());
