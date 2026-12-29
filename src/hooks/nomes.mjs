@@ -38,6 +38,8 @@ const COMO = {
   edit_file: (a) => [edita(semVazios({ file_path: cheio(a.path), old_string: a.old_text, new_string: a.new_text, replace_all: a.replace_all }),
     (n) => ({ path: n.file_path, old_text: n.old_string, new_text: n.new_string, replace_all: n.replace_all }))],
   apply_patch: (a) => doPatch(a.patch),
+  // Uma vista por arquivo: quem protege um caminho precisa ver todos os que a renomeação alcança.
+  rename_symbol: (a) => (a.mudancas ?? []).map((m) => edita({ file_path: cheio(m.path), old_string: m.trechos.map((t) => t.antes).join('\n'), new_string: m.trechos.map((t) => t.depois).join('\n') })),
   // No Claude Code isto seria um `rm` ou `mv`; aqui, quem protege um arquivo pelo caminho também precisa ficar sabendo.
   delete_file: (a) => [edita({ file_path: cheio(a.path) })],
   move_file: (a) => [edita({ file_path: cheio(a.from) }), escreve({ file_path: cheio(a.to) })],

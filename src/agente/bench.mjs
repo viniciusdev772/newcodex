@@ -105,7 +105,7 @@ async function preparaTarefa(t, projeto) {
 
 async function copiaDaTarefa(t, projeto) {
   const { fotos, foto, topo } = projeto;
-  const lista = path.relative(fs.realpathSync(topo), path.join(fs.realpathSync(process.cwd()), TAREFAS)); // tem os pedidos e as provas de todas
+  const lista = path.relative(fs.realpathSync.native(topo), path.join(fs.realpathSync.native(process.cwd()), TAREFAS)); // tem os pedidos e as provas de todas
   // Partindo de um commit anterior ao teste, o que houver com o nome dele é de então, e fica.
   return abreCopia({ fotos, foto, commit: t.from, sem: [lista, ...(t.from && t.hiddenFrom ? [] : t.hidden)] });
 }

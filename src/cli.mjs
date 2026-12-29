@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline/promises';
 import { text as leTudo } from 'node:stream/consumers';
 import { parseArgs, styleText } from 'node:util';
+import fs from 'node:fs';
 import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
 import { OPCOES_BENCH, comandoBench } from './agente/bench-cli.mjs';
@@ -9,12 +10,14 @@ import { frase, notavel } from './agente/comentarios.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
 import { leOrcamento } from './agente/orcamento.mjs';
+import { executa } from './agente/sistema.mjs';
 import { atualiza } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
 import { cofre } from './ferramentas/cofre.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
+import { guarda } from './ferramentas/registros.mjs';
 import { descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
 import { Hooks } from './hooks/hooks.mjs';
@@ -65,6 +68,7 @@ const { values: op, positionals } = parseArgs({
   options: {
     auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(),
     ...(cru[0] === 'bench' && OPCOES_BENCH),
+    task: texto(), // só para o /schedule --os: a tarefa que o agendador do sistema chamou
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
     // Como eram em português: continuam valendo, para não quebrar o script de ninguém.
     plano: chave(), objetivo: chave('o'), modelo: texto(), esforco: texto(), rapido: chave('r'), pasta: texto(), nova: chave(), codigo: chave(), ajuda: chave(), versao: chave(),
@@ -179,6 +183,7 @@ async function escolheModelo(avisa) {
   if (paradas.length) avisa(tr`arquivei o que aprendi e não usei mais: ${paradas.join(', ')}`);
   const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [] });
   avisos.forEach(avisa);
+  guarda.ligada = config.pacotes !== false;
   const hooks = new Hooks();
   hooks.avisos.forEach(avisa);
   const novos = hooks.pendentes.length;
@@ -187,7 +192,7 @@ async function escolheModelo(avisa) {
     lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
-    extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks },
+    extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {} },
     orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
   };
 }
@@ -278,7 +283,18 @@ async function principal() {
     const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
   }
+  if (cmd === 'exec' && op.task) {
+    limpaVelhos();
+    return executa(op.task, (t) => {
+      Object.assign(op, { auto: t.auto, bypass: false, budget: t.orcamento ?? 'off', goal: Boolean(t.objetivo) });
+      return exec(`${t.objetivo?.ms ? `${t.objetivo.ms / 60_000}min ` : ''}${t.texto}`);
+    });
+  }
   if (op.dir) process.chdir(op.dir);
+  if (process.platform === 'win32' && process.cwd().includes('~')) {
+    // A mesma pasta tem dois nomes no Windows (RUNNER~1 e runneradmin). O Git responde com o longo: com o curto aqui, os caminhos não se encontram.
+    try { const longo = fs.realpathSync.native(process.cwd()); if (!longo.startsWith('\\\\')) process.chdir(longo); } catch { /* fica o nome que veio */ }
+  }
   limpaVelhos();
   if (cmd === 'login') return console.log(tr`Conectado como ${await login({ nova: op.new })}. Uso do plano: https://chatgpt.com/settings/usage`);
   if (cmd === 'logout') {

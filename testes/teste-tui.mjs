@@ -273,6 +273,21 @@ test('aprovação: mostra o comando inteiro, protege o rascunho e ignora Enter a
   assert.equal(t.menu, null);
 });
 
+test('aprovação: ensaiar é a última opção, e não muda os números das outras; pacote suspeito tem a sua pergunta', async () => {
+  const t = monta(80, 30);
+  t.controle = new AbortController(); t.inicio = Date.now();
+  for (const [perigo, tecla, espera] of [[false, '4', 'ensaia'], [false, '3', ''], [true, '3', 'ensaia'], [true, '2', '']]) {
+    t.ui.ferramenta('$ rm -rf x', true, chamada('shell'));
+    t.ui.situa(chamada('shell'), { pacote: !perigo, ensaio: true });
+    const p = t.ui.aprova(t.controle.signal, perigo, chamada('shell'));
+    assert.match(t.ve(), perigo ? /Ação destrutiva/ : /Pacote novo, quase sem uso/);
+    assert.match(t.ve(), /Ensaiar antes/);
+    t.menu.desde = 1;
+    t.evento({ texto: tecla });
+    assert.equal(await p, espera);
+  }
+});
+
 test('edições: painel, clique, diff e troca de arquivo', async () => {
   const t = monta();
   t.painel = true;

@@ -10,7 +10,7 @@ import { dentro } from './ferramentas.mjs';
 
 const WINDOWS = process.platform === 'win32';
 /** Dependências: caras de instalar, e ninguém as gera a partir do código. O que um build escreve não entra: a versão antiga escreveria por cima da sua. */
-const DEPENDENCIAS = /(^|\/)(node_modules|\.venv|venv|vendor|bower_components|Pods)\/$/;
+export const DEPENDENCIAS = /(^|\/)(node_modules|\.venv|venv|vendor|bower_components|Pods)\/$/;
 const CACHES = ['.cache', '.vite', '.vite-temp', '.vitest']; // dentro de node_modules: duas cópias escreveriam no mesmo
 const PREFIXO = 'newcodex-copia-';
 const DONO = 'dono.json';
@@ -42,9 +42,9 @@ function ligaPacotes(de, para, topo, pasta, liga) {
     const [origem, destino] = [path.join(de, e.name), path.join(para, e.name)];
     if (e.name === '.bin') { fs.cpSync(origem, destino, { recursive: true, verbatimSymlinks: true }); continue; }
     if (e.isSymbolicLink()) {
-      const real = path.relative(topo, fs.realpathSync(origem));
+      const real = path.relative(topo, fs.realpathSync.native(origem));
       const daqui = real && !real.startsWith('..') && !path.isAbsolute(real) && !real.split(path.sep).includes('node_modules');
-      if (daqui ? fs.existsSync(path.join(pasta, real)) : fs.statSync(origem).isDirectory()) liga(daqui ? path.join(pasta, real) : fs.realpathSync(origem), destino);
+      if (daqui ? fs.existsSync(path.join(pasta, real)) : fs.statSync(origem).isDirectory()) liga(daqui ? path.join(pasta, real) : fs.realpathSync.native(origem), destino);
     } else if (!e.isDirectory()) fs.copyFileSync(origem, destino);
     else if (e.name[0] === '@') ligaPacotes(origem, destino, topo, pasta, liga);
     else liga(origem, destino);
@@ -55,7 +55,7 @@ function ligaPacotes(de, para, topo, pasta, liga) {
 export function ligaDependencias({ topo, pasta, ignorados, ligacoes }) {
   const inteiras = [];
   const postos = [];
-  topo = fs.realpathSync(topo); // a comparação de cada pacote é com o caminho real
+  topo = fs.realpathSync.native(topo); // a comparação de cada pacote é com o caminho real; .native também desfaz os nomes curtos do Windows (RUNNER~1)
   const liga = (de, para) => { fs.symlinkSync(de, para, 'junction'); ligacoes.push(para); }; // junção: no Windows não pede administrador
   for (const f of ignorados) {
     const [de, para] = [path.join(topo, f), path.join(pasta, f)];
@@ -95,8 +95,9 @@ export async function escreveCommit(topo, commit, pasta, arquivos) {
 /** Cópias de um NewCodex que morreu no meio. Só as que têm o nosso registro, e só se o dono não existe mais. */
 export function varreCopias(base = os.tmpdir()) {
   for (const nome of fs.readdirSync(base).filter((n) => n.startsWith(PREFIXO))) {
-    const raiz = path.join(base, nome);
+    let raiz;
     try {
+      raiz = fs.realpathSync.native(path.join(base, nome)); // as ligações foram anotadas com o nome longo
       const { pid, ligacoes } = JSON.parse(fs.readFileSync(path.join(raiz, DONO), 'utf8'));
       try { process.kill(pid, 0); continue; } catch (e) { if (e.code !== 'ESRCH') continue; }
       if (ligacoes.every((l) => l.startsWith(raiz + path.sep))) apagaCopia(raiz, ligacoes);
@@ -113,7 +114,7 @@ const caminhoDe = (p) => (WINDOWS ? p.replaceAll('/', '\\').toLowerCase() : p);
  */
 export async function abreCopia({ fotos, foto, commit, sem = [] }) {
   if (fotos.pontual) throw new Error(tr`não dá para copiar a pasta pessoal: rode dentro de um projeto`);
-  const topo = fs.realpathSync(fotos.git.cwd);
+  const topo = fs.realpathSync.native(fotos.git.cwd);
   const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), PREFIXO)));
   const ligacoes = [];
   const anota = () => fs.writeFileSync(path.join(raiz, DONO), JSON.stringify({ pid: process.pid, ligacoes }));
@@ -134,7 +135,7 @@ export async function abreCopia({ fotos, foto, commit, sem = [] }) {
     // Um .gitignore com "node_modules/" não vale para uma ligação de mesmo nome: sem isto ela pareceria um arquivo novo.
     fs.mkdirSync(path.join(pasta, '.git', 'info'), { recursive: true });
     fs.writeFileSync(path.join(pasta, '.git', 'info', 'exclude'), postos.map((p) => `/${p.replace(/[\\*?[\]#! ]/g, '\\$&')}\n`).join(''));
-    const aqui = path.join(pasta, path.relative(topo, fs.realpathSync(process.cwd())));
+    const aqui = path.join(pasta, path.relative(topo, fs.realpathSync.native(process.cwd())));
     fs.mkdirSync(aqui, { recursive: true });
     return { raiz, pasta, aqui, inteiras, fecha, isolada: { reais: [...new Set([topo, path.resolve(fotos.git.cwd), process.cwd()])], ligacoes } };
   } catch (e) { fecha(); throw e; }

@@ -58,7 +58,7 @@ export function dentro(alvo, raiz = process.cwd()) {
     if (path.dirname(existe) === existe) return false;
     existe = path.dirname(existe);
   }
-  try { return contem(fs.realpathSync(raiz), fs.realpathSync(existe)); } catch { return false; }
+  try { return contem(fs.realpathSync.native(raiz), fs.realpathSync.native(existe)); } catch { return false; }
 }
 
 // ponytail: cinto de segurança por texto, não uma barreira; um comando disfarçado passa. Barreira de verdade é sandbox.
@@ -96,7 +96,7 @@ export function mata(filho) {
 }
 
 /** Com `processos`, o que passa do prazo continua em segundo plano em vez de morrer: matar um build de minutos é jogar o trabalho fora. */
-export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno, inteiro, pasta, instante = 1500 } = {}) {
+export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno, inteiro, pasta, ambiente, instante = 1500 } = {}) {
   const segue = Boolean(processos) && !processos.cheio;
   if (background && !segue) throw new Error('too many background commands; stop one with background_command');
   const { comando, env } = cofre.noShell(command, SHELL);
@@ -109,7 +109,7 @@ export function shell({ command, timeout_s = 120, background = false }, { sinal,
     let motivo = '';
     let ultima = Date.now(); // quando saiu algo pela última vez
     let solto; // o registro dele em segundo plano
-    const filho = spawn(SHELL, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS, cwd: pasta, env: { ...process.env, ...env } });
+    const filho = spawn(SHELL, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS, cwd: pasta, env: { ...process.env, ...ambiente, ...env } });
     const para = (m) => { motivo ||= m; mata(filho); };
     const aborta = () => para('interrupted by the user');
     const texto = () => cofre.esconde(stripVTControlCharacters(pedacos.join('')));

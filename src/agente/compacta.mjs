@@ -5,6 +5,7 @@ import { ehDeHook } from '../hooks/nomes.mjs';
 import * as patch from '../ferramentas/patch.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
 import { objetivoEm } from './objetivo.mjs';
+import { recusasEm } from './revisao.mjs';
 import { comSeus, seusAbertos, tarefasEm } from './tarefas.mjs';
 
 const PEDIDOS = 24_000; // caracteres de pedidos do usuário que voltam palavra por palavra
@@ -40,6 +41,7 @@ export class Registro {
       // O fundo de um subagente e a ficha citam o que o usuário escreveu e o que foi lido: nada ali liga objetivo, tarefas ou skill.
       if (i.role === 'developer' && (t.startsWith(FUNDO) || t.startsWith(FICHA))) return;
       if (i.role === 'developer') Object.assign(this, objetivoEm(t, this), tarefasEm(t, this));
+      if (i.role === 'developer') this.negados = recusasEm(t, this.negados) ?? this.negados;
       if (i.role === 'developer') for (const [, nome] of t.matchAll(/^<skill name="([^"]+)">$/gm)) this.#skill(nome);
       if (i.role === 'user' && t) this.pedidos.push(t);
       if (i.role === 'assistant' && t && i.phase !== 'commentary') poeNoFim(this.respostas, corta(t, 2000), 3);
@@ -89,6 +91,7 @@ export class Registro {
     else if (nome === 'render_image') { if (a.output) muda(a.output, `rendered from ${a.path}`); } else if (nome === 'delete_file') muda(a.path, 'deleted');
     else if (nome === 'move_file') { muda(a.from, `moved to ${a.to}`); muda(a.to, `moved from ${a.from}`); }
     else if (nome === 'copy_file') muda(a.to, `copied from ${a.from}`);
+    else if (nome === 'rename_symbol') for (const p of saida.split('\n').filter((l) => l.startsWith('M '))) muda(p.slice(2, p.lastIndexOf(' (')), 'edited');
     else if (nome === 'apply_patch') {
       for (const op of patch.le(a.patch)) {
         muda(op.path, op.destino ? `moved to ${op.destino}` : { Add: 'created', Delete: 'deleted', Update: this.mudados[op.path] === 'created' ? 'created' : 'edited' }[op.acao]);

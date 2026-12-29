@@ -7,7 +7,9 @@ import { FERRAMENTAS_ANTES } from '../ferramentas/antes.mjs';
 import { barraCopia } from '../ferramentas/copias.mjs';
 import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
+import { FERRAMENTAS_CODIGO } from '../ferramentas/codigo.mjs';
 import { AVISO, SEGREDOS, cofre } from '../ferramentas/cofre.mjs';
+import { ensaia, ensaiavel, relatorio } from '../ferramentas/ensaio.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
 import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
@@ -18,10 +20,12 @@ import { le as lePatch } from '../ferramentas/patch.mjs';
 import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
 import { FERRAMENTAS_TERMINAL } from '../ferramentas/terminal.mjs';
+import { fatosPara, frasesDosAusentes, guarda } from '../ferramentas/registros.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
+import { Lsp } from '../lsp/lsp.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
@@ -39,10 +43,11 @@ import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { mede } from './comentarios.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
+import { GUIAR, Revisao, avisaRecusas, leGuia, materialDoGuia } from './revisao.mjs';
 import { automatica, fatos, linhas as linhasDaConferencia, passou } from './regressao.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
-import { local, tr } from '../idioma.mjs';
+import { IDIOMAS, idioma, local, tr } from '../idioma.mjs';
 
 const BASE = Object.keys(FERRAMENTAS);
 const DE_PROGRAMA = BASE.filter((n) => !['run_program', 'update_plan'].includes(n)); // o que um programa pode chamar, além do MCP
@@ -59,10 +64,10 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
-const SO_O_CAMINHO = ['read_file', 'list_dir', 'search'];
+const SO_O_CAMINHO = ['read_file', 'list_dir', 'search', 'code', 'rename_symbol'];
 const NO_SHELL = ['shell', 'run_before']; // rodam um comando: as mesmas perguntas para os dois
 const ADIAR_ACIMA = 6000; // caracteres de ferramentas MCP que ainda valem ir inteiras em toda chamada
 
@@ -117,6 +122,8 @@ export class Sessao {
     this.turnos = []; // ponytail: só na memória, então /undo vale enquanto o programa está aberto
     this.fotos = pai?.fotos ?? new Fotos(path.join(FOTOS, `${id}-${process.pid}`), ignoradas());
     this.vistos = new Vistos(agente?.copia ? pai?.vistos : undefined); // com a conversa copiada, ele viu o que o líder viu
+    if (!agente) this.revisao = new Revisao(this); // o que você viu e recusou no /diff
+    this.lsp = pai?.lsp ?? new Lsp(extras.lsp); // servidores de linguagem: nenhum liga até alguém pedir
     this.fio = new Fio();
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
     this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter cobra por uso
@@ -141,6 +148,14 @@ export class Sessao {
     this.guarda(aviso(avisaTarefas(this.novasTarefas.splice(0))));
     if (this.turnoAtual) this.turnoAtual.plano = this.registro.plano;
     return true;
+  }
+
+  /** O que você recusou no /diff desde o último pedido. O que ele não ouviu até o programa fechar fica no arquivo. */
+  #contaRecusas(turno) {
+    const recusas = this.revisao?.fatos.splice(0) ?? [];
+    if (!recusas.length) return;
+    this.guarda(aviso(avisaRecusas(recusas)));
+    if (turno) turno.recusas = recusas;
   }
 
   /** Sessões desta pasta, da mais nova para a mais velha. */
@@ -187,6 +202,8 @@ export class Sessao {
     this.hooks?.fecha();
     this.#dispensa();
     if (this.pai) return;
+    try { if (this.historico.length) this.#contaRecusas(); } catch { /* disco cheio: fechar não pode falhar por isto */ }
+    this.lsp.fecha();
     try { this.fotos.apaga(); } catch { /* foto ainda em andamento; limpaVelhos cuida depois */ }
   }
 
@@ -278,6 +295,7 @@ export class Sessao {
       ...(this.agente?.papel === 'explore' ? [] : [espaco('before', 'Run a check on the code as it was before this request: is a failure old, does a new test really catch the bug.', Object.keys(FERRAMENTAS_ANTES))]),
       ...(this.agente?.papel === 'explore' ? [] : [espaco('interactive', 'Run a program that asks questions or needs a real terminal, and answer it: installers, REPLs, debuggers, git rebase -i.', Object.keys(FERRAMENTAS_TERMINAL))]),
       ...(this.agente?.papel === 'explore' ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
+      ...(this.comLsp ? [espaco('code', 'Language server: go to a definition, find every use, types, outline and errors of a file, and rename a symbol everywhere.', this.#deCodigo)] : []),
       ...(this.agente ? [] : [espaco('team', 'Parallel sub-agents, for large independent parts of a job, or when the user asks for them or approved a team.', Object.keys(FERRAMENTAS_LIDER))]),
     ];
     const web = this.web ? [{ type: 'web_search' }] : [];
@@ -286,6 +304,8 @@ export class Sessao {
     if (!this.adiar || !(grandes || raras.length)) return [...fixas, ...outras, ...raras, ...web];
     return [...fixas, ...(grandes ? adia(outras) : outras), ...adia(raras), { type: 'tool_search' }, ...web];
   }
+
+  get #deCodigo() { return !this.comLsp ? [] : Object.keys(FERRAMENTAS_CODIGO).filter((n) => this.agente?.papel !== 'explore' || FERRAMENTAS[n].le); }
 
   #soma(uso = {}) {
     this.gasto.pedidos++;
@@ -366,10 +386,10 @@ export class Sessao {
    * Espera a hora de tentar de novo, ou lança se não adianta. Pedir de novo não gasta cota, então a paciência é grande:
    * uma queda de internet de madrugada não pode custar o trabalho da noite. Esc interrompe a qualquer momento.
    */
-  async #aguarda(e, { rede, n, inicio, paciente, ui, sinal, dorme = espera }) {
+  async #aguarda(e, { rede, n, inicio, paciente, daAgenda, ui, sinal, dorme = espera }) {
     const passou = Date.now() - inicio;
     let ms;
-    if (e.limite && paciente && passou < 8 * 864e5) { // até a cota semanal voltar
+    if (e.limite && (paciente || (daAgenda && e.volta)) && passou < 8 * 864e5) { // até a cota semanal voltar
       ms = e.volta ? Math.max(e.volta - Date.now(), 0) + 30_000 : 600_000; // sem a hora certa, pergunta a cada 10 min
       if (n === 1 || e.volta) ui.aviso(tr`limite de uso atingido: espero e retomo sozinho ${e.volta ? tr`às ${new Date(e.volta).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })}` : tr`quando ele voltar`}. Esc para`);
     } else if ((rede && passou < 12 * 36e5) || (e.temporario && n < (paciente ? 40 : 12))) { // o servidor respondeu e falhou: insistir pode gastar cota
@@ -458,7 +478,7 @@ export class Sessao {
   // ---------- ferramentas ----------
 
   /** Lê os argumentos e decide o que a chamada exige. Lança erro se o modelo mandou algo inválido. */
-  #analisa(chamada, mcp) {
+  #analisa(chamada, mcp, prontos) {
     const bruto = chamada.type === 'custom_tool_call' ? chamada.input : chamada.arguments;
     if (mcp?.tem(chamada.namespace)) {
       const args = JSON.parse(bruto || '{}');
@@ -472,9 +492,9 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL)]),...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL)]), ...this.#deCodigo, ...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
-    const args = validaArgs(chamada.name, bruto);
+    const args = prontos ?? validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
     // As conferências valem para o caminho e o comando de verdade; o que a pessoa vê, e o que volta ao modelo, tem a marca.
     const valores = COM_VALOR.includes(chamada.name) ? cofre.revela(args) : SO_O_CAMINHO.includes(chamada.name) && args.path ? { ...args, path: cofre.revela(args.path) } : args;
@@ -496,7 +516,8 @@ export class Sessao {
     const perigo = Boolean(f.perigo?.(args, this) || (usa.length && f.perigo?.(cofre.revela(args), this)) || (f.edita && (fora || caminhos.some((p) => dentro(path.resolve(p), PASTA)))) || novos.length);
     const soOlha = Boolean(f.interna || f.olha?.(args));
     const muda = noShell ? !soLe(comando) : !(f.le || soOlha);
-    return { f, bruto, args, valores, usa, novos, caminhos, fora: longe, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, comando, noShell, chave: noShell ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
+    const liga = f.liga?.(args, this) ?? null; // vai ligar um programa que lê o projeto: pergunta como um comando
+    return { f, bruto, args, valores, usa, novos, caminhos, fora: longe, perigo, liga, livre: (Boolean(f.le && !fora) || soOlha) && !liga, muda, comando, noShell, chave: noShell ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
   }
 
   /** O que esta conversa não pode fazer, com ou sem aprovação. */
@@ -585,7 +606,7 @@ export class Sessao {
   }
 
   /** Uma chamada do modelo, com o que o harness tem a dizer junto do resultado. */
-  async usa(chamada, opcoes) {
+  async usa(chamada, opcoes, confere = false) {
     let { a, saida, falhou, avisos } = await this.#faz(chamada, opcoes);
     const pe = a?.rodape ?? ''; // o de um programa é sempre o fim de verdade: depois dele não vem nem aviso nosso
     if (avisos === undefined) return saida + pe;
@@ -593,6 +614,7 @@ export class Sessao {
     if (textoDe(saida).startsWith('The user denied')) saida = Array.isArray(saida) ? [{ type: 'input_text', text: 'Output:' }, ...saida] : `Output:\n${saida}`;
     const extra = avisos
       + (falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas).replace(/^(?=.)/, '\n\n'))
+      + (confere ? await this.lsp.novos(this, opcoes.sinal) : '').replace(/^(?=.)/, '\n\n')
       + this.processos.novidades(true).replace(/^(?=.)/, '\n\n[harness] ')
       + (chamada.name === 'update_plan' ? '' : lembraLista(opcoes.turno, this.equipe?.agentes.filter((x) => x.estado === 'pronto' && !x.item).length)) + pe;
     if (!extra) return saida;
@@ -612,39 +634,63 @@ export class Sessao {
     /** O que um hook diz ao modelo vai junto do resultado; dentro de um programa, junto do resultado dele, porque o da chamada é dado do programa. */
     const junta = (dito = '') => { if (!programa) return dito; programa.ditos = ((programa.ditos ?? '') + dito).slice(0, 10_000); return ''; };
     try {
-      const mostra = () => a.f.mostra(a.args, this) + notaDeSegredo(a);
-      const confere = () => {
+      const mostra = () => a.f.mostra(a.args, this) + notaDeSegredo(a) + (a.liga ? `\n${a.liga}` : '');
+      const confere = async () => {
         a = this.#analisa(chamada, mcp);
         if (a.comando !== undefined) cofre.citados(a.comando);
         this.#barra(a, chamada.name, opcoes.planejando);
         // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
         if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
+        if (!a.f.prepara) return;
+        // O que ela muda só se sabe perguntando: aí é conferida de novo, com todos os arquivos, e só então os hooks e a pessoa a veem.
+        if (a.liga) throw new Error('the language server is not running yet: call code with action "references" on this symbol first.');
+        a = this.#analisa(chamada, mcp, await a.f.prepara(a.valores, { sinal, sessao: this }));
+        this.#barra(a, chamada.name, opcoes.planejando);
       };
-      confere();
+      await confere();
       hook = this.hooks?.tem('PreToolUse') ? await this.hooks.antes(a, chamada, opcoes) : null;
       if (hook?.nega) { ui.ferramenta(mostra(), false, chamada, a.args); throw new Error(hook.nega); }
-      if (hook?.nova) { chamada = hook.nova; confere(); } // trocada pelo hook, ela passa por tudo de novo
+      if (hook?.nova) { chamada = hook.nova; await confere(); } // trocada pelo hook, ela passa por tudo de novo
       // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
       const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(a.comando !== undefined && (catastrofe(a.comando) || (a.usa.length && catastrofe(cofre.revela(a.comando)))));
-      const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
-      let perguntar = pede();
+      // Pacote novo: um nome que não existe nem chega a rodar; o recém-criado, quase sem uso ou abandonado é você quem decide, até no automático.
+      const pacotes = a.comando !== undefined ? await guarda.confere(a.comando, { sinal }) : null;
+      if (pacotes?.ausentes.length) { ui.ferramenta(mostra(), false, chamada, a.args); throw new Error(frasesDosAusentes(pacotes.ausentes)); }
+      if (pacotes?.mudos && guarda.primeiroMudo()) ui.aviso(tr`o registro de pacotes não respondeu; instalo sem conferir os nomes`);
+      const duvidas = pacotes?.duvidas ?? [];
+      const contaPacotes = duvidas.map(({ p, fatos }) => `\n${fatosPara(p, fatos)}`).join('');
+      const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (duvidas.length || a.perigo || (opcoes.planejando && (a.muda || a.liga)) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
+      let perguntar = Boolean(pede());
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
-      const decisao = a.noShell && hook?.pergunta === undefined && !a.perigo && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.comando, perguntar, opcoes) : null;
+      const decisao = a.noShell && hook?.pergunta === undefined && !a.perigo && !duvidas.length && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.comando, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
       if (!daTela && (perguntar || !this.tela?.daBarra)) await this.tela?.volta();
-      ui.ferramenta(mostra(), perguntar, chamada, a.args);
+      if (duvidas.length && !perguntar) ui.aviso(tr`pacote para você conferir:${contaPacotes}`); // sem permissões, só conta
+      const ensaio = perguntar && ui.situa && chamada.name === 'shell' && !a.usa.length ? ensaiavel(a.args.command) : null;
+      const pergunta = (mais = '') => { ui.ferramenta(mostra() + contaPacotes + mais, true, chamada, a.args); ui.situa?.(chamada, { pacote: duvidas.length > 0 && !a.perigo, ensaio: Boolean(ensaio?.plano) }); };
+      if (perguntar) pergunta(ensaio?.motivo ? `\n${tr`Não dá para ensaiar antes: ${ensaio.motivo}`}` : ''); else ui.ferramenta(mostra(), false, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
       if (hook?.pergunta !== undefined) { ui.aviso(tr`um hook seu pede que você confirme: ${hook.pergunta}`); ui.pedidoDeHook?.(chamada); }
       if (perguntar) {
-        const r = await this.#pergunta(opcoes, a.perigo || hook?.pergunta !== undefined, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
+        const espera = () => this.#pergunta(opcoes, a.perigo || duvidas.length > 0 || hook?.pergunta !== undefined, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
           () => pede() || (Boolean(decisao?.barra) && !semPermissoes()));
-        if (r === 'sempre' && !a.perigo) this.liberadas.add(a.chave);
+        let r = await espera();
+        while (r === 'ensaia' && ensaio?.plano) { // roda numa cópia, mostra o que faria e pergunta de novo
+          ui.andamento?.(chamada, tr`ensaiando numa cópia`);
+          let visto;
+          try { visto = relatorio(await ensaia(a.args.command, ensaio.plano, { sinal, ui })); } catch (e) { sinal.throwIfAborted(); visto = tr`Não deu para ensaiar: ${e.message}`; }
+          ui.andamento?.(chamada, '');
+          pergunta(`\n${cofre.esconde(visto)}`);
+          r = await espera();
+        }
+        if (r === 'sim' || r === 'sempre') guarda.aceita(duvidas);
+        if (r === 'sempre' && !a.perigo && !duvidas.length) this.liberadas.add(a.chave);
         else if (r !== 'sim' && r !== 'sempre') {
           vigia.negou = true;
           if (programa) programa.negou = true;
-          return { a, falhou: true, saida: `${r ? `${NEGADO} They said: ${r}` : NEGADO}${hook?.pergunta === undefined ? '' : ` (One of the user's hooks asked for this confirmation: ${hook.pergunta})`}` };
+          return { a, falhou: true, saida: `${r ? `${NEGADO} They said: ${r}` : NEGADO}${hook?.pergunta === undefined ? '' : ` (One of the user's hooks asked for this confirmation: ${hook.pergunta})`}${duvidas.length ? `\nThe confirmation was asked because of: ${duvidas.map(({ p, fatos }) => fatosPara(p, fatos, true)).join('; ')}` : ''}` };
         }
       }
       sinal.throwIfAborted();
@@ -657,8 +703,9 @@ export class Sessao {
       const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.valores.to] : a.caminhos : [];
       for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
       const inicio = Date.now();
+      if (editados.length) this.lsp.antes(this, editados);
       const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
-      if (editados.length) editou(editados);
+      if (editados.length) { editou(editados); this.lsp.mudou(this, editados); } else if (!a.livre) this.lsp.mexeram();
       const r = conclui(saida);
       if (this.hooks?.tem('PostToolUse')) r.avisos += junta(await this.hooks.depois(a, chamada, saida, opcoes, Date.now() - inicio).catch((e) => { ui.aviso(e.message); return ''; })); // a ação já aconteceu: daqui não sai erro dela
       return r;
@@ -763,11 +810,12 @@ export class Sessao {
   /** Executa na ordem pedida; leituras vizinhas vão juntas. Toda chamada recebe resposta, mesmo interrompida. */
   async #executa(chamadas, opcoes) {
     const livre = (c) => { try { const { f, livre: sim } = this.#analisa(c, opcoes.mcp); return sim && !f.sozinha; } catch { return false; } };
+    const ultima = chamadas.findLastIndex((c) => c.name === 'run_program' || FERRAMENTAS[c.name]?.edita); // os erros novos saem com ela, e não a cada edição
     for (let i = 0; i < chamadas.length;) {
       let fim = i + 1;
       if (livre(chamadas[i])) while (fim < chamadas.length && livre(chamadas[fim])) fim++;
       const grupo = chamadas.slice(i, fim);
-      const saidas = await Promise.all(grupo.map((c) => (opcoes.sinal.aborted ? INTERROMPIDO : this.usa(c, opcoes))));
+      const saidas = await Promise.all(grupo.map((c, k) => (opcoes.sinal.aborted ? INTERROMPIDO : this.usa(c, opcoes, i + k === ultima))));
       this.guarda(...grupo.map((c, k) => saidaDe(c, saidas[k])));
       i = fim;
     }
@@ -967,9 +1015,9 @@ export class Sessao {
   // ---------- limite de gasto ----------
 
   /** O pedido chegou ao limite: a pessoa decide. Sem ninguém para responder, é não. */
-  async #segueAlemDoTeto(conta, { ui, sinal, modelo, orcamento, paciente, ausente = AUSENTE }) {
+  async #segueAlemDoTeto(conta, { ui, sinal, modelo, orcamento, paciente, daAgenda, ausente = AUSENTE }) {
     if (!ui.passouDoTeto) return false;
-    const longe = paciente ? AbortSignal.timeout(ausente) : null; // num objetivo, quem não responde está longe
+    const longe = paciente || daAgenda ? AbortSignal.timeout(ausente) : null; // num objetivo ou na fila, quem não responde está longe
     try {
       const r = await ui.passouDoTeto(longe ? AbortSignal.any([sinal, longe]) : sinal, { usado: conta.texto(deLa(modelo.slug)), limite: orcamento() });
       if (r === 'mais') conta.renova();
@@ -1019,8 +1067,10 @@ export class Sessao {
    * `opcoes.escolher` { modelo, esforco, lista } deixa um modelo leve decidir um, outro ou os dois.
    * `opcoes.objetivo` { texto, ms? } só encerra quando a conferência confirma, ou quando o prazo acaba.
    * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
+   * `opcoes.daAgenda`: veio do /queue ou do /schedule; espera a cota do plano voltar, se o servidor disser quando.
    */
   async turno(pedido, opcoes) {
+    if (this.revisao?.vez) await this.revisao.vez; // uma recusa do /diff ainda gravando
     const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null };
     const conta = turno.conta = this.pai?.turnoAtual?.conta ?? new Conta(this.gasto, opcoes.orcamento);
     const vigia = new Vigia();
@@ -1034,6 +1084,8 @@ export class Sessao {
       try { ({ ditos } = await this.hooks.abre(textoDe(pedido), opcoes)); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // recusado ou interrompido: nada foi enviado
     }
     await this.#escolhe(pedido, opcoes);
+    this.comLsp ??= this.pai ? this.pai.comLsp : this.lsp.serve(); // uma vez: mudar a lista de ferramentas no meio perderia o cache
+    if (!this.agente) this.lsp.aviso = opcoes.ui.aviso;
     const recado = (content, dito) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
       this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto), ...(dito ? [dito] : []));
@@ -1041,6 +1093,7 @@ export class Sessao {
     this.#situa(opcoes);
     if (this.hooks) this.guarda(...this.hooks.abertura);
     recado(pedido, ditos);
+    this.#contaRecusas(turno);
     this.#contaTarefas();
     this.registro.tarefa = this.registro.pedidos.length - 1; // na compactação, é a este pedido que ele volta, e não ao último recado
     if (opcoes.time) { this.liberadas.add('spawn_agents'); this.guarda(aviso(LIDER)); }
@@ -1246,10 +1299,13 @@ export class Sessao {
 
   /** Volta arquivos e conversa para antes do último pedido. Devolve null se não há o que desfazer. */
   async desfaz() {
+    if (this.revisao?.vez) await this.revisao.vez;
     const t = this.turnos.at(-1);
     if (!t) return null;
     const r = t.antes && t.depois ? await this.fotos.desfaz(t.antes, t.depois) : { feitos: [], pulados: [] };
     this.turnos.pop();
+    this.revisao?.aposDesfazer(t);
+    this.lsp.esquece();
     if (this.base === t.antes && !this.turnos.some((x) => x.antes === t.antes)) this.base = null;
     this.historico = t.historico.slice(0, t.tamanho);
     this.vistos = t.vistos; // compara o conteúdo: o arquivo que voltou a ser o que era está em dia
@@ -1267,6 +1323,18 @@ export class Sessao {
     if (!this.base) return [];
     this.agora = await this.fotos.tira();
     return this.base ? this.fotos.resumo(this.base, this.agora) : []; // a base some se um /undo passou na frente
+  }
+
+  /**
+   * /diff guide: um modelo leve põe os trechos na ordem em que é melhor lê-los. Devolve { passos, trechos }; `passos` é null se ele não
+   * respondeu algo que sirva, e aí vale a ordem de sempre.
+   */
+  async guiaDoDiff({ modelo, esforco }, { sinal } = {}) {
+    if (!(await this.edicoes()).length) return { passos: null, trechos: [] };
+    const trechos = await this.revisao.todos({ base: this.base, agora: this.agora });
+    if (trechos.length < 2) return { passos: null, trechos };
+    const texto = await this.#aParte(modelo, GUIAR(IDIOMAS[idioma()]), materialDoGuia(trechos, this.registro.pedidos, (p) => this.revisao.daqui(p)), AbortSignal.any([sinal, AbortSignal.timeout(90_000)].filter(Boolean)), esforco ?? 'low');
+    return { passos: leGuia(texto, trechos), trechos };
   }
 
   /** Diff de um arquivo da lista de edicoes(). */

@@ -15,7 +15,7 @@ function roda(args, { entrada, ...opcoes }) {
   return new Promise((ok, erro) => {
     const p = execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.longpaths=true', '--literal-pathspecs', ...args],
       { maxBuffer: 200e6, windowsHide: true, timeout: 120_000, ...opcoes },
-      (e, saida, stderr) => (e ? erro(new Error(stderr.trim().split('\n').at(-1) || e.message)) : ok(saida)));
+      (e, saida, stderr) => (e ? erro(new Error(String(stderr).trim().split('\n').at(-1) || e.message)) : ok(saida)));
     p.stdin.on('error', () => {}).end(entrada ?? '');
   });
 }
@@ -162,8 +162,8 @@ export class Fotos {
   }
 
   /** Como diff(), de vários arquivos e com o conteúdo inteiro de cada um, na ordem de mudancas(). Não segue o diff.* do Git da pessoa, que mudaria a ordem. */
-  inteiros(a, b, arquivos) {
-    return roda(['diff-tree', '-r', '--no-ext-diff', '--no-textconv', '--no-renames', '--patch', '-U10000000', a, b, '--', ...arquivos], this.git);
+  inteiros(a, b, arquivos, contexto = 10_000_000) {
+    return roda(['diff-tree', '-r', '--no-ext-diff', '--no-textconv', '--no-renames', '--patch', `-U${contexto}`, a, b, '--', ...arquivos], this.git);
   }
 
   /** Arquivos que mudaram, com linhas somadas e tiradas (null em arquivo binário). */
@@ -196,9 +196,63 @@ export class Fotos {
     for (const m of voltar) if (m.tipo === 'A') fs.rmSync(path.join(this.git.cwd, m.path), { force: true });
     const restaurar = voltar.filter((m) => m.tipo !== 'A').map((m) => m.path);
     if (restaurar.length) {
-      await roda(['restore', `--source=${antes}`, '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...this.git, entrada: restaurar.join('\0') });
+      await this.repoe(antes, restaurar);
     }
     return { feitos: voltar.map((m) => m.path), pulados: todas.filter((m) => seus.has(m.path)).map((m) => m.path) };
+  }
+
+  /** O que há destes arquivos numa foto, sem o conteúdo: caminho -> "modo sha". Dois iguais são o mesmo arquivo. */
+  async selos(foto, arquivos) {
+    const quer = new Set(arquivos);
+    return new Map(lista(await roda(['ls-tree', '-r', '-z', foto, ...(arquivos.length <= 50 ? ['--', ...arquivos] : [])], this.git)).flatMap((l) => {
+      const t = l.indexOf('\t');
+      const [modo, tipo, sha] = l.slice(0, t).split(' ');
+      return tipo === 'blob' && quer.has(l.slice(t + 1)) ? [[l.slice(t + 1), `${modo} ${sha}`]] : [];
+    }));
+  }
+
+  /** O conteúdo exato destes arquivos numa foto: caminho -> { modo, conteudo }. O que não está nela não aparece. Duas chamadas ao Git, sejam quantos forem. */
+  async blobs(foto, arquivos) {
+    const selos = await this.selos(foto, arquivos);
+    const saida = new Map();
+    if (!selos.size) return saida;
+    const tudo = await roda(['cat-file', '--batch'], { ...this.git, encoding: 'buffer', entrada: [...selos.values()].map((s) => `${s.split(' ')[1]}\n`).join('') });
+    let i = 0;
+    for (const [p, selo] of selos) { // "<sha> blob <tamanho>\n<conteúdo>\n"
+      const fim = tudo.indexOf(10, i);
+      const n = Number(tudo.toString('latin1', i, fim).split(' ')[2]);
+      saida.set(p, { modo: selo.split(' ')[0], conteudo: tudo.subarray(fim + 1, fim + 1 + n) });
+      i = fim + 2 + n;
+    }
+    return saida;
+  }
+
+  /** Arquivos que só mudaram de nome, ou quase: novo -> velho. */
+  async renomes(a, b) {
+    const campos = lista(await roda(['diff-tree', '-r', '-z', '-M', '--diff-filter=R', '--name-status', a, b], this.git));
+    return new Map(Array.from({ length: campos.length / 3 }, (_, i) => [campos[i * 3 + 2], campos[i * 3 + 1]]));
+  }
+
+  /** O diff de um arquivo contra o nome que ele tinha. */
+  diffDeRenome(a, b, velho, novo) {
+    return roda(['diff', '--no-ext-diff', '--no-textconv', '-M', '--patch', a, b, '--', velho, novo], this.git);
+  }
+
+  /** Escreve no projeto estes arquivos como estão numa foto, com permissão e ligação simbólica. */
+  async repoe(foto, arquivos) {
+    if (arquivos.length) await roda(['restore', `--source=${foto}`, '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...this.git, entrada: arquivos.join('\0') });
+  }
+
+  /** Uma cópia desta foto em que estes arquivos estão como agora no disco. */
+  encaixa(foto, arquivos) {
+    const vez = Promise.resolve(this.fila).then(async () => {
+      const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, 'index-toca') } };
+      await roda(['read-tree', foto], git);
+      await roda(['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { ...git, entrada: arquivos.join('\0') });
+      return (await roda(['write-tree'], git)).trim();
+    });
+    this.fila = vez.catch(() => {});
+    return vez;
   }
 
   apaga() {

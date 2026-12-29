@@ -111,6 +111,17 @@ export const PERFIL = 'Guidance for the model now answering. It replaces any ear
 export const perfil = (slug) => `${PERFIL}\n\n${PERFIS[perfilDe(slug)]}`;
 
 export const REVISAR = `Review my uncommitted changes (git diff, git diff --staged and untracked files). Read enough of the surrounding code to judge each one. Report only real problems: bugs, regressions, security holes, broken callers, missing cases. For each: path:line, what goes wrong and with which input, and the fix in one line. Most serious first. If there are none, say so. Do not change any file.`;
+/** Do /explain. Os arquivos que o último pedido mudou, medidos, vêm depois. */
+export const EXPLICAR = `Explain to me the changes your last request that touched files made, so I can own this code without reading every line. Read the changed code as it is now first; do not explain from memory. Do not change any file.
+
+Cover, in this order and only as long as the change deserves:
+1. What is different when the program runs: what I would notice, before and after. Not a tour of the files.
+2. Why it was done this way, and the alternative you set aside if there was a real one.
+3. The two or three places worth reading myself, as path:line, and what to check in each.
+4. What could break: the inputs, callers or conditions you did not run or are not sure about. Say what was actually checked and how. If something is unverified, say so.
+
+Use plain words, and define a term the first time it appears if it comes from this change. Say "I do not know" where that is the truth.`;
+export const PERGUNTAR = `After the explanation, ask me up to 3 short questions that I can only answer if I understood the change: what happens with a given input, why one part is needed, what would break if it were removed. No trivia about names. Do not give the answers yet. When I reply, tell me what I got right, and explain what I missed with the code in front of us.`;
 /** Do /trim. A lista dos comentários, com arquivo e linhas, vem depois (listaDe, em comentarios.mjs). */
 export const ENXUGAR = `Review only the comments that the last request that changed files added, listed below. Remove the ones that restate the code beside them, narrate the change, or talk to me instead of a future reader of the code. Keep the ones that explain a why, a constraint or a trap, license headers, doc comments in the style this project uses, and directives that tools read. If a useful reason is buried in narration, shorten the comment to the reason. When in doubt, keep it. Do not change any code or any older comment. In the answer, say how many you removed and which kinds you kept.`;
 export const INICIAR = `Create an AGENTS.md at the project root for coding agents, under 60 lines. Find out first: what the project is, how to build, test and run it (verify the commands exist), the layout, and conventions that are not obvious from one file. Write only what an agent would get wrong without it. If AGENTS.md already exists, check each statement in it against the code, and fix or drop what is no longer true. Write it in the language the project's docs use.`;

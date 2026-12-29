@@ -96,12 +96,14 @@ function abaTime(t, max) {
 
 function abaTarefas(t, max) {
   const aprovado = t.sessao.registro?.aprovado;
-  if (!t.plano && !aprovado) return vazia(tr`Nenhuma tarefa. /todo e o que falta fazer, uma por linha: o agente vê, faz e marca. Em trabalho longo ele também põe as dele.`, max);
+  const agenda = t.agendaNaTela?.secoes().flatMap((s) => [linha([]), linha([[s.titulo, COR.forte], [tr`  ${s.comando} muda`, COR.borda]], () => t.comando(s.comando)), linha([]), ...s.itens.flatMap(([sinal, texto, detalhe]) =>
+    quebra([[texto, ''], [detalhe ? `  ${detalhe}` : '', COR.fraco]], max - 2).map((l, i) => linha([[i ? '  ' : `${sinal} `, COR.fraco], ...l], () => t.comando(s.comando))))]) ?? [];
+  if (!t.plano && !aprovado) return agenda.length ? agenda.slice(1) : vazia(tr`Nenhuma tarefa. /todo e o que falta fazer, uma por linha: o agente vê, faz e marca. Em trabalho longo ele também põe as dele.`, max);
   const itens = (t.plano ?? []).flatMap((p) => {
     const [s, cor, estilo] = { completed: ['✓', COR.ok, COR.fraco], in_progress: ['▸', COR.acento, COR.forte] }[p.status] ?? ['·', COR.fraco, ''];
     return quebra([[p.step, estilo]], max - 2).map((l, i) => linha([[i ? '  ' : `${s} `, cor], ...l], () => t.mudaTarefas([p.status === 'completed' ? 'poe' : 'feito', p.step])));
   });
-  return [...(itens.length ? [linha([[tr`Clique risca ou reabre · /todo corrigir o login acrescenta · /todo tira e manda fazer`, COR.borda]]), linha([]), ...itens] : []),
+  return [...(itens.length ? [linha([[tr`Clique risca ou reabre · /todo corrigir o login acrescenta · /todo tira e manda fazer`, COR.borda]]), linha([]), ...itens] : []), ...agenda,
     ...(aprovado ? [linha([]), linha([[tr`Plano aprovado`, COR.forte]]), linha([]), ...markdown(limpa(aprovado), max).map((l) => linha(l))] : [])];
 }
 
