@@ -215,7 +215,7 @@ test('WebSocket: manda só o novo; se cai, reconecta com tudo; interromper não 
     assert.equal(enviados[3].previous_response_id, 'r2');
     assert.equal(enviados[4], 'liga');
     assert.equal(enviados[5].previous_response_id, undefined);
-    assert.deepEqual(enviados[5].input, s.historico.slice(0, -1));
+    assert.deepEqual(enviados[5].input, s.historico.slice(0, -1).map(({ em, ...i }) => i)); // a hora fica só no arquivo
     const c = new AbortController();
     setTimeout(() => c.abort(), 30);
     await assert.rejects(s.turno('c', opcoes({ sinal: c.signal })));

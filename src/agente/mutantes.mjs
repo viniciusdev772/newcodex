@@ -120,8 +120,8 @@ export async function alvos({ fotos, turnos }) {
   for (const turno of turnos.toReversed()) {
     if (!turno.antes || !turno.depois || turno.antes === turno.depois) continue;
     const dele = new Set((await fotos.mudancas(turno.antes, turno.depois)).map((m) => m.path));
-    // Comparado com o de agora, que é o que os testes de agora conferem. Uma linha que você mudou depois no mesmo arquivo entra junto.
-    const mudou = (await fotos.mudancas(turno.antes, agora)).filter((m) => !['D', 'T'].includes(m.tipo) && dele.has(m.path) && ehCodigo(m.path) && !ehTeste(m.path));
+    // Comparado com o de agora, que é o que os testes de agora conferem. Uma linha que você mudou depois no mesmo arquivo entra junto. As pastas acrescentadas ficam de fora: a cópia só tem o projeto.
+    const mudou = (await fotos.mudancas(turno.antes, agora)).filter((m) => !['D', 'T'].includes(m.tipo) && dele.has(m.path) && !fotos.externo?.(m.path) && ehCodigo(m.path) && !ehTeste(m.path));
     if (!mudou.length) continue;
     const pesos = await fotos.tamanhos(agora, mudou.slice(0, ARQUIVOS).map((m) => m.path));
     const lidos = mudou.slice(0, ARQUIVOS).filter((m) => (pesos.get(m.path) ?? Infinity) <= MAXIMO).map((m) => m.path);

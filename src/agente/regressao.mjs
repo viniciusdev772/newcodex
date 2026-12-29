@@ -102,7 +102,7 @@ export async function conferir(comandos, { fotos, antes, sinal, ui, total = Infi
       if (agora === null) continue;
       if (agora === 0) { r.estado = 'instavel'; continue; }
       const velho = await em(antes);
-      if (velho !== null) r.estado = velho === 0 ? 'quebrou' : 'ja';
+      if (velho !== null) r.estado = velho === 0 ? 'quebrou' : fotos.temOutras ? 'falhou' : 'ja'; // as pastas acrescentadas não vão nas cópias: pode ter falhado por falta delas
     } catch (e) {
       sinal?.throwIfAborted();
       ui?.aviso?.(tr`não consegui comparar com o código de antes: ${e.message}`);

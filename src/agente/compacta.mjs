@@ -77,6 +77,7 @@ export class Registro {
       return poeNoFim(this.comandos, { comando: `${nome === 'shell' ? '' : '(on the code before this request) '}${umaLinha(a.command ?? '', 300)}`, fim: `${codigo === undefined ? 'did not finish' : `exit ${codigo}`}${fim ? `: ${umaLinha(fim, 240)}` : ''}` }, 20);
     }
     if (falhou) return;
+    if (nome === 'terminal') { if (a.action === 'start') poeNoFim(this.comandos, { comando: `(in a terminal) ${umaLinha(a.command ?? '', 300)}`, fim: 'answered by hand; see the transcript' }, 20); return; }
     if (nome === 'read_file') { this.lidos = this.lidos.filter((p) => p !== a.path); poeNoFim(this.lidos, a.path, 80); }
     else if (nome === 'use_skill') this.#skill(a.name);
     else if (nome === 'update_plan') {

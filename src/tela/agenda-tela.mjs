@@ -55,7 +55,7 @@ export class AgendaNaTela {
     const { x, agendado, atraso } = vez;
     agenda.comeca(vez);
     try {
-      if (x.nova && t.sessao.historico.length) t.troca(new Sessao({ extras: t.extras }), 'clear');
+      if (x.nova && t.sessao.historico.length) t.troca(new Sessao({ extras: t.extras, pastas: t.pastas }), 'clear');
       const faltam = agenda.esperando.length;
       const dito = agendado ? [tr`Agendado ${mostraRegra(x)}`, x.limite && tr`${x.feitas} de ${x.limite} vezes`, atraso > 120_000 && tr`atrasado ${mostraDuracao(atraso)}: era para ${mostraHora(agora - atraso)}, e roda uma vez só`]
         : [tr`Da fila`, faltam ? (faltam === 1 ? tr`falta mais 1 depois deste` : tr`faltam mais ${faltam} depois deste`) : tr`é o último`];

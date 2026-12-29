@@ -452,3 +452,16 @@ test('/schedule --os: pergunta o que pode, mostra tudo, e só registra depois do
   await t.comando('/schedule --os'); await escolhe(t, 'resuma'); await escolhe(t, 'Tirar');
   assert.deepEqual(sistema.lista(), []);
 });
+
+// Só na máquina descartável do GitHub: no computador de alguém, um teste não mexe no agendador.
+test('Agendador de Tarefas de verdade: aceita o XML, mostra a tarefa e a apaga', { skip: process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true' }, async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { desregistra, nova, registra } = await import('../src/agente/sistema.mjs');
+  const existe = (id) => { try { execFileSync('schtasks', ['/query', '/tn', `NewCodex\\${id}`], { stdio: 'pipe' }); return true; } catch { return false; } };
+  const dia = 24 * 3600_000;
+  for (const regra of [{ tipo: 'em' }, { tipo: 'cada', ms: 3600_000 }, { tipo: 'dia', hora: { h: 9, m: 0 } }]) {
+    const t = nova({ ...regra, quando: Date.now() + 30 * dia }, { texto: 'relatório de ação' }, { auto: false });
+    try { await registra(t); assert.equal(existe(t.id), true, regra.tipo); } finally { await desregistra(t); }
+    assert.equal(existe(t.id), false, regra.tipo);
+  }
+});

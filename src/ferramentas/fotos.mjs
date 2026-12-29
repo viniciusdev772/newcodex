@@ -42,6 +42,9 @@ export class Fotos {
 
   get reduzida() { return this.limite < LIMITES[0]; }
 
+  /** Descobre o repositório e abre o depósito. Uma vez só. */
+  prepara() { return (this.pronto ??= this.#prepara()); }
+
   async #prepara() {
     let topo = this.raiz ?? process.cwd();
     let exclui = this.ignora.map((p) => `${p}/\n`).join('');
@@ -94,7 +97,7 @@ export class Fotos {
   }
 
   async #tira() {
-    await (this.pronto ??= this.#prepara());
+    await this.prepara();
     const mudados = this.pontual ? this.tocados : new Set([...lista(await roda(['ls-files', '-omdz', '--exclude-standard'], this.git)), ...this.versionados]);
     if (mudados.size > MAXIMO) throw new Error(tr`mais de ${MAXIMO} arquivos no projeto`);
     const tamanho = new Map();
