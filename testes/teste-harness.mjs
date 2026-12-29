@@ -121,6 +121,9 @@ test('encerra sem cobrança quando testou, só mexeu em texto, perguntou ou foi 
   assert.equal(v(['edit_file', '1', ['a.js'], 'Error', true]).falta(m('não deu')), null);
   assert.equal(Object.assign(v(['edit_file', '1', ['a.js'], 'ok']), { negou: true }).falta(m('certo')), null);
   assert.match(v().falta(m('pronto'), [{ step: 'migrar', status: 'pending' }]), /migrar/);
+  // Editar muito o mesmo arquivo é trabalho normal: nenhum palpite nosso vai junto do resultado.
+  const muito = new Vigia();
+  for (let i = 0; i < 20; i++) assert.equal(muito.registra('edit_file', `${i}`, ['a.js'], 'ok', false), '');
   // Você falou com ele no meio do trabalho: vale o que você disse, e não o plano. Só a resposta vazia ainda é cobrada.
   const falou = Object.assign(v(['edit_file', '1', ['a.js'], 'ok']), { falou: true });
   assert.equal(falou.falta(m('entregue como está'), [{ step: 'polir', status: 'pending' }]), null);

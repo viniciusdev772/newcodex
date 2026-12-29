@@ -67,7 +67,6 @@ const SO_TEXTO =/\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há test
 /** Acompanha um turno: o que foi feito, o que se repete e se dá para encerrar. */
 export class Vigia {
   #vezes = new Map();
-  #edicoes = new Map();
   #cobrou = new Set();
   #deMcp = new Map(); // ferramenta de MCP -> quantas vezes o modelo a chamou direto
   semTeste = new Set();
@@ -90,13 +89,7 @@ export class Vigia {
     if (nome === 'shell' ? !emSegundoPlano(saida) : nome === 'background_command' && /: exit code -?\d+\]$/.test(saida)) this.semTeste.clear();
     if (f?.edita && !falhou) {
       this.#vezes.clear(); // depois de uma edição, repetir o mesmo teste é o certo
-      for (const c of caminhos) {
-        if (!SO_TEXTO.test(c)) this.semTeste.add(c);
-        if (emPrograma) continue;
-        const e = (this.#edicoes.get(c) ?? 0) + 1;
-        this.#edicoes.set(c, e);
-        if (e % 8 === 0) avisos.push(`You have edited ${c} ${e} times this turn. If these are variations of one failing idea, step back and question the assumption behind it.`);
-      }
+      for (const c of caminhos) if (!SO_TEXTO.test(c)) this.semTeste.add(c);
     }
     return avisos.map((a) => `\n[harness] ${a}`).join('');
   }
