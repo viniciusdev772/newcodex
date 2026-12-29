@@ -2,6 +2,7 @@
 // A ideia é do ciclo de aprendizado do Hermes Agent (Nous Research). Duas diferenças: lá a revisão roda a cada tantos passos e é
 // mandada a sempre guardar algo; aqui ela só roda quando há sinal no histórico, e o que propõe precisa de prova (aprendidas.mjs).
 import { partes } from '../ferramentas/aprendidas.mjs';
+import { ehDeHook } from '../hooks/nomes.mjs';
 import { textoDe, ultimosPassos } from './compacta.mjs';
 
 const LONGO = 25; // chamadas de ferramenta num pedido só
@@ -21,7 +22,7 @@ export function sinais(itens, aprendidasUsadas = []) {
   for (const i of itens) {
     if (i.type === 'function_call' || i.type === 'custom_tool_call') { chamadas.set(i.call_id, i); n++; }
     // Só o fato de ele ter falado com o trabalho andando. Se foi correção, preferência ou só um detalhe, quem julga é a revisão.
-    if (i.type === 'message' && i.role === 'user' && ++falas === 2) achados.push('the user sent a message while the agent was working');
+    if (i.type === 'message' && i.role === 'user' && !ehDeHook(i) && ++falas === 2) achados.push('the user sent a message while the agent was working');
     if (!i.type?.endsWith('_call_output')) continue;
     const saida = textoDe(i.output);
     if (saida.startsWith('The user denied') && saida.includes('They said:')) achados.push('the user refused an action and said why');

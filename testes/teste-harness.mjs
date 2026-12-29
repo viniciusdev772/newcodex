@@ -16,7 +16,7 @@ const { PASTA, gravaJson } = await import('../src/provedores/auth.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
 const { aplicaPatch, catastrofe, escreve, espaco, perigoso } = await import('../src/ferramentas/ferramentas.mjs');
 const { Fotos } = await import('../src/ferramentas/fotos.mjs');
-const { Vigia } = await import('../src/agente/harness.mjs');
+const { Vigia, regrasDeSubpasta, regrasDoProjeto } = await import('../src/agente/harness.mjs');
 const { aplica, le } = await import('../src/ferramentas/patch.mjs');
 const { NUCLEO, perfil, perfilDe } = await import('../src/agente/prompts.mjs');
 assert.ok(PASTA.startsWith(raiz), 'o teste não pode tocar no login real');
@@ -283,6 +283,46 @@ test('foto: arquivo que virou pasta do mesmo nome volta no /undo', async () => {
   } finally { process.chdir('..'); }
 });
 
+test('AGENTS.md velho: o código vale mais nas convenções, dito uma vez e só onde há regras do projeto', () => {
+  const frase = "When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code."; // a frase medida: não reescreva
+  const vezes = (t) => t.split(frase).length - 1;
+  const daqui = process.cwd();
+  const suas = path.join(PASTA, 'AGENTS.md');
+  const projeto = fs.mkdtempSync(path.join(raiz, 'velho-'));
+  fs.mkdirSync(path.join(projeto, '.git'));
+  fs.mkdirSync(path.join(projeto, 'api', 'v1'), { recursive: true });
+  process.chdir(projeto);
+  try {
+    fs.mkdirSync(PASTA, { recursive: true });
+    fs.writeFileSync(suas, 'REGRA-SUA');
+    assert.equal(vezes(regrasDoProjeto()), 0); // as suas regras não descrevem o código de ninguém
+    fs.writeFileSync('api/AGENTS.md', 'REGRA-API');
+    fs.writeFileSync('api/v1/AGENTS.md', 'REGRA-V1');
+    const vistas = new Set();
+    const sub = regrasDeSubpasta([path.resolve('api/v1/a.js')], vistas);
+    assert.equal(vezes(sub), 1); // sem regras na raiz, vem com as primeiras de subpasta
+    assert.ok(sub.indexOf(frase) < sub.indexOf('REGRA-API'));
+    assert.match(sub, /REGRA-V1/);
+    fs.writeFileSync('AGENTS.md', 'REGRA-RAIZ');
+    const tudo = regrasDoProjeto();
+    assert.equal(vezes(tudo), 1);
+    assert.ok(tudo.indexOf('REGRA-SUA') < tudo.indexOf(frase) && tudo.indexOf(frase) < tudo.indexOf('REGRA-RAIZ'));
+    // Só convenção de código: "rode os testes", uma migração anunciada e o que a pessoa pede continuam valendo.
+    assert.match(tudo, /rules about how to work, a stated move to a new convention, and whatever the user asks for still apply/);
+    assert.equal(vezes(regrasDeSubpasta([path.resolve('api/a.js')], new Set())), 0); // já foi dita no começo
+  } finally { process.chdir(daqui); fs.rmSync(suas, { force: true }); }
+});
+
+test('prompt por modelo: o que os guias recomendam para um não vai para os outros', () => {
+  const com = (trecho) => ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6'].filter((m) => perfil(m).includes(trecho));
+  assert.deepEqual(com('Ask first when a missing decision'), ['gpt-6.3-astra']); // o 6 astra já pergunta demais
+  assert.deepEqual(com('Add a test when the user asks'), ['gpt-6.2-astra', 'gpt-6.2-sol']);
+  assert.deepEqual(com('short, plain paragraphs'), ['gpt-6-astra']);
+  assert.deepEqual(com('"help me"'), ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra']);
+  assert.equal(perfil('gpt-6.4-astra'), perfil('gpt-6.3-astra')); // o novo herda
+  assert.equal(perfil('openai/gpt-6.2-sol'), perfil('gpt-6.2-sol'));
+});
+
 test('cada modelo tem prompt; modelo novo herda o da família', () => {
   assert.equal(perfilDe('gpt-6.4-sol'), 'gpt-6.2-sol');
   assert.equal(perfilDe('gpt-7-luna'), 'gpt-6-luna');
@@ -291,6 +331,7 @@ test('cada modelo tem prompt; modelo novo herda o da família', () => {
   const todos = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-luna'].map((m) => NUCLEO + perfil(m));
   assert.equal(new Set(todos).size, todos.length);
   for (const p of todos) assert.ok(p.length < 5000, 'prompt inchado');
+  assert.ok(NUCLEO.length <= 2875, 'o núcleo vai para todos os modelos: para acrescentar, corte');
   const { nomes } = new Sessao({ extras: { skills: [{}], memoria: { indice: () => '' } } });
   assert.ok(JSON.stringify(espaco('w', '', nomes)).length < 9700, 'ferramentas inchadas: isso vai em toda requisição');
 });

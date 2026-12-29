@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setImmediate as respira } from 'node:timers/promises';
 import { textoDe } from '../agente/compacta.mjs';
+import { ehDeHook } from '../hooks/nomes.mjs';
 import { PASTA } from '../provedores/auth.mjs';
+import { cofre } from './cofre.mjs';
 import { limpa } from './ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 
@@ -21,10 +23,10 @@ function mensagens(texto) {
     if (!l || l.length > GRANDE) return [];
     let i;
     try { i = JSON.parse(l); } catch { return []; }
-    if (i.type === 'message') return i.role === 'developer' ? [] : [{ quem: i.role === 'user' ? 'USER' : 'AGENT', texto: textoDe(i.content) }];
+    if (i.type === 'message') return i.role === 'developer' || ehDeHook(i) ? [] : [{ quem: i.role === 'user' ? 'USER' : 'AGENT', texto: textoDe(i.content) }];
     if (i.type === 'function_call' || i.type === 'custom_tool_call') return [{ quem: `CALL ${i.name}`, texto: String(i.input ?? i.arguments) }];
     return i.type?.endsWith('_call_output') ? [{ quem: 'OUTPUT', texto: textoDe(i.output) }] : [];
-  }).map((m, n) => ({ ...m, n }));
+  }).map((m, n) => ({ ...m, texto: cofre.esconde(m.texto), n })); // conversa de antes do cofre: esconde antes de cortar trechos
 }
 
 /** O pedaço em volta da primeira palavra achada. */

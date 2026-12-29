@@ -17,11 +17,14 @@ import { mascarado } from '../agente/prova.mjs';
 import * as regressao from '../agente/regressao.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, limpa, listaArquivos, perigoso, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { Tela as Janela } from '../ferramentas/janela.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
+import { comandoDe, resumoHook } from '../hooks/hooks-config.mjs';
+import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
@@ -33,6 +36,8 @@ import { Decodificador, Editor } from './entrada.mjs';
 import { Tela } from './tela.mjs';
 import { COR, colunas, ehClaro, encurta, encurtaCaminho, fatiaLinha, largura, larguraLinha, leDiff, markdown, pinta, quebra, tema } from './texto.mjs';
 
+const PORQUE = porIdioma(() => ({ curto: tr`à vista: tem menos de 12 caracteres`, exemplo: tr`à vista: está também no .env.example`, codigo: tr`à vista: o mesmo texto está no código do projeto`,
+  endereco: tr`à vista: endereço sem senha nem chave`, config: tr`à vista: número, caminho ou referência`, voce: tr`à vista: você liberou` }));
 const ESTADO_MCP = porIdioma(() => ({ ligado: tr`ligado`, login: tr`precisa entrar`, falhou: tr`falhou`, desligado: tr`desligado` }));
 const USO = 'https://chatgpt.com/settings/usage';
 const linhaDe = (t) => limpa(t.slice(0, 400)).replace(/\s+/g, ' ').trim();
@@ -102,10 +107,10 @@ export class Tui {
       this.ligados?.fecha();
       if (this.sessao?.historico.length) console.log(tr`Para continuar esta conversa: newcodex resume`);
     });
-    for (const s of ['SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(0)); // devolve o terminal como estava
+    for (const s of ['SIGTERM', 'SIGHUP']) process.on(s, () => this.sai()); // devolve o terminal como estava
     this.tela.entra();
     process.stdin.setRawMode(true);
-    process.stdin.setEncoding('utf8').on('data', (d) => this.recebe(d)).on('end', () => process.exit(0));
+    process.stdin.setEncoding('utf8').on('data', (d) => this.recebe(d)).on('end', () => this.sai());
     process.stdout.on('resize', () => { this.tela.limpa(); this.pede(); });
     const ultima = retomar && Sessao.lista()[0];
     if (ultima) this.retoma(ultima.id);
@@ -137,17 +142,30 @@ export class Tui {
     if (n) this.poe('aviso', tr`Este projeto traz ${n === 1 ? tr`um servidor MCP` : tr`${n} servidores MCP`} que você ainda não aprovou. Nada dele rodou. /mcp mostra o que é e decide.`);
   }
 
-  troca(sessao) {
+  /** Fecha o programa, depois dos hooks de fim de conversa, que têm prazo curto. Pedir de novo não espera por eles. */
+  async sai() {
+    if (!this.saindo && this.sessao?.hooks?.tem('SessionEnd')) {
+      this.saindo = true;
+      this.avisa(tr`Fechando…`);
+      await this.sessao.hooks.encerra('prompt_input_exit').catch(() => {});
+    }
+    process.exit(0);
+  }
+
+  /** `origem` diz aos hooks como esta conversa começou, e com isso por que a anterior acabou. */
+  troca(sessao, origem = 'startup') {
     this.esqueceProposta();
     // No automático, cada conversa parte do modelo que você tinha, e a retomada segue com o que foi escolhido nela.
     if (this.escolher.modelo) this.modelo = this.lista.find((m) => m.slug === sessao.modeloAuto) ?? this.base;
     // Esforço que você fixou e a conversa retomada não aceita; numa nova, a escolha só considera modelos que o aceitam.
     if (this.escolher.esforco || (this.escolher.modelo && comecou(sessao.historico) && !this.modelo.esforcos?.includes(this.esforco))) this.esforco = undefined;
+    this.sessao?.hooks?.encerra(origem === 'startup' ? 'other' : origem);
     this.sessao?.fecha();
     Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
     sessao.fotos.tira().catch(() => {}); // a primeira foto é a demorada: adianta enquanto você digita
     if (!openrouter.deLa(this.modelo.slug)) sessao.fio?.adianta(); // e a conexão também: a primeira resposta não espera por ela
     this.listaArquivos();
+    sessao.hooks?.comeca(origem, { modelo: this.modelo, esforco: this.esforco, ui: this.ui, planejando: this.planejando, auto: () => this.auto, bypass: () => this.bypass });
   }
 
   async listaArquivos() {
@@ -155,9 +173,10 @@ export class Tui {
   }
 
   retoma(id) {
-    this.troca(Sessao.abre(id, this.extras));
+    this.troca(Sessao.abre(id, this.extras), 'resume');
     const abertas = new Map();
     for (const i of this.sessao.historico) {
+      if (ehDeHook(i)) continue;
       if (i.type === 'message' && i.role === 'user') this.poePedido(i.content);
       else if (i.type === 'message' && i.role === 'assistant') this.poe('texto', textoDe(i.content));
       else if (i.type === 'function_call' || i.type === 'custom_tool_call') {
@@ -269,6 +288,8 @@ export class Tui {
       },
       decidiu: (chamada, decisao) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { decisao }); },
       segundoPlano: (chamada) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { solto: true }); },
+      hook: (t) => { c.fase = limpa(t).split('\n')[0] || tr`Pensando`; this.pede(); },
+      pedidoDeHook: (chamada) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { hook: true }); },
       plano: (passos) => { this.plano = passos.map((s) => ({ ...s, step: limpa(s.step) })); this.pede(); },
       andamento: (chamada, t) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { andamento: limpa(t).replace(/\s+/g, ' ') }); },
       // Saída de um comando enquanto ele roda: só o fim dela; a inteira chega com o resultado.
@@ -713,7 +734,7 @@ export class Tui {
     const itens = [{ rotulo: tr`Sim`, valor: 'sim' }, { rotulo: tr`Sempre nesta conversa`, detalhe: tr`não pergunta mais por ${chamada.name}`, valor: 'sempre' }, { rotulo: tr`Não`, valor: '' }];
     try {
       const r = await this.#espera(sinal, {
-        titulo: de + (perigo ? tr`Ação destrutiva ou fora do projeto. Permitir?` : b.decisao?.barra ? tr`O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : tr`Permitir esta ação?`),
+        titulo: de + (b?.hook ? tr`Um hook seu pede a sua confirmação. Permitir?` : perigo ? tr`Ação destrutiva ou fora do projeto. Permitir?` : b.decisao?.barra ? tr`O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : tr`Permitir esta ação?`),
         cor: perigo ? COR.erro : COR.aviso,
         rodape: tr`Enter confirma · 1 a 3 escolhe · ou escreva o que fazer diferente · Shift+Tab muda a permissão de tudo · Esc interrompe`,
         itens: perigo ? [itens[0], itens[2]] : itens,
@@ -890,6 +911,29 @@ export class Tui {
     this.poe('info', tr`Planejar com ${nome(planejar)}; implementar com ${nome(fazer)}. Shift+Tab liga o modo plano.`);
   }
 
+  /** /secrets: só nomes, nunca valores. A escolha vale já, para o que o modelo ler daqui em diante, e fica guardada para este projeto. */
+  menuSegredos(arg, escolhe) {
+    const [acao, nome, sobra] = arg.split(/\s+/);
+    if (acao === 'on' || acao === 'off') {
+      this.salva({ segredos: cofre.liga(acao === 'on') });
+      return this.poe(acao === 'on' ? 'info' : 'aviso', acao === 'on' ? tr`Segredos protegidos: o modelo vê só os nomes.` : tr`Proteção desligada em todos os projetos: o modelo vê os valores dos .env que ler. /secrets on liga de novo.`);
+    }
+    const { lista } = cofre.atualiza({ anda: true });
+    const muda = (n, esconde) => {
+      this.salva({ segredos: cofre.decide(n, esconde) });
+      this.poe('info', esconde ? tr`${n} fica escondido do modelo neste projeto.` : tr`${n} fica à vista do modelo neste projeto, a partir de agora.`);
+    };
+    if (acao) {
+      if (!['show', 'hide'].includes(acao) || !nome || sobra) return this.poe('erro', tr`Use /secrets, /secrets hide NOME, /secrets show NOME, /secrets on ou /secrets off.`);
+      if (!lista.some((s) => s.nome === nome)) return this.poe('erro', tr`Não há ${limpa(nome)} nos arquivos .env deste projeto.`);
+      return muda(nome, acao === 'hide');
+    }
+    if (!cofre.ligado) return this.poe('info', tr`A proteção de segredos está desligada. /secrets on liga.`);
+    if (!lista.length) return this.poe('info', tr`Nenhum arquivo .env com valores neste projeto.`);
+    const itens = lista.toSorted((a, b) => b.escondido - a.escondido).map((s) => ({ rotulo: limpa(s.nome), detalhe: `${limpa(s.arquivo)} · ${s.escondido ? s.parte ? tr`escondida só a parte secreta do endereço` : tr`escondido` : PORQUE()[s.motivo]}`, valor: s }));
+    return escolhe(tr`Segredos: ${lista.filter((s) => s.escondido).length} escondidos do modelo. Enter troca um`, itens, 0, (s) => muda(s.nome, !s.escondido));
+  }
+
   // ---------- tarefas ----------
 
   /** Muda a lista na tela já, e conta ao agente. */
@@ -930,7 +974,7 @@ export class Tui {
       case 'add':
         if (!resto) return this.marcaConferencias(t);
         regressao.marca([resto.trim()]);
-        this.poe('info', tr`Guardado neste projeto: ${resto.trim()}. /check roda; /check auto roda sozinho no fim de cada pedido que mudar código.`);
+        this.poe('info', tr`Guardado neste projeto: ${cofre.esconde(resto.trim())}. /check roda; /check auto roda sozinho no fim de cada pedido que mudar código.`);
         if (mascarado(resto)) this.poe('aviso', tr`Este comando esconde o próprio código de saída (um cano ou o que vem depois dele): pode passar sem ter passado.`);
         return undefined;
       case 'remove': {
@@ -1004,7 +1048,7 @@ export class Tui {
       if (!t.comandos.length) return this.poe('info', tr`Diga que comando roda os testes: /mutate npm test. Ou guarde um com /check add npm test.`);
       return escolhe(tr`Testar os testes com qual comando?`, t.comandos.map((c) => ({ rotulo: linhaDe(c.comando), valor: c.comando })), 0, (c) => this.testaTestes(c, escolhe));
     }
-    if (perigoso(comando)) return this.poe('erro', tr`Não rodo comando destrutivo dezenas de vezes: ${comando}`);
+    if (perigoso(cofre.revela(comando))) return this.poe('erro', tr`Não rodo comando destrutivo dezenas de vezes: ${comando}`);
     if (!sessao.turnos.some((x) => x.antes && x.depois && x.antes !== x.depois)) return this.poe('info', tr`Nenhum pedido mudou arquivos desde que você abriu esta conversa.`);
     if (sessao.fotos.pontual) return this.poe('aviso', tr`Na pasta pessoal não dá: a cópia só teria os arquivos editados.`);
     const ultimo = sessao.turnos.at(-1);
@@ -1102,6 +1146,63 @@ export class Tui {
     ], 0, (f) => f());
   }
 
+  // ---------- hooks ----------
+
+  menuHooks(escolhe) {
+    const { hooks } = this.extras;
+    if (!hooks) return undefined;
+    hooks.recarrega();
+    const curto = (p) => p.replace(os.homedir(), '~');
+    const de = (estado) => hooks.lista.filter((h) => h.estado === estado);
+    const porArquivo = (lista) => Object.values(Object.groupBy(lista, (h) => h.arquivo));
+    const ESTADO = { ligado: tr`ligado`, desligado: tr`desligado`, pendente: tr`esperando a sua aprovação`, invalido: tr`não roda aqui` };
+    const item = (h) => ({ rotulo: linhaDe(`${h.evento} ${h.matcher ?? ''}`), detalhe: [h.mudou ? tr`mudou depois que você aprovou` : ESTADO[h.estado], linhaDe(comandoDe(h)), curto(h.arquivo)].join(' · '), valor: () => this.menuHook(h, escolhe) });
+    const itens = [
+      ...porArquivo(de('pendente')).filter((g) => g.length > 1).map((g) => ({ rotulo: tr`Ver e aprovar ${g.length} de uma vez`, detalhe: curto(g[0].arquivo), valor: () => this.aprovaHooks(g, escolhe) })),
+      ...['pendente', 'ligado', 'desligado', 'invalido'].flatMap((e) => de(e).filter((h) => e !== 'invalido' || h.dono !== 'importado').map(item)),
+      ...porArquivo(de('oferta')).map((g) => ({ rotulo: tr`Usar os do ${g[0].origem === 'codex' ? 'Codex' : 'Claude Code'}`, detalhe: tr`${g.length} em ${curto(g[0].arquivo)}; mostro cada um antes`, valor: () => this.aprovaHooks(g, escolhe) })),
+      ...(hooks.corridas.length ? [{ rotulo: tr`Últimas execuções`, detalhe: String(hooks.corridas.length), valor: () => this.poe('texto', hooks.corridas.slice(-20).reverse().map((c) => this.#corrida(c, 3)).join('\n\n')) }] : []),
+    ];
+    hooks.avisos.forEach((t) => this.poe('aviso', t));
+    if (!itens.length) return this.poe('info', tr`Nenhum hook. São comandos seus que rodam sozinhos em pontos fixos (antes de uma ferramenta, no fim do pedido…), no formato do Claude Code: escreva em ${'~/.newcodex/hooks.json'}, ou em ${'.newcodex/hooks.json'} para este projeto.`);
+    return escolhe(tr`Hooks`, itens, 0, (f) => f());
+  }
+
+  aprovaHooks(lista, escolhe) {
+    const { hooks } = this.extras;
+    this.poe('aviso', tr`Estes comandos vão rodar sozinhos no seu computador, com as suas permissões:\n\n${lista.map(resumoHook).join('\n\n')}\n\nA aprovação vale para estes textos exatos: se um mudar, pergunto de novo. Ela não cobre o conteúdo dos scripts que eles chamam. Aprove só se confia em quem os escreveu.`);
+    escolhe(lista.length === 1 ? tr`Ligar este hook?` : tr`Ligar estes ${lista.length} hooks?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, confio`, valor: true }], 0, (sim) => {
+      if (!sim && lista[0].estado === 'oferta') return; // só não quis trazer: continua na lista
+      hooks.decide(lista, sim);
+      this.poe('info', sim ? tr`Hooks ligados: ${lista.length}. Os de início de conversa valem na próxima.` : tr`Ficaram desligados. /hooks liga.`);
+    });
+  }
+
+  menuHook(h, escolhe) {
+    if (h.estado === 'pendente') return this.aprovaHooks([h], escolhe);
+    const { hooks } = this.extras;
+    const suas = hooks.corridas.filter((c) => c.h.chave === h.chave).slice(-5).reverse();
+    this.poe('info', [resumoHook(h), ...suas.map((c) => this.#corrida(c, 10))].join('\n\n'));
+    if (h.estado === 'invalido') return undefined;
+    return escolhe(h.evento, [
+      { rotulo: tr`Está bom`, valor: () => {} },
+      ...(h.estado === 'ligado' ? [{ rotulo: tr`Testar`, detalhe: tr`roda agora, com uma entrada de exemplo`, valor: () => this.trabalha(async (sinal) => {
+        this.fase = tr`Testando o hook`;
+        const c = await this.sessao.hooks.testa(h, { modelo: this.modelo, esforco: this.esforco, sinal });
+        sinal.throwIfAborted();
+        this.poe(c.estado === 'falhou' ? 'aviso' : 'info', this.#corrida(c, 40));
+      }) }] : []),
+      { rotulo: h.estado === 'ligado' ? tr`Desligar` : tr`Ligar`, detalhe: tr`fica guardado`, valor: () => { hooks.decide([h], h.estado !== 'ligado'); this.poe('info', h.estado === 'ligado' ? tr`Hook desligado.` : tr`Hook ligado.`); } },
+    ], 0, (f) => f());
+  }
+
+  #corrida(c, linhas) {
+    const fim = { ok: tr`seguiu`, barrou: tr`barrou`, falhou: tr`falhou` }[c.estado];
+    const saida = limpa(c.saida).split('\n');
+    return [`${new Date(c.quando).toLocaleTimeString(local())} ${c.h.evento}${c.alvo ? ` ${limpa(c.alvo)}` : ''} · ${tempo(c.ms)} · ${c.codigo === null ? limpa(c.motivo ?? '') : tr`código ${c.codigo}`} · ${fim}`,
+      linhaDe(comandoDe(c.h)), ...saida.slice(0, linhas).filter(Boolean).map((l) => `  ${l.slice(0, 300)}`), ...(saida.length > linhas ? [tr`  … mais ${saida.length - linhas} linhas`] : [])].join('\n');
+  }
+
   /** /window: você escolhe a janela e se ele pergunta antes de agir. Ligado, desliga. */
   /** Quem age no /window: o Terra, o da família feito para telas. No OpenRouter, ou sem ele, age o próprio modelo da conversa. */
   piloto() { return openrouter.deLa(this.modelo.slug) ? undefined : this.lista.find((m) => /^gpt-[\d.]+-terra$/.test(m.slug)); }
@@ -1178,7 +1279,7 @@ export class Tui {
   async comando(texto) {
     const [, digitado, resto] = texto.match(/^(\/\S+)\s*([\s\S]*)$/);
     const nome = canonico(digitado, (n) => this.extras.skills?.some((s) => s.usuario && s.nome === n));
-    const arg = ['/skills', '/learned', '/memory', '/decisions', '/theme', '/images', '/budget'].includes(nome) ? palavra(resto) : resto;
+    const arg = ['/skills', '/learned', '/memory', '/decisions', '/theme', '/images', '/budget', '/secrets'].includes(nome) ? palavra(resto) : resto;
     const parado = () => { if (this.controle) this.poe('aviso', tr`Espere o agente terminar para usar ${nome}, ou interrompa com Esc.`); return !this.controle; };
     const escolhe = (titulo, itens, i, fn, filtro = '') => {
       const usa = async (x) => { this.menu = null; this.pede(); try { await fn(x.valor); } catch (e) { this.poe('erro', e.message); } };
@@ -1271,7 +1372,9 @@ export class Tui {
         if (!itens.length) return this.poe('info', tr`Nada guardado ainda. Diga "lembre que…" ou corrija o agente, e ele anota. As memórias ficam em ${memoria.dirs.project}`);
         return escolhe(tr`Memória`, itens, 0, (x) => this.poe('texto', tr`${memoria.le(x.nome)}\n\nArquivo: \`${x.arquivo}\`. Para apagar: \`/memory forget ${x.nome}\``));
       }
+      case '/secrets': return this.menuSegredos(arg, escolhe);
       case '/mcp': return this.central ? this.menuMcp(escolhe) : this.poe('info', tr`Nenhum servidor MCP.`);
+      case '/hooks': return this.menuHooks(escolhe);
       case '/fast':
         if (!this.modelo.rapido) return this.poe('aviso', tr`Este modelo não tem modo rápido.`);
         troca({ rapido: !this.rapido });
@@ -1323,7 +1426,7 @@ export class Tui {
       case '/window': return parado() && this.menuTela(escolhe);
       case '/diff': return this.abreEdicoes();
       case '/help': return this.poe('texto', `${COMANDOS().map(([c, d]) => `- \`${c}\` ${d}`).join('\n')}\n\n${TECLAS()}`);
-      case '/exit': return process.exit(0);
+      case '/exit': return this.sai();
       case '/language': {
         const usa = (id) => { usaIdioma(id); this.salva({ idioma: id }); this.usaTema(this.cores === 'claro' || (this.cores === 'auto' && Boolean(this.fundoClaro))); this.poe('info', tr`Idioma: ${IDIOMAS[id]}`); };
         if (Object.hasOwn(IDIOMAS, arg)) return usa(arg);
@@ -1347,7 +1450,7 @@ export class Tui {
       case '/export': {
         const s = this.sessao;
         const anteriores = Array.from({ length: s.registro.vezes }, (_, i) => { try { return fs.readFileSync(s.arquivo.replace(/\.jsonl$/, `.antes-${i + 1}.md`), 'utf8'); } catch { return ''; } });
-        const texto = [...anteriores, transcreve(s.historico)].filter(Boolean).join('\n\n');
+        const texto = cofre.esconde([...anteriores, transcreve(s.historico)].filter(Boolean).join('\n\n'));
         if (!texto) return this.poe('info', tr`Não há conversa para exportar.`);
         const arq = tr`conversa-${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.md`;
         fs.writeFileSync(arq, texto, { flag: 'wx' });
@@ -1414,7 +1517,7 @@ export class Tui {
         const limites = [null, ...(this.orcamento && !prontos.some(ehAtual) ? [this.orcamento] : []), ...prontos];
         return escolhe(tr`Limite de gasto por pedido`, limites.map((l) => ({ rotulo: l ? mostraOrcamento(l) : tr`sem limite`, detalhe: [ehAtual(l) && tr`o de agora`, l?.tipo === 'tokens' && tr`fora do cache, mais o gerado`, l?.tipo === 'dolares' && tr`só no OpenRouter`].filter(Boolean).join(' · '), valor: l })), limites.findIndex(ehAtual), (l) => this.usaOrcamento(l));
       }
-      case '/new': return parado() && this.troca(new Sessao({ extras: this.extras }));
+      case '/new': return parado() && this.troca(new Sessao({ extras: this.extras }), 'clear');
       case '/resume': {
         if (!parado()) return;
         const s = Sessao.lista().filter((x) => x.id !== this.sessao.id).slice(0, 30);
@@ -1521,7 +1624,7 @@ export class Tui {
       if (this.controle) return this.controle.abort();
       if (this.visor || this.menu) { this.visor = this.menu = null; return; }
       if (this.editor.texto) return this.editor.define('');
-      return process.exit(0);
+      return this.sai();
     }
     if (t === 'ctrl+l') return this.tela.limpa();
     const pagina = Math.max(1, this.altura - 2);

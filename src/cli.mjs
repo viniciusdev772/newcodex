@@ -12,9 +12,11 @@ import { atualiza } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
+import { cofre } from './ferramentas/cofre.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
+import { Hooks } from './hooks/hooks.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp/mcp-config.mjs';
 import { abreNavegador, autorizador } from './mcp/mcp-login.mjs';
 import { conecta } from './mcp/mcp.mjs';
@@ -116,7 +118,7 @@ const ui = {
   uso() {},
   escolheu({ modelo, esforco }) { linha(tr`· automático: ${`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim()}`, 'dim'); },
   decidiu(_, d) { linha(`  ${d.frase}${d.aprova ? tr` · aprovado` : d.barra ? tr` · barrado` : ''}`, 'dim'); },
-  aprova: async (_, perigo) => (perigo ? 'non-interactive session: destructive or out-of-project actions are blocked. Use a safer way or report it.'
+  aprova: async (_, perigo) => (perigo ? 'non-interactive session: destructive or out-of-project actions, and writing a secret into a file that is not an env file, are blocked. Use a safer way or report it.'
     : 'non-interactive session; this needs the --auto flag.'),
   // Do time sai uma linha por ação; o texto de cada agente vai para o líder, que responde no fim.
   agente: ({ nome }) => ({
@@ -150,6 +152,7 @@ function centralMcp(gancho, avisa) {
 
 async function escolheModelo(avisa) {
   const config = leJson(CONFIG);
+  cofre.configura(config.segredos);
   let orcamento = op.budget === undefined ? null : leOrcamento(op.budget);
   if (op.budget === undefined && config.orcamento) try { orcamento = leOrcamento(config.orcamento); } catch (e) { avisa(e.message); }
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };
@@ -173,11 +176,15 @@ async function escolheModelo(avisa) {
   if (paradas.length) avisa(tr`arquivei o que aprendi e não usei mais: ${paradas.join(', ')}`);
   const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [] });
   avisos.forEach(avisa);
+  const hooks = new Hooks();
+  hooks.avisos.forEach(avisa);
+  const novos = hooks.pendentes.length;
+  if (novos) avisa(tr`Há ${novos === 1 ? tr`um hook` : tr`${novos} hooks`} (comandos que rodam sozinhos) neste projeto esperando a sua aprovação. Nada disso roda até lá: abra "newcodex" e use /hooks para ver o que é e decidir.`);
   return {
     lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
-    extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria() },
+    extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks },
     orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
   };
 }
@@ -202,6 +209,7 @@ async function exec(pedido) {
     await sessao.turno(pedido, { ...escolha, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
     comentarios = await sessao.comentarios(sessao.turnos.at(-1)); // antes do fecha(), que apaga as fotos
   } finally {
+    await sessao.hooks?.encerra('other');
     sessao.fecha(); // conexão ou servidor MCP aberto não deixaria o programa terminar
     mcp.fecha();
   }

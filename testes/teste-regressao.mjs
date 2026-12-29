@@ -83,6 +83,20 @@ test('/check auto: o que este pedido quebrou é contado ao modelo uma vez, com a
   s.fecha();
 });
 
+test('um segredo do .env não vai para o arquivo das conferências, e o comando guardado ainda o usa', async () => {
+  const chave = 'zq81-kfp0-segredo-xw77-9931-aabb';
+  fs.writeFileSync('.env', `CHAVE_DO_TESTE=${chave}\n`);
+  fs.writeFileSync('ve.js', `process.exit(process.argv[2] === '${chave}' ? 0 : 9);`);
+  const { cofre } = await import('../src/ferramentas/cofre.mjs');
+  cofre.atualiza({ anda: true });
+  passou(`node ve.js ${chave}`);
+  marca([`node ve.js ${chave}`]);
+  assert.doesNotMatch(JSON.stringify(conhecidas()), /segredo-xw77/);
+  assert.match(conhecidas().comandos[0].comando, /<SECRET:CHAVE_DO_TESTE>/);
+  const [r] = await conferir(conhecidas().comandos, { sinal: sinal(), ui: mudo });
+  assert.equal(r.estado, 'passou', r.saida);
+});
+
 test('/check auto: não insiste, não fala do que já falhava e, desligado, não roda nada', async () => {
   fs.writeFileSync('soma.js', SOMA); fs.writeFileSync('confere.js', CONFERE);
   passou('node confere.js'); marca(['node confere.js']);

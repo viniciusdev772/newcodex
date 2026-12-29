@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { naCopia } from '../ferramentas/antes.mjs';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { SAIDAS, perigoso, shell } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
@@ -30,9 +31,10 @@ function muda(fn, pasta = process.cwd()) {
 export function passou(comando) {
   if (!comando || comando.length > 300 || comando.includes('\n')) return;
   try {
+    comando = cofre.esconde(comando); // no disco fica a marca do segredo; o shell a troca pelo valor na hora de rodar
     const { comandos, vistos } = conhecidas();
     const novo = !comandos.some((c) => c.comando === comando);
-    if (novo && (vistos[0]?.comando === comando || soLe(comando) || perigoso(comando) || mascarado(comando))) return;
+    if (novo && (vistos[0]?.comando === comando || soLe(comando) || perigoso(cofre.revela(comando)) || mascarado(comando))) return;
     muda((t) => {
       const c = t.comandos.find((x) => x.comando === comando);
       const quando = new Date().toISOString();
@@ -46,8 +48,9 @@ export function passou(comando) {
 export const candidatos = (vistos = conhecidas().vistos) => [...vistos.filter((v) => confere(v.comando)), ...vistos.filter((v) => !confere(v.comando))];
 
 export function marca(comandos) {
+  comandos = comandos.map((c) => cofre.esconde(c));
   for (const c of comandos) {
-    if (perigoso(c)) throw new Error(tr`Não guardo comando destrutivo como conferência: ${c}`);
+    if (perigoso(cofre.revela(c))) throw new Error(tr`Não guardo comando destrutivo como conferência: ${c}`);
     if (c.includes('\n')) throw new Error(tr`Use um comando de uma linha só.`);
   }
   muda((t) => {

@@ -50,7 +50,7 @@ function valida(c) {
   return r;
 }
 
-const escapa = (s) => s.replace(/[\p{C}\p{Z}]/gu, (ch) => (ch === ' ' ? ch : [...Array(ch.length)].map((_, i) => `\\u${ch.charCodeAt(i).toString(16).padStart(4, '0')}`).join('')));
+export const escapa = (s) => s.replace(/[\p{C}\p{Z}]/gu, (ch) => (ch === ' ' ? ch : [...Array(ch.length)].map((_, i) => `\\u${ch.charCodeAt(i).toString(16).padStart(4, '0')}`).join('')));
 const aspas = (s) => (/^[\w@%+=:,./\\-]+$/.test(s) ? s : escapa(JSON.stringify(s)));
 const nomes = (o) => Object.keys(o).map(aspas).join(', ');
 
@@ -92,10 +92,10 @@ export function resumo(config, { oculta = true } = {}) {
   return limpa(linhas.join('\n'));
 }
 
-const estavel = (v) => (Array.isArray(v) ? v.map(estavel) : ehObjeto(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, estavel(v[k])])) : v);
+export const estavel = (v) => (Array.isArray(v) ? v.map(estavel) : ehObjeto(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, estavel(v[k])])) : v);
 
 /** Pastas do projeto, da raiz do repositório até a atual; sem repositório, só a atual. */
-function pastasDoProjeto(pasta) {
+export function pastasDoProjeto(pasta) {
   const lista = [];
   for (let p = path.resolve(pasta); ; p = path.dirname(p)) {
     lista.push(p);
