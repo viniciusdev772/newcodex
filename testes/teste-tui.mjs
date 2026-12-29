@@ -41,12 +41,68 @@ test('editor: grafemas, palavras, linhas, histórico e cursor', () => {
   assert.equal(e.texto, 'olá meu mundo');
   e.tecla('fim'); e.tecla('quebra'); e.insere('abc'); e.tecla('cima');
   assert.equal(e.antes, 'olá');
-  assert.deepEqual(e.desenho(5, 10), { linhas: ['olá m', 'eu mu', 'ndo', 'abc'], x: 3, y: 0 });
+  const { linhas, x, y, inicios } = e.desenho(5, 10);
+  assert.deepEqual({ linhas, x, y, inicios }, { linhas: ['olá m', 'eu mu', 'ndo', 'abc'], x: 3, y: 0, inicios: [0, 5, 10, 14] });
   assert.equal(e.desenho(5, 2).linhas.length, 2);
   e.envia(); e.insere('segundo'); e.envia();
   e.tecla('cima'); assert.equal(e.texto, 'segundo');
   e.tecla('cima'); assert.equal(e.texto, 'olá meu mundo\nabc');
   assert.equal(e.tecla('f9'), false);
+});
+
+test('editor: Shift com as setas seleciona, Ctrl+A pega tudo, e digitar, colar ou apagar troca o selecionado', () => {
+  const e = new Editor();
+  const vai = (t, ...teclas) => { e.define(t); teclas.forEach((k) => e.tecla(k)); return e.selecionado; };
+  assert.equal(vai('olá mundo', 'shift+esquerda', 'shift+esquerda'), 'do');
+  assert.equal(vai('olá mundo', 'shift+esquerda', 'shift+esquerda', 'shift+direita'), 'o');
+  assert.equal(vai('olá mundo', 'shift+esquerda', 'shift+direita'), '');
+  assert.equal(vai('olá meu mundo', 'ctrl+shift+esquerda', 'ctrl+shift+esquerda'), 'meu mundo');
+  assert.equal(vai('um\ndois', 'shift+inicio'), 'dois');
+  assert.equal(vai('um\ndois', 'shift+cima'), '\ndois');
+  assert.equal(vai('um\ndois', 'shift+cima', 'shift+cima'), 'um\ndois'); // na primeira linha vai ao começo, e não aos pedidos anteriores
+  assert.equal(vai('veja [Imagem 1]', 'shift+esquerda'), '[Imagem 1]');
+  assert.equal(vai('👩‍👩‍👧 a', 'ctrl+a'), '👩‍👩‍👧 a');
+  assert.equal(vai('', 'ctrl+a'), '');
+  vai('olá mundo', 'ctrl+shift+esquerda'); e.insere('gente'); assert.equal(e.texto, 'olá gente');
+  vai('olá mundo', 'ctrl+shift+esquerda', 'volta'); assert.equal(e.texto, 'olá ');
+  vai('um\ndois', 'ctrl+a', 'quebra'); assert.equal(e.texto, '\n');
+  assert.equal(vai('abc', 'ctrl+a', 'esquerda'), ''); assert.deepEqual([e.antes, e.depois], ['', 'abc']);
+  assert.equal(vai('abc', 'shift+inicio', 'direita'), ''); assert.equal(e.antes, 'abc');
+  vai('abc', 'ctrl+a'); e.envia(); assert.equal(e.selecao, null);
+});
+
+test('mouse na caixa: o clique põe o cursor, arrastar seleciona, Ctrl+C copia e o seguinte volta a interromper', () => {
+  const t = monta(60, 24);
+  const copiados = [];
+  t.copia = (x) => { copiados.push(x); };
+  const longo = 'abcdefghij'.repeat(7); // passa de uma linha da tela
+  t.editor.define(`primeira linha\n日本 veja a [Imagem 1] aqui\n${longo}`);
+  const y = linhaDe(t, 'primeira linha');
+  const arrasta = (x1, y1, x2, y2) => { t.evento({ mouse: 'aperta', x: x1, y: y1 }); t.evento({ mouse: 'arrasta', x: x2, y: y2 }); t.evento({ mouse: 'solta', x: x2, y: y2 }); t.ve(); return t.editor.selecionado; };
+  assert.equal(arrasta(4, y, 12, y), 'primeira');
+  assert.equal(arrasta(12, y, 4, y), 'primeira'); // de trás para a frente
+  assert.equal(arrasta(4, y + 1, 8, y + 1), '日本'); // cada um ocupa duas colunas
+  assert.equal(arrasta(13, y, 8, y + 1), 'linha\n日本'.slice(0)); // atravessa linhas
+  assert.equal(arrasta(18, y + 1, 26, y + 1), '[Imagem 1]'); // a etiqueta vai inteira
+  assert.equal(arrasta(4, y + 2, 9, y + 3), `${longo.slice(0, 54)}${longo.slice(54, 59)}`); // quebra só da tela não entra
+  assert.equal(copiados.length, 0); // soltar o mouse não mexe no que você tinha copiado
+  arrasta(0, y, 500, y + 40); assert.equal(t.editor.selecionado, t.editor.texto);
+  t.controle = new AbortController();
+  t.evento({ tecla: 'ctrl+c' });
+  assert.deepEqual([copiados, t.controle.signal.aborted, t.editor.selecao], [[t.editor.texto], false, null]);
+  t.evento({ tecla: 'ctrl+c' });
+  assert.ok(t.controle.signal.aborted);
+  t.controle = null;
+  arrasta(4, y, 13, y); t.evento({ tecla: 'ctrl+x' });
+  assert.deepEqual([copiados.at(-1), t.editor.texto.split('\n')[0]], ['primeira ', 'linha']);
+  arrasta(4, y, 9, y); t.evento({ cola: 'outra' });
+  assert.equal(t.editor.texto.split('\n')[0], 'outra');
+  clica(t, 6, y); t.evento({ texto: '-' });
+  assert.equal(t.editor.texto.split('\n')[0], 'ou-tra');
+  // Com a caixa vazia, e na conversa, o mouse segue como antes.
+  t.editor.define(''); t.poe('texto', 'resposta para copiar'); const c = linhaDe(t, 'resposta para copiar');
+  t.evento({ mouse: 'aperta', x: 0, y: c }); t.evento({ mouse: 'arrasta', x: 59, y: c }); t.evento({ mouse: 'solta', x: 59, y: c });
+  assert.equal(copiados.at(-1), 'resposta para copiar');
 });
 
 test('larguras e quebras nunca passam do limite', () => {

@@ -36,6 +36,7 @@ To release: `npm version patch` (or `minor`) with everything committed. It creat
 | Mouse wheel, PgUp, PgDn | scrolls the conversation; Ctrl+Home and Ctrl+End go to the start and the end |
 | Click an action | shows its content; click the title to collapse it. Ctrl+O opens or collapses everything |
 | Drag the mouse | copies the text on release, without indentation, decoration or on-screen line breaks |
+| Drag the mouse over what you are writing, Shift with the arrows, or Ctrl+A | selects. Ctrl+C copies, Ctrl+X cuts, and typing or pasting replaces the selection; a click puts the cursor there |
 | Ctrl+E, or click a file | opens the edits: file list and numbered diff (← → switches, Esc goes back) |
 | Enter / Shift+Enter, Alt+Enter or Ctrl+J | sends / breaks the line (Shift+Enter depends on the terminal) |
 | Tab, with a suggestion in the box | accepts the suggested request without sending it; ↓ shows another, Esc dismisses it |

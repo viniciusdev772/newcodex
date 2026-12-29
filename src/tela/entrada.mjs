@@ -1,10 +1,12 @@
 // Teclado e mouse: transforma o que o terminal manda em eventos, e guarda o texto que está sendo escrito.
 import { ETIQUETA } from '../ferramentas/colar.mjs';
-import { fatia, grafemas, largura } from './texto.mjs';
+import { colunas, fatia, grafemas, largura } from './texto.mjs';
 
 // Etiqueta de algo colado se comporta como uma letra só: o cursor não entra nela e apagar leva inteira.
 const [ETIQUETA_FIM, ETIQUETA_COMECO] = [new RegExp(`${ETIQUETA.source}$`), new RegExp(`^${ETIQUETA.source}`)];
 const [PALAVRA_ANTES, PALAVRA_DEPOIS] = [new RegExp(`(?:${ETIQUETA.source}|\\S*)\\s*$`), new RegExp(`^\\s*(?:${ETIQUETA.source}|\\S*)`)];
+const TODAS = new RegExp(ETIQUETA.source, 'g');
+const MOVE = new Set(['esquerda', 'direita', 'ctrl+esquerda', 'ctrl+direita', 'inicio', 'fim', 'cima', 'baixo']);
 
 const LETRAS = { A: 'cima', B: 'baixo', C: 'direita', D: 'esquerda', H: 'inicio', F: 'fim', Z: 'shift+tab', P: 'f1', Q: 'f2', R: 'f3' };
 const NUMEROS = { 1: 'inicio', 3: 'apaga', 4: 'fim', 5: 'pgcima', 6: 'pgbaixo', 7: 'inicio', 8: 'fim', 12: 'f2', 13: 'f3' };
@@ -94,12 +96,28 @@ const normaliza = (s) => s.replace(/\r\n?/g, '\n').replaceAll('\t', '    ').repl
 export class Editor {
   antes = '';
   depois = '';
+  marca = null; // onde a seleção começou; ela vai daí até o cursor
   #historico = [];
   #i = 0;
 
   get texto() { return this.antes + this.depois; }
-  define(t) { this.antes = t; this.depois = ''; }
-  insere(t) { this.antes += t; }
+  define(t) { this.antes = t; this.depois = ''; this.marca = null; }
+  insere(t) { this.tiraSelecao(); this.antes += t; }
+  vaiPara(p) { const t = this.texto; this.antes = t.slice(0, p); this.depois = t.slice(p); }
+
+  /** [de, até] do que está selecionado, ou null. */
+  get selecao() {
+    const c = this.antes.length;
+    return this.marca === null || this.marca === c || this.marca > this.texto.length ? null : [Math.min(this.marca, c), Math.max(this.marca, c)];
+  }
+  get selecionado() { return this.texto.slice(...this.selecao ?? [0, 0]); }
+  tiraSelecao() {
+    const s = this.selecao;
+    const t = this.texto;
+    this.marca = null;
+    if (s) { this.antes = t.slice(0, s[0]); this.depois = t.slice(s[1]); }
+    return Boolean(s);
+  }
   /** Troca um trecho onde ele estiver, sem mover o cursor; trocar por nada leva junto o espaço depois dele. */
   troca(de, para) {
     for (const lado of ['antes', 'depois']) {
@@ -123,7 +141,7 @@ export class Editor {
   #volta(re) { const m = this.antes.match(re)?.[0] ?? ''; this.antes = this.antes.slice(0, this.antes.length - m.length); return m; }
   #avanca(re) { const m = this.depois.match(re)?.[0] ?? ''; this.depois = this.depois.slice(m.length); return m; }
 
-  #linha(d) {
+  #linha(d, selecionando) {
     const inicio = this.antes.lastIndexOf('\n') + 1;
     const coluna = this.antes.length - inicio;
     const texto = this.texto;
@@ -138,7 +156,8 @@ export class Editor {
       const p = Math.min(alvo[0] + coluna, alvo[1]);
       this.antes = texto.slice(0, p);
       this.depois = texto.slice(p);
-    } else if (this.#historico[this.#i + d] !== undefined) this.define(this.#historico[this.#i += d]);
+    } else if (selecionando) this.vaiPara(d < 0 ? 0 : texto.length);
+    else if (this.#historico[this.#i + d] !== undefined) this.define(this.#historico[this.#i += d]);
     else if (d > 0 && this.#i < this.#historico.length) { this.#i = this.#historico.length; this.define(''); }
   }
 
@@ -147,6 +166,19 @@ export class Editor {
     const grafemaFinal = () => this.antes.match(ETIQUETA_FIM)?.[0] ?? grafemas(this.antes).at(-1) ?? '';
     const grafemaInicial = () => this.depois.match(ETIQUETA_COMECO)?.[0] ?? grafemas(this.depois)[0] ?? '';
     const [palavraAntes, palavraDepois] = [PALAVRA_ANTES, PALAVRA_DEPOIS];
+    const s = this.selecao;
+    if (t === 'ctrl+a') { this.vaiPara(this.texto.length); this.marca = 0; return true; }
+    if (t?.includes('shift+') && MOVE.has(t.replace('shift+', ''))) { // Shift leva a seleção junto com o cursor
+      const de = s ? this.marca : this.antes.length;
+      const move = t.replace('shift+', '');
+      this.marca = null;
+      if (move === 'cima' || move === 'baixo') this.#linha(move === 'cima' ? -1 : 1, true); else this.tecla(move);
+      this.marca = de;
+      return true;
+    }
+    if (s && (t === 'volta' || t === 'apaga')) return this.tiraSelecao();
+    if (t !== 'quebra') this.marca = null;
+    if (s && (t === 'esquerda' || t === 'direita')) { this.vaiPara(s[t === 'esquerda' ? 0 : 1]); return true; }
     switch (t) {
       case 'quebra': this.insere('\n'); break;
       case 'volta': this.antes = this.antes.slice(0, this.antes.length - grafemaFinal().length); break;
@@ -155,7 +187,7 @@ export class Editor {
       case 'direita': { const g = grafemaInicial(); this.depois = this.depois.slice(g.length); this.antes += g; break; }
       case 'ctrl+esquerda': this.depois = this.#volta(palavraAntes) + this.depois; break;
       case 'ctrl+direita': this.antes += this.#avanca(palavraDepois); break;
-      case 'inicio': case 'ctrl+a': this.depois = this.#volta(/[^\n]*$/) + this.depois; break;
+      case 'inicio': this.depois = this.#volta(/[^\n]*$/) + this.depois; break;
       case 'fim': this.antes += this.#avanca(/^[^\n]*/); break;
       case 'ctrl+w': this.#volta(palavraAntes); break;
       case 'ctrl+u': this.#volta(/[^\n]*$/); break;
@@ -169,12 +201,27 @@ export class Editor {
 
   /** Linhas para desenhar em `max` colunas, no máximo `altura` delas, e onde fica o cursor. */
   desenho(max, altura) {
-    const linhas = this.texto.split('\n').flatMap((l) => fatia(l, max));
+    const inicios = []; // posição no texto em que cada linha da tela começa
+    let p = 0;
+    const linhas = this.texto.split('\n').flatMap((l) => {
+      const partes = fatia(l, max);
+      for (const x of partes) { inicios.push(p); p += x.length; }
+      p++; // a quebra de linha
+      return partes;
+    });
     const ate = this.antes.split('\n').flatMap((l) => fatia(l, max));
     let y = ate.length - 1;
     let x = largura(ate.at(-1));
-    if (x >= max) { x = 0; y++; if (linhas.length <= y) linhas.push(''); }
+    if (x >= max) { x = 0; y++; if (linhas.length <= y) { linhas.push(''); inicios.push(this.texto.length); } }
     const topo = Math.max(0, Math.min(y - altura + 1, linhas.length - altura));
-    return { linhas: linhas.slice(topo, topo + altura), x, y: y - topo };
+    return { linhas: linhas.slice(topo, topo + altura), x, y: y - topo, inicios: inicios.slice(topo, topo + altura), todas: { linhas, inicios, topo } };
+  }
+
+  /** A posição no texto do ponto (x, y) de um desenho. Fora dele, vale o ponto mais perto; dentro de uma etiqueta, a ponta mais perto. */
+  posicao({ todas: { linhas, inicios, topo } }, x, y) {
+    const i = Math.max(0, Math.min(linhas.length - 1, topo + y));
+    const p = inicios[i] + (x > 0 ? colunas(linhas[i], 0, x).length : 0);
+    for (const m of this.texto.matchAll(TODAS)) if (p > m.index && p < m.index + m[0].length) return p - m.index < m[0].length / 2 ? m.index : m.index + m[0].length;
+    return p;
   }
 }

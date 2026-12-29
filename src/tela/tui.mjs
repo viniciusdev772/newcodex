@@ -67,6 +67,7 @@ const COMANDOS = [
 const TECLAS = `**Conversa**
 - Enter envia. Shift+Enter, Alt+Enter ou Ctrl+J quebra a linha (Shift+Enter depende do terminal)
 - Quando o agente termina, a caixa sugere o próximo pedido: Tab aceita (e você ainda pode editar), seta para baixo mostra outra
+- No que você escreve: arrastar o mouse, Shift com as setas ou Ctrl+A seleciona; Ctrl+C copia, Ctrl+X recorta, e digitar ou colar troca o selecionado. Um clique põe o cursor ali
 - Seta para cima traz pedidos anteriores, ou tira da fila o recado que o agente ainda não leu
 - Esc ou Ctrl+C interrompe o agente. Ctrl+C sem nada escrito sai
 - Você pode escrever enquanto o agente trabalha: ele recebe o recado no próximo passo
@@ -103,6 +104,15 @@ const TECLAS = `**Conversa**
 - \`/copiar\` copia a última resposta e \`/exportar\` salva a conversa`;
 
 const TODAS = new RegExp(ETIQUETA.source, 'g');
+/** Os trechos com as letras de `de` a `ate` na cor da seleção. */
+const destaca = (spans, de, ate) => {
+  let p = 0;
+  return spans.flatMap(([t, e]) => {
+    const [a, b] = [de - p, ate - p].map((n) => Math.max(0, Math.min(t.length, n)));
+    p += t.length;
+    return a < b ? [[t.slice(0, a), e], [t.slice(a, b), COR.selecao], [t.slice(b), e]] : [[t, e]];
+  });
+};
 const mil = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n));
 
 export class Tui {
@@ -511,7 +521,19 @@ export class Tui {
     return (saida ?? '').replace(/^\n+|\n+$/g, '');
   }
 
+  /** Clique e arrasto no que você está escrevendo: põe o cursor e seleciona. Diz se era com a caixa. */
+  #mouseNaCaixa(e) {
+    const c = this.ondeEscreve;
+    if (e.mouse === 'aperta') this.naCaixa = Boolean(c && !this.visor && this.editor.texto && e.y >= c.y && e.y < c.y + c.d.linhas.length);
+    if (!this.naCaixa) return false;
+    if (e.mouse === 'solta') { this.naCaixa = false; return true; } // não copia sozinho: você pode querer colar por cima
+    this.editor.vaiPara(this.editor.posicao(c.d, e.x - 4, e.y - c.y));
+    if (e.mouse === 'aperta') this.editor.marca = this.editor.antes.length;
+    return true;
+  }
+
   #mouse(e) {
+    if (this.#mouseNaCaixa(e)) return;
     if (e.mouse === 'aperta') { this.selecao = { de: { x: e.x, y: e.y }, ate: null }; return; }
     if (!this.selecao) return;
     if (e.mouse === 'arrasta') {
@@ -1275,6 +1297,11 @@ export class Tui {
     if (e.cola !== undefined) return this.cola(e.cola);
     if (e.texto?.length > 4 && imagensNo(e.texto).length) return this.cola(e.texto); // arquivo arrastado num terminal que não marca colagem
     const t = e.tecla;
+    if ((t === 'ctrl+c' || t === 'ctrl+x') && !this.visor && this.editor.selecao) { // copiada, a seleção sai: o Ctrl+C seguinte volta a interromper
+      this.copia(this.editor.selecionado);
+      if (t === 'ctrl+x') this.editor.tiraSelecao(); else this.editor.marca = null;
+      return;
+    }
     if (t === 'ctrl+c') {
       if (this.controle) return this.controle.abort();
       if (this.visor || this.menu) { this.visor = this.menu = null; return; }
@@ -1458,6 +1485,7 @@ export class Tui {
     const corpo = this.naAba ? this.#corpoDaAba(L, altura) : this.#corpo(L - painel, altura);
     const lado = painel ? this.#painel(painel, altura, L - painel) : [];
     const quadro = [this.#cabecalho(L), ...(this.y0 > 1 ? [this.#abas(L)] : []), ...(this.y0 > 2 ? [' '.repeat(L)] : []), ...corpo.map((l, i) => l + (lado[i] ?? '')), this.#atividade(L), ...menu, ...caixa.linhas, this.#rodape(L)];
+    this.ondeEscreve = { d: caixa.d, y: this.y0 + altura + 2 + menu.length }; // para o mouse achar o texto da caixa
     this.#mostra(quadro.slice(0, A), { x: caixa.x, y: this.y0 + altura + 1 + menu.length + caixa.y });
   }
 
@@ -1688,15 +1716,17 @@ export class Tui {
     let tab = p ? ` Tab aceita${!this.editor.texto && total > 1 ? ` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';
     if (largura(rotulo) + largura(tab) > L - 6) tab = '';
     const linhas = [pinta([['╭─', cor], [rotulo, `${COR.forte};${cor}`], ['─'.repeat(L - 4 - largura(rotulo) - largura(tab)), cor], [tab, COR.fraco], ['─╮', cor]], L)];
+    const sel = this.editor.selecao;
     d.linhas.forEach((l, i) => {
       // Etiqueta que vale fica colorida; a que você escreveu à mão, sem nada por trás, não.
       let spans = this.editor.texto ? l.split(new RegExp(`(${ETIQUETA.source})`)).map((t) => [t, this.colados.has(t) || (this.colando.size && ETIQUETA.test(t)) ? COR.acento : '']) : [[encurta(dica, L - 6), COR.borda]];
       const cabe = L - 6 - (this.editor.texto ? largura(l) : 0);
       if (p && d.linhas.length === 1 && cabe > 1) spans = [[this.editor.texto, ''], [encurta(p.slice(this.editor.texto.length), cabe), `3;${COR.fraco}`]];
+      if (sel) spans = destaca(spans, sel[0] - d.inicios[i], sel[1] - d.inicios[i]);
       linhas.push(pinta([['│ ', cor], [i ? '  ' : '› ', cor]]) + pinta(spans, L - 6) + pinta([[' │', cor]]));
     });
     linhas.push(pinta([[`╰${'─'.repeat(L - 2)}╯`, cor]], L));
-    return { linhas, x: 4 + d.x, y: 1 + d.y };
+    return { linhas, d, x: 4 + d.x, y: 1 + d.y };
   }
 
   #rodape(L) {

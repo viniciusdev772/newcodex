@@ -36,6 +36,7 @@ Para lançar uma versão: `npm version patch` (ou `minor`), com tudo já em comm
 | Roda do mouse, PgUp, PgDn | rola a conversa; Ctrl+Home e Ctrl+End vão ao começo e ao fim |
 | Clique numa ação | mostra o conteúdo dela; clique no título recolhe. Ctrl+O abre ou recolhe tudo |
 | Arrastar o mouse | copia o texto ao soltar, sem recuo, sem enfeite e sem as quebras que são só da tela |
+| Arrastar o mouse no que você escreve, Shift com as setas, ou Ctrl+A | seleciona. Ctrl+C copia, Ctrl+X recorta, e digitar ou colar troca o selecionado; um clique põe o cursor ali |
 | Ctrl+E, ou clique no arquivo | abre as edições: lista de arquivos e diff numerado (← → troca, Esc volta) |
 | Enter / Shift+Enter, Alt+Enter ou Ctrl+J | envia / quebra a linha (Shift+Enter depende do terminal) |
 | Tab, com uma sugestão na caixa | aceita o próximo pedido sugerido, sem enviar; ↓ mostra outra, Esc dispensa |
