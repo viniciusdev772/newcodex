@@ -1927,7 +1927,6 @@
  "o teste antigo rodou e falhou com código {0}": "la prueba antigua se ejecutó y falló con código {0}",
  "o teste antigo falha com código {0}; pelo código não dá para saber se ele chegou a rodar, por exemplo se algo que ele importa saiu": "la prueba antigua falla con código {0}; por el código no se sabe si llegó a ejecutarse, por ejemplo si algo que importa ya no está",
  "nenhum trecho falha sozinho, ou faltou tempo; estes mudaram:": "ningún trozo falla solo, o faltó tiempo; estos cambiaron:",
- "linha {0}": "línea {0}",
  "{0} arquivos de teste não foram conferidos um a um": "{0} archivos de prueba no se comprobaron uno a uno",
  "rodando os testes de antes deste pedido no código novo": "ejecutando las pruebas de antes de esta petición en el código nuevo",
  "testes de antes deste pedido falham no código novo: {0} · /check tests mostra as linhas": "pruebas de antes de esta petición fallan en el código nuevo: {0} · /check tests muestra las líneas",

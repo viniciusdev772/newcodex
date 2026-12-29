@@ -1927,7 +1927,6 @@
  "o teste antigo rodou e falhou com código {0}": "the old test ran and failed with code {0}",
  "o teste antigo falha com código {0}; pelo código não dá para saber se ele chegou a rodar, por exemplo se algo que ele importa saiu": "the old test fails with code {0}; the code does not tell whether it got to run, for example if something it imports is gone",
  "nenhum trecho falha sozinho, ou faltou tempo; estes mudaram:": "no piece fails alone, or time ran out; these changed:",
- "linha {0}": "line {0}",
  "{0} arquivos de teste não foram conferidos um a um": "{0} test files were not checked one by one",
  "rodando os testes de antes deste pedido no código novo": "running the tests from before this request on the new code",
  "testes de antes deste pedido falham no código novo: {0} · /check tests mostra as linhas": "tests from before this request fail on the new code: {0} · /check tests shows the lines",
