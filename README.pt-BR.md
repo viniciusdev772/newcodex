@@ -185,7 +185,7 @@ Você confirma uma vez antes de o seu código ir para uma empresa que não é a 
 
 ## Comparar modelos e tentativas
 
-`newcodex bench add <commit>` transforma uma correção passada em tarefa: parte de antes do commit, esconde os testes dele do agente e prova, sem modelo, que a conferência separa o certo do errado. `newcodex bench --models a:low,b:high` roda as tarefas e compara acerto, tempo e gasto. Quem decide é o código de saída da conferência, nunca o que o modelo diz, e ele avisa quando a amostra é pequena. As tarefas ficam em `.newcodex/bench.json`.
+`newcodex bench add <commit>` transforma uma correção passada em tarefa: parte de antes do commit, esconde os testes dele do agente e prova, sem modelo, que a conferência separa o certo do errado. `newcodex bench --models a:low,b:high` roda as tarefas e compara acerto, tempo e gasto. Quem decide é o código de saída da conferência, nunca o que o modelo diz, e ele avisa quando a amostra é pequena. As tarefas ficam em `.newcodex/bench.json`, e ele mostra os comandos delas e pergunta antes de rodar qualquer coisa.
 
 `/best 3 <pedido>` faz de 2 a 4 tentativas, cada uma na sua cópia, e só a escolhida entra no projeto. Custa mais ou menos o mesmo que fazer o pedido esse número de vezes.
 
@@ -441,6 +441,7 @@ Comandos seus em pontos fixos: antes e depois de cada ferramenta, quando chega u
 - Hooks de um projeto nunca rodam antes de você aprovar aquele texto exato, nem com `/bypass`.
 - Um guarda que quebra ou demora demais **barra** a ação, se você não disser o contrário.
 - Eles recebem também os tokens e dólares do pedido, o modelo, o esforço e o nome do subagente.
+- Rodam em cada tentativa do `/best`, e conferem de novo cada arquivo antes de a escolhida entrar no projeto. O `newcodex bench` roda sem eles.
 
 ### Pacotes e ensaio
 
