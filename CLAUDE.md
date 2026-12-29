@@ -20,7 +20,7 @@ O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é f
 - `lista fixa: o que nenhum modelo aprova` (`teste-openrouter.mjs`)
 - `sem permissões: ninguém pergunta, nem para apagar nem o time…` (`teste-integra.mjs`)
 
-Lançar versão: `npm version patch` (ou `minor`) com tudo commitado. O `postversion` já faz o push da tag, e o CI publica no npm. Só faça isso quando pedirem.
+Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou `patch`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica e cria a tag. **Mudar a versão na `main` é publicar**: só faça isso quando pedirem.
 
 ## Convenções
 

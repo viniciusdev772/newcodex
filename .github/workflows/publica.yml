@@ -1,10 +1,9 @@
-# Testa a cada envio e, quando chega uma tag v1.2.3, publica no npm. Para lançar: npm version patch (ou minor).
+# Testa a cada envio à main e, se a versão do package.json ainda não está no npm, publica e cria a tag. Para lançar: mude a versão.
 # Sem token: o npm confia neste repositório e NESTE nome de arquivo (Trusted Publishing). Renomear o arquivo quebra a publicação.
 name: Publica
 on:
   push:
     branches: [main]
-    tags: ['v*']
 permissions: {}
 jobs:
   testa:
@@ -23,13 +22,15 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
   publica:
-    if: startsWith(github.ref, 'refs/tags/v')
     needs: testa
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency: publica # dois envios seguidos não publicam a mesma versão ao mesmo tempo
     permissions:
       contents: read
       id-token: write # a credencial de uso único; só este job a pede, e ele não roda código de dependência
+    outputs:
+      nova: ${{ steps.versao.outputs.nova }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,6 +40,29 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
-      - name: A tag é a versão do package.json?
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-      - run: npm publish --ignore-scripts
+      - name: Esta versão já está no npm?
+        id: versao
+        run: |
+          versao=$(node -p "require('./package.json').version")
+          resposta=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/newcodex/$versao")
+          case "$resposta" in
+            200) echo "A $versao já está no npm: nada a publicar." ;;
+            404) echo "nova=$versao" >> "$GITHUB_OUTPUT" ;;
+            *) echo "O npm respondeu $resposta; sem saber, não publico." >&2; exit 1 ;;
+          esac
+      - if: steps.versao.outputs.nova
+        run: npm publish --ignore-scripts
+  marca:
+    if: needs.publica.outputs.nova
+    needs: publica
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # só para criar a tag; quem publica não tem esta permissão
+    steps:
+      - name: Cria a tag, se o npm version não a trouxe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.publica.outputs.nova }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null || gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
