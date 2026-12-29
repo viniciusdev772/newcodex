@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
+import { leOrcamento } from './agente/orcamento.mjs';
 import { atualiza } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
@@ -43,6 +44,7 @@ const AJUDA = () => [
   tr`  -m, --model <nome>    modelo desta execução`,
   tr`  -e, --effort <nível>  esforço de raciocínio desta execução`,
   tr`  -f, --fast            respostas ~2x mais velozes, com mais gasto de cota`,
+  tr`      --budget <valor>  limite de gasto por pedido: 200k (tokens), 2usd (dólares, só no OpenRouter) ou off`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
   tr`  -l, --lang <idioma>   idioma da tela nesta execução: en, pt ou es`,
   tr`  -v, --version         mostra a versão`,
@@ -55,7 +57,7 @@ const { values: op, positionals } = parseArgs({
   args: cru[0] === 'mcp' ? ['mcp'] : cru,
   allowPositionals: true,
   options: {
-    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'),
+    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(),
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
     // Como eram em português: continuam valendo, para não quebrar o script de ninguém.
     plano: chave(), objetivo: chave('o'), modelo: texto(), esforco: texto(), rapido: chave('r'), pasta: texto(), nova: chave(), codigo: chave(), ajuda: chave(), versao: chave(),
@@ -145,6 +147,8 @@ function centralMcp(gancho, avisa) {
 
 async function escolheModelo(avisa) {
   const config = leJson(CONFIG);
+  let orcamento = op.budget === undefined ? null : leOrcamento(op.budget);
+  if (op.budget === undefined && config.orcamento) try { orcamento = leOrcamento(config.orcamento); } catch (e) { avisa(e.message); }
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };
   const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], openrouter.modelosDeLa().catch(falhou)])).flat();
   const slug = op.model ?? config.modelo;
@@ -163,7 +167,7 @@ async function escolheModelo(avisa) {
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria() },
-    rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
+    orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
   };
 }
 
@@ -182,14 +186,14 @@ async function exec(pedido) {
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   try {
-    await sessao.turno(pedido, { ...escolha, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
+    await sessao.turno(pedido, { ...escolha, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
   } finally {
     sessao.fecha(); // conexão ou servidor MCP aberto não deixaria o programa terminar
     mcp.fecha();
   }
   const v = sessao.turnos.at(-1)?.veredito;
-  if (v) linha(tr`\n· conferência: ${{ done: tr`objetivo cumprido`, blocked: tr`depende de você`, prazo: tr`o prazo acabou`, missing: tr`ficou faltando` }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
-  if (v && v.estado !== 'done') process.exitCode = 2; // para um script saber que não terminou
+  if (v) linha(tr`\n· conferência: ${{ done: tr`objetivo cumprido`, blocked: tr`depende de você`, prazo: tr`o prazo acabou`, orcamento: tr`o limite de gasto acabou`, missing: tr`ficou faltando` }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
+  if ((v && v.estado !== 'done') || sessao.turnos.at(-1)?.conta.encerrou) process.exitCode = 2; // para um script saber que não terminou
   for (const p of sessao.turnos.at(-1)?.prova ?? []) linha(`${{ ok: '✓', erro: '✗' }[p.tom] ?? '!'} ${limpa(p.texto)}`, { ok: 'green', erro: 'red', aviso: 'yellow' }[p.tom]);
   const g = sessao.gasto;
   linha(tr`\n· ${g.pedidos} chamadas, ${g.entrada} tokens enviados (${g.entrada - g.cache} fora do cache), ${g.saida} gerados${g.dolares ? tr`, ${openrouter.dolar(g.dolares)} no OpenRouter` : ''}`, 'dim');

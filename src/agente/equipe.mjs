@@ -92,8 +92,10 @@ export class Equipe {
   #acorda = new Set();
   #encerrado = false;
 
-  constructor({ roda, aoMudar = () => {}, maximo = 4 }) {
+  /** `basta()` diz que o líder precisa voltar já ao laço dele, com ou sem novidade: uma espera não o segura. */
+  constructor({ roda, aoMudar = () => {}, maximo = 4, basta = () => false }) {
     this.roda = roda;
+    this.basta = basta;
     this.aoMudar = aoMudar;
     this.maximo = maximo;
   }
@@ -304,6 +306,7 @@ export class Equipe {
         const anda = this.agentes.some((a) => this.#de.get(a).vivo && a.estado !== 'perguntou');
         if (!anda || !alvos.some(ativo)) return `No news to deliver.\n${this.#situacao()}`;
         if (cutucado) return `The user wrote to you; their message comes next. Deal with it, then wait again.\n${this.#situacao()}`;
+        if (this.basta()) return `The wait ended early.\n${this.#situacao()}`;
         if (acabou) return `Timed out with no news.\n${this.#situacao()}`;
         await new Promise((ok) => { acorda = ok; });
       }
@@ -314,8 +317,8 @@ export class Equipe {
     }
   }
 
-  /** Você escreveu para o líder enquanto ele esperava o time: a espera acaba já, e o time segue. */
-  cutuca() { for (const f of this.#acorda) f('usuario'); }
+  /** Você escreveu para o líder enquanto ele esperava o time: a espera acaba já, e o time segue. Com outro motivo, só o faz olhar de novo. */
+  cutuca(motivo = 'usuario') { for (const f of this.#acorda) f(motivo); }
 
   #situacao() {
     const nomes = (f) => this.agentes.filter(f).map((a) => a.nome).join(', ');

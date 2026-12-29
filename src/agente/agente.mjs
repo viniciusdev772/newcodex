@@ -25,6 +25,7 @@ import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEdita
 import { Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
+import { Conta, semDolar } from './orcamento.mjs';
 import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
@@ -679,6 +680,7 @@ export class Sessao {
   #equipe() {
     return this.equipe ??= new Equipe({
       maximo: this.opcoes.agentes,
+      basta: () => Boolean(this.turnoAtual?.conta?.passou),
       aoMudar: () => {
         const plano = this.turnoAtual?.plano;
         if (this.equipe && marcaPeloTime([plano, this.registro.plano], this.equipe.agentes)) this.opcoes.ui.plano?.(plano ?? this.registro.plano);
@@ -809,6 +811,32 @@ export class Sessao {
     }
   }
 
+  // ---------- limite de gasto ----------
+
+  /** O pedido chegou ao limite: a pessoa decide. Sem ninguém para responder, é não. */
+  async #segueAlemDoTeto(conta, { ui, sinal, modelo, orcamento, paciente, ausente = AUSENTE }) {
+    if (!ui.passouDoTeto) return false;
+    const longe = paciente ? AbortSignal.timeout(ausente) : null; // num objetivo, quem não responde está longe
+    try {
+      const r = await ui.passouDoTeto(longe ? AbortSignal.any([sinal, longe]) : sinal, { usado: conta.texto(deLa(modelo.slug)), limite: orcamento() });
+      if (r === 'mais') conta.renova();
+      else if (r === 'livre') conta.libera();
+      else return false;
+      return true;
+    } catch (e) {
+      if (sinal.aborted || !longe?.aborted) throw e;
+      return false;
+    }
+  }
+
+  /** Um agente não pergunta: no limite, para antes do próximo passo até o líder resolver. Olha de novo em vez de ser chamado, porque /budget também resolve. */
+  async #esperaLider(conta, sinal) {
+    while (conta.passou) {
+      this.pai.equipe?.cutuca('limite'); // ele pode estar esperando este agente
+      await espera(200, undefined, { signal: sinal });
+    }
+  }
+
   // ---------- turno ----------
 
   /** O que dá para provar deste pedido, medido e não perguntado: os testes que ficaram mais fracos e a última conferência. Vazio num subagente: quem fecha é o líder. */
@@ -827,9 +855,11 @@ export class Sessao {
    * Um pedido do usuário até a resposta final. `pedido` é texto, ou partes quando leva imagem.
    * `opcoes.planejando` começa no modo plano, com o modelo e o esforço de `opcoes.planejar`; `opcoes.time` já pede um time.
    * `opcoes.objetivo` { texto, ms? } só encerra quando a conferência confirma, ou quando o prazo acaba.
+   * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
    */
   async turno(pedido, opcoes) {
     const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, plano: null };
+    const conta = turno.conta = this.pai?.turnoAtual?.conta ?? new Conta(this.gasto, opcoes.orcamento);
     const vigia = new Vigia();
     const { modelo, esforco, planejando, planejar } = opcoes;
     const { objetivo } = opcoes;
@@ -845,12 +875,23 @@ export class Sessao {
     if (opcoes.time) { this.liberadas.add('spawn_agents'); this.guarda(aviso(LIDER)); }
     if (objetivo) this.guarda(aviso(abreObjetivo(objetivo.texto)));
     else if (this.registro.objetivo) this.guarda(aviso(PAUSA_OBJETIVO)); // você interrompeu e pediu outra coisa
+    const teto = this.agente ? null : opcoes.orcamento?.();
+    if (teto?.tipo === 'dolares' && !deLa(opcoes.modelo.slug) && !this.avisouDolar) {
+      this.avisouDolar = true;
+      opcoes.ui.aviso(semDolar(teto));
+    }
     const inicio = Date.now();
     const fim = objetivo?.ms ? inicio + objetivo.ms : Infinity;
     let sono;
     const semSono = this.agente ? undefined : setTimeout(() => { sono = seguraSono(); }, objetivo ? 0 : 120_000);
     semSono?.unref();
-    let [passos, checagens, passosNaUltima, vencido, travou] = [0, 0, -1, 0, false];
+    let [passos, checagens, passosNaUltima, vencido, travou, porque] = [0, 0, -1, 0, false, null];
+    /** Acabou o prazo ou o limite de gasto: um aviso só, e o modelo tem 15 passos para arrematar. */
+    const arremata = (motivo, praPessoa, praEle) => {
+      [vencido, porque] = [passos || 1, motivo];
+      opcoes.ui.aviso(praPessoa);
+      this.guarda(aviso(praEle));
+    };
     try {
       for (let encheu = false; ;) {
         this.#situa(opcoes);
@@ -863,9 +904,12 @@ export class Sessao {
         }
         await this.#cabe(opcoes);
         if (Date.now() > fim && !vencido) {
-          vencido = passos || 1;
-          opcoes.ui.aviso(tr`prazo do objetivo esgotado: encerrando o que está aberto`);
-          this.guarda(aviso('The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.'));
+          arremata('prazo', tr`prazo do objetivo esgotado: encerrando o que está aberto`, 'The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.');
+        }
+        if (this.agente) await this.#esperaLider(conta, opcoes.sinal);
+        else if (conta.passou) conta.encerrou = Boolean(vencido) || !(await this.#segueAlemDoTeto(conta, opcoes));
+        if (conta.encerrou && !vencido) {
+          arremata('orcamento', tr`limite de gasto do pedido atingido: encerrando o que está aberto`, 'The spending limit the user set for this request was reached. Do not start anything new: leave the project in a working state, then write the final answer with what is done and what is missing.');
         }
         let r;
         try {
@@ -899,7 +943,7 @@ export class Sessao {
             vigia.destrava();
             this.guarda(aviso('You repeated the same action 8 times with the same result. Stop doing it. Record this item as blocked, with why, and go on with the next one. If it happens again the run ends.'));
           }
-          if (vencido && passos - vencido > 15) throw new Error(tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`);
+          if (vencido && passos - vencido > 15) throw new Error(porque === 'orcamento' ? tr`O limite de gasto acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.` : tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`);
           const volta = lembrete(++passos, { tarefa: objetivo?.texto ?? turno.pedido, plano: turno.plano, notas: this.registro.notas, ms: Date.now() - inicio });
           if (volta) this.guarda(aviso(volta));
         }
@@ -936,7 +980,7 @@ export class Sessao {
           opcoes.ui.plano?.(turno.plano);
         }
         if (!objetivo) return;
-        if (vencido) return void (turno.veredito = { estado: 'prazo', itens: '' });
+        if (vencido) return void (turno.veredito = { estado: porque, itens: '' });
         opcoes.ui.aviso(tr`conferindo o objetivo, item por item`);
         const v = await this.#confere(opcoes);
         // Faltar de novo sem ele ter feito nada no meio, ou depois de muitas voltas, é sinal de que não vai sair sozinho.
@@ -950,6 +994,7 @@ export class Sessao {
       this.processos.para((p) => p.turno === turno); // o servidor de um pedido anterior continua
       throw e;
     } finally {
+      if (!this.agente) conta.fecha();
       if (this.tela) {
         this.tela.para();
         const dito = opcoes.sinal.aborted ? tr`Parado.` : textoDe(this.historico.findLast((i) => i.role === 'assistant')?.content);
@@ -961,7 +1006,8 @@ export class Sessao {
       clearTimeout(semSono);
       sono?.();
       // Interrompido, o objetivo continua aberto na ficha, inclusive depois de fechar o programa: /goal continue retoma dele.
-      if (objetivo && turno.veredito) this.guarda(aviso(FECHA_OBJETIVO));
+      // O mesmo vale quando foi o limite de gasto que o parou.
+      if (objetivo && turno.veredito && turno.veredito.estado !== 'orcamento') this.guarda(aviso(FECHA_OBJETIVO));
       if (turno.antes) turno.depois = await this.fotos.tira().catch(() => null);
       this.turnos.push(turno);
     }
