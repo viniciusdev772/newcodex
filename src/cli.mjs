@@ -10,6 +10,7 @@ import { frase, notavel } from './agente/comentarios.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
 import { leOrcamento } from './agente/orcamento.mjs';
+import { executa } from './agente/sistema.mjs';
 import { atualiza } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
@@ -67,6 +68,7 @@ const { values: op, positionals } = parseArgs({
   options: {
     auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(),
     ...(cru[0] === 'bench' && OPCOES_BENCH),
+    task: texto(), // só para o /schedule --os: a tarefa que o agendador do sistema chamou
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
     // Como eram em português: continuam valendo, para não quebrar o script de ninguém.
     plano: chave(), objetivo: chave('o'), modelo: texto(), esforco: texto(), rapido: chave('r'), pasta: texto(), nova: chave(), codigo: chave(), ajuda: chave(), versao: chave(),
@@ -280,6 +282,13 @@ async function principal() {
   if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'mcp', 'exec', 'bench'].includes(cmd)) {
     const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
+  }
+  if (cmd === 'exec' && op.task) {
+    limpaVelhos();
+    return executa(op.task, (t) => {
+      Object.assign(op, { auto: t.auto, bypass: false, budget: t.orcamento ?? 'off', goal: Boolean(t.objetivo) });
+      return exec(`${t.objetivo?.ms ? `${t.objetivo.ms / 60_000}min ` : ''}${t.texto}`);
+    });
   }
   if (op.dir) process.chdir(op.dir);
   if (process.platform === 'win32' && process.cwd().includes('~')) {
