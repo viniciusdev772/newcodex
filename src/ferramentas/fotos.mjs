@@ -28,8 +28,9 @@ export function contemPastaPessoal(pasta) {
 }
 
 export class Fotos {
-  /** `pasta` é só nossa e pode ser apagada; `ignora` vale quando o projeto não usa Git. */
-  constructor(pasta, ignora = []) {
+  /** `pasta` é só nossa e pode ser apagada; `ignora` vale quando o projeto não usa Git; `raiz` é o projeto, se não for a pasta atual. */
+  constructor(pasta, ignora = [], raiz = undefined) {
+    this.raiz = raiz;
     this.pasta = pasta;
     this.ignora = ignora;
     this.limite = LIMITES[0];
@@ -42,7 +43,7 @@ export class Fotos {
   get reduzida() { return this.limite < LIMITES[0]; }
 
   async #prepara() {
-    let topo = process.cwd();
+    let topo = this.raiz ?? process.cwd();
     let exclui = this.ignora.map((p) => `${p}/\n`).join('');
     this.versionados = [];
     try {
