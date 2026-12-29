@@ -126,7 +126,7 @@ Each rule answers a recurring complaint in the openai/codex issues.
 | Destructive actions nobody asked for | `rm -rf`, `git reset --hard`, `taskkill` and the like ask even in automatic mode; only [`/bypass`](#security) lets them through |
 | Silent model switch | Warns when the server reports a model other than the one you chose |
 | Subfolder `AGENTS.md` ignored | Handed to the model when it touches that folder |
-| Erases what someone else changed | A file that changed on disk after the agent read it, by you, another agent or another NewCodex, cannot be overwritten or deleted until it is read again. Targeted edits go through, and so does what its own commands changed, such as a formatter |
+| Erases what someone else changed | A file that changed on disk after the agent read it, by you, another agent or another NewCodex, cannot be overwritten or deleted until it is read again. Targeted edits go through |
 | Two agents in the same folder | Tells you when another NewCodex is open in the folder, and once per file that both edit within 10 minutes. Nothing is blocked |
 | Keeps trying the same thing | Warns the model on the 3rd identical repeat and stops on the 8th |
 | Quota usage | Short prompt and tools, parallel reads, long output kept in a file instead of the context, and [one program](#programs-that-call-tools) in place of many calls |

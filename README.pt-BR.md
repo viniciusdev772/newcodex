@@ -126,7 +126,7 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 | Ação destrutiva não pedida | `rm -rf`, `git reset --hard`, `taskkill` e parecidos perguntam mesmo no modo automático; só o [`/bypass`](#segurança) os libera |
 | Troca silenciosa de modelo | Avisa quando o servidor informa um modelo diferente do escolhido |
 | `AGENTS.md` de subpasta ignorado | Entregue ao modelo quando ele toca na pasta |
-| Apaga o que outro mudou | Um arquivo que mudou no disco depois que o agente o leu, por você, outro agente ou outro NewCodex, não pode ser sobrescrito nem apagado antes de ser lido de novo. Edição pontual passa, e também o que os próprios comandos dele mudaram, como um formatador |
+| Apaga o que outro mudou | Um arquivo que mudou no disco depois que o agente o leu, por você, outro agente ou outro NewCodex, não pode ser sobrescrito nem apagado antes de ser lido de novo. Edição pontual passa |
 | Dois agentes na mesma pasta | Avisa você quando outro NewCodex está aberto na pasta, e uma vez por arquivo que os dois editarem em 10 minutos. Nada é bloqueado |
 | Insiste na mesma tentativa | Avisa o modelo na 3ª repetição idêntica e para na 8ª |
 | Gasto de cota | Prompt e ferramentas curtos, leituras em paralelo, saída longa em arquivo em vez de no contexto, e [um programa](#programas-que-chamam-ferramentas) no lugar de muitas chamadas |

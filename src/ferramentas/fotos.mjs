@@ -112,7 +112,7 @@ export class Fotos {
       else this.fora.add(par[0]);
     }
     if (guarda.length > 200) await this.#importa(guarda);
-    if (guarda.length) await roda(['update-index', '--add', '--remove', '-z', '--stdin'], { ...this.git, entrada: guarda.map(([f]) => f).join('\0') });
+    if (guarda.length) await roda(['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { ...this.git, entrada: guarda.map(([f]) => f).join('\0') });
     this.versionados = []; // já estão no nosso índice; daqui em diante só o que mudar
     return (await roda(['write-tree'], this.git)).trim();
   }
@@ -153,6 +153,11 @@ export class Fotos {
 
   diff(a, b, arquivo) {
     return roda(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--patch', a, b, ...(arquivo ? ['--', arquivo] : [])], this.git);
+  }
+
+  /** Quantos bytes cada um destes arquivos tem numa foto. O que não está nela não aparece. */
+  async tamanhos(foto, arquivos) {
+    return new Map(lista(await roda(['ls-tree', '-r', '-l', '-z', foto, '--', ...arquivos], this.git)).map((l) => { const t = l.indexOf('\t'); return [l.slice(t + 1), Number(l.slice(0, t).split(' ').at(-1)) || 0]; }));
   }
 
   /** Como diff(), de vários arquivos e com o conteúdo inteiro de cada um, na ordem de mudancas(). Não segue o diff.* do Git da pessoa, que mudaria a ordem. */

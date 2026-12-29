@@ -8,6 +8,7 @@ import { ESCOLHIDAS, estima, textoDe } from './compacta.mjs';
 // O que vale guardar é o que a ferramenta trouxe. O que ela mudou, as tarefas e as suas respostas já estão na ficha.
 const OFERECE = new Set(['read_file', 'list_dir', 'find_files', 'search', 'shell', 'run_before', 'background_command', 'run_program', 'recall', 'search_sessions', 'read_mcp_resource']);
 const NAO_VALEU = ['Error:', 'Interrupted', 'The user denied']; // começos que o próprio harness escreve
+const CORTADA = 'cut by size, continue with offset]'; // o fim que o read_file escreve quando não mostrou tudo o que foi pedido
 const FOLGA = 30_000; // o mesmo espaço que a compactação automática garante para trabalhar
 const RESUMO = 10_000; // o que não dá para medir antes: o resumo do modelo e as ferramentas
 
@@ -36,7 +37,7 @@ export function pecas(historico) {
       if (!mcp && NAO_VALEU.some((t) => texto.startsWith(t))) continue;
       let args;
       try { args = c.type === 'custom_tool_call' ? { [FERRAMENTAS[c.name]?.livre]: c.input } : Object(JSON.parse(c.arguments || '{}')); } catch { continue; }
-      if (!mcp && c.name === 'read_file') {
+      if (!mcp && c.name === 'read_file' && !texto.endsWith(CORTADA)) {
         const [de, ate] = trecho(args);
         const mesmo = (p) => p.nome === 'read_file' && path.resolve(String(p.args.path)) === path.resolve(String(args.path));
         lista = lista.filter((p) => !(mesmo(p) && trecho(p.args)[0] >= de && trecho(p.args)[1] <= ate));

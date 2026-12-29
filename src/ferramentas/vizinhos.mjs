@@ -10,8 +10,6 @@ import { PASTA, gravaJson } from '../provedores/auth.mjs';
 export const ABERTOS = path.join(PASTA, 'abertos');
 const JANELA = 10 * 60_000; // edição do vizinho que ainda vale avisar
 const ANOTADOS = 200; // arquivos no registro
-const ACOMPANHA = 2000; // ponytail: com mais arquivos vistos que isto, mudança de comando próprio nos mais antigos pede uma releitura
-const MAIOR = 50e6; // o read_file também não lê maior que isto
 
 /** O mesmo arquivo dá a mesma chave por um link, com outra caixa no Windows, ou antes de existir. */
 function chave(p) {
@@ -20,20 +18,22 @@ function chave(p) {
   try { return path.join(fs.realpathSync.native(path.dirname(p)), path.basename(p)); } catch { return p; }
 }
 const olha = (p) => fs.statSync(p, { throwIfNoEntry: false });
-const versao = (st) => `${st.mtimeMs}:${st.size}`;
 const resumo = (conteudo) => hash('sha1', conteudo);
 
 // ---------- o que esta conversa viu ----------
 
-/** O conteúdo de cada arquivo quando o modelo o leu ou escreveu pela última vez. Um por conversa: o que um subagente leu, o líder não viu. */
+/**
+ * O conteúdo de cada arquivo quando o modelo o leu ou escreveu pela última vez. Um por conversa: o que um subagente leu, o líder não viu.
+ * O que muda durante um comando dele também conta como mudança: não dá para separar o formatador de um git pull, ou de você salvando
+ * no editor enquanto os testes rodam. Custa uma releitura; o contrário apagaria trabalho sem ninguém ver.
+ */
 export class Vistos {
-  constructor(dono, de) { this.dono = dono; this.mapa = new Map(de?.mapa); }
+  constructor(de) { this.mapa = new Map(de?.mapa); }
 
   /** Na leitura, `st` é de antes dela: o que mudar no meio aparece como mudança. */
   viu(p, conteudo, st = fs.statSync(p)) {
     const k = chave(p);
-    this.mapa.delete(k); // o mais recente vai para o fim
-    this.mapa.set(k, { versao: versao(st), tamanho: st.size, resumo: resumo(conteudo) });
+    this.mapa.set(k, { tamanho: st.size, resumo: resumo(conteudo) });
   }
 
   tem(p) { return this.mapa.has(chave(p)); }
@@ -51,47 +51,11 @@ export class Vistos {
     [de, para] = [chave(de), chave(para)];
     for (const [k, v] of [...this.mapa]) if (k === de || k.startsWith(de + path.sep)) this.mapa.set(para + k.slice(de.length), v);
   }
-
-  /** Antes de um comando: quais dos vistos estão em dia. Um stat por arquivo visto, nunca pelo projeto. */
-  antes() {
-    const emDia = new Map();
-    for (const [k, v] of [...this.mapa].slice(-ACOMPANHA)) {
-      try {
-        const st = olha(k);
-        if (!st?.isFile()) continue;
-        const agora = versao(st);
-        if (agora !== v.versao) {
-          if (this.mudou(k)) continue;
-          this.mapa.set(k, { ...v, versao: agora });
-        }
-        emDia.set(k, agora);
-      } catch { /* sem acesso agora: fica como está */ }
-    }
-    return { emDia, desde: Date.now() };
-  }
-
-  /**
-   * Depois dele: o que ele mudou (formatador, gerador, git checkout) conta como visto, salvo o que outro agente ou outro NewCodex editou enquanto ele rodava.
-   * ponytail: o que você salvar no editor durante um comando passa por mudança dele; e o que um comando em segundo plano mudar depois de solto pede uma releitura.
-   */
-  depois({ emDia, desde }) {
-    let outros;
-    for (const [k, antes] of emDia) {
-      try {
-        const st = olha(k);
-        if (!st?.isFile() || versao(st) === antes || st.size > MAIOR) continue;
-        const daqui = editados.get(k);
-        if (daqui && daqui.dono !== this.dono && daqui.quando >= desde) continue;
-        outros ??= vizinhos();
-        if (!outros.some((o) => o.arquivos[k] >= desde)) this.viu(k, fs.readFileSync(k), st);
-      } catch { /* sumiu no meio */ }
-    }
-  }
 }
 
 // ---------- os outros NewCodex abertos ----------
 
-const editados = new Map(); // o que este processo editou: arquivo -> { quando, dono }, `dono` é a conversa
+const editados = new Map(); // o que este processo editou: arquivo -> quando
 const avisados = new Set();
 let eu; // o registro deste processo, enquanto há uma conversa aberta
 let relogio, sujo;
@@ -124,7 +88,7 @@ export function vizinhos() {
 
 function grava() {
   sujo = false;
-  try { gravaJson(path.join(ABERTOS, `${process.pid}.json`), { ...eu, arquivos: Object.fromEntries([...editados].slice(-ANOTADOS).map(([k, v]) => [k, v.quando])) }); } catch { /* disco cheio, ou o Windows com ele aberto: o aviso é um extra */ }
+  try { gravaJson(path.join(ABERTOS, `${process.pid}.json`), { ...eu, arquivos: Object.fromEntries([...editados].slice(-ANOTADOS)) }); } catch { /* disco cheio, ou o Windows com ele aberto: o aviso é um extra */ }
 }
 
 const contem = (a, b) => a === b || b.startsWith(a.endsWith(path.sep) ? a : a + path.sep);
@@ -148,9 +112,9 @@ export function fecha() {
   try { fs.rmSync(path.join(ABERTOS, `${process.pid}.json`), { force: true }); } catch { /* o próximo a abrir apaga */ }
 }
 
-/** A conversa `dono` editou estes arquivos. Um programa edita cem num segundo: o registro é gravado no primeiro e de novo meio segundo depois. */
-export function editou(caminhos, dono) {
-  for (const k of caminhos.map(chave)) { editados.delete(k); editados.set(k, { quando: Date.now(), dono }); }
+/** Este processo editou estes arquivos. Um programa edita cem num segundo: o registro é gravado no primeiro e de novo meio segundo depois. */
+export function editou(caminhos) {
+  for (const k of caminhos.map(chave)) { editados.delete(k); editados.set(k, Date.now()); }
   if (!eu) return;
   if (relogio) { sujo = true; return; }
   grava();

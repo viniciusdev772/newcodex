@@ -16,6 +16,7 @@ const { PASTA, gravaJson } = await import('../src/provedores/auth.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
 const { contaEm, frase, listaDe, notavel, separa, soComentario } = await import('../src/agente/comentarios.mjs');
 const { ENXUGAR } = await import('../src/agente/prompts.mjs');
+const { Fotos } = await import('../src/ferramentas/fotos.mjs');
 const { linguaDe } = await import('../src/sintaxe.mjs');
 const { Tui } = await import('../src/tela/tui.mjs');
 const { monta } = await import('../src/tela/blocos.mjs');
@@ -159,6 +160,20 @@ test('fotos: arquivo apagado paga o que mudou de nome, e a ordem não depende da
   assert.deepEqual(await s.comentarios(), { comentarios: 2, linhas: 3, arquivos: [{ path: 'a.js', comentarios: 1, onde: '11' }, { path: 'z.py', comentarios: 1, onde: '1' }] });
   s.fecha();
   fs.rmSync(path.join(process.env.HOME, '.gitconfig'));
+});
+
+test('arquivo gerado enorme nem é lido, e não impede de contar o resto', async () => {
+  const f = new Fotos(path.join(raiz, 'foto-enorme'));
+  fs.writeFileSync('pacote.js', 'a();\n');
+  const antes = await f.tira();
+  fs.writeFileSync('pacote.js', '// gerado\n'.repeat(200_000));
+  fs.writeFileSync('a.js', falador);
+  const depois = await f.tira();
+  const lidos = [];
+  const inteiros = f.inteiros.bind(f);
+  f.inteiros = (a, b, arquivos) => { lidos.push(...arquivos); return inteiros(a, b, arquivos); };
+  const { mede: doPedido } = await import('../src/agente/comentarios.mjs');
+  assert.deepEqual([(await doPedido(f, antes, depois)).comentarios, lidos], [9, ['a.js']]);
 });
 
 test('newcodex exec: a mesma linha, sem citar o /trim, que ali não existe', () => {

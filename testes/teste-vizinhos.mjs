@@ -104,17 +104,15 @@ test('edit_file e apply_patch encaixam pelo contexto e passam, mas não contam c
   s.fecha();
 });
 
-test('o formatador do próprio agente não atrapalha, direto ou num programa; o que você mudou antes dele continua valendo', async () => {
+test('o que muda durante um comando não passa por visto: o que você salvou, o que veio de fora e o formatador custam uma releitura', async () => {
   poe('fmt.js', "const fs = require('fs'); for (const f of process.argv.slice(2)) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').trim() + ';\\n');");
   poe('b.js', 'b');
-  const { s, saidas } = await turno([grava('a.js', 'x = 1'), roda('node fmt.js a.js'), grava('a.js', 'x = 2'),
-    [livre('run_program', "await tools.shell({ command: 'node fmt.js a.js' }); await tools.write_file({ path: 'a.js', content: 'x = 3' }); text('ok');")], le('b.js'),
-    () => { poe('b.js', 'seu'); return roda('node fmt.js a.js b.js'); }, grava('a.js', 'x = 4'), grava('b.js', 'meu')]);
-  assert.match(saidas[2], /overwritten/);
-  assert.match(saidas[3], /^ok/);
-  assert.match(saidas[6], /overwritten/);
-  assert.match(saidas[7], /b\.js changed on disk/);
-  assert.equal(tem('b.js'), 'seu;\n');
+  const { s, saidas } = await turno([le('b.js'), roda('node fmt.js b.js'), grava('b.js', 'meu'), le('b.js'), grava('b.js', 'meu'), roda('node fmt.js b.js'),
+    [usa('edit_file', { path: 'b.js', old_text: 'meu', new_text: 'nosso' })]]);
+  assert.match(saidas[2], /b\.js changed on disk/);
+  assert.match(saidas[4], /overwritten/);
+  assert.match(saidas[6], /1 replacement/); // o jeito comum de mexer num arquivo formatado passa direto
+  assert.equal(tem('b.js'), 'nosso;\n');
   s.fecha();
 });
 
@@ -143,17 +141,6 @@ test('time: o líder não apaga o que o agente fez, e o agente trabalha no que o
   s.fecha();
 });
 
-test('mudança de outro agente durante um comando não passa por mudança do comando', () => {
-  poe('a.js', 'um'); poe('b.js', 'b');
-  const [lider, dele] = [new viz.Vistos('lider'), new viz.Vistos('outro')];
-  for (const f of ['a.js', 'b.js']) lider.viu(f, tem(f));
-  const antes = lider.antes();
-  poe('a.js', 'do agente'); dele.viu('a.js', 'do agente'); viz.editou(['a.js'], 'outro');
-  poe('b.js', 'formatado');
-  lider.depois(antes);
-  assert.deepEqual([lider.mudou('a.js'), lider.mudou('b.js'), dele.mudou('a.js')], [true, false, false]);
-});
-
 test('/undo: o arquivo que voltou está em dia; o que você mexeu depois, não', async () => {
   poe('a.js', 'um\n'); poe('b.js', 'b\n');
   const { s } = await turno([le('a.js'), le('b.js')]);
@@ -180,7 +167,7 @@ test('cada conversa tem a própria memória: uma nova não herda o que a outra l
 /** Outro NewCodex na `pasta`, que edita `arquivos`. Devolve o processo e o que ele diria à pessoa ao abrir. */
 async function outro(pasta, arquivos = []) {
   const codigo = `const v = await import(${JSON.stringify(pathToFileURL(path.join(import.meta.dirname, '../src/ferramentas/vizinhos.mjs')).href)});
-    const avisos = v.abre(${JSON.stringify(pasta)}); v.editou(${JSON.stringify(arquivos)}, 'dele'); console.log(JSON.stringify(avisos)); process.stdin.resume().on('end', () => process.exit(0));`;
+    const avisos = v.abre(${JSON.stringify(pasta)}); v.editou(${JSON.stringify(arquivos)}); console.log(JSON.stringify(avisos)); process.stdin.resume().on('end', () => process.exit(0));`;
   const f = spawn(process.execPath, ['--input-type=module', '-e', codigo], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   filhos.push(f);
   const [linha] = await once(f.stdout.setEncoding('utf8'), 'data');
@@ -217,18 +204,6 @@ test('vai editar o que outro acabou de editar: avisa você uma vez por arquivo, 
   assert.deepEqual(['a.js', 'b.js', 'c.js'].map(tem), ['três', 'dois', 'dois']);
   assert.doesNotMatch(JSON.stringify([saidas, s.historico]), /Outro NewCodex/);
   s.fecha();
-});
-
-test('o que outro NewCodex editou durante um comando daqui não passa por mudança do comando', async () => {
-  poe('a.js', 'um');
-  const v = new viz.Vistos('eu');
-  v.viu('a.js', 'um');
-  const antes = v.antes();
-  poe('a.js', 'do vizinho');
-  const { f } = await outro(process.cwd(), [path.resolve('a.js')]);
-  v.depois(antes);
-  assert.equal(v.mudou('a.js'), true);
-  await mata(f);
 });
 
 test('processo morto não conta e o registro dele some; pid reaproveitado, outra máquina e arquivo quebrado também não contam', async () => {

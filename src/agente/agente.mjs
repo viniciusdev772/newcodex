@@ -104,7 +104,7 @@ export class Sessao {
     this.liberadas = pai?.liberadas ?? new Set(); // ferramentas com "sempre" nesta sessão
     this.turnos = []; // ponytail: só na memória, então /undo vale enquanto o programa está aberto
     this.fotos = pai?.fotos ?? new Fotos(path.join(FOTOS, `${id}-${process.pid}`), ignoradas());
-    this.vistos = new Vistos(id, agente?.copia ? pai?.vistos : undefined); // com a conversa copiada, ele viu o que o líder viu
+    this.vistos = new Vistos(agente?.copia ? pai?.vistos : undefined); // com a conversa copiada, ele viu o que o líder viu
     this.fio = new Fio();
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
     this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter cobra por uso
@@ -594,12 +594,8 @@ export class Sessao {
       const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${a.f.mostra(a.args)}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
       const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.args.to] : a.caminhos : [];
       for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
-      const emDia = a.f.le || a.f.interna || a.f.edita ? null : this.vistos.antes(); // comando ou MCP: o que ele mudar conta como visto
-      let saida;
-      try {
-        saida = await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
-      } finally { if (emDia) this.vistos.depois(emDia); }
-      if (editados.length) editou(editados, this.id);
+      const saida = await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
+      if (editados.length) editou(editados);
       return conclui(saida);
     } catch (e) {
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
@@ -928,7 +924,7 @@ export class Sessao {
    * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
    */
   async turno(pedido, opcoes) {
-    const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.id, this.vistos), plano: null };
+    const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null };
     const conta = turno.conta = this.pai?.turnoAtual?.conta ?? new Conta(this.gasto, opcoes.orcamento);
     const vigia = new Vigia();
     const { modelo, esforco, planejando, planejar } = opcoes;

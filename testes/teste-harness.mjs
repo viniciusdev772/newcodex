@@ -271,6 +271,18 @@ test('desfazer nunca apaga arquivo seu que era grande demais para a foto', async
   assert.ok(fs.existsSync('grande.bin') && !fs.existsSync('novo.txt'));
 });
 
+test('foto: arquivo que virou pasta do mesmo nome volta no /undo', async () => {
+  fs.mkdirSync('virou'); process.chdir('virou');
+  try {
+    fs.writeFileSync('a.js', 'um');
+    const f = new Fotos(path.join(raiz, 'foto-virou'));
+    const antes = await f.tira();
+    fs.rmSync('a.js'); fs.mkdirSync('a.js'); fs.writeFileSync('a.js/b.js', 'dois');
+    await f.desfaz(antes, await f.tira());
+    assert.equal(fs.readFileSync('a.js', 'utf8'), 'um');
+  } finally { process.chdir('..'); }
+});
+
 test('cada modelo tem prompt; modelo novo herda o da família', () => {
   assert.equal(perfilDe('gpt-6.4-sol'), 'gpt-6.2-sol');
   assert.equal(perfilDe('gpt-7-luna'), 'gpt-6-luna');

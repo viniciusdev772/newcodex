@@ -78,9 +78,14 @@ export async function contaEm(arquivos) {
 /** O que mudou entre duas fotos: { comentarios, linhas, arquivos: [{ path, comentarios, onde }] }, ou null se é coisa demais para um agente ter escrito. */
 export async function mede(fotos, antes, depois) {
   // T (virou ligação, ou deixou de ser) sai em dois pedaços no diff e desencontraria a ordem.
-  const mudou = (await fotos.mudancas(antes, depois)).filter((m) => m.tipo !== 'T' && linguaQueConta(m.path));
-  if (!mudou.length) return { comentarios: 0, linhas: 0, arquivos: [] };
+  let mudou = (await fotos.mudancas(antes, depois)).filter((m) => m.tipo !== 'T' && linguaQueConta(m.path));
   if (mudou.length > ARQUIVOS || mudou.reduce((s, m) => s + m.path.length, 0) > CAMINHOS) return null;
+  // O tamanho vem antes do conteúdo: um pacote gerado de 8 MB nem chega a ser lido.
+  const pesos = mudou.length ? await Promise.all([antes, depois].map((f) => fotos.tamanhos(f, mudou.map((m) => m.path)))) : [];
+  const peso = (m) => Math.max(...pesos.map((p) => p.get(m.path) ?? 0));
+  mudou = mudou.filter((m) => peso(m) <= MAXIMO);
+  if (!mudou.length) return { comentarios: 0, linhas: 0, arquivos: [] };
+  if (mudou.reduce((s, m) => s + peso(m), 0) > 2 * TOTAL) return null;
   const partes = separa(await fotos.inteiros(antes, depois, mudou.map((m) => m.path)));
   return partes.length === mudou.length ? contaEm(partes.map((a, i) => ({ ...a, path: mudou[i].path }))) : null;
 }

@@ -97,6 +97,11 @@ test('lista: pedaços diferentes de um arquivo ficam; falha, negativa, edição 
   assert.deepEqual(pecas([msg('user', 'oi')]), []);
 });
 
+test('lista: leitura nova cortada pelo tamanho não esconde a antiga, que pode ter o que ela não mostrou', () => {
+  const l = pecas([...chama('read_file', { path: 'g.js', offset: 900, limit: 50 }, 'linha 900'), ...chama('read_file', { path: 'g.js' }, 'linha 1\n[lines 1-400 of 2000; cut by size, continue with offset]')]);
+  assert.equal(l.length, 2);
+});
+
 test('monta: na ordem da conversa, com a saída como saída de ferramenta e o rótulo sem o conteúdo', () => {
   const h = conversa();
   const l = pecas(h);
