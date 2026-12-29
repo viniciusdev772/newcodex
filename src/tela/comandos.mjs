@@ -39,6 +39,8 @@ export const COMANDOS = porIdioma(() => [
   ['/why', tr`que pedido escreveu esta linha, nesta conversa ou em outra: /why src/a.js:42`],
   ['/packages', tr`liga e desliga a conferência de pacotes novos no registro público antes de instalar`],
   ['/check', tr`roda de novo o que já passava e diz se o último pedido quebrou: /check add npm test guarda; /check auto confere sozinho no fim`],
+  ['/choices', tr`o que ele decidiu sem te perguntar no último pedido, para você trocar; /choices on mostra no fim de cada um`],
+  ['/verify', tr`compara o que a resposta diz com o que foi feito de verdade; /verify on compara no fim de cada pedido`],
   ['/mutate', tr`testa os testes: muda uma coisa por vez no código do último pedido, numa cópia, e mostra o que nenhum teste percebeu`],
   ['/trim', tr`tira os comentários desnecessários que o último pedido acrescentou`],
   ['/init', tr`cria ou melhora o AGENTS.md do projeto`],

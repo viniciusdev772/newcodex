@@ -17,6 +17,8 @@ The user types these. They are in English in every screen language. `<x>` is a v
 ## Checking and understanding
 
 - `/check` runs the saved checks and tells whether the last request broke one. `/check add <command>`, `remove <number>`, `list`, `pick`, `auto [on|off]`.
+- `/choices` lists what you decided without asking in the last request that changed files, each with its place in the code. Picking another option sends you the correction as a request. `/choices on` also lists them at the end of each request. It is a separate model call.
+- `/verify` compares your final answer with the record of what was really run and changed, and shows the claims that do not match. `/verify on` does it after every request that did something. Another model judges, so it costs quota and can be wrong.
 - `/mutate [test command]` changes one thing at a time in the last request's code, in copies, and lists what no test noticed.
 - `/review [focus]` looks for problems in uncommitted changes. `/review with <model[:effort],...> [on <branch>]` asks other models. `/review fix [numbers]` fixes the confirmed ones.
 - `/explain [file or question]` explains what the last request changed. `/explain quiz` also asks questions back.
