@@ -803,7 +803,7 @@ export class Sessao {
       if (this.falhasDaEscolha === DESISTE) ui.aviso(tr`a escolha automática falhou ${DESISTE} vezes seguidas: esta conversa segue sem ela`);
     }
     // Sem resposta no meio da conversa, fica o esforço de antes: voltar ao padrão faria o servidor ler tudo de novo.
-    const antes = !primeiro && normal.modelo.esforcos?.includes(this.esforcoUsado) ? this.esforcoUsado : undefined;
+    const antes = !primeiro && this.modeloUsado === normal.modelo.slug ? this.esforcoUsado : undefined;
     opcoes.normal = { modelo: r?.modelo ?? normal.modelo, esforco: r ? r.esforco : escolher.esforco ? antes : normal.esforco };
     if (!(opcoes.planejando && opcoes.planejar)) Object.assign(opcoes, opcoes.normal); // você pode ter ligado o plano no meio
     if (escolher.modelo && primeiro) {
@@ -931,7 +931,7 @@ export class Sessao {
     const { objetivo } = opcoes;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
     await this.#escolhe(pedido, opcoes);
-    this.esforcoUsado = opcoes.esforco ?? opcoes.modelo.padrao;
+    [this.modeloUsado, this.esforcoUsado] = [opcoes.modelo.slug, opcoes.esforco ?? opcoes.modelo.padrao];
     const recado = (content) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
       this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto));

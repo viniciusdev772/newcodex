@@ -105,7 +105,7 @@ test('/effort auto: decide a cada pedido, à parte, e o modelo da conversa não 
   sessao.fecha();
 });
 
-test('resposta sem sentido, erro ou demora: segue no padrão, e depois de três desiste de esperar', async () => {
+test('resposta sem sentido, erro ou demora: segue no padrão, ou no esforço de antes, e depois de três desiste de esperar', async () => {
   const nunca = () => new Promise(() => {}); // nem escuta o sinal, como uma conexão que não abre
   const s = api({ escolhas: ['muito difícil', () => Response.json({ error: { message: 'x' } }, { status: 500 }), 'low', nunca, nunca, nunca, 'high'] });
   const avisos = [];
@@ -114,9 +114,9 @@ test('resposta sem sentido, erro ou demora: segue no padrão, e depois de três 
   const inicio = Date.now();
   for (let i = 0; i < 7; i++) await sessao.turno(`pedido ${i}`, o);
   assert.ok(Date.now() - inicio < 3500);
-  assert.deepEqual(s.usados().map((x) => x.split(' ')[1]), ['medium', 'medium', 'low', 'medium', 'medium', 'medium', 'medium']);
+  assert.deepEqual(s.usados().map((x) => x.split(' ')[1]), ['medium', 'medium', 'low', 'low', 'low', 'low', 'low']); // trocar de esforço no meio perderia o cache
   assert.equal(s.aParte.length, 6);
-  assert.deepEqual(avisos, ['a escolha automática falhou 3 vezes seguidas: esta conversa segue no padrão']);
+  assert.deepEqual(avisos, ['a escolha automática falhou 3 vezes seguidas: esta conversa segue sem ela']);
   sessao.fecha();
 });
 
