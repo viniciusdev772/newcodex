@@ -37,6 +37,10 @@ Modelo novo herda o perfil da família. `gpt-6-cyber`, `gpt-6.2-cyber`, `gpt-day
 - **Curto.** Só o que não se descobre pelo código, com indicação de quando ler cada documento ([Prompting GPT-6.2 in Codex][p62], [artigo][blog], [boas práticas][bp]). O `/init` pede isso e agora confere no código cada afirmação de um arquivo que já existe.
 - O Codex lê também `AGENTS.override.md` e aceita nomes alternativos ([AGENTS.md][amd]). O NewCodex lê `AGENTS.md` ou `CLAUDE.md`.
 
+## Afirmação errada da pessoa sobre o código
+
+No [TPR-Bench][tpr] (arXiv 2612.01056), a pessoa escolhia uma opção com um motivo falso, que o próprio repositório desmentia. Sem instrução, GPT-6 Luna, 6.1 Terra e 6.2 Sol, no Codex, seguiram em 96 a 100% das vezes; o Sonnet 5.5 avisou em 46% e o Opus 5.5 em 86%. Uma frase levou todos a 96% ou mais. Ela está no núcleo, sem mudar uma palavra. **Custo:** quando a pessoa estava certa, os agentes agiram 5 a 12 pontos menos, quase sempre porque pararam para perguntar. O 6.3 Astra não foi testado.
+
 ## Parâmetros
 
 | Assunto | Fonte | No NewCodex |
@@ -86,4 +90,5 @@ Modelo novo herda o perfil da família. `gpt-6-cyber`, `gpt-6.2-cyber`, `gpt-day
 [siwc]: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
 [i48802]: https://github.com/openai/codex/issues/48802
 [stale]: https://arxiv.org/html/2610.30571
+[tpr]: https://arxiv.org/html/2612.01056v1
 [ambig]: https://arxiv.org/html/2502.13069v3

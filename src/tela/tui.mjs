@@ -10,14 +10,17 @@ import { comecou, leve } from '../agente/escolha.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { listaDe, notavel } from '../agente/comentarios.mjs';
 import { escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
+import * as mutantes from '../agente/mutantes.mjs';
 import { pecas } from '../agente/pecas.mjs';
 import { escreve as escreveOrigem, leAlvo, origem } from '../agente/origem.mjs';
 import { ENXUGAR, EXPLICAR, INICIAR, PERGUNTAR, REVISAR } from '../agente/prompts.mjs';
 import { comentario } from '../agente/revisao.mjs';
+import { mascarado } from '../agente/prova.mjs';
+import * as regressao from '../agente/regressao.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
-import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, limpa, listaArquivos, perigoso, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { Tela as Janela } from '../ferramentas/janela.mjs';
@@ -594,6 +597,7 @@ export class Tui {
       const b = this.novaAcao(`$ ${comando}`, chamada, { aberto: true }); // foi você que quis ver
       const saida = await shell({ command: comando, timeout_s: 28_800 }, { sinal, ui: this.ui, chamada });
       this.fecha(b, saida, 'ok');
+      if (saida.endsWith('\n[exit code 0]')) regressao.passou(comando);
       this.sessao.guarda({ type: 'message', role: 'user', content: `I ran this command myself, for your information:\n$ ${comando}\n\n${saida}` });
     });
     this.atualizaEdicoes();
@@ -960,6 +964,116 @@ export class Tui {
     ], 0, (p) => (p ? escolhe(encurta(p.step, 60), item(p), 0, (verbo) => this.mudaTarefas([verbo, p.step])) : this.envia(tr`Faça as tarefas abertas da lista.`)));
   }
 
+  // ---------- conferências ----------
+
+  /** /check: roda o que você guardou; add, pick, remove, list e auto cuidam da lista. */
+  menuConferencias(arg, escolhe, parado) {
+    const [, acao, resto] = arg.match(/^(\S*)\s*([\s\S]*)$/);
+    const t = regressao.conhecidas();
+    const linha = (c, i) => `${i + 1}. ${limpa(c.comando)} · ${c.passou ? tr`passou em ${new Date(c.passou).toLocaleString(local(), { dateStyle: 'short', timeStyle: 'short' })}` : tr`ainda não vi passar`}`;
+    switch (acao) {
+      case '': return t.comandos.length ? parado() && this.confereAgora(t.comandos, escolhe) : this.marcaConferencias(t);
+      case 'pick': return this.marcaConferencias(t);
+      case 'add':
+        if (!resto) return this.marcaConferencias(t);
+        regressao.marca([resto.trim()]);
+        this.poe('info', tr`Guardado neste projeto: ${cofre.esconde(resto.trim())}. /check roda; /check auto roda sozinho no fim de cada pedido que mudar código.`);
+        if (mascarado(resto)) this.poe('aviso', tr`Este comando esconde o próprio código de saída (um cano ou o que vem depois dele): pode passar sem ter passado.`);
+        return undefined;
+      case 'remove': {
+        const saiu = regressao.desmarca(resto.trim());
+        return this.poe(saiu ? 'info' : 'erro', saiu ? tr`Tirei da lista: ${saiu}` : tr`Diga o número ou o comando como está em /check list.`);
+      }
+      case 'list': return this.poe('info', t.comandos.length ? [...t.comandos.map(linha), t.auto ? tr`Automático ligado.` : tr`Automático desligado.`].join('\n') : tr`Nada guardado neste projeto. /check add npm test guarda um comando.`);
+      case 'auto': {
+        if (resto && !['on', 'off'].includes(resto)) break;
+        const liga = resto ? resto === 'on' : !t.auto;
+        regressao.ligaAuto(liga);
+        this.poe('info', liga ? tr`Conferência automática ligada neste projeto: no fim de um pedido que mudar código, rodo de novo o que já passou. Só conto ao agente, uma vez, o que falhar agora e passar no código de antes do pedido.` : tr`Conferência automática desligada neste projeto.`);
+        if (liga && !t.comandos.length) return this.marcaConferencias(t);
+        return undefined;
+      }
+    }
+    return this.poe('erro', tr`Use /check, ou /check add <comando>, pick, list, remove <número>, auto [on|off].`);
+  }
+
+  /** Os comandos que saíram com código 0 aqui, para você dizer quais são conferência. */
+  marcaConferencias(t, depois) {
+    const itens = regressao.candidatos(t.vistos).map((v) => ({ rotulo: linhaDe(v.comando), detalhe: tr`passou em ${new Date(v.quando).toLocaleString(local(), { dateStyle: 'short', timeStyle: 'short' })}`, valor: v.comando }));
+    if (!itens.length) return this.poe('info', tr`Nenhum comando novo passou neste projeto ainda. /check add npm test guarda um que você conhece.`);
+    const marcados = new Set();
+    this.menu = {
+      titulo: tr`Quais destes conferem o projeto? Só os marcados rodam de novo`, cor: COR.acento,
+      rodape: tr`Espaço ou número marca · ↑ ↓ rola · Enter guarda · Esc desiste`,
+      itens, i: 0, marcados, desde: Date.now(), fecha: true,
+      escolhe: () => {
+        this.menu = null;
+        this.pede();
+        if (!marcados.size) return this.avisa(tr`Nada marcado`);
+        regressao.marca([...marcados]);
+        this.poe('info', tr`Guardado neste projeto: ${[...marcados].join(' · ')}. /check roda; /check auto roda sozinho no fim de cada pedido que mudar código.`);
+        return depois?.();
+      },
+    };
+    return this.pede();
+  }
+
+  async confereAgora(comandos, escolhe) {
+    const { sessao } = this;
+    const t = sessao.turnos.findLast((x) => x.antes && x.depois && x.antes !== x.depois);
+    const ultimo = sessao.turnos.at(-1); // o que você escreveu enquanto isto rodava já pode ter virado outro pedido
+    let r = [];
+    let seguiu = false;
+    await this.trabalha(async (sinal) => {
+      const roda = async (comando, o) => {
+        this.fase = tr`Conferindo: ${linhaDe(comando)}`;
+        const chamada = { name: 'shell', call_id: `check-${Date.now()}-${Math.random()}` };
+        const b = this.novaAcao(`$ ${comando}`, chamada);
+        const x = await regressao.mede(comando, { ...o, ui: this.ui, chamada });
+        this.fecha(b, x.saida, 'ok');
+        return x;
+      };
+      r = await regressao.conferir(comandos, { fotos: sessao.fotos, antes: t?.antes, sinal, ui: this.ui, roda, aoComparar: () => { this.fase = tr`Comparando com o código de antes do pedido`; } });
+      for (const { tom, texto } of regressao.linhas(r)) this.poe({ ok: 'info', erro: 'erro' }[tom] ?? 'aviso', texto);
+      seguiu = true;
+    });
+    this.atualizaEdicoes();
+    const quebrou = seguiu && !this.controle && sessao === this.sessao && sessao.turnos.at(-1) === ultimo && regressao.fatos(r, 'the last request that changed files');
+    if (quebrou) escolhe(tr`O último pedido quebrou o que passava. Mandar ao agente?`, [{ rotulo: tr`Sim, para ele consertar`, valor: true }, { rotulo: tr`Não`, valor: false }], 0, (sim) => { if (sim) return this.envia(quebrou); });
+  }
+
+  /** /mutate: quantas mudanças no código do último pedido os testes percebem. */
+  async testaTestes(arg, escolhe) {
+    const { sessao } = this;
+    const t = regressao.conhecidas();
+    const comando = arg.trim() || (t.comandos.length === 1 ? t.comandos[0].comando : '');
+    if (!comando) {
+      if (!t.comandos.length) return this.poe('info', tr`Diga que comando roda os testes: /mutate npm test. Ou guarde um com /check add npm test.`);
+      return escolhe(tr`Testar os testes com qual comando?`, t.comandos.map((c) => ({ rotulo: linhaDe(c.comando), valor: c.comando })), 0, (c) => this.testaTestes(c, escolhe));
+    }
+    if (perigoso(cofre.revela(comando))) return this.poe('erro', tr`Não rodo comando destrutivo dezenas de vezes: ${comando}`);
+    if (!sessao.turnos.some((x) => x.antes && x.depois && x.antes !== x.depois)) return this.poe('info', tr`Nenhum pedido mudou arquivos desde que você abriu esta conversa.`);
+    if (sessao.fotos.pontual) return this.poe('aviso', tr`Na pasta pessoal não dá: a cópia só teria os arquivos editados.`);
+    const ultimo = sessao.turnos.at(-1);
+    const r = {};
+    await this.trabalha(async (sinal) => {
+      this.fase = tr`Procurando o que mudar no código do último pedido`;
+      const alvo = await mutantes.alvos(sessao);
+      if (!alvo?.todos.length) return void this.poe('info', tr`Nada para mudar: o último pedido não deixou código com condição, conta, retorno ou comando que eu saiba trocar.`);
+      const lista = mutantes.amostra(alvo.todos, mutantes.QUANTOS);
+      this.poe('info', tr`Testando os testes do pedido "${encurta(linhaDe(alvo.turno.pedido), 60)}": ${lista.length} mudanças, uma por vez, em cópias temporárias. O seu código não é tocado. Esc para e mostra o que já saiu.`);
+      this.fase = tr`Conferindo se os testes passam na cópia`;
+      try {
+        await mutantes.testa(comando, lista, { fotos: sessao.fotos, foto: alvo.agora, sinal, ui: this.ui, r, aoAndar: (n, total) => { this.fase = tr`Testando os testes: ${n} de ${total}`; } });
+      } finally {
+        if (r.feitos) this.poe(r.vivos.length ? 'aviso' : 'info', mutantes.relatorio(comando, r, { achados: alvo.todos.length, usados: lista.length }));
+      }
+    });
+    if (r.vivos?.length && !this.controle && sessao === this.sessao && sessao.turnos.at(-1) === ultimo) {
+      escolhe(tr`Mandar as que passaram despercebidas ao agente?`, [{ rotulo: tr`Sim, para ele escrever os testes que faltam`, valor: true }, { rotulo: tr`Não`, valor: false }], 0, (sim) => { if (sim) return this.envia(mutantes.pedidoDe(comando, r.vivos)); });
+    }
+  }
+
   // ---------- OpenRouter ----------
 
   async conectaOpenRouter() {
@@ -1291,6 +1405,8 @@ export class Tui {
           tr`**MCP** ${m?.resumo.join(' · ') || tr`nenhum servidor`}`, tr`**Conversa** ${this.sessao.arquivo}`, tr`**Cota do plano** ${USO}`].join('\n'));
       }
       case '/review': return this.envia(arg ? `${REVISAR}\n\nFocus on: ${arg}` : REVISAR);
+      case '/check': return this.menuConferencias(arg, escolhe, parado);
+      case '/mutate': return parado() && this.testaTestes(arg, escolhe);
       case '/trim': {
         if (!parado()) return;
         const { turnos } = this.sessao;

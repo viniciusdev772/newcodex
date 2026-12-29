@@ -78,7 +78,7 @@ export function regrasDeSubpasta(caminhos, vistas) {
 }
 
 // Regra do projeto: o harness não adivinha, por palavras, o que a pessoa quis dizer. Quem lê o que ela escreve é o modelo.
-const SO_TEXTO =/\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há teste a rodar
+export const SO_TEXTO = /\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há teste a rodar
 
 /** Acompanha um turno: o que foi feito, o que se repete e se dá para encerrar. */
 export class Vigia {

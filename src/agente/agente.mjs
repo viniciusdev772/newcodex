@@ -28,7 +28,7 @@ import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compa
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
 import { DESISTE, PRAZO, comecou, instrucao, leResposta, leve, material, opcoesDe } from './escolha.mjs';
-import { Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
+import { SO_TEXTO, Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { guardadas, teto } from './pecas.mjs';
@@ -38,6 +38,7 @@ import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { mede } from './comentarios.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
 import { GUIAR, Revisao, avisaRecusas, leGuia, materialDoGuia } from './revisao.mjs';
+import { automatica, fatos, linhas as linhasDaConferencia, passou } from './regressao.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
 import { IDIOMAS, idioma, local, tr } from '../idioma.mjs';
@@ -123,6 +124,7 @@ export class Sessao {
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
     this.processos = new Processos(); // comandos em segundo plano
+    this.processos.aoAcabar = (p) => { if (p.fim === 'exit code 0') passou(p.command); };
     this.falhasDaEscolha = 0; // de /effort auto e /model auto, seguidas
     this.hooks = extras.hooks ? new HooksDaSessao(this, extras.hooks) : null; // comandos da pessoa em pontos fixos
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
@@ -607,6 +609,7 @@ export class Sessao {
     const conclui = (saida, falhou) => {
       saida = cofre.atualiza().esconde(saida); // o comando pode ter acabado de criar o .env
       if (a?.f !== FERRAMENTAS.shell || !emSegundoPlano(saida)) ui.resultado(falhou ? 'erro' : chamada.name, a?.rodape ? saida + a.rodape : saida, chamada); // o que segue rodando conta à tela quando acabar
+      if (a?.f && !a.f.le && !a.f.interna) this.#anotaPassou(chamada, a, saida);
       return { a, saida, falhou, avisos: vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou, Boolean(programa)) + (a?.ditos ?? '') + junta(hook?.dito) };
     };
     /** O que um hook diz ao modelo vai junto do resultado; dentro de um programa, junto do resultado dele, porque o da chamada é dado do programa. */
@@ -665,6 +668,14 @@ export class Sessao {
     } catch (e) {
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
     }
+  }
+
+  /** Um comando que saiu com 0 pode virar conferência (/check). E `feito` é o que passou sem nada mudar depois: não precisa rodar de novo no fim. */
+  #anotaPassou(chamada, a, saida) {
+    const ok = chamada.name === 'shell' && typeof saida === 'string' && saida.endsWith('\n[exit code 0]');
+    if (ok) passou(a.args.command);
+    const turno = (this.pai ?? this).turnoAtual;
+    if (turno) turno.feito = ok ? a.args.command : null;
   }
 
   /** O pedido de um programa vira uma chamada igual às do modelo. O que ele não pode chamar é recusado aqui. */
@@ -971,15 +982,24 @@ export class Sessao {
   // ---------- turno ----------
 
   /** O que dá para provar deste pedido, medido e não perguntado: os testes que ficaram mais fracos e a última conferência. Vazio num subagente: quem fecha é o líder. */
-  async #prova(turno, vigia) {
+  async #prova(turno, vigia, conferiu = []) {
     if (this.agente || !turno.antes) return [];
     try {
       const agora = await this.fotos.tira();
       const mudou = await this.fotos.mudancas(turno.antes, agora);
       const testes = mudou.filter((m) => m.tipo !== 'A' && ehTeste(m.path)).length ? mudou.filter((m) => ehTeste(m.path)).slice(0, 200) : [];
       const achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await this.fotos.diff(turno.antes, agora, p) }))));
-      return laudo({ codigo: mudou.filter((m) => ehCodigo(m.path)), ultima: vigia.ultima, antes: vigia.noAntigo, achados });
-    } catch { return []; } // sem foto não há prova; o aviso já apareceu
+      const codigo = conferiu.length ? [] : mudou.filter((m) => ehCodigo(m.path)); // o /check auto rodou: não falta conferir
+      const ultima = conferiu.some((r) => r.comando === vigia.ultima?.comando) ? null : vigia.ultima;
+      return [...laudo({ codigo, ultima, antes: vigia.noAntigo, achados }), ...linhasDaConferencia(conferiu)];
+    } catch { return linhasDaConferencia(conferiu); } // sem foto não há prova; o aviso já apareceu
+  }
+
+  /** /check auto: se o pedido mudou código, roda de novo o que já passava. Nada disso existe enquanto a pessoa não ligar. */
+  async #confereOQuePassava(turno, { ui, sinal }) {
+    if (this.agente || !turno.antes) return [];
+    const mudouCodigo = () => this.fotos.tira().then((agora) => this.fotos.mudancas(turno.antes, agora)).then((m) => m.some((x) => !SO_TEXTO.test(x.path)), () => false);
+    return automatica({ fotos: this.fotos, antes: turno.antes, feito: this.hooks?.tem('PostToolUse') ? null : turno.feito, mudouCodigo, sinal, ui });
   }
 
   /**
@@ -1124,7 +1144,16 @@ export class Sessao {
         }
         const volta = await this.hooks?.fim(opcoes, { passos, resposta: this.#ultimaResposta, vencido: Boolean(vencido) });
         if (volta) { this.guarda(volta); continue; }
-        turno.prova = await this.#prova(turno, vigia);
+        const conferiu = await this.#confereOQuePassava(turno, opcoes);
+        // Uma vez por pedido, e só o que foi medido. Se você falou com ele ou negou algo no meio, quem decide é você.
+        const quebrou = turno.contouQuebra || vencido || conta.passou || vigia.negou || vigia.falou ? null : fatos(conferiu);
+        if (quebrou) {
+          turno.contouQuebra = true;
+          opcoes.ui.aviso(tr`este pedido quebrou o que passava; contei ao agente: ${conferiu.filter((r) => r.estado === 'quebrou').map((r) => r.comando).join(' · ')}`);
+          this.guarda(aviso(quebrou));
+          continue;
+        }
+        turno.prova = await this.#prova(turno, vigia, conferiu);
         if (soFaltaEste(turno.plano)) {
           // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';
