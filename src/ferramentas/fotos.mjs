@@ -2,6 +2,7 @@
 // Usa o Git só como depósito, num repositório nosso e temporário: o do usuário não é tocado.
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -180,7 +181,8 @@ export class Fotos {
 
   /** Escreve uma foto numa pasta vazia, sem tocar no projeto nem no índice das fotos. */
   async copia(foto, pasta) {
-    const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, `index-${path.basename(pasta)}`) } };
+    // Um índice por cópia: o bench tira várias ao mesmo tempo, todas com o nome do projeto, e uma apagaria o da outra no meio.
+    const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, `index-${randomUUID().slice(0, 8)}`) } };
     await roda(['read-tree', foto], git);
     await roda(['checkout-index', '-a', '-f', `--prefix=${pasta.replaceAll('\\', '/')}/`], git);
     fs.rmSync(git.env.GIT_INDEX_FILE, { force: true });

@@ -11,7 +11,7 @@ import { limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { PASTA, gravaJson } from '../provedores/auth.mjs';
 import { VEZES, dono, vivo } from './agenda.mjs';
-import { mostraDuracao, mostraRegra, proximaHora } from './horario.mjs';
+import { mostraDuracao, mostraHora, mostraRegra, proximaHora } from './horario.mjs';
 
 const TAREFAS = path.join(PASTA, 'tarefas');
 const CLI = path.join(path.dirname(path.dirname(import.meta.dirname)), 'cli.mjs');
@@ -35,6 +35,7 @@ export function lista() {
 export function nova({ tipo, ms, hora, quando }, { texto, objetivo }, { auto, orcamento, cwd = process.cwd(), plataforma = process.platform }) {
   const repete = tipo === 'cada' || tipo === 'dia';
   if (tipo === 'cada' && ms < MINIMO_FORA) throw new Error(tr`Com o programa fechado, o intervalo mínimo é de ${mostraDuracao(MINIMO_FORA)}.`);
+  if (tipo === 'em') quando = Math.ceil(quando / 60_000) * 60_000; // os agendadores só contam minutos inteiros
   const id = randomUUID().slice(0, 8);
   const t = { id, texto, ...(objetivo && { objetivo }), pasta: cwd, auto, orcamento: orcamento ?? null, tipo, ...(ms && { ms }), ...(hora && { hora }), quando, feitas: 0, limite: repete ? VEZES : 1,
     // O cron e o launchd dão um PATH mínimo, em que o agente não acharia git nem npm.
@@ -186,6 +187,8 @@ export function descreve(t, mostraLimite, reg = registro(t)) {
 }
 
 export async function registra(t, { roda = comando, ...alvo } = {}) {
+  // Entre digitar a hora e dizer sim ela pode ter passado: o cron e o launchd só a veriam de novo daqui a um ano, e o Windows nunca.
+  if (t.limite === 1 && new Date(t.quando).setSeconds(0, 0) <= Date.now()) throw new Error(tr`Esta hora já passou: ${mostraHora(t.quando)}`);
   grava(t);
   try { await registro(t, alvo).poe(roda); } catch (e) { fs.rmSync(arquivoDe(t.id), { force: true }); throw e; }
 }

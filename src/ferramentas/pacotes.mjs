@@ -216,6 +216,40 @@ function doWorkspace(pastas) {
   return nomes;
 }
 
+const semTraco = (n) => n.toLowerCase().replaceAll('_', '-'); // no Cargo os dois são o mesmo nome
+/** O mesmo para um arquivo TOML: as linhas com a seção em que estão, [seção, chave, valor], e as pastas de `members` de uma seção. */
+function linhasDoToml(texto) {
+  let secao = '';
+  return pares(texto).flatMap(([k, v]) => { if (k.startsWith('[') && k.endsWith(']') && !v) { secao = k.replace(/^\[+|\]+$/g, ''); return [[secao, '', '']]; } return [[secao, k.replace(/["']/g, ''), v]]; });
+}
+const membros = (texto, secao) => {
+  const i = texto.indexOf(`[${secao}]`);
+  const lista = i < 0 ? null : /\n\s*members\s*=\s*\[([^\]]*)\]/.exec(texto.slice(i).split(/\n\s*\[(?=[\w"[])/)[0]);
+  return lista ? [...lista[1].matchAll(/["']([^"'\n]+)["']/g)].map((m) => m[1]) : [];
+};
+/** O `cargo add` e o `uv add` acham sozinhos um pacote do mesmo workspace, ou que o projeto já diz de onde vem: esse nome não é do registro público. */
+function doTomlDaqui(pastas, { arquivo, workspace, nome, conhece, canonico }) {
+  const nomes = new Set();
+  const poe = (n) => { if (n) nomes.add(canonico(n)); };
+  const doPacote = (t) => poe(linhasDoToml(t).find(([s, k]) => s === nome && k === 'name')?.[2].replace(/["']/g, '').replace(/#.*$/, '').trim());
+  for (const p of pastas) {
+    const t = le(path.join(p, arquivo));
+    if (!t) continue;
+    doPacote(t);
+    for (const [s, k] of linhasDoToml(t)) poe(conhece(s, k));
+    const deles = membros(t, workspace);
+    if (deles.length) try { for (const f of fs.globSync(deles.map((g) => `${g}/${arquivo}`), { cwd: p })) doPacote(le(path.join(p, f))); } catch { /* padrão estranho */ }
+  }
+  return nomes;
+}
+const DAQUI = {
+  npm: { nomes: doWorkspace, canonico: (n) => n },
+  crates: { canonico: semTraco, nomes: (pastas) => doTomlDaqui(pastas, { arquivo: 'Cargo.toml', workspace: 'workspace', nome: 'package', canonico: semTraco,
+    conhece: (s, k) => (s.endsWith('dependencies') ? k.split('.')[0].trim() : s.includes('dependencies.') ? s.slice(s.lastIndexOf('dependencies.') + 13) : '') }) },
+  pypi: { canonico: (n) => doPip(n)?.nome ?? n, nomes: (pastas) => doTomlDaqui(pastas, { arquivo: 'pyproject.toml', workspace: 'tool.uv.workspace', nome: 'project', canonico: (n) => doPip(n)?.nome ?? n,
+    conhece: (s, k) => (s === 'tool.uv.sources' ? k : '') }) },
+};
+
 const AMBIENTE = {
   npm: ['npm_config_registry', 'yarn_npm_registry_server', 'yarn_registry', 'bun_config_registry'],
   pypi: ['pip_index_url', 'pip_extra_index_url', 'uv_index_url', 'uv_default_index', 'uv_index', 'uv_extra_index_url', 'pipenv_pypi_mirror'],
@@ -312,8 +346,9 @@ export function pacotesDe(comando, sh, pasta = process.cwd(), env = process.env)
     if (r.registro?.some((u) => !u.certa || !publico(eco, u.t)) || (r.pasta && !r.pasta.certa)) continue;
     const onde = path.resolve(pasta, r.pasta?.t ?? '.');
     const pode = podePerguntar(eco, onde, { ...env, ...Object.fromEntries(Object.entries(p.env).map(([k, v]) => [k, v.t])) });
-    const nossos = eco === 'npm' ? doWorkspace(acima(onde)) : new Set();
-    for (const x of r.itens) if (!nossos.has(x.nome) && !jaTem(x, onde, r.local && !x.versao) && pode(x)) achados.set(`${x.eco}:${x.nome}@${x.versao}`, x);
+    const { nomes, canonico } = DAQUI[eco] ?? { nomes: () => new Set(), canonico: (n) => n };
+    const nossos = nomes(acima(onde));
+    for (const x of r.itens) if (!nossos.has(canonico(x.nome)) && !jaTem(x, onde, r.local && !x.versao) && pode(x)) achados.set(`${x.eco}:${x.nome}@${x.versao}`, x);
   }
   return [...achados.values()].slice(0, 40);
 }

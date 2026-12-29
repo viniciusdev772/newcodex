@@ -1776,7 +1776,7 @@ export class Tui {
         this.poe('info', escreveOrigem(r, sessao.id));
         const outra = r.edicao && r.edicao.id !== sessao.id && r.edicao.id;
         if (!outra || this.controle || this.menu) return;
-        return escolhe(tr`Continuar aquela conversa?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Abrir`, detalhe: tr`esta fica guardada em /resume`, valor: true }], 0, (sim) => { if (sim) this.retoma(outra); });
+        return escolhe(tr`Continuar aquela conversa?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Abrir`, detalhe: tr`esta fica guardada em /resume`, valor: true }], 0, (sim) => (sim ? this.contasNaTela.retoma(Sessao.lista().find((s) => s.id === outra) ?? { id: outra }) : undefined)); // pode ser de outra conta
       }
       case '/help': return this.poe('texto', `${COMANDOS().map(([c, d]) => `- \`${c}\` ${d}`).join('\n')}\n\n${TECLAS()}`);
       case '/exit': return this.sai();

@@ -60,9 +60,9 @@ const NADA = new Set(['/dev/null', '$null', 'nul']);
 const nao = (motivo) => { throw Object.assign(new Error(motivo), { recusa: true }); };
 const absoluto = (t, ps) => t.startsWith('/') || (ps && (t.startsWith('\\') || t.includes(':')));
 
-/** Só para onde o texto aponta, a partir da pasta em que o comando está; lança se sair do projeto ou passar por uma ligação. */
+/** Só para onde o texto aponta, a partir de cada pasta em que o comando pode estar; lança se sair do projeto ou passar por uma ligação. */
 function confereCaminho(w, ctx) {
-  const { ps, raiz } = ctx;
+  const { ps } = ctx;
   if (!w.certa) nao(tr`usa uma variável ou um subcomando`);
   if (w.chaves) nao(tr`usa chaves, que viram outros caminhos`);
   if (w.til || absoluto(w.t, ps)) nao(tr`cita um caminho absoluto ou a pasta pessoal: ${w.t}`);
@@ -70,11 +70,25 @@ function confereCaminho(w, ctx) {
   const partes = w.t.split(barras);
   const glob = w.globs.length ? w.t.slice(0, w.globs[0]).split(barras).length - 1 : partes.length;
   if (partes.slice(glob).some((p) => p === '..' || (p[0] === '.' && '*?['.includes(p[1])))) nao(tr`o * poderia sair da pasta: ${w.t}`);
-  const alvo = path.resolve(ctx.pasta, partes.slice(0, glob).join('/') || '.');
-  const rel = path.relative(raiz, alvo);
-  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) nao(tr`mexe fora do projeto: ${w.t}`);
+  return ctx.pastas.map((pasta) => {
+    try { return apartirDe(pasta, partes.slice(0, glob), partes.slice(glob), w, ctx); } catch (e) {
+      if (e.recusa && ctx.pastas.length > 1) nao(tr`muda de pasta de um jeito que não sei seguir`);
+      throw e;
+    }
+  });
+}
+
+function apartirDe(pasta, certas, resto, w, ctx) {
+  const { raiz } = ctx;
+  let alvo = pasta;
+  let rel = path.relative(raiz, alvo);
+  // Degrau a degrau: "../projeto/x" volta para dentro no texto, e na cópia, que tem outro nome, cairia fora dela.
+  for (const p of certas) {
+    alvo = path.resolve(alvo, p || '.');
+    rel = path.relative(raiz, alvo);
+    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) nao(tr`mexe fora do projeto: ${w.t}`);
+  }
   const degraus = rel.split(path.sep).filter(Boolean);
-  const resto = partes.slice(glob);
   const inteiro = [...degraus, ...resto].filter(Boolean);
   if (inteiro.some((p, i) => p.toLowerCase() === '.git' && i < inteiro.length - 1)) nao(tr`mexe dentro da pasta .git`);
   for (let i = 1; i <= degraus.length; i++) {
@@ -150,13 +164,25 @@ function conferePowershell(args, d, ctx) {
   }
 }
 
+const ehPasta = (p) => Boolean(fs.statSync(p, { throwIfNoEntry: false })?.isDirectory());
+
+/**
+ * Um `cd` que falha, ou que nem roda, deixa o resto do comando na pasta de antes, e aí um "../.." sairia da cópia. Só vale como certo o que
+ * entra numa pasta que existe, sem nada antes que a tire do lugar. Num `cd x && …`, vale até o fim dos `&&`; no resto, valem as duas pastas.
+ */
+function mudaDePasta(c, novas, ctx) {
+  const solto = ['|', '||'].includes(ctx.vinha) || c.fim === '|'; // num cano ele roda em outro shell; depois de ||, talvez nem rode
+  if (!solto && ctx.vinha !== '&&' && !ctx.apaga && !c.redir.length && novas.every(ehPasta)) ctx.pastas = novas;
+  else if (!solto && c.fim === '&&') { ctx.volta.push(...ctx.pastas); ctx.pastas = novas; } else ctx.pastas = [...new Set([...ctx.pastas, ...novas])];
+}
+
 function confereComando(c, ctx) {
   const { ps } = ctx;
   if (Object.keys(c.env).length) nao(tr`muda uma variável de ambiente`);
   for (const { op, alvo } of c.redir) {
     if (NADA.has(alvo.t.toLowerCase())) continue;
     confereCaminho(alvo, ctx);
-    if (op.startsWith('>') && !op.startsWith('>>') && fs.existsSync(path.resolve(ctx.pasta, alvo.t))) ctx.trocaPorSinal = true;
+    if (op.startsWith('>') && !op.startsWith('>>') && ctx.pastas.some((p) => fs.existsSync(path.resolve(p, alvo.t)))) ctx.trocaPorSinal = true;
   }
   const [prog, ...args] = c.palavras;
   if (!prog) return;
@@ -165,7 +191,7 @@ function confereComando(c, ctx) {
   if (nome !== prog.t.toLowerCase() && !(nome === 'git' && prog.t.toLowerCase() === 'git.exe')) nao(tr`chama outro programa: ${prog.t}`); // ./rm não é o rm
   if (PASTAS.has(nome)) {
     if (args.length !== 1 || args[0].globs.length || args[0].t.startsWith('-')) nao(tr`muda de pasta de um jeito que não sei seguir`);
-    ctx.pasta = confereCaminho(args[0], ctx);
+    mudaDePasta(c, confereCaminho(args[0], ctx), ctx);
     return;
   }
   if (nome === 'git') {
@@ -197,13 +223,15 @@ export function ensaiavel(comando, { sh = SHELL, pasta = process.cwd() } = {}) {
   const ps = sh !== 'bash';
   const { comandos, simples } = separa(comando, sh);
   const mexe = comandos.some(mexeEmArquivo);
-  const ctx = { ps, raiz: path.resolve(pasta), pasta: path.resolve(pasta), apaga: false, git: false, fundo: false };
+  const ctx = { ps, raiz: path.resolve(pasta), pastas: [path.resolve(pasta)], volta: [], vinha: '', apaga: false, git: false, fundo: false };
   try {
     if (contemPastaPessoal(ctx.raiz)) nao(tr`o projeto é a sua pasta pessoal`);
     if (!simples) nao(tr`tem um bloco, um laço ou um subcomando`);
     for (const c of comandos) {
       if (c.fim === '&') nao(tr`deixa algo rodando em segundo plano`);
       confereComando(c, ctx);
+      if (c.fim !== '&&' && ctx.volta.length) { ctx.pastas = [...new Set([...ctx.pastas, ...ctx.volta])]; ctx.volta = []; }
+      ctx.vinha = c.fim;
     }
   } catch (e) {
     if (!e.recusa) return null; // caminho que o sistema não aceita, por exemplo: o comando vai falhar sozinho
@@ -231,8 +259,9 @@ function gitDaCopia(raiz, copia) {
     fs.copyFileSync(path.join(comum, f), path.join(g, f));
   }
   if (fs.existsSync(path.join(comum, 'refs'))) fs.cpSync(path.join(comum, 'refs'), path.join(g, 'refs'), { recursive: true });
-  const conf = ['[core]', '\trepositoryformatversion = 0', '\tbare = false', `\thooksPath = ${path.join(g, 'sem-hooks').replaceAll('\\', '/')}`];
-  for (const k of ['autocrlf', 'eol', 'safecrlf', 'fileMode', 'ignoreCase', 'symlinks', 'longpaths', 'precomposeUnicode']) {
+  const conf = ['[core]', '\trepositoryformatversion = 0', '\tbare = false', `\thooksPath = ${path.join(g, 'sem-hooks').replaceAll('\\', '/')}`,
+    '\tsymlinks = false']; // o Git não cria ligação nenhuma: uma que está no commit poderia levar o resto do comando para fora da cópia
+  for (const k of ['autocrlf', 'eol', 'safecrlf', 'fileMode', 'ignoreCase', 'longpaths', 'precomposeUnicode']) {
     let v;
     try { v = pega('config', '--get', `core.${k}`); } catch { continue; }
     if (v) conf.push(`\t${k} = ${v}`);
@@ -342,8 +371,8 @@ export async function ensaia(comando, { git, fundo }, { sinal, ui, pasta = proce
     sinal?.throwIfAborted();
     const antes = retrato(copia, git);
     const dentroDela = path.join(copia, path.relative(fs.realpathSync.native(raiz), fs.realpathSync.native(pasta)));
-    // Nada do ambiente pode apontar o Git de volta para o repositório de verdade.
-    const ambiente = { ...Object.fromEntries(Object.keys(process.env).filter((k) => k.toUpperCase().startsWith('GIT_')).map((k) => [k, undefined])), GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: path.dirname(copia) };
+    // Nada do ambiente pode apontar o Git de volta para o repositório de verdade, nem levar um `cd src` a outra pasta de mesmo nome (CDPATH).
+    const ambiente = { ...Object.fromEntries(Object.keys(process.env).filter((k) => k.toUpperCase().startsWith('GIT_')).map((k) => [k, undefined])), CDPATH: undefined, GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: path.dirname(copia) };
     const bruto = await shell({ command: comando, timeout_s: 30 }, { sinal, pasta: dentroDela, ambiente, inteiro: true });
     sinal?.throwIfAborted();
     const fim = bruto.lastIndexOf('\n[');

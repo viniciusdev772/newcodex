@@ -106,6 +106,16 @@ test('cópia: tem as dependências e o .env, um Git próprio sem remoto nem hist
   assert.deepEqual([copias(), fs.existsSync('pacotes/meu/index.js'), fs.existsSync('node_modules/dep/index.js')], [[], true, true]);
 });
 
+test('cópias tiradas ao mesmo tempo, como no bench --parallel: todas inteiras', async () => {
+  for (let i = 0; i < 200; i++) fs.writeFileSync(`f${i}.txt`, `${i}`);
+  const p = await projeto();
+  const quantos = fs.readdirSync('.').filter((f) => f !== '.git').length;
+  for (let vez = 0; vez < 4; vez++) {
+    const cs = await Promise.all(Array.from({ length: 4 }, () => abreCopia(p)));
+    try { assert.deepEqual(cs.map((c) => fs.readdirSync(c.pasta).filter((f) => f !== '.git').length), Array(4).fill(quantos)); } finally { cs.forEach((c) => c.fecha()); }
+  }
+});
+
 test('a sobra de um NewCodex que morreu é apagada; a de um vivo, não', async () => {
   const c = await abreCopia(await projeto());
   varreCopias();

@@ -312,6 +312,11 @@ test('um hook que vigia o Bash vê o comando depurado; e a tela resume onde paro
   const { outras } = vistasDe({ name: 'debug' }, { command: 'npm test', exceptions: 'all' });
   assert.ok(outras[0].nomes.includes('Bash'));
   assert.deepEqual([outras[0].input.command, outras[0].volta({ command: 'npm t' }).command, outras[0].volta({ command: 'npm t' }).exceptions], ['npm test', 'npm t', 'all']);
+  // as expressões são código também, na mesma chamada ou depois
+  const comExp = { command: 'npm test', evaluate: ['a()'], breakpoints: [{ file: 'a.js', line: 1, condition: 'b()', log: ['c()'] }] };
+  assert.deepEqual(vistasDe({ name: 'debug' }, comExp).outras.map((v) => [v.nomes[0], v.input.command]), [['Bash', 'npm test'], ['Bash', 'a()\nb()\nc()']]);
+  assert.equal(vistasDe({ name: 'debug_control' }, { evaluate: ['a()'] }).outras[0].input.command, 'a()');
+  assert.deepEqual(vistasDe({ name: 'debug_control' }, { action: 'next' }).outras, []);
   const b = { tipo: 'acao', nome: 'debug', estado: 'ok', texto: 'Depurar npm test', corpo: [], saida: 'Stopped at src/a.js:12 (breakpoint, pass 3)\n> 12 | x', ms: 100 };
   const linhas = monta(b, 80, false, 0).map((l) => l.map(([t]) => t).join(''));
   assert.deepEqual(linhas, ['✓ Depurou npm test  parou em src/a.js:12  ▸']);
