@@ -279,12 +279,12 @@ async function monta(raiz, copia, { git, fundo }) {
   for (let i = 0; i < copias.length; i += 64) await Promise.all(copias.slice(i, i + 64).map(([a, b]) => fs.promises.copyFile(a, b, fs.constants.COPYFILE_FICLONE)));
   if (git) gitDaCopia(raiz, copia);
   // Uma ligação que passa por outra só mostra para onde vai com tudo no lugar.
-  const real = fs.realpathSync(copia);
+  const real = fs.realpathSync.native(copia);
   for (const [rel, x] of retrato(copia)) {
     if (!x.ligacao) continue;
     const p = path.join(copia, rel);
     let destino;
-    try { destino = fs.realpathSync(p); } catch { destino = null; }
+    try { destino = fs.realpathSync.native(p); } catch { destino = null; }
     const la = destino && path.relative(real, destino);
     if (destino && (la === '..' || la.startsWith(`..${path.sep}`) || path.isAbsolute(la))) { fs.unlinkSync(p); escreveVazio(p); }
   }
@@ -341,7 +341,7 @@ export async function ensaia(comando, { git, fundo }, { sinal, ui, pasta = proce
     await monta(raiz, copia, { git, fundo });
     sinal?.throwIfAborted();
     const antes = retrato(copia, git);
-    const dentroDela = path.join(copia, path.relative(fs.realpathSync(raiz), fs.realpathSync(pasta)));
+    const dentroDela = path.join(copia, path.relative(fs.realpathSync.native(raiz), fs.realpathSync.native(pasta)));
     // Nada do ambiente pode apontar o Git de volta para o repositório de verdade.
     const ambiente = { ...Object.fromEntries(Object.keys(process.env).filter((k) => k.toUpperCase().startsWith('GIT_')).map((k) => [k, undefined])), GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: path.dirname(copia) };
     const bruto = await shell({ command: comando, timeout_s: 30 }, { sinal, pasta: dentroDela, ambiente, inteiro: true });

@@ -281,6 +281,10 @@ async function principal() {
     if (codigo !== undefined) process.exit(codigo);
   }
   if (op.dir) process.chdir(op.dir);
+  if (process.platform === 'win32' && process.cwd().includes('~')) {
+    // A mesma pasta tem dois nomes no Windows (RUNNER~1 e runneradmin). O Git responde com o longo: com o curto aqui, os caminhos não se encontram.
+    try { const longo = fs.realpathSync.native(process.cwd()); if (!longo.startsWith('\\\\')) process.chdir(longo); } catch { /* fica o nome que veio */ }
+  }
   limpaVelhos();
   if (cmd === 'login') return console.log(tr`Conectado como ${await login({ nova: op.new })}. Uso do plano: https://chatgpt.com/settings/usage`);
   if (cmd === 'logout') {

@@ -70,7 +70,7 @@ export function configHooks({ pasta = process.cwd(), casa = os.homedir() } = {})
   for (const { arquivo, dono, origem, dir } of fontes(pasta, casa)) {
     let real, lido;
     try {
-      real = fs.realpathSync(arquivo);
+      real = fs.realpathSync.native(arquivo);
       if (vistos.has(real)) continue; // com o projeto na pasta pessoal, os dois são o mesmo arquivo
       vistos.add(real);
       lido = JSON.parse(fs.readFileSync(real, 'utf8').replace(/^\uFEFF/, ''));
