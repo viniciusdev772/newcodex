@@ -15,7 +15,7 @@ newcodex bench                  compare models, see automate.md
 newcodex setup                  language and account again
 ```
 
-Options for one run: `--auto` (`-a`), `--bypass`, `--plan` (`-p`), `--goal` (`-g`, in `exec`), `--model` (`-m`), `--effort` (`-e`), `--fast` (`-f`), `--advisor`, `--budget`, `--dir` (`-C`), `--add-dir` (can repeat), `--account`, `--lang` (`-l`), `--version` (`-v`), `--help` (`-h`).
+Options for one run: `--auto` (`-a`), `--bypass`, `--plan` (`-p`), `--goal` (`-g`, in `exec`), `--model` (`-m`), `--effort` (`-e`), `--fast` (`-f`), `--game`, `--advisor`, `--budget`, `--dir` (`-C`), `--add-dir` (can repeat), `--account`, `--lang` (`-l`), `--version` (`-v`), `--help` (`-h`).
 
 Over SSH, `newcodex openrouter login --code` asks for a code instead of needing a browser there.
 
@@ -44,6 +44,7 @@ To confirm a new server, `newcodex mcp list` shows that it was saved; only `/mcp
 | Key | What | Command |
 | --- | --- | --- |
 | `modelo`, `esforco`, `escolher` | model, effort, automatic choice | `/model`, `/effort` |
+| `especial` | specialized mode: `"game"` is Game Dev | `/model`, `/game` |
 | `rapido` | fast mode | `/fast` |
 | `planejar` | plan with another model | `/dual` |
 | `conselheiro`, `destinos` | advisor; companies accepted to receive code | `/advisor` |

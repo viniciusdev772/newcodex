@@ -1992,5 +1992,6 @@
  ", e mais {0}": ", y {0} más",
  "/verify mostra": "/verify lo muestra",
  "Comparei a sua resposta com o registro do que foi feito, e isto não bate:\n{0}\n\nResolva cada ponto: faça o que falta ou corrija o que você disse. A comparação pode errar: se um ponto estiver certo, mostre a prova.": "Comparé tu respuesta con el registro de lo que se hizo, y esto no coincide:\n{0}\n\nResuelve cada punto: haz lo que falta o corrige lo que dijiste. La comparación puede equivocarse: si un punto es correcto, muestra la prueba.",
-  "desde o último pedido mudou o que a sua regra \"{0}\" protege: {1}. Pode ter sido você, ou um comando que ficou rodando": "desde el último pedido cambió lo que tu regla \"{0}\" protege: {1}. Puede que hayas sido tú, o un comando que quedó en ejecución"
+  "desde o último pedido mudou o que a sua regra \"{0}\" protege: {1}. Pode ter sido você, ou um comando que ficou rodando": "desde el último pedido cambió lo que tu regla \"{0}\" protege: {1}. Puede que hayas sido tú, o un comando que quedó en ejecución",
+  "      --game            modo Game Dev nesta execução: para criar jogos, afinado para o gpt-6.3-astra": "      --game            modo Game Dev en esta ejecución: para crear juegos, ajustado para gpt-6.3-astra"
 }
