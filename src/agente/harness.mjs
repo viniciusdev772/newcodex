@@ -114,7 +114,7 @@ export class Vigia {
     if (n === 3 || n === 4) avisos.push(`This exact call has returned the same result ${n} times. Repeating it will not help: change the approach or explain the blocker.`);
     if (n >= 8) this.travado = true;
     // Um comando que ainda roda não provou nada; vale quando o resultado dele for lido.
-    if (nome === 'shell' ? !emSegundoPlano(saida) : nome === 'background_command' && /: exit code -?\d+\]$/.test(saida)) this.semTeste.clear();
+    if (nome === 'shell' ? !emSegundoPlano(saida) : ['background_command', 'terminal'].includes(nome) && /: exit code -?\d+\]$/.test(saida)) this.semTeste.clear();
     this.#conferencia(nome, bruto, saida);
     if (f?.edita && !falhou) {
       if (this.ultima && caminhos.some((c) => !SO_TEXTO.test(c))) this.ultima.velha = true;

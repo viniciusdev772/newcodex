@@ -111,24 +111,29 @@ export function shell({ command, timeout_s = 120, background = false }, { sinal,
     let total = 0;
     const segundos = Math.min(Math.max(timeout_s, 1), 28_800);
     let motivo = '';
+    let ultima = Date.now(); // quando saiu algo pela última vez
     let solto; // o registro dele em segundo plano
     const filho = spawn(SHELL, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS, cwd: pasta, env: { ...process.env, ...ambiente, ...env } });
     const para = (m) => { motivo ||= m; mata(filho); };
     const aborta = () => para('interrupted by the user');
     const texto = () => cofre.esconde(stripVTControlCharacters(pedacos.join('')));
+    // Só o que foi medido. Um programa que espera alguém digitar fica assim, e aqui ninguém digita: quem decide o que é isso é o modelo.
+    const silencio = () => { const s = Math.round((Date.now() - ultima) / 1000); return s < 10 ? '' : `, ${total ? 'last output' : 'no output yet, started'} ${s}s ago`; };
     const solta = () => {
       sinal?.removeEventListener('abort', aborta); // daqui em diante quem o para é a conversa
-      const { p, nota } = processos.poe({ command, texto, para, turno }, background ? 'running' : `still running after ${segundos}s, so it goes on`);
+      const { p, nota } = processos.poe({ command, texto, para, turno, silencio }, background ? 'running' : `still running after ${segundos}s${silencio()}, so it goes on`);
       solto = p;
       ui?.segundoPlano?.(chamada);
-      ok(`${resume(texto(), visivel(inteiro))}\n${nota}`);
+      const calado = !background && silencio() ? '\n[Commands here have no keyboard: one that asks a question cannot be answered. If this one does, stop it and run it with the tool terminal, or pass the answer as an option.]' : '';
+      ok(`${resume(texto(), visivel(inteiro))}${calado}\n${nota}`);
     };
     // Em segundo plano, um instante antes de soltar: porta ocupada e comando errado aparecem já na resposta.
-    const prazo = setTimeout(segue ? solta : () => para(`timed out after ${segundos}s, process killed`), background ? instante : segundos * 1000);
+    const prazo = setTimeout(segue ? solta : () => para(`timed out after ${segundos}s${silencio()}, process killed`), background ? instante : segundos * 1000);
     sinal?.addEventListener('abort', aborta, { once: true });
     for (const s of [filho.stdout, filho.stderr]) {
       s.setEncoding('utf8').on('data', (d) => {
         pedacos.push(d);
+        ultima = Date.now();
         ui?.saida?.(chamada, cofre.esconde(d)); // para acompanhar enquanto roda
         total += d.length;
         while (total > GUARDADO && pedacos.length > 1) total -= pedacos.shift().length; // guarda o fim
