@@ -40,8 +40,8 @@ const AJUDA = () => [
   tr`      --bypass          sem permissões: não pergunta nada, nem ação destrutiva ou fora do projeto`,
   tr`  -p, --plan            só lê e propõe; nada muda antes de você aprovar`,
   tr`  -g, --goal            no exec: trabalha até uma conferência confirmar; "3h <pedido>" dá um prazo`,
-  tr`  -m, --model <nome>    modelo desta execução`,
-  tr`  -e, --effort <nível>  esforço de raciocínio desta execução`,
+  tr`  -m, --model <nome>    modelo desta execução; auto escolhe pelo primeiro pedido`,
+  tr`  -e, --effort <nível>  esforço de raciocínio desta execução; auto escolhe a cada pedido`,
   tr`  -f, --fast            respostas ~2x mais velozes, com mais gasto de cota`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
   tr`  -l, --lang <idioma>   idioma da tela nesta execução: en, pt ou es`,
@@ -110,6 +110,7 @@ const ui = {
     if (fim) linha(`  ${fim.frase}`, 'dim');
   },
   uso() {},
+  escolheu({ modelo, esforco }) { linha(tr`· automático: ${`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim()}`, 'dim'); },
   decidiu(_, d) { linha(`  ${d.frase}${d.aprova ? tr` · aprovado` : d.barra ? tr` · barrado` : ''}`, 'dim'); },
   aprova: async (_, perigo) => (perigo ? 'non-interactive session: destructive or out-of-project actions are blocked. Use a safer way or report it.'
     : 'non-interactive session; this needs the --auto flag.'),
@@ -147,11 +148,18 @@ async function escolheModelo(avisa) {
   const config = leJson(CONFIG);
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };
   const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], openrouter.modelosDeLa().catch(falhou)])).flat();
-  const slug = op.model ?? config.modelo;
+  const fixo = (v) => (v === 'auto' ? undefined : v);
+  const escolher = { modelo: op.model ? op.model === 'auto' : Boolean(config.escolher?.modelo), esforco: op.effort ? op.effort === 'auto' : Boolean(config.escolher?.esforco) };
+  const [quer, nivel] = [fixo(op.model), fixo(op.effort)];
+  const slug = quer ?? config.modelo;
   if (openrouter.deLa(op.model) && !openrouter.chave()) throw new Error(tr`${op.model} é do OpenRouter. Conecte com "newcodex openrouter login".`);
-  const modelo = lista.find((m) => m.slug === slug) ?? (op.model || !lista.length ? slug && { slug, esforcos: [] } : lista[0]);
+  const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length ? slug && { slug, esforcos: [] } : lista[0]);
   if (!modelo) throw new Error(tr`Nenhum modelo disponível para esta conta.`);
-  const esforco = op.effort ?? config.esforco;
+  if (escolher.modelo && openrouter.deLa(modelo.slug)) {
+    escolher.modelo = false;
+    avisa(tr`O modelo automático é só para os do plano ChatGPT; seguindo com ${modelo.slug}.`);
+  }
+  const esforco = nivel ?? config.esforco;
   const mp = lista.find((m) => m.slug === config.planejar?.modelo);
   const aprendido = config.aprender === false ? null : aprendidas();
   const paradas = aprendido?.poda() ?? [];
@@ -159,7 +167,7 @@ async function escolheModelo(avisa) {
   const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [] });
   avisos.forEach(avisa);
   return {
-    lista, modelo, esforco: op.effort || modelo.esforcos.includes(esforco) ? esforco : undefined,
+    lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria() },
@@ -182,7 +190,7 @@ async function exec(pedido) {
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   try {
-    await sessao.turno(pedido, { ...escolha, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
+    await sessao.turno(pedido, { ...escolha, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
   } finally {
     sessao.fecha(); // conexão ou servidor MCP aberto não deixaria o programa terminar
     mcp.fecha();

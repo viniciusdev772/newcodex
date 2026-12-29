@@ -4,10 +4,10 @@ import { porIdioma, tr } from '../idioma.mjs';
 export const COMANDOS = porIdioma(() => [
   ['/diff', tr`vê o que mudou nos arquivos (Ctrl+E)`],
   ['/undo', tr`volta arquivos e conversa para antes do último pedido`],
-  ['/model', tr`troca o modelo; digite para filtrar`],
+  ['/model', tr`troca o modelo; digite para filtrar, ou auto para escolher a cada conversa`],
   ['/openrouter', tr`conecta o OpenRouter: modelos de outras empresas, pagos por uso`],
   ['/decisions', tr`um modelo de decisão (Jev) aprova comando rotineiro no seu lugar; precisa do OpenRouter`],
-  ['/effort', tr`troca o esforço de raciocínio`],
+  ['/effort', tr`troca o esforço de raciocínio; auto escolhe a cada pedido`],
   ['/fast', tr`liga e desliga o modo rápido (~2x mais veloz, gasta mais cota)`],
   ['/plan', tr`liga e desliga o modo plano: só lê, e propõe antes de mexer (Shift+Tab)`],
   ['/todo', tr`lista de tarefas: /todo corrigir o login acrescenta; sozinho, mostra, risca e manda fazer`],

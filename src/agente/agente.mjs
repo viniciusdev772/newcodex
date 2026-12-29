@@ -22,6 +22,7 @@ import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
 import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
+import { DESISTE, PRAZO, comecou, instrucao, leResposta, leve, material, opcoesDe } from './escolha.mjs';
 import { Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
@@ -106,6 +107,7 @@ export class Sessao {
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
     this.processos = new Processos(); // comandos em segundo plano
+    this.falhasDaEscolha = 0; // de /effort auto e /model auto, seguidas
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
   }
 
@@ -139,6 +141,7 @@ export class Sessao {
     if (!fs.readFileSync(s.arquivo, 'utf8').endsWith('\n')) fs.appendFileSync(s.arquivo, '\n'); // linha cortada não engole a próxima
     for (const i of itens) s.registro.anota(i);
     s.enxuga();
+    s.modeloAuto = cabeca?.modelo;
     // Se o programa morreu no meio de uma ferramenta, a API recusaria a chamada sem resposta.
     const prontas = new Set(s.historico.filter((i) => i.type?.endsWith('_call_output')).map((i) => i.call_id));
     s.guarda(...s.historico.filter((i) => ehChamada(i) && !prontas.has(i.call_id)).map((i) => saidaDe(i, INTERROMPIDO)));
@@ -159,6 +162,7 @@ export class Sessao {
     if (this.tela) this.usaTela(); // um subagente não tem: fechá-lo tiraria a permissão da janela do líder, que é a mesma lista
     this.fio.fecha();
     this.fioLeve?.fecha();
+    this.fioEscolha?.fecha();
     this.programa?.abort();
     this.processos.para();
     this.#dispensa();
@@ -178,7 +182,7 @@ export class Sessao {
   #regrava() {
     fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
     const tmp = `${this.arquivo}.tmp`;
-    fs.writeFileSync(tmp, [{ cwd: process.cwd(), registro: this.registroBase }, ...this.historico].map((i) => `${JSON.stringify(i)}\n`).join(''), { mode: 0o600 });
+    fs.writeFileSync(tmp, [{ cwd: process.cwd(), registro: this.registroBase, modelo: this.modeloAuto }, ...this.historico].map((i) => `${JSON.stringify(i)}\n`).join(''), { mode: 0o600 });
     fs.renameSync(tmp, this.arquivo);
   }
 
@@ -746,6 +750,43 @@ export class Sessao {
     throw Object.assign(new Error(tr`a conexão terminou antes da resposta`), { temporario: true });
   }
 
+  /**
+   * /effort auto e /model auto: decide antes de o pedido entrar na conversa. O modelo, só enquanto nada foi respondido: depois,
+   * trocar perderia o cache e o raciocínio. O modo plano do /dual já tem os dois escolhidos por você. Nunca lança: na dúvida, o padrão.
+   */
+  async #escolhe(pedido, opcoes) {
+    const { escolher, ui, sinal, planejando, planejar, objetivo, time, normal } = opcoes;
+    if (!(escolher?.modelo || escolher?.esforco) || this.agente || (planejando && planejar)) return;
+    const primeiro = !this.registro.vezes && !comecou(this.historico);
+    const possiveis = opcoesDe({ escolher, ...normal, primeiro });
+    let r;
+    // Modelo grátis tem limite de chamadas por dia: fica no padrão.
+    if (possiveis.length > 1 && !normal.modelo.slug.endsWith(':free') && this.falhasDaEscolha < DESISTE) {
+      const quem = leve(normal.modelo, escolher.lista);
+      const entrada = material(pedido, { registro: this.registro, planejando, objetivo, time, ...(!primeiro && escolher.esforco && { atual: this.esforcoUsado, contexto: this.contexto }) });
+      const prazo = new AbortController();
+      const relogio = setTimeout(() => prazo.abort(), escolher.prazo ?? PRAZO);
+      const para = AbortSignal.any([sinal, prazo.signal]);
+      try {
+        // A corrida garante o prazo: abrir a conexão e renovar o login não param com o sinal.
+        r = leResposta(await Promise.race([
+          this.#aParte(quem.modelo, instrucao(possiveis, { escolher }), entrada, para, quem.esforco, this.fioEscolha ??= new Fio()),
+          new Promise((_, nao) => { if (para.aborted) nao(para.reason); para.addEventListener('abort', () => nao(para.reason), { once: true }); }),
+        ]), possiveis);
+      } catch { /* sem rede, sem cota, demorou ou Esc */ } finally { clearTimeout(relogio); }
+      if (sinal.aborted) return;
+      this.falhasDaEscolha = r ? 0 : this.falhasDaEscolha + 1;
+      if (this.falhasDaEscolha === DESISTE) ui.aviso(tr`a escolha automática falhou ${DESISTE} vezes seguidas: esta conversa segue no padrão`);
+    }
+    opcoes.normal = { modelo: r?.modelo ?? normal.modelo, esforco: r ? r.esforco : escolher.esforco ? undefined : normal.esforco };
+    if (!(opcoes.planejando && opcoes.planejar)) Object.assign(opcoes, opcoes.normal); // você pode ter ligado o plano no meio
+    if (escolher.modelo && primeiro) {
+      this.modeloAuto = opcoes.normal.modelo.slug; // no arquivo: a conversa retomada continua com ele
+      if (fs.existsSync(this.arquivo)) this.#regrava();
+    }
+    ui.escolheu?.(opcoes.normal);
+  }
+
   /** O que você provavelmente vai pedir agora. Nunca lança: sem sugestão, a caixa só fica vazia. */
   async sugere(modelo, { sinal, planejando } = {}) {
     const ultima = this.#ultimaResposta;
@@ -826,6 +867,7 @@ export class Sessao {
   /**
    * Um pedido do usuário até a resposta final. `pedido` é texto, ou partes quando leva imagem.
    * `opcoes.planejando` começa no modo plano, com o modelo e o esforço de `opcoes.planejar`; `opcoes.time` já pede um time.
+   * `opcoes.escolher` { modelo, esforco, lista } deixa um modelo leve decidir um, outro ou os dois.
    * `opcoes.objetivo` { texto, ms? } só encerra quando a conferência confirma, ou quando o prazo acaba.
    */
   async turno(pedido, opcoes) {
@@ -834,6 +876,8 @@ export class Sessao {
     const { modelo, esforco, planejando, planejar } = opcoes;
     const { objetivo } = opcoes;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
+    await this.#escolhe(pedido, opcoes);
+    this.esforcoUsado = opcoes.esforco ?? opcoes.modelo.padrao;
     const recado = (content) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
       this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto));
@@ -852,6 +896,7 @@ export class Sessao {
     semSono?.unref();
     let [passos, checagens, passosNaUltima, vencido, travou] = [0, 0, -1, 0, false];
     try {
+      opcoes.sinal.throwIfAborted(); // Esc durante a escolha automática
       for (let encheu = false; ;) {
         this.#situa(opcoes);
         if (opcoes.compactaAntes) { // escolhido no fim do plano: a investigação sai, o plano aprovado fica
