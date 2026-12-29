@@ -9,6 +9,7 @@ import { setTimeout as espera } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { limpa, mata } from '../ferramentas/ferramentas.mjs';
 import { VERSAO } from '../versao.mjs';
+import { tr } from '../idioma.mjs';
 
 const NOVA = '2026-07-28';
 const ANTIGAS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -39,7 +40,7 @@ function nomeia(itens, nome) {
 function expande(valor, segredos) {
   return String(valor).replace(/\$\{([A-Za-z_]\w*)(?::-([^}]*))?\}/g, (_, v, padrao) => {
     const x = process.env[v] || padrao;
-    if (x === undefined) throw new Error(`a variável de ambiente ${v} não está definida`);
+    if (x === undefined) throw new Error(tr`a variável de ambiente ${v} não está definida`);
     if (process.env[v]) segredos.add(x);
     return x;
   });
@@ -58,7 +59,7 @@ function resolve(comando, env, cwd) {
       if (fs.statSync(alvo, { throwIfNoEntry: false })?.isFile()) return alvo;
     }
   }
-  throw new Error(`comando não encontrado: ${comando}`);
+  throw new Error(tr`comando não encontrado: ${comando}`);
 }
 
 /** `npx`, `uvx` e afins são .cmd, que só o cmd.exe executa, e ele interpreta & | < > ^ % nos argumentos. */
@@ -66,7 +67,7 @@ export function lanca(comando, args, opcoes) {
   if (!WINDOWS) return spawn(comando, args, { ...opcoes, detached: true });
   const alvo = resolve(comando, opcoes.env, opcoes.cwd);
   if (/\.(exe|com)$/i.test(alvo)) return spawn(alvo, args, opcoes);
-  if (args.some((a) => /[\r\n\0]/.test(a))) throw new Error('argumento com quebra de linha não passa por um .cmd');
+  if (args.some((a) => /[\r\n\0]/.test(a))) throw new Error(tr`argumento com quebra de linha não passa por um .cmd`);
   // Aspas dobradas (e não \") mantêm os pares que o cmd conta quando o .cmd repassa %*;
   // o ^ protege a primeira leitura da linha.
   const cita = (a) => `"${a.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1')}"`.replace(/[()%!^"<>&|]/g, '^$&');
@@ -81,7 +82,7 @@ async function* sse(corpo) {
   for await (const pedaco of corpo.pipeThrough(new TextDecoderStream())) {
     const blocos = (resto + pedaco).split(/\r?\n\r?\n/);
     resto = blocos.pop();
-    if (resto.length > TETO) throw new Error('evento SSE grande demais');
+    if (resto.length > TETO) throw new Error(tr`evento SSE grande demais`);
     for (const bloco of blocos) {
       let evento = 'message';
       const dados = [];
@@ -108,7 +109,7 @@ function cabecalhosDoEsquema(esquema) {
     const h = no['x-mcp-header'];
     if (h !== undefined) {
       if (!alcancavel || !caminho.length || typeof h !== 'string' || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(h)
-        || !['integer', 'string', 'boolean'].includes(no.type) || achados.some((a) => a.nome.toLowerCase() === h.toLowerCase())) throw new Error('x-mcp-header inválido');
+        || !['integer', 'string', 'boolean'].includes(no.type) || achados.some((a) => a.nome.toLowerCase() === h.toLowerCase())) throw new Error(tr`x-mcp-header inválido`);
       achados.push({ nome: h, caminho });
     }
     for (const [k, v] of Object.entries(no)) {
@@ -175,7 +176,7 @@ class Servidor {
 
   #prepara() {
     const c = this.original;
-    if (!c || typeof c !== 'object' || (typeof c.command !== 'string' && typeof c.url !== 'string')) throw new Error('configuração sem "command" nem "url"');
+    if (!c || typeof c !== 'object' || (typeof c.command !== 'string' && typeof c.url !== 'string')) throw new Error(tr`configuração sem "command" nem "url"`);
     const x = (v) => expande(v, this.#segredos);
     const mapa = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, x(v)]));
     const config = { ...c };
@@ -183,7 +184,7 @@ class Servidor {
     else {
       Object.assign(config, { url: x(c.url), headers: mapa(c.headers) });
       const u = new URL(config.url);
-      if (!/^https?:$/.test(u.protocol)) throw new Error('a url precisa ser http ou https');
+      if (!/^https?:$/.test(u.protocol)) throw new Error(tr`a url precisa ser http ou https`);
       for (const v of [u.password, u.search.slice(1), ...u.searchParams.values()]) this.#segredos.add(v);
     }
     for (const v of Object.values({ ...config.env, ...config.headers })) { this.#segredos.add(v); this.#segredos.add(v.replace(/^\w+ +/, '')); }
@@ -242,7 +243,7 @@ class Servidor {
       p.stdin.end();
       if (p.exitCode === null && p.pid) mata(p);
     }
-    this.#cai('a conexão foi fechada');
+    this.#cai(tr`a conexão foi fechada`);
     this.morto = false;
     this.estado = 'desligado';
   }
@@ -269,7 +270,7 @@ class Servidor {
       if (!meu()) return;
       this.morto = true;
       // O fim do stderr chega depois do `exit`; ele entra na mensagem de partida.
-      setTimeout(() => { if (meu()) this.#morreu(`o processo terminou (código ${codigo})`); }, 100);
+      setTimeout(() => { if (meu()) this.#morreu(tr`o processo terminou (código ${codigo})`); }, 100);
     });
     p.stdin.on('error', () => {});
     createInterface({ input: p.stderr }).on('line', (l) => { this.#erros.push(l.slice(0, 500)); if (this.#erros.length > 20) this.#erros.shift(); });
@@ -287,7 +288,7 @@ class Servidor {
     let primeiro = await Promise.race([sonda, espera(Math.min(SONDA, this.prazoPartida / 2), {}, { signal: pausa.signal }).catch(() => ({}))]);
     pausa.abort();
     if (primeiro.e?.codigo === -32022 || primeiro.r?.supportedVersions) return this.#adota(primeiro);
-    if (this.morto) throw primeiro.e ?? this.#falha('o processo terminou');
+    if (this.morto) throw primeiro.e ?? this.#falha(tr`o processo terminou`);
     // Sem resposta, erro comum ou resposta sem versões: servidor antigo. Se a sonda ainda está pendente (npx baixando,
     // por exemplo), quem responder primeiro decide: um servidor novo lento não vira antigo.
     const desiste = new AbortController();
@@ -313,7 +314,7 @@ class Servidor {
       this.capacidades = r.capabilities ?? {};
       this.instrucoes = texto(r.instructions);
     } else if (versoes.some((v) => ANTIGAS.includes(v))) await this.#inicializa();
-    else throw this.#falha(`o servidor não fala nenhuma versão conhecida (${texto(versoes.join(', '), 100)})`);
+    else throw this.#falha(tr`o servidor não fala nenhuma versão conhecida (${texto(versoes.join(', '), 100)})`);
   }
 
   async #ligaHttp() {
@@ -340,7 +341,7 @@ class Servidor {
     this.sessao = undefined;
     const r = await this.pede('initialize', { protocolVersion: ANTIGAS[0], capabilities: { roots: {}, ...this.#elicitacao() }, clientInfo: CLIENTE }, { sinal, prazo: this.ate - Date.now() });
     const versao = r.protocolVersion ?? ANTIGAS[0];
-    if (!ANTIGAS.includes(versao)) throw this.#falha(`versão do protocolo não suportada: ${texto(versao, 40)}`);
+    if (!ANTIGAS.includes(versao)) throw this.#falha(tr`versão do protocolo não suportada: ${texto(versao, 40)}`);
     this.versao = versao;
     this.capacidades = r.capabilities;
     this.instrucoes = texto(r.instructions);
@@ -356,17 +357,17 @@ class Servidor {
     const relogio = setTimeout(() => demora.abort(), Math.max(1, this.ate - Date.now()));
     try {
       const r = await this.#fetch(this.config.url, { method: 'GET', headers: { accept: 'text/event-stream' }, signal: AbortSignal.any([vida, demora.signal]) });
-      if (!r.ok || !r.headers.get('content-type')?.includes('event-stream')) { solta(r); throw this.#falha(`HTTP ${r.status} ao abrir o SSE`, { status: r.status }); }
+      if (!r.ok || !r.headers.get('content-type')?.includes('event-stream')) { solta(r); throw this.#falha(tr`HTTP ${r.status} ao abrir o SSE`, { status: r.status }); }
       const fluxo = sse(r.body);
       const { value } = await fluxo.next();
-      if (value?.evento !== 'endpoint') throw this.#falha('o SSE não informou o endereço de envio');
+      if (value?.evento !== 'endpoint') throw this.#falha(tr`o SSE não informou o endereço de envio`);
       const alvo = new URL(value.dados, this.config.url);
       // Os cabeçalhos de autorização vão junto: outra origem não os recebe.
-      if (alvo.origin !== new URL(this.config.url).origin) throw this.#falha('o SSE apontou para outra origem');
+      if (alvo.origin !== new URL(this.config.url).origin) throw this.#falha(tr`o SSE apontou para outra origem`);
       this.endpoint = alvo.href;
       (async () => {
         try { for await (const e of fluxo) { const m = le(e.dados); if (m) this.#recebe(m); } } catch { /* conexão caiu */ }
-        if (!vida.aborted) this.#morreu('o fluxo SSE terminou');
+        if (!vida.aborted) this.#morreu(tr`o fluxo SSE terminou`);
       })();
     } finally { clearTimeout(relogio); }
   }
@@ -389,19 +390,19 @@ class Servidor {
       const destino = [307, 308].includes(r.status) && new URL(r.headers.get('location') ?? '', url);
       if (destino && destino.origin === new URL(url).origin) { solta(r); r = await fetch(destino, { ...init, headers: cab, redirect: 'error' }); }
     } catch (e) {
-      throw this.#falha(`sem conexão (${e.cause?.code ?? e.cause?.message ?? e.message})`);
+      throw this.#falha(tr`sem conexão (${e.cause?.code ?? e.cause?.message ?? e.message})`);
     }
     if (r.status !== 401 && r.status !== 403) return r;
     const renovou = !repetiu && await this.ctx.autoriza?.falhou(this.nome, this.config, r);
     solta(r);
     if (renovou) return this.#fetch(url, init, true);
-    throw this.#falha(`HTTP ${r.status}: precisa de login (newcodex mcp login ${this.nome})`, { login: true, status: r.status });
+    throw this.#falha(tr`HTTP ${r.status}: precisa de login (newcodex mcp login ${this.nome})`, { login: true, status: r.status });
   }
 
   /** Manda uma mensagem. Por Streamable HTTP, também lê a resposta que vem no mesmo pedido. */
   async #escreve(m, sinal, extras) {
     if (this.processo) return void this.processo.stdin.write(`${JSON.stringify(m)}\n`);
-    if (!this.config.url) throw this.#falha('sem conexão');
+    if (!this.config.url) throw this.#falha(tr`sem conexão`);
     const cab = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
     if (this.endpoint) { /* HTTP+SSE antigo: sem cabeçalhos de protocolo */ } else if (this.era === 'nova') {
       Object.assign(cab, { 'mcp-protocol-version': NOVA, 'mcp-method': m.method }, extras);
@@ -429,7 +430,7 @@ class Servidor {
       const resposta = await r.json().catch(() => undefined);
       if (resposta) this.#recebe(resposta);
     }
-    if (this.#pendentes.has(m.id)) throw this.#falha('o servidor encerrou sem responder');
+    if (this.#pendentes.has(m.id)) throw this.#falha(tr`o servidor encerrou sem responder`);
   }
 
   #meta() {
@@ -450,7 +451,7 @@ class Servidor {
       if (sinal?.aborted) return erro(new Error('interrompido'));
       const fim = (fn) => (x) => { limite.removeEventListener('abort', aborta); this.#pendentes.delete(id); fn(x); };
       const aborta = () => {
-        fim(erro)(sinal?.aborted ? new Error('interrompido') : this.#falha(relogio.aborted ? `não respondeu em ${Math.round(prazo / 100) / 10}s` : 'a conexão foi fechada'));
+        fim(erro)(sinal?.aborted ? new Error('interrompido') : this.#falha(relogio.aborted ? tr`não respondeu em ${Math.round(prazo / 100) / 10}s` : tr`a conexão foi fechada`));
         // Por Streamable HTTP novo, fechar o fluxo já cancela; nos outros é preciso avisar.
         if (this.#vida.signal.aborted || method === 'initialize' || method === 'server/discover' || (this.transporte === 'http' && nova)) return;
         this.#escreve({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id, ...(nova && { _meta: this.#meta() }) } }, AbortSignal.timeout(5000)).catch(() => {});
@@ -469,7 +470,7 @@ class Servidor {
     if (typeof m.method !== 'string') {
       const p = this.#pendentes.get(m.id);
       if (!p) return;
-      if (m.error) p.erro(this.#falha(texto(m.error.message, 1000) || `erro ${m.error.code}`, { codigo: m.error.code, dados: m.error.data }));
+      if (m.error) p.erro(this.#falha(texto(m.error.message, 1000) || tr`erro ${m.error.code}`, { codigo: m.error.code, dados: m.error.data }));
       else p.ok(m.result && typeof m.result === 'object' ? m.result : {});
     } else if (m.id !== undefined) this.#responde(m);
     else this.#notificacao(m.method, m.params ?? {});
@@ -578,7 +579,7 @@ class Servidor {
         if (typeof t.name !== 'string' || (so && !so.includes(t.name)) || sem.includes(t.name)) continue;
         try {
           boas.push({ ...t, cabecalhos: this.transporte === 'http' && this.era === 'nova' ? cabecalhosDoEsquema(t.inputSchema) : [] });
-        } catch (e) { this.#avisa(`ferramenta ${texto(t.name, 80)} ficou de fora: ${e.message}`); }
+        } catch (e) { this.#avisa(tr`ferramenta ${texto(t.name, 80)} ficou de fora: ${e.message}`); }
       }
       this.ferramentas = nomeia(boas, (t) => t.name);
       return;
@@ -600,7 +601,7 @@ class Servidor {
       await this.liga();
       this.ctx.mudou();
     }
-    if (this.estado === 'falhou' || this.estado === 'desligado') throw this.#falha(this.erro || 'desligado');
+    if (this.estado === 'falhou' || this.estado === 'desligado') throw this.#falha(this.erro || tr`desligado`);
   }
 
   /** Um pedido do usuário ou do modelo: atende `input_required`, sessão vencida e login. */
@@ -640,7 +641,7 @@ class Servidor {
         }
         if (this.estado === 'login') { this.estado = 'ligado'; this.erro = ''; this.ctx.mudou(); }
         if (r.resultType === undefined || r.resultType === 'complete') return r;
-        if (r.resultType !== 'input_required') throw this.#falha(`resultado de tipo desconhecido: ${texto(r.resultType, 40)}`);
+        if (r.resultType !== 'input_required') throw this.#falha(tr`resultado de tipo desconhecido: ${texto(r.resultType, 40)}`);
         volta = {};
         if (r.requestState !== undefined) volta.requestState = r.requestState;
         if (r.inputRequests) {
@@ -649,7 +650,7 @@ class Servidor {
         } else await espera(100 * i, undefined, { signal: sinal });
         sinal?.throwIfAborted();
       }
-      throw this.#falha('o servidor pediu dados vezes demais');
+      throw this.#falha(tr`o servidor pediu dados vezes demais`);
     } finally { this.#chamadas.delete(controle); }
   }
 
@@ -741,7 +742,7 @@ export async function conecta(config = {}, { pasta = process.cwd(), autoriza, pe
 
   const acha = (nome) => {
     const s = todos.find((x) => x.nome === nome);
-    if (!s) throw new Error(`servidor MCP desconhecido: ${limpa(nome)}`);
+    if (!s) throw new Error(tr`servidor MCP desconhecido: ${limpa(nome)}`);
     return s;
   };
 
@@ -753,7 +754,7 @@ export async function conecta(config = {}, { pasta = process.cwd(), autoriza, pe
       ferramentas: [...s.ferramentas].map(([nome, t]) => ({ nome, descricao: texto(t.description), le: t.annotations?.readOnlyHint === true })),
       recursos: s.recursos.length, prompts: s.prompts.length,
     }));
-    obj.resumo = todos.filter((s) => s.estado === 'ligado').map((s) => `${limpa(s.nome)}: ${s.ferramentas.size} ferramentas`);
+    obj.resumo = todos.filter((s) => s.estado === 'ligado').map((s) => tr`${limpa(s.nome)}: ${s.ferramentas.size} ferramentas`);
     obj.instrucoes = todos.filter((s) => s.estado === 'ligado' && s.instrucoes).map((s) => `Instructions from the MCP server "${s.nome}":\n${s.instrucoes}`).join('\n\n');
     obj.esquema = [...porNamespace].map(([name, s]) => ({
       type: 'namespace', name, description: `Tools from the user's MCP server "${s.nome}".`,
@@ -766,8 +767,8 @@ export async function conecta(config = {}, { pasta = process.cwd(), autoriza, pe
 
   await Promise.all(todos.map((s) => s.liga()));
   for (const s of todos) {
-    if (s.estado === 'falhou') obj.avisos.push(limpa(`MCP ${s.nome} ficou de fora: ${s.erro}`));
-    if (s.estado === 'login') obj.avisos.push(limpa(`MCP ${s.nome} pede login: rode "newcodex mcp login ${s.nome}"`));
+    if (s.estado === 'falhou') obj.avisos.push(limpa(tr`MCP ${s.nome} ficou de fora: ${s.erro}`));
+    if (s.estado === 'login') obj.avisos.push(limpa(tr`MCP ${s.nome} pede login: rode "newcodex mcp login ${s.nome}"`));
   }
   monta();
   return obj;

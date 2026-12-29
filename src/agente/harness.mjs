@@ -8,6 +8,7 @@ import { FERRAMENTAS, SHELL, dentro, lista } from '../ferramentas/ferramentas.mj
 import { emSegundoPlano } from '../ferramentas/processos.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { soFaltaEste } from './tarefas.mjs';
+import { tr } from '../idioma.mjs';
 
 const leRegra = (arq) => fs.readFileSync(arq, 'utf8').slice(0, 32_000);
 /** O arquivo de regras de uma pasta: AGENTS.md ou, na falta dele, o CLAUDE.md. */
@@ -125,7 +126,7 @@ export class Vigia {
     const texto = mensagens.flatMap((m) => m.content ?? []).map((c) => c.text ?? c.refusal ?? '').join('').trim();
     this.motivos = [];
     if (!texto || mensagens.every((m) => m.phase === 'commentary')) {
-      this.motivos.push('faltou a resposta final');
+      this.motivos.push(tr`faltou a resposta final`);
       return this.#umaVez('vazio', 'You ended the turn without a final answer. If work remains, continue it now. If it is complete, write the final answer.');
     }
     // Negativa do usuário e pergunta para ele são motivos legítimos para parar. E se ele falou com o agente no meio do trabalho, o que
@@ -135,12 +136,12 @@ export class Vigia {
     const pedidos = [];
     if (abertos.length && !this.#cobrou.has('plano')) {
       this.#cobrou.add('plano');
-      this.motivos.push(`${abertos.length} ${abertos.length === 1 ? 'passo aberto' : 'passos abertos'} no plano`);
+      this.motivos.push(tr`${abertos.length} ${abertos.length === 1 ? tr`passo aberto` : tr`passos abertos`} no plano`);
       pedidos.push(`Your plan still has open steps: ${abertos.map((p) => p.step).join('; ')}. Do the ones that are not blocked. Update the plan, and in the final answer name what blocks any that remain.`);
     }
     if (this.semTeste.size && !this.#cobrou.has('teste')) {
       this.#cobrou.add('teste');
-      this.motivos.push('código mudado sem nenhum comando depois');
+      this.motivos.push(tr`código mudado sem nenhum comando depois`);
       pedidos.push(`You changed ${[...this.semTeste].slice(0, 10).join(', ')} and ran nothing afterwards. Run the narrowest check that could prove the change wrong, compare the result with the original request, and fix what fails. If no meaningful check exists, say that in the final answer.`);
     }
     return pedidos.length ? `${pedidos.join('\n')}\nThen write the complete final answer again; it replaces the previous one.` : null;

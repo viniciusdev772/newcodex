@@ -5,6 +5,7 @@
 // `junta` (é continuação da linha de cima, e o que vai entre as duas).
 
 import { linguaDe, realca } from './cores.mjs';
+import { tr } from '../idioma.mjs';
 
 const rgb = (r, g, b) => `38;2;${r};${g};${b}`;
 const ESCURO = {
@@ -52,6 +53,11 @@ const CLARO = {
 };
 /** Cores em uso. Muda no lugar, para quem já importou enxergar a troca. */
 export const COR = { ...ESCURO };
+/** A cor de fundo que o terminal informou ("rgb:ffff/ffff/ffff") é clara? */
+export function ehClaro(fundo) {
+  const cor = fundo.match(/rgba?:([0-9a-f]+)\/([0-9a-f]+)\/([0-9a-f]+)/i)?.slice(1).map((h) => parseInt(h, 16) / (16 ** h.length - 1));
+  return Boolean(cor) && 0.2126 * cor[0] + 0.7152 * cor[1] + 0.0722 * cor[2] > 0.5;
+}
 export const tema = (claro) => { Object.assign(COR, claro ? CLARO : ESCURO); };
 
 const segmentador = new Intl.Segmenter();
@@ -250,12 +256,12 @@ export function leDiff(diff, maximo = 20_000) {
       saida.push({ tipo: '@', texto: h[3] });
       dentro = true;
     } else if (!dentro) {
-      if (l.startsWith('Binary files')) saida.push({ tipo: 'i', texto: 'Arquivo binário: não há o que mostrar em texto.' });
+      if (l.startsWith('Binary files')) saida.push({ tipo: 'i', texto: tr`Arquivo binário: não há o que mostrar em texto.` });
     } else if (l[0] === '+') saida.push({ tipo: '+', novo: b++, texto: l.slice(1) });
     else if (l[0] === '-') saida.push({ tipo: '-', velho: a++, texto: l.slice(1) });
     else if (l[0] === ' ') saida.push({ tipo: ' ', velho: a++, novo: b++, texto: l.slice(1) });
-    else if (l[0] === '\\') saida.push({ tipo: 'i', texto: 'sem quebra de linha no fim do arquivo' });
-    if (saida.length >= maximo) { saida.push({ tipo: 'i', texto: `Diff cortado em ${maximo} linhas.` }); break; }
+    else if (l[0] === '\\') saida.push({ tipo: 'i', texto: tr`sem quebra de linha no fim do arquivo` });
+    if (saida.length >= maximo) { saida.push({ tipo: 'i', texto: tr`Diff cortado em ${maximo} linhas.` }); break; }
   }
   return saida;
 }

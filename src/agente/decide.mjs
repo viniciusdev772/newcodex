@@ -5,6 +5,7 @@ import path from 'node:path';
 import { SHELL, dentro } from '../ferramentas/ferramentas.mjs';
 import { leJson } from '../provedores/auth.mjs';
 import { chama, chave } from '../provedores/openrouter.mjs';
+import { tr } from '../idioma.mjs';
 
 export const JUIZ = '~typesafe/jev-latest';
 /** O modelo a consultar, ou null. `escolha` é o da configuração: um modelo, false (desligado) ou nada (o padrão). */
@@ -96,12 +97,12 @@ export async function decide({ comando, tarefa, perguntaria, modelo = JUIZ, sina
   const r = await (await chama('/decisions', { corpo: { model: modelo, state, questions: PERGUNTAS }, sinal: AbortSignal.any([sinal, AbortSignal.timeout(8000)].filter(Boolean)) })).json();
   const [volta, serve] = Object.keys(PERGUNTAS).map((k) => {
     const a = r.answers?.[k];
-    if (a?.type !== 'noul' || !(a.noul >= 0 && a.noul <= 1)) throw new Error(`${modelo} não respondeu à pergunta`);
+    if (a?.type !== 'noul' || !(a.noul >= 0 && a.noul <= 1)) throw new Error(tr`${modelo} não respondeu à pergunta`);
     return a.noul;
   });
   const nome = path.posix.basename(modelo).replace(/-(latest|v?\d[^-]*)$|:.*$/g, '');
   const aprova = perguntaria && volta >= APROVA && serve >= SERVE;
   const barra = !perguntaria && volta <= BARRA && serve <= 0.5;
   const pct = (n) => `${Math.round(n * 100)}%`;
-  return { aprova, barra, nome, custo: r.usage?.cost ?? 0, frase: `${nome}: dá para desfazer ${pct(volta)} · faz parte do pedido ${pct(serve)}` };
+  return { aprova, barra, nome, custo: r.usage?.cost ?? 0, frase: tr`${nome}: dá para desfazer ${pct(volta)} · faz parte do pedido ${pct(serve)}` };
 }

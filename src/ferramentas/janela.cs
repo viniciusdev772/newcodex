@@ -1,4 +1,4 @@
-// Ajudante do /tela no Windows: fotografa UMA janela e age nela. Recebe um pedido JSON por linha e responde com o mesmo "n".
+// Ajudante do /window no Windows: fotografa UMA janela e age nela. Recebe um pedido JSON por linha e responde com o mesmo "n".
 // Quem decide o que pode é janela.mjs; aqui ficam as travas que dependem do instante: janela certa na frente, mouse da pessoa, Esc.
 // Compilado pelo Windows PowerShell 5.1 (C# 5): sem recursos novos da linguagem.
 using System;
@@ -172,7 +172,7 @@ public static class Janela
         if (IsWindow(alvo) && IsWindowVisible(alvo)) return; // escondida na bandeja conta como fechada
         IntPtr nova = IntPtr.Zero;
         EnumWindows((h, _) => { if (h != terminal && Aparece(h) && Titulo(h) == titulo && Exe(h) == exe) { nova = h; return false; } return true; }, IntPtr.Zero);
-        if (nova == IntPtr.Zero) throw new Exception("the window is closed. If you can start that program again, its window is found by the same title; otherwise ask the user to run /tela");
+        if (nova == IntPtr.Zero) throw new Exception("the window is closed. If you can start that program again, its window is found by the same title; otherwise ask the user to run /window");
         alvo = nova; fotoW = 0;
     }
 
@@ -590,8 +590,9 @@ public static class Janela
             ClientSize = new Size(k(640), k(72));
             diz.SetBounds(k(12), k(8), k(616), k(22)); diz.AutoEllipsis = true; diz.UseMnemonic = false;
             campo.SetBounds(k(12), k(38), k(380), k(24)); campo.BackColor = Color.FromArgb(48, 48, 58); campo.ForeColor = Color.White; campo.BorderStyle = BorderStyle.FixedSingle;
-            Bota(fala, "Ditar", k(400), k(36), k(70), k(28)); Bota(para, "Parar", k(558), k(36), k(70), k(28));
-            Bota(sim, "Permitir", k(400), k(36), k(90), k(28)); Bota(nao, "Não", k(494), k(36), k(60), k(28));
+            string[] r = (Environment.GetEnvironmentVariable("NEWCODEX_BARRA") ?? "Ditar|Parar|Permitir|Não").Split('|'); // no idioma da tela
+            Bota(fala, r[0], k(400), k(36), k(70), k(28)); Bota(para, r[1], k(558), k(36), k(70), k(28));
+            Bota(sim, r[2], k(400), k(36), k(90), k(28)); Bota(nao, r[3], k(494), k(36), k(60), k(28));
             sim.BackColor = Color.FromArgb(40, 120, 70);
             Controls.Add(diz); Controls.Add(campo); Controls.AddRange(new Control[] { fala, sim, nao, para });
             fala.Click += (s, a) => { ditando = true; ouvido = campo.Text; Activate(); campo.Focus(); Manda(TeclaDe(0x5B, false), TeclaDe(0x48, false), TeclaDe(0x48, true), TeclaDe(0x5B, true)); }; // Win+H, o ditado do Windows

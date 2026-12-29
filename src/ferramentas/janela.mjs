@@ -1,8 +1,9 @@
-// /tela: o modelo vê e usa UMA janela que você escolheu. Aqui ficam as regras; quem fotografa, clica e digita é janela.cs.
+// /window: o modelo vê e usa UMA janela que você escolheu. Aqui ficam as regras; quem fotografa, clica e digita é janela.cs.
 // Só existe enquanto estiver ligado: desligado, a ferramenta nem é oferecida ao modelo.
 import { spawn } from 'node:child_process';
 import { setTimeout as espera } from 'node:timers/promises';
 import path from 'node:path';
+import { tr } from '../idioma.mjs';
 
 // Digitar nestes seria rodar comando sem passar pela sua aprovação, ou mexer nas suas senhas.
 const PROIBIDOS = /^(windowsterminal(preview)?|openconsole|conhost|cmd|powershell(_ise)?|pwsh|wsl\w*|bash|mintty|alacritty|wezterm(-gui)?|kitty|hyper|tabby|warp|putty|code( - insiders)?|cursor|windsurf|vscodium|zed|regedit|taskmgr|mmc|1password|bitwarden|keepass(xc)?|lastpass|dashlane|nordpass|protonpass)$/i;
@@ -59,24 +60,24 @@ export function confere(acoes) {
 export function risco(a, { nomes = [], tipo = '', senha = false, mudo = false } = {}) {
   if (senha && ['type', 'key', 'hold'].includes(a.do)) return { proibe: 'that is a password field. Ask the user to fill it in' };
   if (a.sensitive) return { motivo: a.sensitive };
-  if (mudo) return { motivo: `${frase(a)}: o programa não respondeu o que há ali` };
+  if (mudo) return { motivo: tr`${frase(a)}: o programa não respondeu o que há ali` };
   const nome = nomes.find((n) => n.length <= 80 && RISCO.test(n));
-  if (/click/.test(a.do) && nome) return { motivo: `clicar em “${nome}”` };
+  if (/click/.test(a.do) && nome) return { motivo: tr`clicar em “${nome}”` };
   if (!['key', 'hold'].includes(a.do)) return {};
   const [enter, apaga] = [a.vks.includes(13), a.vks.includes(46)];
-  if ((enter || a.vks.includes(32)) && nome && tipo !== 'Edit') return { motivo: `acionar “${nome}” pelo teclado` };
-  if (enter && (tipo === 'Edit' || a.vks.includes(17))) return { motivo: 'apertar Enter num campo de texto, o que costuma enviar' };
-  if (apaga && !['Edit', 'Document'].includes(tipo)) return { motivo: 'apertar Delete fora de um campo de texto' };
+  if ((enter || a.vks.includes(32)) && nome && tipo !== 'Edit') return { motivo: tr`acionar “${nome}” pelo teclado` };
+  if (enter && (tipo === 'Edit' || a.vks.includes(17))) return { motivo: tr`apertar Enter num campo de texto, o que costuma enviar` };
+  if (apaga && !['Edit', 'Document'].includes(tipo)) return { motivo: tr`apertar Delete fora de um campo de texto` };
   return {};
 }
 
 /** Uma ação, como você a lê antes de aprovar. */
 export const frase = (a) => ({
-  click: () => `clicar em (${a.x}, ${a.y})`, double_click: () => `clicar duas vezes em (${a.x}, ${a.y})`, right_click: () => `clicar com o botão direito em (${a.x}, ${a.y})`,
-  drag: () => `arrastar de (${a.x}, ${a.y}) até (${a.to_x}, ${a.to_y})`, scroll: () => `rolar ${a.amount > 0 ? 'para baixo' : 'para cima'} em (${a.x}, ${a.y})`,
-  type: () => `digitar: ${a.text}`, key: () => `apertar ${a.keys}${a.ms ? ` por ${a.ms / 1000} s` : ''}`, wait: () => `esperar ${(a.ms ?? 500) / 1000} s`,
-  hold: () => `segurar ${a.keys}`, release: () => 'soltar as teclas', look: () => `virar a câmera (${a.dx}, ${a.dy})`, show: () => `mostrar (${a.x}, ${a.y}): ${a.text ?? ''}`,
-}[a?.do]?.() ?? `ação desconhecida: ${JSON.stringify(a)}`);
+  click: () => tr`clicar em (${a.x}, ${a.y})`, double_click: () => tr`clicar duas vezes em (${a.x}, ${a.y})`, right_click: () => tr`clicar com o botão direito em (${a.x}, ${a.y})`,
+  drag: () => tr`arrastar de (${a.x}, ${a.y}) até (${a.to_x}, ${a.to_y})`, scroll: () => tr`rolar ${a.amount > 0 ? tr`para baixo` : tr`para cima`} em (${a.x}, ${a.y})`,
+  type: () => tr`digitar: ${a.text}`, key: () => tr`apertar ${a.keys}${a.ms ? tr` por ${a.ms / 1000} s` : ''}`, wait: () => tr`esperar ${(a.ms ?? 500) / 1000} s`,
+  hold: () => tr`segurar ${a.keys}`, release: () => tr`soltar as teclas`, look: () => tr`virar a câmera (${a.dx}, ${a.dy})`, show: () => tr`mostrar (${a.x}, ${a.y}): ${a.text ?? ''}`,
+}[a?.do]?.() ?? tr`ação desconhecida: ${JSON.stringify(a)}`);
 
 export class Tela {
   #n = 0;
@@ -100,7 +101,7 @@ export class Tela {
     let erros = '';
     this.processo.stderr?.setEncoding('utf8').on('data', (t) => { erros = (erros + t).slice(0, 2000); });
     const acabou = (e) => {
-      this.morta = new Error(`the window helper stopped${e?.message || erros ? `: ${(e?.message || erros).trim().split('\n')[0].slice(0, 300)}` : ''}. Ask the user to run /tela again`);
+      this.morta = new Error(`the window helper stopped${e?.message || erros ? `: ${(e?.message || erros).trim().split('\n')[0].slice(0, 300)}` : ''}. Ask the user to run /window again`);
       for (const p of this.#espera.values()) p.erro(this.morta);
       this.#espera.clear();
     };
@@ -144,7 +145,7 @@ export class Tela {
     this.#manda({ op: 'barra', texto: `Posso ${motivo}?`.replace(/\s+/g, ' ').slice(0, 200), pergunta: true });
     return new Promise((ok) => {
       this.#aoResponder = ok;
-      sinal.addEventListener('abort', () => { this.#aoResponder = null; this.diz('Trabalhando…'); }, { once: true });
+      sinal.addEventListener('abort', () => { this.#aoResponder = null; this.diz(tr`Trabalhando…`); }, { once: true });
     });
   }
 
@@ -172,7 +173,7 @@ export class Tela {
   async #cede(sinal) {
     this.pausada = true;
     if (!this.solta) return PAROU;
-    this.diz('Esperando você largar o mouse… Esc ou Parar encerra');
+    this.diz(tr`Esperando você largar o mouse… Esc ou Parar encerra`);
     await this.pede('calmo', { ms: 1500 }, sinal);
     sinal?.throwIfAborted();
     await this.assume(sinal);
@@ -247,7 +248,7 @@ export class Tela {
 function abreAjudante() {
   // O PowerShell 5.1, que todo Windows tem: compila o C# com o que já vem instalado.
   const comando = '$ErrorActionPreference="Stop"; Add-Type -Path $env:NEWCODEX_JANELA -ReferencedAssemblies System.Drawing,System.Windows.Forms,System.Web.Extensions,UIAutomationClient,UIAutomationTypes,WindowsBase; [Janela]::Laco()';
-  const env = { ...process.env, NEWCODEX_JANELA: path.join(import.meta.dirname, 'janela.cs') };
+  const env = { ...process.env, NEWCODEX_JANELA: path.join(import.meta.dirname, 'janela.cs'), NEWCODEX_BARRA: [tr`Ditar`, tr`Parar`, tr`Permitir`, tr`Não`].join('|') };
   delete env.PSModulePath; // aberto de dentro do pwsh 7, o 5.1 acharia os módulos do outro
   return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', comando], { env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
 }
@@ -269,7 +270,7 @@ export const FERRAMENTAS_TELA = {
   use_window: {
     ...daTela,
     executa: ({ goal }, { piloto }) => piloto(goal),
-    mostra: (a) => `usar a janela: ${a.goal}`,
+    mostra: (a) => tr`usar a janela: ${a.goal}`,
     descricao: `Reach a goal in the shared window through a fast pilot, a small model that sees it all the time and acts about once a second. Use it for anything that takes more than one or two steps: playing, filling a form, going through a flow. It knows only what you write here: say what to do, how to tell it is done, the controls, exact texts to type, and what not to touch. It returns what it says, frames of how it went and the last picture; judge those yourself.`,
     parametros: { goal: S }, obrigatorios: ['goal'],
   },
@@ -277,7 +278,7 @@ export const FERRAMENTAS_TELA = {
     ...daTela,
     executa: ({ actions = [] }, { sessao, sinal, confirma, perguntou }) => sessao.tela.usa(actions, { sinal, confirma, perguntou }),
     olha: (a) => !a.actions?.length,
-    mostra: ({ actions = [] }) => (actions.length ? `tela: ${actions.length === 1 ? frase(actions[0]) : `${actions.length} ações`}\n${actions.map(frase).join('\n')}` : 'olhar a tela'),
+    mostra: ({ actions = [] }) => (actions.length ? `${tr`tela`}: ${actions.length === 1 ? frase(actions[0]) : tr`${actions.length} ações`}\n${actions.map(frase).join('\n')}` : tr`olhar a tela`),
     descricao: `Look at the shared window, or do one short step in it yourself: runs the actions in order and returns a screenshot; with no actions it only looks. "show" draws a circle and a label on the user's screen, to teach them where to click.
 Use the window for what only it shows: how something looks and plays. Read and change files, run builds and call MCP tools with their own tools.`,
     parametros: { actions: ACOES },

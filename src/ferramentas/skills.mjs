@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { limpa } from './ferramentas.mjs';
+import { tr } from '../idioma.mjs';
 
 const ORIGENS = ['.agents', '.codex', '.claude'];
 const NOME = /^[\p{L}\p{N}_][\p{L}\p{N}_.:-]{0,99}$/u;
@@ -60,7 +61,7 @@ export function frontmatter(texto) {
   if (!/^---[ \t]*\n/.test(t)) return { campos: null, corpo: t };
   const linhas = t.split('\n');
   const fim = linhas.findIndex((l, i) => i > 0 && /^(---|\.\.\.)[ \t]*$/.test(l));
-  if (fim < 0) throw new Error('o frontmatter não fecha com ---');
+  if (fim < 0) throw new Error(tr`o frontmatter não fecha com ---`);
   const campos = Object.create(null);
   for (let i = 1; i < fim;) {
     const m = /^([A-Za-z_][\w-]*):(?:[ \t]+(.*))?$/.exec(linhas[i++]);
@@ -80,7 +81,7 @@ const paragrafo = (corpo) => corpo.replace(/<!--[\s\S]*?-->/g, '').split(/\n\s*\
 function leSkill(arquivo) {
   let texto = inicio(arquivo);
   try { return frontmatter(texto); } catch {
-    if (fs.statSync(arquivo).size > 1e6) throw new Error('frontmatter sem fim em arquivo grande');
+    if (fs.statSync(arquivo).size > 1e6) throw new Error(tr`frontmatter sem fim em arquivo grande`);
     return frontmatter(fs.readFileSync(arquivo, 'utf8'));
   }
 }
@@ -107,7 +108,7 @@ export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativad
     const anda = (dir, nivel) => {
       let itens;
       try { itens = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) {
-        if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') avisos.push(limpa(`Não consegui ler ${dir}: ${e.code}`));
+        if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') avisos.push(limpa(tr`Não consegui ler ${dir}: ${e.code}`));
         return;
       }
       if (nivel && itens.some((e) => e.name === 'SKILL.md' && !e.isDirectory())) return registra(dir, itens);
@@ -126,19 +127,19 @@ export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativad
     };
     const registra = (dir, itens) => {
       const arquivo = path.join(dir, 'SKILL.md');
-      const aviso = (motivo) => avisos.push(limpa(`Skill ${arquivo}: ${motivo}`));
+      const aviso = (motivo) => avisos.push(limpa(tr`Skill ${arquivo}: ${motivo}`));
       let lido;
-      try { lido = leSkill(arquivo); } catch (e) { return aviso(`ignorada, ${e.message}`); }
+      try { lido = leSkill(arquivo); } catch (e) { return aviso(tr`ignorada, ${e.message}`); }
       const campos = lido.campos ?? {};
       let nome = umaLinha(campos.name ?? '') || path.basename(dir);
       const invalido = !NOME.test(nome);
       if (invalido) nome = path.basename(dir);
-      if (!NOME.test(nome)) return aviso('ignorada, nome inválido');
+      if (!NOME.test(nome)) return aviso(tr`ignorada, nome inválido`);
       if (achadas.has(nome) || fora.has(nome)) return; // a repetida mais geral some em silêncio: são centenas
-      if (invalido) aviso(`"name" inválido, usando o nome da pasta (${nome})`);
+      if (invalido) aviso(tr`"name" inválido, usando o nome da pasta (${nome})`);
       const descricao = [umaLinha(campos.description ?? '') || umaLinha(paragrafo(lido.corpo)), umaLinha(campos.when_to_use ?? '')]
         .filter(Boolean).join(' ').slice(0, 1536);
-      if (!descricao) return aviso('ignorada, sem descrição');
+      if (!descricao) return aviso(tr`ignorada, sem descrição`);
       let implicita = true;
       if (itens.some((e) => e.name === 'agents')) {
         try { implicita = !/^\s*allow_implicit_invocation\s*:\s*(false|no|off)\b/im.test(fs.readFileSync(path.join(dir, 'agents', 'openai.yaml'), 'utf8')); } catch { /* sem openai.yaml */ }
@@ -255,7 +256,7 @@ function usa({ name, arguments: argumentos }, ctx) {
 export const FERRAMENTAS_SKILLS = {
   use_skill: {
     executa: usa, le: true, caminhos: () => [],
-    mostra: (a) => limpa(`usar skill ${a.name}`),
+    mostra: (a) => limpa(tr`usar skill ${a.name}`),
     descricao: 'Load the instructions of a skill from the Skills list.',
     parametros: { name: { type: 'string' }, arguments: { type: 'string', description: 'Arguments for the skill, if any' } },
     obrigatorios: ['name'],

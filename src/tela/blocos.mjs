@@ -1,26 +1,27 @@
 // Como cada bloco da conversa vira linhas. Regra geral: uma linha de resumo, conteúdo só ao clicar.
 import { FERRAMENTAS, limpa, semCitacao } from '../ferramentas/ferramentas.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
+import { decimal, porIdioma, tr } from '../idioma.mjs';
 import { linguaDe, realca, realcaDiff } from './cores.mjs';
 import { COR, encurta, encurtaCaminho, fatia, fatiaLinha, larguraLinha, markdown, quebra } from './texto.mjs';
 
 export const GIRO = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
-const EDITAR = ['Editando', 'Editou'];
-const VERBO = {
-  read_file: ['Lendo', 'Leu'], list_dir: ['Listando', 'Listou'], find_files: ['Procurando', 'Procurou'], search: ['Buscando', 'Buscou'],
-  apply_patch: EDITAR, edit_file: EDITAR, write_file: ['Escrevendo', 'Reescreveu'],
-  move_file: ['Movendo', 'Moveu'], copy_file: ['Copiando', 'Copiou'], delete_file: ['Apagando', 'Apagou'],
-  generate_image: ['Gerando', 'Gerou'], render_image: ['Renderizando', 'Renderizou'],
-  use_skill: ['Abrindo', 'Usou'], remember: ['Guardando na memória', 'Guardou na memória'], recall: ['Consultando', 'Consultou'], forget: ['Esquecendo', 'Esqueceu'],
-  spawn_agents: ['Delegando a', 'Delegou a'], wait_agents: ['Esperando', 'Esperou'], message_agent: ['Escrevendo', 'Mandou mensagem'], stop_agent: ['Parando', 'Parou'],
-  ask_lead: ['Perguntando', 'Perguntou'], ask_user: ['Perguntando', 'Perguntou'], list_mcp_resources: ['Listando', 'Listou'], read_mcp_resource: ['Lendo', 'Leu'],
-};
+const EDITAR = () => [tr`Editando`, tr`Editou`];
+const VERBO = porIdioma(() => ({
+  read_file: [tr`Lendo`, tr`Leu`], list_dir: [tr`Listando`, tr`Listou`], find_files: [tr`Procurando`, tr`Procurou`], search: [tr`Buscando`, tr`Buscou`],
+  apply_patch: EDITAR(), edit_file: EDITAR(), write_file: [tr`Escrevendo`, tr`Reescreveu`],
+  move_file: [tr`Movendo`, tr`Moveu`], copy_file: [tr`Copiando`, tr`Copiou`], delete_file: [tr`Apagando`, tr`Apagou`],
+  generate_image: [tr`Gerando`, tr`Gerou`], render_image: [tr`Renderizando`, tr`Renderizou`],
+  use_skill: [tr`Abrindo`, tr`Usou`], remember: [tr`Guardando na memória`, tr`Guardou na memória`], recall: [tr`Consultando`, tr`Consultou`], forget: [tr`Esquecendo`, tr`Esqueceu`],
+  spawn_agents: [tr`Delegando a`, tr`Delegou a`], wait_agents: [tr`Esperando`, tr`Esperou`], message_agent: [tr`Escrevendo`, tr`Mandou mensagem`], stop_agent: [tr`Parando`, tr`Parou`],
+  ask_lead: [tr`Perguntando`, tr`Perguntou`], ask_user: [tr`Perguntando`, tr`Perguntou`], list_mcp_resources: [tr`Listando`, tr`Listou`], read_mcp_resource: [tr`Lendo`, tr`Leu`],
+}));
 const LEITURAS = ['read_file', 'list_dir', 'find_files', 'search'];
 const linha = (spans, marcas) => Object.assign(spans, marcas);
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const soTexto = (t) => t.replaceAll('\t', '    ');
-export const tempo = (ms) => (ms < 10_000 ? `${(ms / 1000).toFixed(1).replace('.', ',')}s` : ms < 60_000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}s`);
-const tamanho = (n) => (n < 1000 ? `${n} bytes` : n < 1e6 ? `${(n / 1000).toFixed(1).replace('.', ',')} KB` : `${(n / 1e6).toFixed(1).replace('.', ',')} MB`);
+export const tempo = (ms) => (ms < 10_000 ? `${decimal(ms / 1000)}s` : ms < 60_000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}s`);
+const tamanho = (n) => (n < 1000 ? `${n} bytes` : n < 1e6 ? `${decimal(n / 1000)} KB` : `${decimal(n / 1e6)} MB`);
 
 // ---------- rascunho: argumentos que o modelo ainda está escrevendo ----------
 
@@ -39,8 +40,8 @@ export function rodape(texto) {
   const [feitas, ...resto] = r.chamadas.split('; ');
   const conta = (fim, um, varios) => { const v = parseInt(resto.find((x) => x.endsWith(fim)), 10); return v ? plural(v, um, varios) : ''; };
   const n = feitas.split(', ').reduce((s, p) => s + parseInt(p, 10), 0);
-  const falhou = conta('failed', 'falhou', 'falharam');
-  return { saida: r.saida.trimEnd(), n, falhou, frase: [n ? `Chamadas: ${feitas}` : 'Nenhuma chamada', conta('not run', 'não foi feita', 'não foram feitas'), conta('denied', 'negada', 'negadas'), falhou].filter(Boolean).join(' · ') };
+  const falhou = conta('failed', tr`falhou`, tr`falharam`);
+  return { saida: r.saida.trimEnd(), n, falhou, frase: [n ? tr`Chamadas: ${feitas}` : tr`Nenhuma chamada`, conta('not run', tr`não foi feita`, tr`não foram feitas`), conta('denied', tr`negada`, tr`negadas`), falhou].filter(Boolean).join(' · ') };
 }
 
 /** { alvo, conteudo } do que já chegou. */
@@ -68,8 +69,8 @@ function corpoDoPatch(corpo) {
     const arquivo = l.match(/^\*\*\* (Add|Update|Delete) File: (.+)/);
     const destino = l.match(/^\*\*\* Move to: (.+)/);
     if (arquivo) saida.arquivos.set(saida.length, arquivo[2]);
-    if (arquivo) { if (varios || arquivo[1] !== 'Update') saida.push(`▸ ${{ Add: 'cria', Update: 'altera', Delete: 'apaga' }[arquivo[1]]} ${arquivo[2]}`); }
-    else if (destino) saida.push(`▸ move para ${destino[1]}`);
+    if (arquivo) { if (varios || arquivo[1] !== 'Update') saida.push(`▸ ${{ Add: tr`cria`, Update: tr`altera`, Delete: tr`apaga` }[arquivo[1]]} ${arquivo[2]}`); }
+    else if (destino) saida.push(tr`▸ move para ${destino[1]}`);
     else if (l.startsWith('@@')) { if (l.slice(2).trim() || (saida.length && !saida.at(-1).startsWith('▸ '))) saida.push(` ⋯ ${l.slice(2).trim()}`); }
     else if (!/^\*\*\* /.test(l)) saida.push(l);
   }
@@ -88,42 +89,42 @@ function coresDaEdicao(corpo, patch, caminho) {
 export const alvo = (b) => b.texto.slice(b.texto.indexOf(' ') + 1);
 
 export function titulo(b) {
-  if (b.nome === 'run_program') return b.rascunho !== undefined ? 'Escrevendo um programa' : { rodando: 'Rodando um programa', ok: 'Rodou um programa', erro: 'Programa com erro' }[b.estado] ?? 'Programa';
-  const v = VERBO[b.nome];
+  if (b.nome === 'run_program') return b.rascunho !== undefined ? tr`Escrevendo um programa` : { rodando: tr`Rodando um programa`, ok: tr`Rodou um programa`, erro: tr`Programa com erro` }[b.estado] ?? tr`Programa`;
+  const v = VERBO()[b.nome];
   if (b.rascunho !== undefined) {
     const p = parcial(b.nome, b.rascunho);
-    if (b.nome === 'shell') return p.alvo ? `$ ${p.alvo.split('\n')[0]}` : 'Preparando um comando';
-    return v ? `${v[0]} ${p.alvo || '…'}` : `Preparando ${b.nome}`;
+    if (b.nome === 'shell') return p.alvo ? `$ ${p.alvo.split('\n')[0]}` : tr`Preparando um comando`;
+    return v ? `${v[0]} ${p.alvo || '…'}` : tr`Preparando ${b.nome}`;
   }
   if (!v || !['rodando', 'ok'].includes(b.estado)) return b.texto; // perguntando, negado ou com erro: "Editar x"
-  if (b.estado === 'ok' && b.saida.endsWith(' created.')) return `Criou ${alvo(b)}`;
+  if (b.estado === 'ok' && b.saida.endsWith(' created.')) return tr`Criou ${alvo(b)}`;
   return `${v[b.estado === 'ok' ? 1 : 0]} ${alvo(b)}`;
 }
 
 function resumoDaAcao(b, corpo, le, max) {
   if (b.rascunho !== undefined) {
     const { conteudo } = parcial(b.nome, b.rascunho);
-    return conteudo ? [[plural(conteudo.split('\n').length, 'linha', 'linhas'), COR.acento]] : [];
+    return conteudo ? [[plural(conteudo.split('\n').length, tr`linha`, tr`linhas`), COR.acento]] : [];
   }
   if (b.edita && (!b.imagem || b.nome === 'write_file') && corpo.length) {
     const n = (s) => corpo.filter((l) => l[0] === s).length;
     return [[`+${n('+')}`, COR.ok], [' ', ''], [`−${n('-')}`, COR.erro]];
   }
-  if (b.nome === 'shell' && b.estado === 'rodando') return [[[b.solto && 'em segundo plano', tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(',0', ''), b.saida && plural(b.saida.split('\n').length, 'linha', 'linhas')].filter(Boolean).join(' · '), COR.fraco]];
+  if (b.nome === 'shell' && b.estado === 'rodando') return [[[b.solto && tr`em segundo plano`, tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(/[.,]0/, ''), b.saida && plural(b.saida.split('\n').length, tr`linha`, tr`linhas`)].filter(Boolean).join(' · '), COR.fraco]];
   if (b.estado === 'rodando' || b.estado === 'pergunta') return b.andamento ? [[encurta(b.andamento, Math.min(40, max - 15)), COR.fraco]] : []; // 15: o começo do título e a seta
-  if (b.nome === 'ask_user' && b.estado === 'ok') return [[encurta(b.saida.split('\n').filter((l) => l.startsWith('-> ')).map((l) => l.slice(3).replace('You decide.', 'o agente decide')).join(' · '), 60), COR.ok]];
-  const linhas = b.chamadas ? plural(b.chamadas.n, 'chamada', 'chamadas') : b.imagem ? 'imagem' : b.saida ? plural(b.saida.split('\n').length, 'linha', 'linhas') : '';
+  if (b.nome === 'ask_user' && b.estado === 'ok') return [[encurta(b.saida.split('\n').filter((l) => l.startsWith('-> ')).map((l) => l.slice(3).replace('You decide.', tr`o agente decide`)).join(' · '), 60), COR.ok]];
+  const linhas = b.chamadas ? plural(b.chamadas.n, tr`chamada`, tr`chamadas`) : b.imagem ? tr`imagem` : b.saida ? plural(b.saida.split('\n').length, tr`linha`, tr`linhas`) : '';
   const partes = [!le && b.ms !== undefined && tempo(b.ms), linhas].filter(Boolean).join(' · ');
-  const ruim = b.codigo ? `código ${b.codigo}` : b.chamadas?.falhou;
+  const ruim = b.codigo ? tr`código ${b.codigo}` : b.chamadas?.falhou;
   return [...(ruim ? [[ruim, COR.erro], [' · ', COR.borda]] : []), [partes, COR.borda]];
 }
 
 /** A imagem aberta: o atalho para o app do sistema e as linhas dela, que a tela preenche com os blocos ou cobre com o Sixel. */
 function figura(b, max) {
   const f = b.figura;
-  if (!f || f.erro) return [linha([['    ', ''], [f ? encurta(f.erro, max - 4) : 'Carregando a imagem…', COR.fraco]], { pre: 4 })];
+  if (!f || f.erro) return [linha([['    ', ''], [f ? encurta(f.erro, max - 4) : tr`Carregando a imagem…`, COR.fraco]], { pre: 4 })];
   const dados = [f.largura && `${f.largura}×${f.altura}`, tamanho(f.bytes)].filter(Boolean).join(' · ');
-  return [linha([['    ', ''], [`${dados}  `, COR.fraco], ['↗ abrir no app', COR.acento], [f.linhas ? '' : '  (sem prévia deste formato neste sistema)', COR.borda]], { pre: 4, app: b.imagem }),
+  return [linha([['    ', ''], [`${dados}  `, COR.fraco], [tr`↗ abrir no app`, COR.acento], [f.linhas ? '' : tr`  (sem prévia deste formato neste sistema)`, COR.borda]], { pre: 4, app: b.imagem }),
     ...Array.from({ length: f.linhas }, (_, k) => linha([], { figura: f, k }))];
 }
 
@@ -138,7 +139,7 @@ function acao(b, max, aberto, quadro) {
   // Quem vai aprovar precisa ver tudo, sem corte e sem clicar.
   const inteiro = aberto || b.estado === 'pergunta';
   const temMais = vivo || corpo.length || b.saida || b.imagem;
-  const resumo = [['  ', ''], ...(b.decisao?.aprova ? [[`${b.decisao.nome} aprovou `, COR.fraco]] : []), ...resumoDaAcao(b, corpo, le, max),...(temMais && b.estado !== 'pergunta' ? [[aberto ? '  ▾' : '  ▸', COR.borda]] : [])];
+  const resumo = [['  ', ''], ...(b.decisao?.aprova ? [[tr`${b.decisao.nome} aprovou `, COR.fraco]] : []), ...resumoDaAcao(b, corpo, le, max),...(temMais && b.estado !== 'pergunta' ? [[aberto ? '  ▾' : '  ▸', COR.borda]] : [])];
   const cabe = Math.max(8, max - 2 - larguraLinha(resumo));
   const t = titulo(b);
   const linhas = (inteiro ? fatia(t, cabe) : [encurta(t, cabe)])
@@ -167,7 +168,7 @@ function acao(b, max, aberto, quadro) {
     const { alvo: arq, conteudo } = parcial(b.nome, b.rascunho);
     const ls = conteudo.split('\n');
     const de = Math.max(0, ls.length - 20);
-    if (de) solta(`… ${de} linhas antes`, COR.borda);
+    if (de) solta(tr`… ${de} linhas antes`, COR.borda);
     // Lê um pouco antes do que mostra, para acertar comentário e texto abertos sem reler o arquivo inteiro a cada pedaço.
     const antes = Math.max(0, de - 100);
     colorido(ls.slice(antes), linguaDe(arq)).slice(de - antes).forEach((l, i) => numerada(l, de + i + 1, String(ls.length).length, ' │ '));
@@ -177,7 +178,7 @@ function acao(b, max, aberto, quadro) {
     const ls = corpo.map((l) => l.slice(2));
     const novo = b.saida.endsWith(' created.');
     if (b.imagem && b.estado === 'ok') linhas.push(...figura(b, max)); // SVG: o desenho primeiro, o código embaixo
-    solta(`${b.estado === 'ok' ? (novo ? 'Arquivo novo' : 'Conteúdo trocado por inteiro') : 'Conteúdo'} · ${plural(ls.length, 'linha', 'linhas')} · ${tamanho(Buffer.byteLength(ls.join('\n')))}`, COR.fraco);
+    solta(`${b.estado === 'ok' ? (novo ? tr`Arquivo novo` : tr`Conteúdo trocado por inteiro`) : tr`Conteúdo`} · ${plural(ls.length, tr`linha`, tr`linhas`)} · ${tamanho(Buffer.byteLength(ls.join('\n')))}`, COR.fraco);
     colorido(ls, linguaDe(alvo(b))).forEach((l, i) => numerada(l, i + 1, String(ls.length).length, ' │ '));
   } else if (b.nome === 'run_program') {
     colorido(corpo, linguaDe('js')).forEach((l, i) => numerada(l, i + 1, String(corpo.length).length, ' │ '));
@@ -195,10 +196,10 @@ function acao(b, max, aberto, quadro) {
     }
   }
   if (b.imagem && b.estado === 'ok' && b.nome !== 'write_file') return [...linhas, ...figura(b, max)];
-  const lido = b.nome === 'read_file' && b.estado === 'ok' && b.saida && realca(soTexto(b.saida), linguaDe(alvo(b).replace(/ \(linha \d+\)$/, '')));
+  const lido = b.nome === 'read_file' && b.estado === 'ok' && b.saida && realca(soTexto(b.saida), linguaDe(alvo(b).replace(/ \(\p{L}+ \d+\)$/u, '')));
   if (lido) for (const l of lido) solta(l);
   else if (b.saida && (!b.edita || b.estado === 'erro')) for (const l of b.saida.split('\n')) solta(l, b.estado === 'erro' ? COR.erro : COR.fraco);
-  if (linhas.length > 12 && b.estado !== 'pergunta') linhas.push(linha([['    ▴ recolher', COR.acento]], { titulo: true }));
+  if (linhas.length > 12 && b.estado !== 'pergunta') linhas.push(linha([[tr`    ▴ recolher`, COR.acento]], { titulo: true }));
   return linhas;
 }
 
@@ -206,8 +207,8 @@ function acao(b, max, aberto, quadro) {
 function grupo(g, max) {
   const conta = (nome) => g.itens.filter((b) => b.nome === nome).length;
   const partes = [
-    [conta('read_file'), 'leu 1 arquivo', (n) => `leu ${n} arquivos`], [conta('search'), 'fez 1 busca', (n) => `fez ${n} buscas`],
-    [conta('find_files') + conta('list_dir'), 'listou 1 pasta', (n) => `listou ${n} pastas`],
+    [conta('read_file'), tr`leu 1 arquivo`, (n) => tr`leu ${n} arquivos`], [conta('search'), tr`fez 1 busca`, (n) => tr`fez ${n} buscas`],
+    [conta('find_files') + conta('list_dir'), tr`listou 1 pasta`, (n) => tr`listou ${n} pastas`],
   ].filter(([n]) => n).map(([n, um, varios]) => (n === 1 ? um : varios(n)));
   const t = partes.join(', ').replace(/^./, (c) => c.toUpperCase());
   const nomes = [...new Set(g.itens.map((b) => (b.nome === 'search' ? `"${alvo(b)}"` : alvo(b).split(/[\\/]/).pop())))].join(', ');
@@ -229,18 +230,18 @@ export function agrupa(blocos, tudoAberto) {
   return saida.map((b) => (b.tipo === 'grupo' && b.itens.length === 1 ? b.itens[0] : b));
 }
 
-export const contagem = (e) => (e.mais === null ? [['binário', COR.fraco]] : [[`+${e.mais}`, COR.ok], [' ', ''], [`−${e.menos}`, COR.erro]]);
+export const contagem = (e) => (e.mais === null ? [[tr`binário`, COR.fraco]] : [[`+${e.mais}`, COR.ok], [' ', ''], [`−${e.menos}`, COR.erro]]);
 export const marca = (tipo) => ({ A: ['+', COR.ok], D: ['−', COR.erro] }[tipo] ?? ['~', COR.aviso]);
 
 /** O que o pedido mudou, no fim dele. Clicar num arquivo abre o diff. */
 function resumo(b, max) {
   const soma = (c) => b.arquivos.reduce((s, e) => s + (e[c] ?? 0), 0);
-  const saida = [linha([['● ', COR.acento], [`${plural(b.arquivos.length, 'arquivo mudou', 'arquivos mudaram')} em ${tempo(b.ms)}`, COR.forte], ['  ', ''], ...contagem({ mais: soma('mais'), menos: soma('menos') })], { pre: 2 })];
+  const saida = [linha([['● ', COR.acento], [tr`${plural(b.arquivos.length, tr`arquivo mudou`, tr`arquivos mudaram`)} em ${tempo(b.ms)}`, COR.forte], ['  ', ''], ...contagem({ mais: soma('mais'), menos: soma('menos') })], { pre: 2 })];
   for (const e of b.arquivos.slice(0, 8)) {
     const [s, cor] = marca(e.tipo);
     saida.push(linha([[`  ${s} `, cor], [encurtaCaminho(e.path, max - 8 - larguraLinha(contagem(e))), ''], ['  ', ''], ...contagem(e), ['  ▸', COR.borda]], { pre: 4, arquivo: e.path }));
   }
-  if (b.arquivos.length > 8) saida.push(linha([[`    … mais ${b.arquivos.length - 8}`, COR.borda]], { arquivo: b.arquivos[8].path }));
+  if (b.arquivos.length > 8) saida.push(linha([[tr`    … mais ${b.arquivos.length - 8}`, COR.borda]], { arquivo: b.arquivos[8].path }));
   return saida;
 }
 

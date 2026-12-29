@@ -1,4 +1,4 @@
-// /tela: as regras, com um ajudante de mentira. Nada aqui fotografa, clica ou digita no computador de quem roda.
+// /window: as regras, com um ajudante de mentira. Nada aqui fotografa, clica ou digita no computador de quem roda.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

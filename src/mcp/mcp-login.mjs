@@ -10,6 +10,7 @@ import path from 'node:path';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
 import { expande } from './mcp-config.mjs';
+import { tr } from '../idioma.mjs';
 
 const PRAZO = 15_000;
 const FOLGA = 60_000; // renova um pouco antes de vencer
@@ -39,16 +40,16 @@ const enderecoSeguro = (u) => u.protocol === 'https:' || (u.protocol === 'http:'
 /** Valida um endereço vindo de fora antes de buscar nele ou abri-lo no navegador. */
 async function confere(endereco, publico) {
   let u;
-  try { u = new URL(endereco); } catch { throw new Error('O servidor informou um endereço inválido.'); }
-  if (!enderecoSeguro(u) || u.username || u.password) throw new Error(`Endereço recusado (exige HTTPS): ${u.protocol}//${u.host}`);
-  if (publico && await interno(u.hostname)) throw new Error(`Endereço recusado: servidor público apontando para a rede interna (${u.host}).`);
+  try { u = new URL(endereco); } catch { throw new Error(tr`O servidor informou um endereço inválido.`); }
+  if (!enderecoSeguro(u) || u.username || u.password) throw new Error(tr`Endereço recusado (exige HTTPS): ${u.protocol}//${u.host}`);
+  if (publico && await interno(u.hostname)) throw new Error(tr`Endereço recusado: servidor público apontando para a rede interna (${u.host}).`);
   return u;
 }
 
 // Redirecionamento nunca é seguido: levaria código e tokens, ou a busca, para onde não foi conferido.
 const busca = (url, opcoes = {}, sinal) => fetch(url, {
   ...opcoes, redirect: 'manual', signal: AbortSignal.any([sinal, AbortSignal.timeout(PRAZO)].filter(Boolean)),
-}).catch(() => { throw new Error(sinal?.aborted ? 'Login interrompido.' : `Não consegui falar com ${new URL(url).host}.`); });
+}).catch(() => { throw new Error(sinal?.aborted ? tr`Login interrompido.` : tr`Não consegui falar com ${new URL(url).host}.`); });
 
 async function buscaJson(url, sinal) {
   const r = await busca(url, { headers: { accept: 'application/json' } }, sinal);
@@ -76,7 +77,7 @@ async function post(url, campos, cliente, sinal) {
 function camposDoToken(t) {
   // Token com quebra de linha faria o fetch recusar o cabeçalho citando o valor na mensagem.
   if (!/^[\x21-\x7e]+$/.test(t.access_token ?? '') || !/^bearer$/i.test(t.token_type ?? 'bearer')) {
-    throw new Error('O servidor de autorização devolveu um token inválido.');
+    throw new Error(tr`O servidor de autorização devolveu um token inválido.`);
   }
   return {
     access_token: t.access_token,
@@ -122,12 +123,12 @@ async function descobre(url, desafio, publico, config, sinal) {
   const candidatos = desafio.resource_metadata ? [desafio.resource_metadata] : [...(caminho ? [raiz + caminho] : []), raiz];
   let recurso;
   for (const c of candidatos) if ((recurso = await buscaJson(await confere(c, publico), sinal))) break;
-  if (!recurso?.authorization_servers?.length) throw new Error('O servidor não publica os metadados de autorização (RFC 9728).');
+  if (!recurso?.authorization_servers?.length) throw new Error(tr`O servidor não publica os metadados de autorização (RFC 9728).`);
 
   let alvo;
   try { alvo = new URL(recurso.resource); } catch { /* cai na recusa abaixo */ }
   if (alvo?.origin !== url.origin || !`${url.pathname}/`.startsWith(`${alvo.pathname.replace(/\/$/, '')}/`)) {
-    throw new Error('Os metadados de autorização são de outro recurso.');
+    throw new Error(tr`Os metadados de autorização são de outro recurso.`);
   }
 
   for (const emissor of [recurso.authorization_servers].flat()) {
@@ -139,13 +140,13 @@ async function descobre(url, desafio, publico, config, sinal) {
     for (const e of enderecos) {
       const meta = await buscaJson(i.origin + e, sinal);
       if (meta?.issuer !== emissor) continue;
-      if (!meta.code_challenge_methods_supported?.includes('S256')) throw new Error('O servidor de autorização não oferece PKCE S256.');
+      if (!meta.code_challenge_methods_supported?.includes('S256')) throw new Error(tr`O servidor de autorização não oferece PKCE S256.`);
       for (const k of ['authorization_endpoint', 'token_endpoint']) await confere(meta[k], publico);
       for (const k of ['registration_endpoint', 'revocation_endpoint']) if (meta[k]) await confere(meta[k], publico);
       return { meta, recurso };
     }
   }
-  throw new Error('Não achei metadados válidos do servidor de autorização (o "issuer" precisa conferir).');
+  throw new Error(tr`Não achei metadados válidos do servidor de autorização (o "issuer" precisa conferir).`);
 }
 
 /** Ouve em 127.0.0.1 a volta do navegador. */
@@ -157,7 +158,7 @@ export async function escuta(porta) {
 
 export function retorno(srv, state, meta, sinal) {
   return new Promise((ok, erro) => {
-    const desiste = () => erro(new Error(sinal.reason?.name === 'TimeoutError' ? 'O login expirou.' : 'Login interrompido.'));
+    const desiste = () => erro(new Error(sinal.reason?.name === 'TimeoutError' ? tr`O login expirou.` : tr`Login interrompido.`));
     if (sinal.aborted) return desiste();
     sinal.addEventListener('abort', desiste, { once: true });
     srv.on('request', (req, res) => {
@@ -169,10 +170,10 @@ export function retorno(srv, state, meta, sinal) {
       const iss = p.get('iss');
       // RFC 9207: confere antes de usar o código ou mostrar o erro, que podem ser de outro emissor.
       const falha = (iss === null ? meta.authorization_response_iss_parameter_supported === true : iss !== meta.issuer)
-        ? 'A resposta não veio do servidor de autorização esperado ("iss" não confere).'
-        : p.has('code') ? null : `Login não concluído: ${limpa(p.get('error') ?? 'resposta sem código').slice(0, 100)}`;
+        ? tr`A resposta não veio do servidor de autorização esperado ("iss" não confere).`
+        : p.has('code') ? null : tr`Login não concluído: ${limpa(p.get('error') ?? tr`resposta sem código`).slice(0, 100)}`;
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' })
-        .end(falha ? 'Login não concluído. Volte ao terminal.' : 'Pronto! Pode fechar esta aba e voltar ao terminal.');
+        .end(falha ? tr`Login não concluído. Volte ao terminal.` : tr`Pronto! Pode fechar esta aba e voltar ao terminal.`);
       if (falha) erro(new Error(falha));
       else ok(p.get('code'));
     });
@@ -247,7 +248,7 @@ export function autorizador({ arquivo = path.join(PASTA, 'mcp-auth.json'), abre 
         token = serve(c) ? c.access_token : null;
         if (!token) {
           token = await renova(chave).catch((e) => {
-            avisa(`${limpa(nome)}: não consegui renovar o login (${limpa(e.message)})`);
+            avisa(tr`${limpa(nome)}: não consegui renovar o login (${limpa(e.message)})`);
             return c.expira > Date.now() ? c.access_token : null;
           }) ?? (c.expira > Date.now() ? le()[chave]?.access_token : null);
         }
@@ -278,7 +279,7 @@ export function autorizador({ arquivo = path.join(PASTA, 'mcp-auth.json'), abre 
 
     async entra(nome, config, sinal) {
       const url = urlDoServidor(config);
-      if (!enderecoSeguro(url)) throw new Error('Login exige HTTPS (HTTP só em localhost).');
+      if (!enderecoSeguro(url)) throw new Error(tr`Login exige HTTPS (HTTP só em localhost).`);
       const publico = !await interno(url.hostname, true);
       const chave = chaveDe(nome, config);
 
@@ -295,7 +296,7 @@ export function autorizador({ arquivo = path.join(PASTA, 'mcp-auth.json'), abre 
       const antigo = le()[chave];
       const fixo = config.oauth_client_id ?? config.oauth?.client_id ?? config.oauth?.clientId;
       if (fixo && antigo?.configurado && antigo.client_id === fixo && antigo.emissor !== meta.issuer) {
-        throw new Error(`O servidor de autorização mudou. Confira o oauth_client_id e rode "newcodex mcp logout ${limpa(nome)}".`);
+        throw new Error(tr`O servidor de autorização mudou. Confira o oauth_client_id e rode "newcodex mcp logout ${limpa(nome)}".`);
       }
       const mesmo = antigo?.emissor === meta.issuer ? antigo : undefined;
       const pedido = desafio.scope ?? visto.scope ?? recurso.scopes_supported;
@@ -309,7 +310,7 @@ export function autorizador({ arquivo = path.join(PASTA, 'mcp-auth.json'), abre 
         // ponytail: registra um cliente a cada login (a porta muda); guardar o registro por emissor se algum limitar.
         let cliente = { client_id: fixo };
         if (!fixo) {
-          if (!meta.registration_endpoint) throw new Error('Este servidor não aceita registro automático. Configure "oauth_client_id".');
+          if (!meta.registration_endpoint) throw new Error(tr`Este servidor não aceita registro automático. Configure "oauth_client_id".`);
           const r = await busca(meta.registration_endpoint, {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({
@@ -319,7 +320,7 @@ export function autorizador({ arquivo = path.join(PASTA, 'mcp-auth.json'), abre 
           }, sinal);
           const d = await r.json().catch(() => ({}));
           if (!r.ok || typeof d.client_id !== 'string') {
-            throw new Error(`O registro do cliente foi recusado: ${limpa(d.error_description ?? d.error ?? r.status).slice(0, 200)}`);
+            throw new Error(tr`O registro do cliente foi recusado: ${limpa(d.error_description ?? d.error ?? r.status).slice(0, 200)}`);
           }
           cliente = { client_id: d.client_id, ...(d.client_secret && { client_secret: d.client_secret, metodo: d.token_endpoint_auth_method }) };
         }
@@ -333,7 +334,7 @@ export function autorizador({ arquivo = path.join(PASTA, 'mcp-auth.json'), abre 
         })) pagina.searchParams.set(k, v);
 
         const volta = retorno(srv, state, meta, AbortSignal.any([sinal, AbortSignal.timeout(600_000)].filter(Boolean)));
-        avisa(`Abrindo o navegador para o login de "${limpa(nome)}". Se não abrir, use este endereço:\n${pagina.href}`);
+        avisa(tr`Abrindo o navegador para o login de "${limpa(nome)}". Se não abrir, use este endereço:\n${pagina.href}`);
         Promise.resolve().then(() => abre(pagina.href)).catch(() => {});
         const code = await volta;
 

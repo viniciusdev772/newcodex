@@ -1,6 +1,5 @@
 // Interface de tela cheia: conversa com rolagem, painel de edições, visualizador de diff e caixa de texto.
-import { execFile } from 'node:child_process';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,100 +9,25 @@ import { JUIZ, juizDe } from '../agente/decide.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { INICIAR, REVISAR } from '../agente/prompts.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
-import { ETIQUETA, NOTA, areaDeTransferencia, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
+import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { Tela as Janela } from '../ferramentas/janela.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
+import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
-import { ABAS, contador, conteudo } from './abas.mjs';
+import { ABAS, contador, conteudo, nomeDoEstado } from './abas.mjs';
 import { GIRO, agrupa, contagem, marca, monta, parcial, rodape, tempo, titulo } from './blocos.mjs';
 import { linguaDe, prepara, realcaDiff } from './cores.mjs';
+import { COMANDOS, TECLAS, canonico, palavra } from './comandos.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
 import { Tela } from './tela.mjs';
-import { COR, colunas, encurta, encurtaCaminho, fatiaLinha, largura, larguraLinha, leDiff, markdown, pinta, quebra, tema } from './texto.mjs';
+import { COR, colunas, ehClaro, encurta, encurtaCaminho, fatiaLinha, largura, larguraLinha, leDiff, markdown, pinta, quebra, tema } from './texto.mjs';
 
+const ESTADO_MCP = porIdioma(() => ({ ligado: tr`ligado`, login: tr`precisa entrar`, falhou: tr`falhou`, desligado: tr`desligado` }));
 const USO = 'https://chatgpt.com/settings/usage';
-const COMANDOS = [
-  ['/edicoes', 'vê o que mudou nos arquivos (Ctrl+E)'],
-  ['/desfazer', 'volta arquivos e conversa para antes do último pedido'],
-  ['/modelo', 'troca o modelo; digite para filtrar'],
-  ['/openrouter', 'conecta o OpenRouter: modelos de outras empresas, pagos por uso'],
-  ['/decisoes', 'um modelo de decisão (Jev) aprova comando rotineiro no seu lugar; precisa do OpenRouter'],
-  ['/esforco', 'troca o esforço de raciocínio'],
-  ['/rapido', 'liga e desliga o modo rápido (~2x mais veloz, gasta mais cota)'],
-  ['/plano', 'liga e desliga o modo plano: só lê, e propõe antes de mexer (Shift+Tab)'],
-  ['/todo', 'lista de tarefas: /todo corrigir o login acrescenta; sozinho, mostra, risca e manda fazer'],
-  ['/duplo','um modelo e esforço para planejar, outro para implementar: /duplo high low'],
-  ['/objetivo', 'trabalha até cumprir, com você longe: /objetivo 3h migrar os testes; "continuar" retoma'],
-  ['/time', 'divide um trabalho grande entre subagentes; sem pedido, mostra o time'],
-  ['/skills', 'lista as skills; use com /nome ou $nome'],
-  ['/mcp', 'servidores MCP: aprovar, entrar, religar, importar'],
-  ['/memoria', 'o que o agente lembra entre conversas'],
-  ['/aprendido', 'o que o agente aprendeu a fazer sozinho: ver, desfazer, apagar, desligar'],
-  ['/aprender', 'guarda agora o que esta conversa ensinou: /aprender como rodar os testes'],
-  ['/auto', 'liga e desliga a execução sem perguntas; ação destrutiva ou fora do projeto ainda pergunta'],
-  ['/bypass', 'sem permissões: não pergunta nada, nem o destrutivo, e vale para o time'],
-  ['/compactar', 'resume a conversa para liberar contexto; aceita um foco: /compactar o login'],
-  ['/contexto', 'escolhe quanto contexto usar antes de compactar'],
-  ['/status', 'mostra contexto, cache, consumo e servidores MCP'],
-  ['/revisar', 'procura problemas nas suas mudanças ainda sem commit'],
-  ['/iniciar', 'cria ou melhora o AGENTS.md do projeto'],
-  ['/imagem', 'cola a imagem copiada (Ctrl+V ou Alt+V)'],
-  ['/ver', 'mostra uma imagem do projeto aqui: /ver logo.png'],
-  ['/tela', 'deixa o agente ver e usar uma janela que você escolhe, com mouse e teclado; de novo, desliga'],
-  ['/novo', 'começa uma conversa nova'],
-  ['/retomar', 'abre uma conversa anterior desta pasta'],
-  ['/copiar', 'copia a última resposta'],
-  ['/exportar', 'salva a conversa inteira em Markdown nesta pasta'],
-  ['/sugestoes', 'liga e desliga a sugestão do próximo pedido (Tab aceita)'],
-  ['/tema', 'cores para fundo claro ou escuro'],
-  ['/painel', 'liga e desliga o resumo do time, das tarefas e das edições ao lado da conversa'],
-  ['/imagens','como desenhar imagens: em blocos (qualquer terminal) ou Sixel (mais nítido)'],
-  ['/ajuda', 'mostra as teclas'],
-  ['/sair', 'fecha o NewCodex'],
-];
-const TECLAS = `**Conversa**
-- Enter envia. Shift+Enter, Alt+Enter ou Ctrl+J quebra a linha (Shift+Enter depende do terminal)
-- Quando o agente termina, a caixa sugere o próximo pedido: Tab aceita (e você ainda pode editar), seta para baixo mostra outra
-- No que você escreve: arrastar o mouse, Shift com as setas ou Ctrl+A seleciona; Ctrl+C copia, Ctrl+X recorta, e digitar ou colar troca o selecionado. Um clique põe o cursor ali
-- Seta para cima traz pedidos anteriores, ou tira da fila o recado que o agente ainda não leu
-- Esc ou Ctrl+C interrompe o agente. Ctrl+C sem nada escrito sai
-- Você pode escrever enquanto o agente trabalha: ele recebe o recado no próximo passo
-- \`@\` completa nomes de arquivo. \`!comando\` roda no seu terminal e mostra o resultado ao agente
-- \`/nome\` ou \`$nome\` usa uma skill
-- Shift+Tab troca a permissão de tudo, inclusive do time e com uma pergunta aberta: pergunta → plano → automático → sem permissões. Vale depois de um instante parado no modo
-
-**Imagens e texto colado**
-- Ctrl+V cola texto ou imagem. Se o seu terminal não deixar a imagem passar, Alt+V. Arrastar o arquivo para cá, ou colar o caminho dele, também anexa
-- Cada imagem vira uma etiqueta, como \`[Imagem 1]\`: cite-a no texto ("deixe igual à [Imagem 1]"). Apagar a etiqueta tira a imagem
-- Texto comprido vira \`[Texto 1 · 80 linhas]\` na caixa, e vai inteiro para o agente
-
-**Trabalho de horas**
-- \`/objetivo 3h <texto>\` só encerra quando uma conferência à parte confirma tudo, ou no prazo. Espera a internet e o limite de uso voltarem, não deixa o computador dormir e não fica parado numa pergunta
-- Escreva durante o trabalho para ajustar. Esc interrompe; \`/objetivo continuar\` retoma, mesmo depois de fechar o programa
-
-**Time**
-- Clique num agente na aba Time (ou \`/time\`) para ver a conversa dele. O que você escrever ali vai para ele; Esc volta
-
-**Abas**
-- Clique no nome no topo, ou Alt+1 a Alt+5, ou F3 para a próxima (no VS Code, o Alt+número costuma ser do editor). Esc volta para a conversa
-- Terminais: cada comando do agente, do time e seu, com a saída ao vivo. Time: o que cada subagente faz. Tarefas: a lista de vocês dois e o plano aprovado
-- \`/painel\` mostra um resumo disso ao lado da conversa
-
-**Rolagem**
-- Roda do mouse, PgUp e PgDn. Ctrl+Home vai ao começo, Ctrl+End volta ao fim
-
-**Detalhes**
-- Clique em uma ação para ver o conteúdo dela; clique de novo no título para recolher
-- Ctrl+E abre as edições de arquivos. Ctrl+O abre ou fecha tudo de uma vez, inclusive o raciocínio
-
-**Copiar**
-- Arraste com o mouse: ao soltar, o texto já está copiado, sem recuo nem enfeite
-- \`/copiar\` copia a última resposta e \`/exportar\` salva a conversa`;
-
 const TODAS = new RegExp(ETIQUETA.source, 'g');
 /** Os trechos com as letras de `de` a `ate` na cor da seleção. */
 const destaca = (spans, de, ate) => {
@@ -114,7 +38,6 @@ const destaca = (spans, de, ate) => {
     return a < b ? [[t.slice(0, a), e], [t.slice(a, b), COR.selecao], [t.slice(b), e]] : [[t, e]];
   });
 };
-const mil = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n));
 
 export class Tui {
   blocos = [];
@@ -142,13 +65,13 @@ export class Tui {
   assentando = null; // relógio: a permissão escolhida no atalho ainda não vale
   propostas = []; // o que você talvez peça agora
   iProp = 0;
-  colados = new Map(); // etiqueta -> imagem ou { texto }. Vale a sessão toda: a etiqueta pode voltar pela seta para cima ou pelo /desfazer
+  colados = new Map(); // etiqueta -> imagem ou { texto }. Vale a sessão toda: a etiqueta pode voltar pela seta para cima ou pelo /undo
   nColados = 0;
   colando = new Set(); // leituras em andamento
   arquivos = []; // para completar @nome
 
   /**
-   * `limite` é o contexto escolhido em /contexto. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
+   * `limite` é o contexto escolhido em /context. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
    * `planejar` é { modelo, esforco } do modo plano; `extras` é { skills, memoria }.
    */
   constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false }) {
@@ -169,7 +92,7 @@ export class Tui {
       if (process.stdin.isTTY) process.stdin.setRawMode(false);
       this.sessao?.fecha();
       this.ligados?.fecha();
-      if (this.sessao?.historico.length) console.log('Para continuar esta conversa: newcodex resume');
+      if (this.sessao?.historico.length) console.log(tr`Para continuar esta conversa: newcodex resume`);
     });
     for (const s of ['SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(0)); // devolve o terminal como estava
     this.tela.entra();
@@ -180,10 +103,10 @@ export class Tui {
     if (ultima) this.retoma(ultima.id);
     else {
       this.troca(new Sessao({ extras: this.extras }));
-      if (retomar) this.poe('aviso', 'Nenhuma conversa anterior nesta pasta; começando uma nova.');
+      if (retomar) this.poe('aviso', tr`Nenhuma conversa anterior nesta pasta; começando uma nova.`);
     }
     if (contemPastaPessoal(process.cwd())) {
-      this.poe('info', 'Esta é a sua pasta pessoal: aqui o /desfazer cobre o que o agente editar, mas não o que um comando mudar. Na pasta do projeto (newcodex -C pasta) ele cobre tudo, e o agente acha o código sozinho.');
+      this.poe('info', tr`Esta é a sua pasta pessoal: aqui o /undo cobre o que o agente editar, mas não o que um comando mudar. Na pasta do projeto (newcodex -C pasta) ele cobre tudo, e o agente acha o código sozinho.`);
     }
     this.usaMcp(this.mcp);
     setTimeout(prepara, 500).unref(); // cores de sintaxe: carrega enquanto você digita
@@ -201,9 +124,9 @@ export class Tui {
     this.ligados = m;
     m.aoMudar = () => this.pede();
     m.avisos.forEach((t) => this.poe('aviso', t));
-    if (m.resumo.length) this.poe('info', `MCP ligado. ${m.resumo.join(' · ')}`);
+    if (m.resumo.length) this.poe('info', tr`MCP ligado. ${m.resumo.join(' · ')}`);
     const n = this.central?.pendentes().length;
-    if (n) this.poe('aviso', `Este projeto traz ${n === 1 ? 'um servidor MCP' : `${n} servidores MCP`} que você ainda não aprovou. Nada dele rodou. /mcp mostra o que é e decide.`);
+    if (n) this.poe('aviso', tr`Este projeto traz ${n === 1 ? tr`um servidor MCP` : tr`${n} servidores MCP`} que você ainda não aprovou. Nada dele rodou. /mcp mostra o que é e decide.`);
   }
 
   troca(sessao) {
@@ -234,12 +157,12 @@ export class Tui {
       } else if (i.type?.endsWith('_call_output')) {
         const b = abertas.get(i.call_id);
         if (b) { this.fecha(b, i.output, String(i.output).startsWith('Error:') ? 'erro' : 'ok'); b.ms = undefined; } // o tempo real não foi guardado
-      } else if (i.type === 'compaction') this.poe('info', 'O começo da conversa foi compactado.');
+      } else if (i.type === 'compaction') this.poe('info', tr`O começo da conversa foi compactado.`);
     }
     const { plano } = this.sessao.registro;
     if (plano?.some((p) => p.status !== 'completed')) this.plano = plano;
-    this.poe('info', 'Conversa retomada.');
-    if (this.sessao.registro?.objetivo) this.poe('aviso', 'Um objetivo ficou pela metade nesta conversa. /objetivo continuar retoma dele.');
+    this.poe('info', tr`Conversa retomada.`);
+    if (this.sessao.registro?.objetivo) this.poe('aviso', tr`Um objetivo ficou pela metade nesta conversa. /goal continue retoma dele.`);
     this.propoe();
   }
 
@@ -287,7 +210,7 @@ export class Tui {
   }
 
   fecha(b, saida, estado) {
-    let texto = limpa(typeof saida === 'string' ? saida : textoDe(saida.filter((p) => p.text))).trimEnd() || (typeof saida === 'string' ? '' : '(arquivo enviado ao modelo)');
+    let texto = limpa(typeof saida === 'string' ? saida : textoDe(saida.filter((p) => p.text))).trimEnd() || (typeof saida === 'string' ? '' : tr`(arquivo enviado ao modelo)`);
     const codigo = b.nome === 'shell' && texto.match(/\n\[exit code (-?\d+)\]$/);
     if (codigo) {
       texto = texto.slice(0, codigo.index).trim();
@@ -301,11 +224,11 @@ export class Tui {
   uiDe(c) {
     const semBloco = ['update_plan', 'present_plan']; // aparecem no painel e como texto
     return {
-      mensagem: () => { c.fase = 'Respondendo'; c.aberto = null; },
+      mensagem: () => { c.fase = tr`Respondendo`; c.aberto = null; },
       // O modelo começou a escrever uma chamada (um arquivo, um comando): aparece já, linha a linha.
       rascunha: (item) => {
         c.aberto = null;
-        if (item.name === 'present_plan') c.fase = 'Escrevendo o plano';
+        if (item.name === 'present_plan') c.fase = tr`Escrevendo o plano`;
         if (!semBloco.includes(item.name)) this.novaAcao(item.name, item, { rascunho: '', item: item.id }, c);
       },
       rascunho: (id, delta) => {
@@ -318,11 +241,11 @@ export class Tui {
         this.muda(c.aberto, { texto: c.aberto.texto + limpa(t) });
       },
       raciocinio: (t) => {
-        c.fase = 'Pensando';
+        c.fase = tr`Pensando`;
         if (c.aberto?.tipo !== 'raciocinio') c.aberto = this.poe('raciocinio', '', undefined, c);
         this.muda(c.aberto, { texto: c.aberto.texto + limpa(t) });
         const ultima = c.aberto.texto.replaceAll('**', '').split('\n').findLast((l) => l.trim());
-        if (ultima) c.fase = `Pensando: ${ultima.trim()}`;
+        if (ultima) c.fase = tr`Pensando: ${ultima.trim()}`;
       },
       aviso: (t) => { c.aberto = null; this.poe('aviso', t, undefined, c); },
       ferramenta: (t, perguntar, chamada, args) => {
@@ -345,7 +268,7 @@ export class Tui {
         this.muda(b, { saida: limpa(b.bruto.split('\n').slice(-200).map((l) => l.replace(/\r+$/, '').split('\r').pop()).join('\n')).trimEnd() });
       },
       resultado: (nome, saida, chamada) => {
-        c.fase = 'Pensando';
+        c.fase = tr`Pensando`;
         if (semBloco.includes(chamada.name) && nome !== 'erro') return;
         const b = c.blocos.findLast((x) => x.id === chamada.call_id) ?? this.novaAcao(chamada.name, chamada, undefined, c);
         // Página renderizada sem pedir arquivo: a prévia é o arquivo temporário.
@@ -355,10 +278,10 @@ export class Tui {
         if ((!f?.le && !f?.interna) || chamada.name === 'run_program') this.atualizaEdicoes();
       },
       uso: (u) => {
-        c.fase = 'Pensando';
+        c.fase = tr`Pensando`;
         if (u.input_tokens > 272_000 && !this.avisou272 && !openrouter.deLa(this.modelo.slug)) {
           this.avisou272 = true;
-          this.poe('aviso', 'Passou de 272 mil tokens. Na API essa faixa custa o dobro, e no plano pode gastar mais cota. /compactar libera espaço; /contexto muda o limite.');
+          this.poe('aviso', tr`Passou de 272 mil tokens. Na API essa faixa custa o dobro, e no plano pode gastar mais cota. /compact libera espaço; /context muda o limite.`);
         }
       },
       compactou: (r) => this.contaCompactacao(r, c),
@@ -429,12 +352,12 @@ export class Tui {
     };
   }
 
-  contaCompactacao(r, c) { this.poe('info', `Conversa compactada: ${mil(r.antes)} → ${mil(r.depois)} tokens. Nada se perdeu: a transcrição completa está em ${r.transcricao}`, undefined, c); }
+  contaCompactacao(r, c) { this.poe('info', tr`Conversa compactada: ${mil(r.antes)} → ${mil(r.depois)} tokens. Nada se perdeu: a transcrição completa está em ${r.transcricao}`, undefined, c); }
 
   /** Você escreveu com a conversa de um agente aberta: o recado vai para ele. */
   falaComAgente(texto) {
     const { agente } = this.vendo;
-    if (!['trabalhando', 'na fila', 'perguntou'].includes(agente.estado)) return this.avisa(`${agente.nome} já terminou. Esc volta para a conversa principal.`);
+    if (!['trabalhando', 'na fila', 'perguntou'].includes(agente.estado)) return this.avisa(tr`${agente.nome} já terminou. Esc volta para a conversa principal.`);
     this.equipe.manda(agente.nome, this.expande(texto));
     this.poe('usuario', texto, undefined, this.vendo);
   }
@@ -449,7 +372,7 @@ export class Tui {
     this.objetivo = null;
     const v = seguiu && this.sessao.turnos.at(-1)?.veredito;
     if (v) {
-      const [tipo, frase] = { done: ['info', 'Objetivo cumprido, segundo a conferência.'], blocked: ['aviso', 'O que dava para fazer está feito. Depende de você:'], prazo: ['aviso', 'O prazo acabou antes de a conferência confirmar tudo.'], missing: ['aviso', 'Parei sem conseguir avançar. Segundo a conferência, falta:'] }[v.estado];
+      const [tipo, frase] = { done: ['info', tr`Objetivo cumprido, segundo a conferência.`], blocked: ['aviso', tr`O que dava para fazer está feito. Depende de você:`], prazo: ['aviso', tr`O prazo acabou antes de a conferência confirmar tudo.`], missing: ['aviso', tr`Parei sem conseguir avançar. Segundo a conferência, falta:`] }[v.estado];
       this.poe(tipo, [frase, v.estado === 'done' ? '' : v.itens].filter(Boolean).join('\n'));
     }
     await this.poeResumo(Date.now() - this.inicio);
@@ -475,11 +398,11 @@ export class Tui {
     const { sessao } = this;
     if (!sessao.aprende || !this.extras.aprendidas || (foco === undefined && this.modelo.slug.endsWith(':free'))) return;
     let r;
-    try { r = await sessao.aprende(this.modelo, { foco }); } catch (e) { if (foco !== undefined) this.poe('erro', `Não consegui aprender agora: ${e.message}`); return; }
+    try { r = await sessao.aprende(this.modelo, { foco }); } catch (e) { if (foco !== undefined) this.poe('erro', tr`Não consegui aprender agora: ${e.message}`); return; }
     if (sessao !== this.sessao) return;
-    for (const x of r?.feitas ?? []) this.poe('info', `${x.mudou ? 'Corrigi o que sabia' : 'Aprendi'}: ${x.nome} · ${limpa(x.descricao)}\n${x.tipo === 'skill' ? `/aprendido mostra, desfaz ou apaga` : `/memoria mostra; /memoria esquecer ${x.nome} apaga`}`);
+    for (const x of r?.feitas ?? []) this.poe('info', `${x.mudou ? tr`Corrigi o que sabia` : tr`Aprendi`}: ${x.nome} · ${limpa(x.descricao)}\n${x.tipo === 'skill' ? tr`/learned mostra, desfaz ou apaga` : tr`/memory mostra; /memory forget ${x.nome} apaga`}`);
     if (foco === undefined || r?.feitas.length) return;
-    this.poe('info', !r ? 'Ainda não há trabalho nesta conversa para aprender.' : r.recusadas.length ? `Não guardei nada: ${r.recusadas.map((x) => `${limpa(x.nome)} (${limpa(x.motivo)})`).join('; ')}. Só guardo o que tem prova nesta conversa: um comando que passou ou uma frase sua.` : 'Não achei nada nesta conversa que valha guardar para as próximas.');
+    this.poe('info', !r ? tr`Ainda não há trabalho nesta conversa para aprender.` : r.recusadas.length ? tr`Não guardei nada: ${r.recusadas.map((x) => `${limpa(x.nome)} (${limpa(x.motivo)})`).join('; ')}. Só guardo o que tem prova nesta conversa: um comando que passou ou uma frase sua.` : tr`Não achei nada nesta conversa que valha guardar para as próximas.`);
   }
 
   /** Fim do pedido: o que mudou, arquivo por arquivo. */
@@ -496,13 +419,9 @@ export class Tui {
 
   async copia(texto) {
     if (!texto) return;
-    if (process.platform === 'win32') { // pelo Windows funciona em qualquer terminal; o OSC 52 depende dele
-      const p = promisify(execFile)('powershell', ['-NoProfile', '-Command', '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); Set-Clipboard -Value ([Console]::In.ReadToEnd())'], { windowsHide: true, timeout: 15_000 });
-      p.child.stdin.on('error', () => {}).end(texto);
-      try { await p; } catch { return this.avisa('Não consegui copiar.'); }
-    } else process.stdout.write(`\x1b]52;c;${Buffer.from(texto).toString('base64')}\x07`);
+    try { await copiaTexto(texto); } catch { return this.avisa(tr`Não consegui copiar.`); }
     const n = texto.split('\n').length;
-    this.avisa(n > 1 ? `Copiado: ${n} linhas` : `Copiado: ${encurta(texto, 40)}`);
+    this.avisa(n > 1 ? tr`Copiado: ${n} linhas` : tr`Copiado: ${encurta(texto, 40)}`);
   }
 
   /** Pontas da seleção em ordem de leitura. */
@@ -596,14 +515,14 @@ export class Tui {
     this.topo = null;
     this.controle = new AbortController();
     this.inicio = Date.now();
-    this.fase = 'Pensando';
+    this.fase = tr`Pensando`;
     const giro = setInterval(() => this.pede(), 100);
     let seguiu = false;
     try {
       await fn(this.controle.signal);
       seguiu = true;
     } catch (e) {
-      if (this.controle.signal.aborted) this.poe('aviso', 'Interrompido. Diga como continuar.');
+      if (this.controle.signal.aborted) this.poe('aviso', tr`Interrompido. Diga como continuar.`);
       else this.poe('erro', e.message);
     }
     clearInterval(giro);
@@ -620,7 +539,7 @@ export class Tui {
 
   /** !comando: você roda, o agente fica sabendo. */
   async roda(comando) {
-    if (this.controle) return this.poe('aviso', 'Espere o agente terminar para rodar um comando, ou interrompa com Esc.');
+    if (this.controle) return this.poe('aviso', tr`Espere o agente terminar para rodar um comando, ou interrompa com Esc.`);
     await this.trabalha(async (sinal) => {
       this.sessao.prepara(this.modelo);
       const chamada = { name: 'shell', call_id: `seu-${Date.now()}` };
@@ -646,7 +565,7 @@ export class Tui {
     if (fotos.length) return this.#anexa(async () => ({ arquivos: fotos.length > 1 || /^\s*["']/.test(texto) ? fotos : await this.le().then(({ arquivos }) => (arquivos.includes(fotos[0]) ? arquivos : fotos), () => fotos) }));
     const linhas = texto.split('\n').length;
     if (linhas <= 8 && texto.length <= 1000) return this.editor.insere(texto);
-    const etiqueta = `[Texto ${++this.nColados} · ${linhas} linhas]`;
+    const etiqueta = tr`[Texto ${++this.nColados} · ${linhas} linhas]`;
     this.colados.set(etiqueta, { texto });
     this.editor.insere(this.#solta(etiqueta));
   }
@@ -656,7 +575,7 @@ export class Tui {
     return this.#anexa(async () => {
       const { arquivos, texto } = await this.le();
       if (textoAntes && texto) return { arquivos: [], texto };
-      if (!arquivos.length) throw new Error(texto && !textoAntes ? 'O que está copiado é texto, não imagem. Use Ctrl+V.' : 'Não há imagem copiada. Copie uma (Win+Shift+S tira um recorte da tela) e cole de novo.');
+      if (!arquivos.length) throw new Error(texto && !textoAntes ? tr`O que está copiado é texto, não imagem. Use Ctrl+V.` : tr`Não há imagem copiada. Copie uma (Win+Shift+S tira um recorte da tela) e cole de novo.`);
       const fotos = arquivos.filter(ehImagem);
       return { arquivos: fotos, texto: arquivos.filter((a) => !fotos.includes(a)).map((a) => `"${a}"`).join(' ') }; // documento: entra o caminho
     });
@@ -666,7 +585,7 @@ export class Tui {
 
   /** Põe a etiqueta já, no cursor, e lê a imagem sem travar a tela: o que você digitar enquanto isso fica depois dela. */
   async #anexa(busca) {
-    const etiqueta = `[Imagem ${++this.nColados}]`;
+    const etiqueta = tr`[Imagem ${++this.nColados}]`;
     this.editor.insere(this.#solta(etiqueta));
     const leitura = (async () => {
       const erros = [];
@@ -677,7 +596,7 @@ export class Tui {
         solto = texto;
         for (const a of arquivos) {
           try {
-            const nova = novas.length ? `[Imagem ${++this.nColados}]` : etiqueta;
+            const nova = novas.length ? tr`[Imagem ${++this.nColados}]` : etiqueta;
             this.colados.set(nova, await preparaImagem(a));
             novas.push(nova);
           } catch (e) { erros.push(e.message); }
@@ -688,7 +607,7 @@ export class Tui {
       if (erros.length) this.poe('aviso', erros.join('\n'));
       if (!novas.length) return;
       this.avisa(novas.map((n) => `${n.slice(1, -1)} ${this.colados.get(n).tamanho}`.trim()).join(' · '));
-      if (this.modelo.imagens === false) this.poe('aviso', `O ${this.modelo.slug} não vê imagens: ele vai receber só o caminho do arquivo. /modelo troca.`);
+      if (this.modelo.imagens === false) this.poe('aviso', tr`O ${this.modelo.slug} não vê imagens: ele vai receber só o caminho do arquivo. /model troca.`);
     })();
     this.colando.add(leitura);
     this.pede();
@@ -705,7 +624,7 @@ export class Tui {
       if (!x) continue;
       const nota = (t) => ({ type: 'input_text', text: `Attachment ${etiqueta}: ${t}` });
       if (x.texto !== undefined) partes.push(nota(x.texto));
-      else try { partes.push(nota(x.nota), parte(x)); } catch { this.poe('aviso', `${etiqueta} não existe mais em ${x.arquivo}; o pedido foi sem ela.`); }
+      else try { partes.push(nota(x.nota), parte(x)); } catch { this.poe('aviso', tr`${etiqueta} não existe mais em ${x.arquivo}; o pedido foi sem ela.`); }
     }
     return partes.length ? [{ type: 'input_text', text: texto }, ...partes] : texto;
   }
@@ -720,7 +639,7 @@ export class Tui {
     content.forEach((p, i) => {
       const [, etiqueta, dito] = p.text?.match(NOTA) ?? [];
       if (!etiqueta) return;
-      const arquivo = etiqueta.startsWith('[Imagem') && dito.match(/saved at (.+)$/)?.[1];
+      const arquivo = EH_IMAGEM.test(etiqueta) && dito.match(/saved at (.+)$/)?.[1];
       const imagem = content[i + 1];
       // Conversa retomada: a etiqueta volta a valer, e a contagem segue de onde parou.
       if (!this.colados.has(etiqueta)) this.colados.set(etiqueta, arquivo ? { arquivo, nota: dito, imagem } : { texto: dito });
@@ -740,7 +659,7 @@ export class Tui {
     this.aba = 'conversa'; // é onde está o que você vai decidir; depois, volta para onde você estava
     this.editor.define('');
     this.topo = null;
-    this.fase = 'Esperando você';
+    this.fase = tr`Esperando você`;
     process.stdout.write('\x07');
     return new Promise((ok, erro) => {
       const fim = (r) => {
@@ -763,18 +682,18 @@ export class Tui {
     const vendo = this.vendo;
     this.vendo = c === this ? null : c; // mostra de quem é e o que vai rodar
     const de = c.agente ? `${c.agente.nome}: ` : '';
-    const itens = [{ rotulo: 'Sim', valor: 'sim' }, { rotulo: 'Sempre nesta conversa', detalhe: `não pergunta mais por ${chamada.name}`, valor: 'sempre' }, { rotulo: 'Não', valor: '' }];
+    const itens = [{ rotulo: tr`Sim`, valor: 'sim' }, { rotulo: tr`Sempre nesta conversa`, detalhe: tr`não pergunta mais por ${chamada.name}`, valor: 'sempre' }, { rotulo: tr`Não`, valor: '' }];
     try {
       const r = await this.#espera(sinal, {
-        titulo: de + (perigo ? 'Ação destrutiva ou fora do projeto. Permitir?' : b.decisao?.barra ? `O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : 'Permitir esta ação?'),
+        titulo: de + (perigo ? tr`Ação destrutiva ou fora do projeto. Permitir?` : b.decisao?.barra ? tr`O ${b.decisao.nome} acha que isto não tem volta e foge do pedido. Permitir?` : tr`Permitir esta ação?`),
         cor: perigo ? COR.erro : COR.aviso,
-        rodape: 'Enter confirma · 1 a 3 escolhe · ou escreva o que fazer diferente · Shift+Tab muda a permissão de tudo · Esc interrompe',
+        rodape: tr`Enter confirma · 1 a 3 escolhe · ou escreva o que fazer diferente · Shift+Tab muda a permissão de tudo · Esc interrompe`,
         itens: perigo ? [itens[0], itens[2]] : itens,
         i: perigo ? 1 : 0, // no perigo o Enter distraído nega
-      }, (t) => ({ s: 'sim', sim: 'sim', a: perigo ? '' : 'sempre', n: '', não: '', nao: '' }[t.toLowerCase()] ?? t));
+      }, (t) => ({ s: 'sim', sim: 'sim', y: 'sim', yes: 'sim', si: 'sim', sí: 'sim', a: perigo ? '' : 'sempre', n: '', não: '', nao: '', no: '' }[t.toLowerCase()] ?? t));
       this.muda(b, { estado: r === 'sim' || r === 'sempre' ? 'rodando' : 'negado', inicio: Date.now() }); // o tempo que você pensou não conta
       return r;
-    } catch (e) { // interrompido, ninguém respondeu, ou a resposta veio pela barra do /tela
+    } catch (e) { // interrompido, ninguém respondeu, ou a resposta veio pela barra do /window
       this.muda(b, { estado: e?.resposta === 'sim' ? 'rodando' : 'negado', inicio: Date.now() });
       throw e;
     } finally { this.vendo = vendo; }
@@ -788,10 +707,10 @@ export class Tui {
     const marcados = q.multiple ? new Set() : undefined;
     try {
       return await this.#espera(sinal, {
-        titulo: `${n > 1 ? `${i + 1} de ${n} · ` : ''}${limpa(q.question).replace(/\s+/g, ' ')}`,
+        titulo: `${n > 1 ? tr`${i + 1} de ${n} · ` : ''}${limpa(q.question).replace(/\s+/g, ' ')}`,
         cor: COR.acento,
-        rodape: marcados ? 'Espaço ou número marca · Enter confirma · ou escreva sua resposta · Esc interrompe' : 'Enter ou número escolhe · ou escreva sua resposta · Esc interrompe',
-        itens: [...q.options.map((o) => ({ rotulo: limpa(o.label), detalhe: limpa(o.detail ?? ''), valor: o.label })), { rotulo: 'Decida por mim', detalhe: 'o agente escolhe e diz o que escolheu', valor: null }],
+        rodape: marcados ? tr`Espaço ou número marca · Enter confirma · ou escreva sua resposta · Esc interrompe` : tr`Enter ou número escolhe · ou escreva sua resposta · Esc interrompe`,
+        itens: [...q.options.map((o) => ({ rotulo: limpa(o.label), detalhe: limpa(o.detail ?? ''), valor: o.label })), { rotulo: tr`Decida por mim`, detalhe: tr`o agente escolhe e diz o que escolheu`, valor: null }],
         marcados,
       });
     } finally { if (b) this.muda(b, { estado: 'rodando' }); }
@@ -800,7 +719,7 @@ export class Tui {
   /** Só nesta execução: não vai para a configuração, então abrir de novo volta a perguntar. */
   ligaBypass() {
     this.bypass = true;
-    this.poe('aviso', 'SEM PERMISSÕES: nada mais pergunta, nem apagar nem mexer fora do projeto, e o /desfazer não cobre o que está fora dele. Vale também para o time. Shift+Tab ou /bypass desliga.');
+    this.poe('aviso', tr`SEM PERMISSÕES: nada mais pergunta, nem apagar nem mexer fora do projeto, e o /undo não cobre o que está fora dele. Vale também para o time. Shift+Tab ou /bypass desliga.`);
     this.avisaPermissao();
   }
 
@@ -810,16 +729,16 @@ export class Tui {
     this.poe('texto', plano);
     this.decidindoPlano = true;
     const r = await this.#espera(sinal, {
-      titulo: 'O plano está pronto. Como seguir?',
+      titulo: tr`O plano está pronto. Como seguir?`,
       cor: COR.acento,
-      rodape: 'Enter escolhe · ou escreva o que mudar no plano · roda do mouse relê · Esc interrompe',
+      rodape: tr`Enter escolhe · ou escreva o que mudar no plano · roda do mouse relê · Esc interrompe`,
       itens: [
-        { rotulo: 'Implementar', detalhe: this.planejar ? `com ${this.modelo.slug} ${this.esforco ?? this.modelo.padrao}` : '', valor: { acao: 'aqui' } },
-        { rotulo: 'Compactar e implementar', detalhe: `libera o contexto da investigação (${mil(this.sessao.contexto ?? 0)} tokens) e mantém o plano`, valor: { acao: 'compacta' } },
-        { rotulo: 'Implementar com um time', detalhe: 'subagentes em paralelo, conduzidos pelo agente; gasta mais cota', valor: { acao: 'time' } },
-        { rotulo: 'Implementar sem perguntas', detalhe: 'liga o modo automático: só pergunta em ação destrutiva ou fora do projeto', valor: { acao: 'aqui', auto: true } },
-        { rotulo: 'Implementar com um time, sem permissões', detalhe: 'liga o /bypass: ninguém pergunta nada, nem para apagar', valor: { acao: 'time', bypass: true } },
-        { rotulo: 'Continuar planejando', valor: { acao: 'nao' } },
+        { rotulo: tr`Implementar`, detalhe: this.planejar ? tr`com ${this.modelo.slug} ${this.esforco ?? this.modelo.padrao}` : '', valor: { acao: 'aqui' } },
+        { rotulo: tr`Compactar e implementar`, detalhe: tr`libera o contexto da investigação (${mil(this.sessao.contexto ?? 0)} tokens) e mantém o plano`, valor: { acao: 'compacta' } },
+        { rotulo: tr`Implementar com um time`, detalhe: tr`subagentes em paralelo, conduzidos pelo agente; gasta mais cota`, valor: { acao: 'time' } },
+        { rotulo: tr`Implementar sem perguntas`, detalhe: tr`liga o modo automático: só pergunta em ação destrutiva ou fora do projeto`, valor: { acao: 'aqui', auto: true } },
+        { rotulo: tr`Implementar com um time, sem permissões`, detalhe: tr`liga o /bypass: ninguém pergunta nada, nem para apagar`, valor: { acao: 'time', bypass: true } },
+        { rotulo: tr`Continuar planejando`, valor: { acao: 'nao' } },
       ],
     }, (texto) => ({ acao: 'nao', texto })).finally(() => { this.decidindoPlano = false; });
     if (r.texto) this.poe('usuario', r.texto);
@@ -833,22 +752,22 @@ export class Tui {
   perguntaMcp(servidor, pedido, sinal) {
     return this.naVez(sinal, async () => {
       const nome = limpa(servidor);
-      this.poe('aviso', `O servidor MCP ${nome} pede: ${pedido.mensagem}${pedido.modo === 'url' ? `\n${pedido.url}` : '\nNão escreva senha nem chave aqui.'}`);
-      const nao = [{ rotulo: 'Recusar', valor: { action: 'decline' } }];
+      this.poe('aviso', tr`O servidor MCP ${nome} pede: ${pedido.mensagem}${pedido.modo === 'url' ? `\n${pedido.url}` : tr`\nNão escreva senha nem chave aqui.`}`);
+      const nao = [{ rotulo: tr`Recusar`, valor: { action: 'decline' } }];
       if (pedido.modo === 'url') {
-        const r = await this.#espera(sinal, { titulo: `Abrir este endereço no navegador? (${nome})`, rodape: 'Confira o endereço acima · Enter escolhe', i: 1, responde: undefined, itens: [{ rotulo: 'Abrir', valor: { action: 'accept' } }, ...nao] });
+        const r = await this.#espera(sinal, { titulo: tr`Abrir este endereço no navegador? (${nome})`, rodape: tr`Confira o endereço acima · Enter escolhe`, i: 1, responde: undefined, itens: [{ rotulo: tr`Abrir`, valor: { action: 'accept' } }, ...nao] });
         if (r.action === 'accept') this.central.abre(pedido.url);
         return r;
       }
       const content = {};
       const { properties = {}, required = [] } = pedido.esquema ?? {};
       for (const [chave, p] of Object.entries(properties)) {
-        const opcoes = p.type === 'boolean' ? [[true, 'Sim'], [false, 'Não']] : (p.oneOf?.map((o) => [o.const, o.title]) ?? p.enum?.map((v, i) => [v, p.enumNames?.[i] ?? v]));
+        const opcoes = p.type === 'boolean' ? [[true, tr`Sim`], [false, tr`Não`]] : (p.oneOf?.map((o) => [o.const, o.title]) ?? p.enum?.map((v, i) => [v, p.enumNames?.[i] ?? v]));
         const exige = required.includes(chave);
-        const itens = [...(opcoes ?? []).map(([v, t]) => ({ rotulo: limpa(t), valor: { v } })), ...(p.default !== undefined && !opcoes ? [{ rotulo: `Usar ${limpa(p.default)}`, valor: { v: p.default } }] : []), ...(exige ? [] : [{ rotulo: 'Pular', valor: { v: undefined } }]), { rotulo: 'Recusar o pedido', valor: nao[0].valor }];
+        const itens = [...(opcoes ?? []).map(([v, t]) => ({ rotulo: limpa(t), valor: { v } })), ...(p.default !== undefined && !opcoes ? [{ rotulo: tr`Usar ${limpa(p.default)}`, valor: { v: p.default } }] : []), ...(exige ? [] : [{ rotulo: tr`Pular`, valor: { v: undefined } }]), { rotulo: tr`Recusar o pedido`, valor: nao[0].valor }];
         const numero = p.type === 'number' || p.type === 'integer';
         const r = await this.#espera(sinal, {
-          titulo: `${nome}: ${limpa(p.title ?? chave)}${p.description ? ` (${limpa(p.description)})` : ''}`, itens, rodape: opcoes ? 'Enter escolhe' : 'Escreva a resposta e tecle Enter, ou escolha', ...(opcoes && { responde: undefined }),
+          titulo: `${nome}: ${limpa(p.title ?? chave)}${p.description ? ` (${limpa(p.description)})` : ''}`, itens, rodape: opcoes ? tr`Enter escolhe` : tr`Escreva a resposta e tecle Enter, ou escolha`, ...(opcoes && { responde: undefined }),
         }, (t) => ({ v: numero ? Number(t.replace(',', '.')) : p.type === 'array' ? t.split(',').map((x) => x.trim()) : t }));
         if (r.action) return r;
         if (numero && r.v !== undefined && !Number.isFinite(r.v)) return { action: 'cancel' };
@@ -866,7 +785,7 @@ export class Tui {
     const modo = ordem[(ordem.indexOf(atual) + 1) % ordem.length];
     if (!this.decidindoPlano && this.planejando !== (modo === 'plano')) this.alternaPlano(modo === 'plano');
     Object.assign(this, { auto: modo === 'auto', bypass: modo === 'bypass' });
-    if (modo !== 'plano') this.avisa({ perguntar: 'Pergunta antes de agir', auto: 'Automático: só pergunta no destrutivo ou fora do projeto', bypass: 'SEM PERMISSÕES: não pergunta nada' }[modo]);
+    if (modo !== 'plano') this.avisa({ perguntar: tr`Pergunta antes de agir`, auto: tr`Automático: só pergunta no destrutivo ou fora do projeto`, bypass: tr`SEM PERMISSÕES: não pergunta nada` }[modo]);
     // Só vale depois de um instante parado: quem gira até o modo seguinte passa pelo "sem permissões" sem liberar nada.
     clearTimeout(this.assentando);
     this.assentando = setTimeout(() => { if (modo === 'bypass') this.ligaBypass(); else this.avisaPermissao(); }, 800);
@@ -884,7 +803,7 @@ export class Tui {
     this.planejando = liga;
     const o = this.controle && this.sessao.opcoes;
     if (o) Object.assign(o, liga ? this.planejar : o.normal, { planejando: liga });
-    this.avisa(liga ? 'Modo plano: o agente só lê e propõe' : 'Modo plano desligado');
+    this.avisa(liga ? tr`Modo plano: o agente só lê e propõe` : tr`Modo plano desligado`);
   }
 
   // ---------- comandos ----------
@@ -894,18 +813,18 @@ export class Tui {
       planejar: this.planejar && { modelo: this.planejar.modelo.slug, esforco: this.planejar.esforco }, skillsDesligadas: this.desativadas });
   }
 
-  /** `/duplo high low`, ou com modelo: `/duplo gpt-6.3-astra:high gpt-6-luna:low`. */
+  /** `/dual high low`, ou com modelo: `/dual gpt-6.3-astra:high gpt-6-luna:low`. */
   duplo(arg) {
     const le = (t) => {
       const [a, b] = t.split(':');
       const modelo = this.lista.find((m) => m.slug === a) ?? (b === undefined ? this.modelo : null);
-      if (!modelo) throw new Error(`Modelo desconhecido: ${a}`);
+      if (!modelo) throw new Error(tr`Modelo desconhecido: ${a}`);
       const esforco = b ?? (modelo.slug === a ? undefined : a);
-      if (esforco && !modelo.esforcos.includes(esforco)) throw new Error(`${modelo.slug} aceita: ${modelo.esforcos.join(', ')}`);
+      if (esforco && !modelo.esforcos.includes(esforco)) throw new Error(tr`${modelo.slug} aceita: ${modelo.esforcos.join(', ')}`);
       return { modelo, esforco };
     };
     const [plano, fazer, sobra] = arg.split(/\s+/);
-    if (!fazer || sobra) throw new Error('Use dois valores: planejar e implementar. Ex.: /duplo high low');
+    if (!fazer || sobra) throw new Error(tr`Use dois valores: planejar e implementar. Ex.: /dual high low`);
     this.usaDuplo(le(plano), le(fazer));
   }
 
@@ -913,7 +832,7 @@ export class Tui {
     Object.assign(this, { planejar, ...fazer });
     this.guardaConfig();
     const nome = (x) => `${x.modelo.slug} ${x.esforco ?? x.modelo.padrao}`;
-    this.poe('info', `Planejar com ${nome(planejar)}; implementar com ${nome(fazer)}. Shift+Tab liga o modo plano.`);
+    this.poe('info', tr`Planejar com ${nome(planejar)}; implementar com ${nome(fazer)}. Shift+Tab liga o modo plano.`);
   }
 
   // ---------- tarefas ----------
@@ -929,127 +848,126 @@ export class Tui {
     const novas = this.expande(arg).split('\n').map((l) => limpa(l).replace(/^\s*(?:[-*•]|\d+[.)])\s+(?:\[[ x]\]\s*)?/, '').trim()).filter(Boolean);
     if (novas.length) {
       this.mudaTarefas(...novas.map((t) => ['poe', t]));
-      return this.avisa(this.controle ? 'Na lista: o agente vê no próximo passo' : 'Na lista: o agente vê no próximo pedido. /todo mostra e manda fazer');
+      return this.avisa(this.controle ? tr`Na lista: o agente vê no próximo passo` : tr`Na lista: o agente vê no próximo pedido. /todo mostra e manda fazer`);
     }
-    if (!this.plano) return this.poe('info', 'Nenhuma tarefa. /todo e o que falta fazer, uma por linha: o agente vê, faz e marca. Em trabalho longo ele também põe as dele.');
+    if (!this.plano) return this.poe('info', tr`Nenhuma tarefa. /todo e o que falta fazer, uma por linha: o agente vê, faz e marca. Em trabalho longo ele também põe as dele.`);
     const abertas = this.plano.filter((p) => p.status !== 'completed').length;
     const item = (p) => [
-      ...(p.status === 'completed' ? [{ rotulo: 'Refazer', valor: 'poe' }] : [{ rotulo: 'Já está feita', valor: 'feito' }]),
-      { rotulo: 'Tirar da lista', valor: 'tira' },
+      ...(p.status === 'completed' ? [{ rotulo: tr`Refazer`, valor: 'poe' }] : [{ rotulo: tr`Já está feita`, valor: 'feito' }]),
+      { rotulo: tr`Tirar da lista`, valor: 'tira' },
     ];
-    escolhe(`Tarefas ${this.plano.length - abertas}/${this.plano.length}`, [
-      ...(abertas && !this.controle ? [{ rotulo: 'Fazer as abertas agora', detalhe: `${abertas} ${abertas === 1 ? 'tarefa' : 'tarefas'}`, valor: null }] : []),
+    escolhe(tr`Tarefas ${this.plano.length - abertas}/${this.plano.length}`, [
+      ...(abertas && !this.controle ? [{ rotulo: tr`Fazer as abertas agora`, detalhe: `${abertas} ${abertas === 1 ? tr`tarefa` : tr`tarefas`}`, valor: null }] : []),
       ...this.plano.map((p) => ({ rotulo: `${{ completed: '✓', in_progress: '▸' }[p.status] ?? '·'} ${p.step}`, detalhe: '', valor: p })),
-    ], 0, (p) => (p ? escolhe(encurta(p.step, 60), item(p), 0, (verbo) => this.mudaTarefas([verbo, p.step])) : this.envia('Faça as tarefas abertas da lista.')));
+    ], 0, (p) => (p ? escolhe(encurta(p.step, 60), item(p), 0, (verbo) => this.mudaTarefas([verbo, p.step])) : this.envia(tr`Faça as tarefas abertas da lista.`)));
   }
 
   // ---------- OpenRouter ----------
 
   async conectaOpenRouter() {
     await this.trabalha(async (sinal) => {
-      this.fase = 'Esperando você autorizar no navegador';
+      this.fase = tr`Esperando você autorizar no navegador`;
       await openrouter.entra({ sinal, avisa: (t) => this.poe('info', t) });
       const novos = await openrouter.modelosDeLa();
       this.lista = [...this.lista.filter((m) => !openrouter.deLa(m.slug)), ...novos];
-      this.poe('info', `OpenRouter conectado: ${novos.length} modelos a mais em /modelo, pagos com os seus créditos de lá.${juizDe(this.decidir) ? `\nO ${JUIZ} passa a julgar os comandos de shell: o comando e os seus últimos pedidos vão para o OpenRouter, por uma fração de centavo cada. Rotina ele aprova; na dúvida, pergunto a você. /decisoes muda ou desliga.` : ''}`);
+      this.poe('info', tr`OpenRouter conectado: ${novos.length} modelos a mais em /model, pagos com os seus créditos de lá.${juizDe(this.decidir) ? tr`\nO ${JUIZ} passa a julgar os comandos de shell: o comando e os seus últimos pedidos vão para o OpenRouter, por uma fração de centavo cada. Rotina ele aprova; na dúvida, pergunto a você. /decisions muda ou desliga.` : ''}`);
     });
   }
 
   menuOpenRouter(escolhe) {
     if (!openrouter.chave()) return this.conectaOpenRouter();
     escolhe('OpenRouter', [
-      { rotulo: 'Escolher um modelo', valor: () => this.comando('/modelo') },
-      { rotulo: 'Decisões no shell', detalhe: juizDe(this.decidir) ?? 'desligadas', valor: () => this.comando('/decisoes') },
-      { rotulo: 'Gasto e limite', valor: async () => this.poe('info', openrouter.resumoDoGasto(await openrouter.situacao())) },
-      { rotulo: 'Ver as chamadas no site', valor: () => abreNavegador(openrouter.paginas().registros) },
-      { rotulo: 'Sair', detalhe: 'apaga a chave deste computador', valor: () => {
+      { rotulo: tr`Escolher um modelo`, valor: () => this.comando('/model') },
+      { rotulo: tr`Decisões no shell`, detalhe: juizDe(this.decidir) ?? tr`desligadas`, valor: () => this.comando('/decisions') },
+      { rotulo: tr`Gasto e limite`, valor: async () => this.poe('info', openrouter.resumoDoGasto(await openrouter.situacao())) },
+      { rotulo: tr`Ver as chamadas no site`, valor: () => abreNavegador(openrouter.paginas().registros) },
+      { rotulo: tr`Sair`, detalhe: tr`apaga a chave deste computador`, valor: () => {
         const revoga = openrouter.sai();
         this.lista = this.lista.filter((m) => !openrouter.deLa(m.slug));
         if (openrouter.deLa(this.planejar?.modelo.slug)) this.planejar = undefined;
         if (openrouter.deLa(this.modelo.slug) && this.lista.length) Object.assign(this, { modelo: this.lista[0], esforco: undefined });
         this.guardaConfig();
-        this.poe('info', `Chave apagada deste computador. Para revogar de vez, apague-a também em ${revoga}`);
+        this.poe('info', tr`Chave apagada deste computador. Para revogar de vez, apague-a também em ${revoga}`);
       } },
     ], 0, (f) => f());
   }
 
   async menuDecisoes(arg, escolhe, troca) {
-    if (!openrouter.chave()) return this.poe('info', 'Os modelos de decisão são do OpenRouter. Conecte com /openrouter.');
-    const usa = (decidir) => { troca({ decidir }); this.sessao.juiz.falhas = 0; this.poe('info', decidir === false ? 'Decisões desligadas: todo comando volta a pedir a sua aprovação.' : `${juizDe(decidir)} julga os comandos de shell. O que é destrutivo, sai do projeto, usa a rede ou mexe em credencial continua com você.`); };
-    if (arg === 'desligar') return usa(false);
-    if (arg === 'ligar') return usa(undefined);
+    if (!openrouter.chave()) return this.poe('info', tr`Os modelos de decisão são do OpenRouter. Conecte com /openrouter.`);
+    const usa = (decidir) => { troca({ decidir }); this.sessao.juiz.falhas = 0; this.poe('info', decidir === false ? tr`Decisões desligadas: todo comando volta a pedir a sua aprovação.` : tr`${juizDe(decidir)} julga os comandos de shell. O que é destrutivo, sai do projeto, usa a rede ou mexe em credencial continua com você.`); };
+    if (arg === 'off') return usa(false);
+    if (arg === 'on') return usa(undefined);
     const modelos = await openrouter.modelosDeDecisao();
     const atual = juizDe(this.decidir);
-    const itens = [{ rotulo: 'Desligar', detalhe: 'você aprova cada comando', valor: false }, { rotulo: 'Padrão', detalhe: `${JUIZ}, o da receita oficial, sempre na versão mais nova`, valor: undefined }, ...modelos.map((m) => ({ rotulo: m.slug, detalhe: m.preco, valor: m.slug }))];
-    escolhe('Quem julga os comandos de shell?', itens, this.decidir === undefined ? 1 : itens.findIndex((x) => x.valor === (atual ?? false)), usa);
+    const itens = [{ rotulo: tr`Desligar`, detalhe: tr`você aprova cada comando`, valor: false }, { rotulo: tr`Padrão`, detalhe: tr`${JUIZ}, o da receita oficial, sempre na versão mais nova`, valor: undefined }, ...modelos.map((m) => ({ rotulo: m.slug, detalhe: m.preco, valor: m.slug }))];
+    escolhe(tr`Quem julga os comandos de shell?`, itens, this.decidir === undefined ? 1 : itens.findIndex((x) => x.valor === (atual ?? false)), usa);
   }
 
   // ---------- MCP ----------
 
   async menuMcp(escolhe) {
     const m = this.ligados;
-    if (!m) return this.poe('info', 'Os servidores MCP ainda estão ligando.');
+    if (!m) return this.poe('info', tr`Os servidores MCP ainda estão ligando.`);
     const c = this.central;
-    const estados = { ligado: 'ligado', login: 'precisa entrar', falhou: 'falhou', desligado: 'desligado' };
     const itens = [
-      ...c.pendentes().map((p) => ({ rotulo: p.nome, detalhe: 'veio com o projeto; ainda não aprovado', valor: () => this.aprovaMcp(p, escolhe) })),
+      ...c.pendentes().map((p) => ({ rotulo: p.nome, detalhe: tr`veio com o projeto; ainda não aprovado`, valor: () => this.aprovaMcp(p, escolhe) })),
       ...m.servidores.map((s) => ({ rotulo: s.nome, valor: () => this.menuServidor(s, escolhe),
-        detalhe: [estados[s.estado], s.estado === 'ligado' && `${s.ferramentas.length} ferramentas`, s.recursos && `${s.recursos} recursos`, s.prompts && `${s.prompts} prompts`, s.erro].filter(Boolean).join(' · ') })),
-      ...c.importaveis().map((i) => ({ rotulo: `Importar ${i.nome}`, detalhe: `do ${i.origem}: ${i.resumo.replace(/\s+/g, ' ')}`, valor: () => { c.importa(i); return this.religaMcp(); } })),
+        detalhe: [ESTADO_MCP()[s.estado], s.estado === 'ligado' && tr`${s.ferramentas.length} ferramentas`, s.recursos && tr`${s.recursos} recursos`, s.prompts && `${s.prompts} prompts`, s.erro].filter(Boolean).join(' · ') })),
+      ...c.importaveis().map((i) => ({ rotulo: tr`Importar ${i.nome}`, detalhe: tr`do ${i.origem}: ${i.resumo.replace(/\s+/g, ' ')}`, valor: () => { c.importa(i); return this.religaMcp(); } })),
     ];
-    if (!itens.length) return this.poe('info', 'Nenhum servidor MCP. No terminal: newcodex mcp add nome -- comando, ou newcodex mcp add nome --url https://...');
-    escolhe('Servidores MCP', itens, 0, (f) => f());
+    if (!itens.length) return this.poe('info', tr`Nenhum servidor MCP. No terminal: newcodex mcp add nome -- comando, ou newcodex mcp add nome --url https://...`);
+    escolhe(tr`Servidores MCP`, itens, 0, (f) => f());
   }
 
-  religaMcp() { this.avisa('Ligando os servidores MCP…'); return this.usaMcp(this.central.liga()); }
+  religaMcp() { this.avisa(tr`Ligando os servidores MCP…`); return this.usaMcp(this.central.liga()); }
 
   aprovaMcp(p, escolhe) {
-    this.poe('aviso', `O projeto quer ligar o servidor "${p.nome}":\n${p.resumo}\nEle roda no seu computador com as suas permissões. Aprove só se confia neste projeto.`);
-    escolhe(`Ligar ${p.nome}?`, [{ rotulo: 'Não', valor: false }, { rotulo: 'Sim, confio', valor: true }], 0, (sim) => { this.central.aprova(p.chave, sim); if (sim) return this.religaMcp(); });
+    this.poe('aviso', tr`O projeto quer ligar o servidor "${p.nome}":\n${p.resumo}\nEle roda no seu computador com as suas permissões. Aprove só se confia neste projeto.`);
+    escolhe(tr`Ligar ${p.nome}?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, confio`, valor: true }], 0, (sim) => { this.central.aprova(p.chave, sim); if (sim) return this.religaMcp(); });
   }
 
   menuServidor(s, escolhe) {
     const c = this.central;
     const nome = s.nome;
     escolhe(nome, [
-      ...(s.transporte !== 'stdio' ? [{ rotulo: 'Entrar', detalhe: 'abre o login do servidor no navegador', valor: () => this.trabalha(async (sinal) => { this.fase = `Esperando o login de ${nome} no navegador`; await c.entra(nome, sinal); await this.ligados.religa(nome); this.poe('info', `Conectado a ${nome}.`); }) }] : []),
-      { rotulo: 'Ver ferramentas', valor: () => this.poe('texto', `**${nome}**\n${s.ferramentas.map((f) => `- \`${f.nome}\` ${limpa(f.descricao ?? '').split('\n')[0].slice(0, 160)}`).join('\n') || 'Nenhuma ferramenta.'}`) },
-      { rotulo: 'Religar', valor: async () => { this.avisa(`Religando ${nome}…`); await this.ligados.religa(nome); this.poe('info', `${nome}: ${this.ligados.servidores.find((x) => x.nome === nome)?.estado}`); } },
-      { rotulo: s.estado === 'desligado' ? 'Ligar sempre' : 'Desligar', detalhe: 'fica guardado', valor: () => { c.alterna(nome, s.estado === 'desligado'); return this.religaMcp(); } },
+      ...(s.transporte !== 'stdio' ? [{ rotulo: tr`Entrar`, detalhe: tr`abre o login do servidor no navegador`, valor: () => this.trabalha(async (sinal) => { this.fase = tr`Esperando o login de ${nome} no navegador`; await c.entra(nome, sinal); await this.ligados.religa(nome); this.poe('info', tr`Conectado a ${nome}.`); }) }] : []),
+      { rotulo: tr`Ver ferramentas`, valor: () => this.poe('texto', `**${nome}**\n${s.ferramentas.map((f) => `- \`${f.nome}\` ${limpa(f.descricao ?? '').split('\n')[0].slice(0, 160)}`).join('\n') || tr`Nenhuma ferramenta.`}`) },
+      { rotulo: tr`Religar`, valor: async () => { this.avisa(tr`Religando ${nome}…`); await this.ligados.religa(nome); this.poe('info', `${nome}: ${ESTADO_MCP()[this.ligados.servidores.find((x) => x.nome === nome)?.estado] ?? ''}`); } },
+      { rotulo: s.estado === 'desligado' ? tr`Ligar sempre` : tr`Desligar`, detalhe: tr`fica guardado`, valor: () => { c.alterna(nome, s.estado === 'desligado'); return this.religaMcp(); } },
     ], 0, (f) => f());
   }
 
-  /** /tela: você escolhe a janela e se ele pergunta antes de agir. Ligado, desliga. */
-  /** Quem age no /tela: o Terra, o da família feito para telas. No OpenRouter, ou sem ele, age o próprio modelo da conversa. */
+  /** /window: você escolhe a janela e se ele pergunta antes de agir. Ligado, desliga. */
+  /** Quem age no /window: o Terra, o da família feito para telas. No OpenRouter, ou sem ele, age o próprio modelo da conversa. */
   piloto() { return openrouter.deLa(this.modelo.slug) ? undefined : this.lista.find((m) => /^gpt-[\d.]+-terra$/.test(m.slug)); }
 
   async menuTela(escolhe, abre = () => new Janela()) {
     const { sessao } = this;
     if (sessao.tela) {
       sessao.usaTela();
-      return this.poe('info', 'O agente não vê mais a janela.');
+      return this.poe('info', tr`O agente não vê mais a janela.`);
     }
-    if (process.platform !== 'win32') return this.poe('aviso', 'Por enquanto o /tela só funciona no Windows.');
-    if (this.modelo.imagens === false) return this.poe('aviso', `O ${this.modelo.slug} não vê imagens. /modelo troca.`);
-    this.avisa('Procurando as janelas abertas…');
+    if (process.platform !== 'win32') return this.poe('aviso', tr`Por enquanto o /window só funciona no Windows.`);
+    if (this.modelo.imagens === false) return this.poe('aviso', tr`O ${this.modelo.slug} não vê imagens. /model troca.`);
+    this.avisa(tr`Procurando as janelas abertas…`);
     const tela = abre();
     try {
       const janelas = await tela.janelas();
-      if (!janelas.length) throw new Error('Não achei nenhuma janela que eu possa usar. Abra o programa e tente de novo. Terminais, editores com terminal e gerenciadores de senha ficam de fora.');
+      if (!janelas.length) throw new Error(tr`Não achei nenhuma janela que eu possa usar. Abra o programa e tente de novo. Terminais, editores com terminal e gerenciadores de senha ficam de fora.`);
       const desistiu = () => tela.fecha();
-      escolhe('Que janela o agente pode ver e usar?', janelas.map((j) => ({ rotulo: encurta(limpa(j.titulo), 60), detalhe: limpa(j.exe), valor: j })), 0, async (janela) => {
+      escolhe(tr`Que janela o agente pode ver e usar?`, janelas.map((j) => ({ rotulo: encurta(limpa(j.titulo), 60), detalhe: limpa(j.exe), valor: j })), 0, async (janela) => {
         const nome = encurta(limpa(janela.titulo), 60);
-        escolhe(`Agir em "${nome}"`, [
-          { rotulo: 'Perguntar antes de cada objetivo', detalhe: 'mexer no mouse para; enviar, apagar e comprar perguntam à parte', valor: false },
-          { rotulo: 'Agir sem perguntar', detalhe: 'mexer no mouse faz esperar; enviar, apagar e comprar ainda perguntam, quando dá para reconhecer', valor: true },
+        escolhe(tr`Agir em "${nome}"`, [
+          { rotulo: tr`Perguntar antes de cada objetivo`, detalhe: tr`mexer no mouse para; enviar, apagar e comprar perguntam à parte`, valor: false },
+          { rotulo: tr`Agir sem perguntar`, detalhe: tr`mexer no mouse faz esperar; enviar, apagar e comprar ainda perguntam, quando dá para reconhecer`, valor: true },
         ], 0, async (livre) => {
           try { await tela.escolhe(janela); } catch (e) { tela.fecha(); throw e; }
           tela.aoEsc = () => this.controle?.abort();
-          tela.aoRecado = (t) => { tela.daBarra = true; tela.diz(`Você: ${t}`); this.envia(t); };
+          tela.aoRecado = (t) => { tela.daBarra = true; tela.diz(tr`Você: ${t}`); this.envia(t); };
           tela.solta = livre;
           sessao.usaTela(tela);
-          tela.diz('Pronto. Escreva aqui o que quer, ou aperte Ditar e fale.');
-          this.poe('info', `O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? 'o OpenRouter' : 'a OpenAI'} e ficam nesta conversa: não deixe dados pessoais nela.\nA barra em cima da tela recebe pedidos, escritos ou ditados, e para o agente. Esc também para. /tela de novo desliga.${this.piloto() ? `\nQuem age é o ${this.piloto().slug} no modo rápido, que gasta mais cota.` : ''}`);
+          tela.diz(tr`Pronto. Escreva aqui o que quer, ou aperte Ditar e fale.`);
+          this.poe('info', tr`O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? tr`o OpenRouter` : tr`a OpenAI`} e ficam nesta conversa: não deixe dados pessoais nela.\nA barra em cima da tela recebe pedidos, escritos ou ditados, e para o agente. Esc também para. /window de novo desliga.${this.piloto() ? tr`\nQuem age é o ${this.piloto().slug} no modo rápido, que gasta mais cota.` : ''}`);
         });
         this.menu.desistiu = desistiu;
       });
@@ -1058,219 +976,228 @@ export class Tui {
   }
 
   async comando(texto) {
-    const [, nome, arg] = texto.match(/^(\/\S+)\s*([\s\S]*)$/);
-    const parado = () => { if (this.controle) this.poe('aviso', `Espere o agente terminar para usar ${nome}, ou interrompa com Esc.`); return !this.controle; };
+    const [, digitado, resto] = texto.match(/^(\/\S+)\s*([\s\S]*)$/);
+    const nome = canonico(digitado, (n) => this.extras.skills?.some((s) => s.usuario && s.nome === n));
+    const arg = ['/skills', '/learned', '/memory', '/decisions', '/theme', '/images'].includes(nome) ? palavra(resto) : resto;
+    const parado = () => { if (this.controle) this.poe('aviso', tr`Espere o agente terminar para usar ${nome}, ou interrompa com Esc.`); return !this.controle; };
     const escolhe = (titulo, itens, i, fn, filtro = '') => {
       const usa = async (x) => { this.menu = null; this.pede(); try { await fn(x.valor); } catch (e) { this.poe('erro', e.message); } };
       const longa = itens.length > 12; // lista comprida: digitar filtra
-      this.menu = { titulo, cor: COR.acento, rodape: `Enter escolhe · ${longa ? 'digite para filtrar · ' : ''}Esc fecha`, itens, i: Math.max(0, i), escolhe: usa, fecha: true, ...(longa && { todos: itens, filtro: '' }) };
+      this.menu = { titulo, cor: COR.acento, rodape: tr`Enter escolhe · ${longa ? tr`digite para filtrar · ` : ''}Esc fecha`, itens, i: Math.max(0, i), escolhe: usa, fecha: true, ...(longa && { todos: itens, filtro: '' }) };
       if (longa && filtro) this.filtra(filtro);
       this.pede();
     };
     const troca = (campos) => { Object.assign(this, campos); this.guardaConfig(); };
     const maximo = this.modelo.contexto;
-    const niveisDe = (m) => [{ rotulo: `padrão (${m.padrao})`, valor: undefined }, ...(m.esforcos ?? []).map((n) => ({ rotulo: n, valor: n }))];
-    const detalheDe = (m) => [openrouter.deLa(m.slug) ? m.preco : this.lista.some((x) => openrouter.deLa(x.slug)) && 'plano ChatGPT', m.contexto && `contexto de ${mil(m.contexto)}`].filter(Boolean).join(' · ');
+    const niveisDe = (m) => [{ rotulo: tr`padrão (${m.padrao})`, valor: undefined }, ...(m.esforcos ?? []).map((n) => ({ rotulo: n, valor: n }))];
+    const detalheDe = (m) => [openrouter.deLa(m.slug) ? m.preco : this.lista.some((x) => openrouter.deLa(x.slug)) && tr`plano ChatGPT`, m.contexto && tr`contexto de ${mil(m.contexto)}`].filter(Boolean).join(' · ');
     const modelosDe = () => this.lista.map((m) => ({ rotulo: m.slug, detalhe: detalheDe(m), valor: m }));
     switch (nome) {
-      case '/plano':
+      case '/plan':
         if (!arg || !this.planejando) this.alternaPlano();
         return arg ? this.envia(arg) : undefined;
-      case '/duplo': {
-        if (arg === 'off') { troca({ planejar: undefined }); return this.poe('info', 'Um modelo só para planejar e implementar.'); }
+      case '/dual': {
+        if (arg === 'off') { troca({ planejar: undefined }); return this.poe('info', tr`Um modelo só para planejar e implementar.`); }
         if (arg) return this.duplo(arg);
         const daqui = this.lista.findIndex((m) => m.slug === this.modelo.slug);
-        return escolhe('Planejar com qual modelo?', modelosDe(), daqui, (mp) => escolhe(`Esforço de ${mp.slug} para planejar`, niveisDe(mp), mp.esforcos.indexOf('high') + 1, (ep) =>
-          escolhe('Implementar com qual modelo?', modelosDe(), daqui, (mi) => escolhe(`Esforço de ${mi.slug} para implementar`, niveisDe(mi), mi.esforcos.indexOf('low') + 1, (ei) =>
+        return escolhe(tr`Planejar com qual modelo?`, modelosDe(), daqui, (mp) => escolhe(tr`Esforço de ${mp.slug} para planejar`, niveisDe(mp), mp.esforcos.indexOf('high') + 1, (ep) =>
+          escolhe(tr`Implementar com qual modelo?`, modelosDe(), daqui, (mi) => escolhe(tr`Esforço de ${mi.slug} para implementar`, niveisDe(mi), mi.esforcos.indexOf('low') + 1, (ei) =>
             this.usaDuplo({ modelo: mp, esforco: ep }, { modelo: mi, esforco: ei })))));
       }
-      case '/objetivo': {
+      case '/goal': {
         if (!parado()) return;
-        const { ms, texto: resto } = comPrazo(arg);
+        const { ms, texto: oQue } = comPrazo(arg);
         const { objetivo, pausado } = this.sessao.registro;
-        const continua = /^continu(ar|e|a)$/i.test(resto);
-        const texto = continua ? objetivo ?? pausado : resto;
-        if (!texto) return this.poe(continua ? 'aviso' : 'info', continua ? 'Não há objetivo interrompido nesta conversa.' : 'Diga o que precisa estar pronto e, se quiser, o prazo: /objetivo 3h migrar os testes de src/ para node:test, todos passando.');
+        const continua = /^continu(ar|e|a)$/i.test(oQue);
+        const texto = continua ? objetivo ?? pausado : oQue;
+        if (!texto) return this.poe(continua ? 'aviso' : 'info', continua ? tr`Não há objetivo interrompido nesta conversa.` : tr`Diga o que precisa estar pronto e, se quiser, o prazo: /goal 3h migrar os testes de src/ para node:test, todos passando.`);
         const vai = () => {
           if (this.planejando) this.alternaPlano(false);
-          return this.envia(continua ? 'Continue o objetivo de onde parou. Confira antes o estado atual dos arquivos.' : texto, { objetivo: { texto: this.expande(texto), ms } });
+          return this.envia(continua ? tr`Continue o objetivo de onde parou. Confira antes o estado atual dos arquivos.` : texto, { objetivo: { texto: this.expande(texto), ms } });
         };
         if (this.auto || this.bypass) return vai();
-        return escolhe('Você vai estar por perto para aprovar cada ação?', [
-          { rotulo: 'Não: rodar sem perguntas', detalhe: 'liga o automático; ação destrutiva ou fora do projeto ainda pergunta e, sem resposta em 3 min, é negada', valor: true },
-          { rotulo: 'Sim, eu aprovo', detalhe: 'sem resposta em 3 min, a ação é negada e ele segue sem ela', valor: false },
+        return escolhe(tr`Você vai estar por perto para aprovar cada ação?`, [
+          { rotulo: tr`Não: rodar sem perguntas`, detalhe: tr`liga o automático; ação destrutiva ou fora do projeto ainda pergunta e, sem resposta em 3 min, é negada`, valor: true },
+          { rotulo: tr`Sim, eu aprovo`, detalhe: tr`sem resposta em 3 min, a ação é negada e ele segue sem ela`, valor: false },
         ], 0, (auto) => { this.auto = auto; return vai(); });
       }
-      case '/time': {
+      case '/team': {
         if (arg) return parado() && this.envia(arg, { time: true });
-        if (!this.conversas.size) return this.poe('info', 'Nenhum agente nesta conversa. Escreva /time e o trabalho a dividir.');
-        return escolhe('Time', [...this.conversas.values()].map((c) => ({ rotulo: c.agente.nome, detalhe: `${c.agente.estado} · ${encurta(limpa(c.agente.tarefa).replace(/\s+/g, ' '), 80)}`, valor: c })), 0, (c) => this.abreAgente(c));
+        if (!this.conversas.size) return this.poe('info', tr`Nenhum agente nesta conversa. Escreva /team e o trabalho a dividir.`);
+        return escolhe(tr`Time`, [...this.conversas.values()].map((c) => ({ rotulo: c.agente.nome, detalhe: `${nomeDoEstado(c.agente.estado)} · ${encurta(limpa(c.agente.tarefa).replace(/\s+/g, ' '), 80)}`, valor: c })), 0, (c) => this.abreAgente(c));
       }
       case '/skills': {
         const skills = this.extras.skills ?? [];
-        const [, acao, qual] = arg.match(/^(ligar|desligar)\s+\$?(\S+)$/) ?? [];
+        const [, acao, qual] = arg.match(/^(on|off)\s+\$?(\S+)$/) ?? [];
         if (acao) {
-          if (acao === 'desligar' && !skills.some((s) => s.nome === qual)) return this.poe('erro', `Não há skill chamada ${qual}.`);
-          troca({ desativadas: acao === 'ligar' ? this.desativadas.filter((n) => n !== qual) : [...new Set([...this.desativadas, qual])] });
-          return this.poe('info', `Skill ${qual} ${acao === 'ligar' ? 'ligada' : 'desligada'}. Vale quando você abrir o NewCodex de novo.`);
+          if (acao === 'off' && !skills.some((s) => s.nome === qual)) return this.poe('erro', tr`Não há skill chamada ${qual}.`);
+          troca({ desativadas: acao === 'on' ? this.desativadas.filter((n) => n !== qual) : [...new Set([...this.desativadas, qual])] });
+          return this.poe('info', tr`Skill ${qual} ${acao === 'on' ? tr`ligada` : tr`desligada`}. Vale quando você abrir o NewCodex de novo.`);
         }
-        if (!skills.length) return this.poe('info', 'Nenhuma skill. Ponha pastas com SKILL.md em .agents/skills (projeto) ou ~/.agents/skills (todas as pastas).');
+        if (!skills.length) return this.poe('info', tr`Nenhuma skill. Ponha pastas com SKILL.md em .agents/skills (projeto) ou ~/.agents/skills (todas as pastas).`);
         const filtro = arg.toLowerCase();
-        const itens = skills.filter((s) => s.usuario && `${s.nome} ${s.descricao}`.toLowerCase().includes(filtro)).map((s) => ({ rotulo: s.nome, detalhe: `${s.origem === 'projeto' ? 'projeto · ' : ''}${s.descricao}`, valor: s }));
-        if (!itens.length) return this.poe('info', `Nenhuma skill com "${arg}".`);
-        return escolhe(`Skills${this.desativadas.length ? ` (${this.desativadas.length} desligadas)` : ''}`, itens, 0, (s) => { this.editor.define(`/${s.nome} `); if (s.dica) this.avisa(`Argumentos: ${s.dica}`); });
+        const itens = skills.filter((s) => s.usuario && `${s.nome} ${s.descricao}`.toLowerCase().includes(filtro)).map((s) => ({ rotulo: s.nome, detalhe: `${s.origem === 'projeto' ? tr`projeto · ` : ''}${s.descricao}`, valor: s }));
+        if (!itens.length) return this.poe('info', tr`Nenhuma skill com "${arg}".`);
+        return escolhe(tr`Skills${this.desativadas.length ? tr` (${this.desativadas.length} desligadas)` : ''}`, itens, 0, (s) => { this.editor.define(`/${s.nome} `); if (s.dica) this.avisa(tr`Argumentos: ${s.dica}`); });
       }
-      case '/aprender':
-        if (!this.extras.aprendidas) return this.poe('info', 'O aprendizado está desligado. /aprendido ligar volta com ele.');
+      case '/learn':
+        if (!this.extras.aprendidas) return this.poe('info', tr`O aprendizado está desligado. /learned on volta com ele.`);
         if (!parado()) return undefined;
-        this.avisa('Vendo o que esta conversa ensinou…');
+        this.avisa(tr`Vendo o que esta conversa ensinou…`);
         return this.aprende(arg || 'whatever in this conversation is worth keeping');
-      case '/aprendido': {
+      case '/learned': {
         const { aprendidas } = this.extras;
-        if (arg === 'ligar' || arg === 'desligar') { this.salva({ aprender: arg === 'ligar' }); return this.poe('info', `Aprendizado ${arg === 'ligar' ? 'ligado' : 'desligado'}. Vale quando você abrir o NewCodex de novo.`); }
-        if (!aprendidas) return this.poe('info', 'O aprendizado está desligado. /aprendido ligar volta com ele.');
-        const itens = aprendidas.lista().map((s) => ({ rotulo: s.nome, detalhe: `${s.escopo === 'general' ? 'todas as pastas' : 'este projeto'} · ${s.usos ? `usada ${s.usos}x` : 'ainda não usada'}${s.porque ? ` · ${s.porque}` : ''}`, valor: s }));
-        if (!itens.length) return this.poe('info', 'Nada aprendido ainda. Depois de um pedido difícil que deu certo, guardo como fazer. /aprender força agora, com o que esta conversa tem.');
+        if (arg === 'on' || arg === 'off') { this.salva({ aprender: arg === 'on' }); return this.poe('info', tr`Aprendizado ${arg === 'on' ? tr`ligado` : tr`desligado`}. Vale quando você abrir o NewCodex de novo.`); }
+        if (!aprendidas) return this.poe('info', tr`O aprendizado está desligado. /learned on volta com ele.`);
+        const itens = aprendidas.lista().map((s) => ({ rotulo: s.nome, detalhe: `${s.escopo === 'general' ? tr`todas as pastas` : tr`este projeto`} · ${s.usos ? tr`usada ${s.usos}x` : tr`ainda não usada`}${s.porque ? ` · ${s.porque}` : ''}`, valor: s }));
+        if (!itens.length) return this.poe('info', tr`Nada aprendido ainda. Depois de um pedido difícil que deu certo, guardo como fazer. /learn força agora, com o que esta conversa tem.`);
         const tira = (nome) => { this.extras.skills = this.sessao.extras.skills = (this.extras.skills ?? []).filter((k) => k.nome !== nome); };
-        return escolhe('O que aprendi', itens, 0, (s) => {
-          this.poe('texto', `${aprendidas.le(s.nome).replace(/^---[\s\S]*?\n---\n+/, `**${s.nome}**\n\n`)}\n\n**Prova:** ${(s.provas ?? []).map((p) => `\`${p}\``).join(', ')}\nArquivo: \`${s.arquivo}\``);
+        return escolhe(tr`O que aprendi`, itens, 0, (s) => {
+          this.poe('texto', tr`${aprendidas.le(s.nome).replace(/^---[\s\S]*?\n---\n+/, `**${s.nome}**\n\n`)}\n\n**Prova:** ${(s.provas ?? []).map((p) => `\`${p}\``).join(', ')}\nArquivo: \`${s.arquivo}\``);
           const voltas = aprendidas.versoes(s).length;
           escolhe(s.nome, [
-            { rotulo: 'Está bom', valor: () => {} },
-            ...(voltas ? [{ rotulo: 'Desfazer a última mudança', detalhe: `${voltas} ${voltas === 1 ? 'versão anterior' : 'versões anteriores'}`, valor: () => { aprendidas.desfaz(s.nome); this.poe('info', `${s.nome} voltou à versão anterior.`); } }] : []),
-            { rotulo: 'Apagar', detalhe: 'fica no arquivo, para recuperar', valor: () => { const onde = aprendidas.esquece(s.nome); tira(s.nome); this.poe('info', `Esqueci ${s.nome}. Ficou em ${onde}`); } },
+            { rotulo: tr`Está bom`, valor: () => {} },
+            ...(voltas ? [{ rotulo: tr`Desfazer a última mudança`, detalhe: `${voltas} ${voltas === 1 ? tr`versão anterior` : tr`versões anteriores`}`, valor: () => { aprendidas.desfaz(s.nome); this.poe('info', tr`${s.nome} voltou à versão anterior.`); } }] : []),
+            { rotulo: tr`Apagar`, detalhe: tr`fica no arquivo, para recuperar`, valor: () => { const onde = aprendidas.esquece(s.nome); tira(s.nome); this.poe('info', tr`Esqueci ${s.nome}. Ficou em ${onde}`); } },
           ], 0, (f) => f());
         });
       }
-      case '/memoria': {
+      case '/memory': {
         const { memoria } = this.extras;
-        if (arg === 'ligar' || arg === 'desligar') { this.salva({ memoria: arg === 'ligar' }); return this.poe('info', `Memória ${arg === 'ligar' ? 'ligada' : 'desligada'}. Vale quando você abrir o NewCodex de novo.`); }
-        if (!memoria) return this.poe('info', 'A memória está desligada. /memoria ligar volta com ela.');
-        if (arg.startsWith('esquecer ')) { const r = memoria.esquece(arg.slice(9).trim()); return this.poe('info', `Esquecido: ${r.nome}. O arquivo ficou em ${r.arquivo}`); }
-        const itens = memoria.lista().map((x) => ({ rotulo: x.nome, detalhe: `${x.escopo === 'general' ? 'todas as pastas' : 'este projeto'} · ${x.descricao}`, valor: x }));
-        if (!itens.length) return this.poe('info', `Nada guardado ainda. Diga "lembre que…" ou corrija o agente, e ele anota. As memórias ficam em ${memoria.dirs.project}`);
-        return escolhe('Memória', itens, 0, (x) => this.poe('texto', `${memoria.le(x.nome)}\n\nArquivo: \`${x.arquivo}\`. Para apagar: \`/memoria esquecer ${x.nome}\``));
+        if (arg === 'on' || arg === 'off') { this.salva({ memoria: arg === 'on' }); return this.poe('info', tr`Memória ${arg === 'on' ? tr`ligada` : tr`desligada`}. Vale quando você abrir o NewCodex de novo.`); }
+        if (!memoria) return this.poe('info', tr`A memória está desligada. /memory on volta com ela.`);
+        if (arg.startsWith('forget ')) { const r = memoria.esquece(arg.slice(7).trim()); return this.poe('info', tr`Esquecido: ${r.nome}. O arquivo ficou em ${r.arquivo}`); }
+        const itens = memoria.lista().map((x) => ({ rotulo: x.nome, detalhe: `${x.escopo === 'general' ? tr`todas as pastas` : tr`este projeto`} · ${x.descricao}`, valor: x }));
+        if (!itens.length) return this.poe('info', tr`Nada guardado ainda. Diga "lembre que…" ou corrija o agente, e ele anota. As memórias ficam em ${memoria.dirs.project}`);
+        return escolhe(tr`Memória`, itens, 0, (x) => this.poe('texto', tr`${memoria.le(x.nome)}\n\nArquivo: \`${x.arquivo}\`. Para apagar: \`/memory forget ${x.nome}\``));
       }
-      case '/mcp': return this.central ? this.menuMcp(escolhe) : this.poe('info', 'Nenhum servidor MCP.');
-      case '/rapido':
-        if (!this.modelo.rapido) return this.poe('aviso', 'Este modelo não tem modo rápido.');
+      case '/mcp': return this.central ? this.menuMcp(escolhe) : this.poe('info', tr`Nenhum servidor MCP.`);
+      case '/fast':
+        if (!this.modelo.rapido) return this.poe('aviso', tr`Este modelo não tem modo rápido.`);
         troca({ rapido: !this.rapido });
-        return this.poe('info', this.rapido ? 'Modo rápido ligado: respostas ~2x mais velozes, com mais gasto de cota.' : 'Modo rápido desligado.');
-      case '/compactar':
+        return this.poe('info', this.rapido ? tr`Modo rápido ligado: respostas ~2x mais velozes, com mais gasto de cota.` : tr`Modo rápido desligado.`);
+      case '/compact':
         if (!parado()) return;
-        if (!this.sessao.historico.some((i) => i.role === 'user')) return this.poe('info', 'Não há conversa para compactar.');
-        await this.trabalha(async () => { this.fase = 'Compactando a conversa'; this.contaCompactacao(await this.sessao.compacta({ ...this.opcoes(), mcp: await this.mcp }, arg)); });
+        if (!this.sessao.historico.some((i) => i.role === 'user')) return this.poe('info', tr`Não há conversa para compactar.`);
+        await this.trabalha(async () => { this.fase = tr`Compactando a conversa`; this.contaCompactacao(await this.sessao.compacta({ ...this.opcoes(), mcp: await this.mcp }, arg)); });
         return;
-      case '/contexto': {
+      case '/context': {
         if (arg) {
           const n = arg === 'max' ? undefined : Number(arg.replace(/\D/g, '')) * (/\d{4}/.test(arg) ? 1 : 1000);
-          if (n !== undefined && !(n >= 50_000 && n <= maximo)) return this.poe('erro', `Use um valor entre 50 e ${Math.floor(maximo / 1000)} (em mil tokens), ou max.`);
+          if (n !== undefined && !(n >= 50_000 && n <= maximo)) return this.poe('erro', tr`Use um valor entre 50 e ${Math.floor(maximo / 1000)} (em mil tokens), ou max.`);
           return troca({ limite: n });
         }
-        const opcoes = [[undefined, 'máximo do modelo'], [500_000, 'equilibrado'], [272_000, 'sem a faixa mais cara da API']].filter(([n]) => !n || n < maximo);
-        return escolhe('Contexto antes de compactar', opcoes.map(([n, detalhe]) => ({ rotulo: `${mil(n ?? maximo)} tokens`, detalhe, valor: n })), opcoes.findIndex(([n]) => n === this.limite), (limite) => troca({ limite }));
+        const opcoes = [[undefined, tr`máximo do modelo`], [500_000, tr`equilibrado`], [272_000, tr`sem a faixa mais cara da API`]].filter(([n]) => !n || n < maximo);
+        return escolhe(tr`Contexto antes de compactar`, opcoes.map(([n, detalhe]) => ({ rotulo: `${mil(n ?? maximo)} tokens`, detalhe, valor: n })), opcoes.findIndex(([n]) => n === this.limite), (limite) => troca({ limite }));
       }
       case '/status': {
         const g = this.sessao.gasto;
         const m = await this.mcp;
-        return this.poe('texto', [`**Modelo** ${this.modelo.slug}, esforço ${this.esforco ?? this.modelo.padrao}${this.rapido && this.modelo.rapido ? ', modo rápido' : ''}`,
-          `**Contexto** ${mil(this.sessao.contexto)} de ${mil(this.limite ?? maximo)} tokens. O modelo aguenta ${mil(maximo)}. Compactada ${this.sessao.registro.vezes} vez(es)`,
-          `**Consumo desde que abriu** ${g.pedidos} chamadas, ${mil(g.entrada)} tokens enviados (${g.entrada ? Math.round((g.cache / g.entrada) * 100) : 0}% do cache), ${mil(g.saida)} gerados`,
-          ...(openrouter.chave() ? [`**OpenRouter** ${openrouter.dolar(g.dolares)} desde que abriu, com ${g.decisoes} decisões de shell. Julga os comandos: ${juizDe(this.decidir) ?? 'ninguém'}`] : []),
-          `**MCP** ${m?.resumo.join(' · ') || 'nenhum servidor'}`, `**Conversa** ${this.sessao.arquivo}`, `**Cota do plano** ${USO}`].join('\n'));
+        return this.poe('texto', [tr`**Modelo** ${this.modelo.slug}, esforço ${this.esforco ?? this.modelo.padrao}${this.rapido && this.modelo.rapido ? tr`, modo rápido` : ''}`,
+          tr`**Contexto** ${mil(this.sessao.contexto)} de ${mil(this.limite ?? maximo)} tokens. O modelo aguenta ${mil(maximo)}. Compactada ${this.sessao.registro.vezes} vez(es)`,
+          tr`**Consumo desde que abriu** ${g.pedidos} chamadas, ${mil(g.entrada)} tokens enviados (${g.entrada ? Math.round((g.cache / g.entrada) * 100) : 0}% do cache), ${mil(g.saida)} gerados`,
+          ...(openrouter.chave() ? [tr`**OpenRouter** ${openrouter.dolar(g.dolares)} desde que abriu, com ${g.decisoes} decisões de shell. Julga os comandos: ${juizDe(this.decidir) ?? tr`ninguém`}`] : []),
+          tr`**MCP** ${m?.resumo.join(' · ') || tr`nenhum servidor`}`, tr`**Conversa** ${this.sessao.arquivo}`, tr`**Cota do plano** ${USO}`].join('\n'));
       }
-      case '/revisar': return this.envia(arg ? `${REVISAR}\n\nFocus on: ${arg}` : REVISAR);
-      case '/iniciar': return this.envia(INICIAR);
-      case '/imagem': return this.colaImagem();
-      case '/ver': {
+      case '/review': return this.envia(arg ? `${REVISAR}\n\nFocus on: ${arg}` : REVISAR);
+      case '/init': return this.envia(INICIAR);
+      case '/paste': return this.colaImagem();
+      case '/view': {
         const arq = this.expande(arg).trim().replace(/^@?["']?|["']$/g, '');
         this.topo = null;
-        if (!ehImagem(arq) || !fs.existsSync(arq)) return this.poe('erro', arq ? `Não achei uma imagem em ${arq}.` : 'Diga qual: /ver logo.png. O @ completa o caminho.');
-        const b = this.novaAcao(`ler ${arq}`, { name: 'read_file', call_id: `ver-${Date.now()}` }, { imagem: arq, aberto: true }); // foi você que quis ver
+        if (!ehImagem(arq) || !fs.existsSync(arq)) return this.poe('erro', arq ? tr`Não achei uma imagem em ${arq}.` : tr`Diga qual: /view logo.png. O @ completa o caminho.`);
+        const b = this.novaAcao(tr`ler ${arq}`, { name: 'read_file', call_id: `ver-${Date.now()}` }, { imagem: arq, aberto: true }); // foi você que quis ver
         return this.fecha(b, '', 'ok');
       }
-      case '/tela': return parado() && this.menuTela(escolhe);
-      case '/edicoes': case '/diff': return this.abreEdicoes();
-      case '/ajuda': return this.poe('texto', `${COMANDOS.map(([c, d]) => `- \`${c}\` ${d}`).join('\n')}\n\n${TECLAS}`);
-      case '/sair': return process.exit(0);
+      case '/window': return parado() && this.menuTela(escolhe);
+      case '/diff': return this.abreEdicoes();
+      case '/help': return this.poe('texto', `${COMANDOS().map(([c, d]) => `- \`${c}\` ${d}`).join('\n')}\n\n${TECLAS()}`);
+      case '/exit': return process.exit(0);
+      case '/language': {
+        const usa = (id) => { usaIdioma(id); this.salva({ idioma: id }); this.usaTema(this.cores === 'claro' || (this.cores === 'auto' && Boolean(this.fundoClaro))); this.poe('info', tr`Idioma: ${IDIOMAS[id]}`); };
+        if (Object.hasOwn(IDIOMAS, arg)) return usa(arg);
+        return escolhe(tr`Idioma`, Object.entries(IDIOMAS).map(([valor, rotulo]) => ({ rotulo, detalhe: valor, valor })), Object.keys(IDIOMAS).indexOf(idioma()), usa);
+      }
       case '/bypass':
-        if (this.bypass) { this.bypass = false; this.avisaPermissao(); return this.poe('info', 'Permissões de volta: pergunto antes de agir.'); }
-        return escolhe('Rodar sem nenhuma permissão?', [
-          { rotulo: 'Não', valor: false },
-          { rotulo: 'Sim, sem perguntar nada', detalhe: 'comandos, apagar, fora do projeto e MCP, também no time; use Git', valor: true },
+        if (this.bypass) { this.bypass = false; this.avisaPermissao(); return this.poe('info', tr`Permissões de volta: pergunto antes de agir.`); }
+        return escolhe(tr`Rodar sem nenhuma permissão?`, [
+          { rotulo: tr`Não`, valor: false },
+          { rotulo: tr`Sim, sem perguntar nada`, detalhe: tr`comandos, apagar, fora do projeto e MCP, também no time; use Git`, valor: true },
         ], 0, (sim) => { if (sim) this.ligaBypass(); });
       case '/auto':
         this.auto = !this.auto;
         this.avisaPermissao();
-        return this.poe('info', this.auto ? 'Modo automático ligado: só pergunto em ação destrutiva ou fora do projeto.' : 'Modo automático desligado.');
-      case '/copiar': {
+        return this.poe('info', this.auto ? tr`Modo automático ligado: só pergunto em ação destrutiva ou fora do projeto.` : tr`Modo automático desligado.`);
+      case '/copy': {
         const b = this.blocos.findLast((x) => x.tipo === 'texto');
-        if (!b) return this.poe('aviso', 'Ainda não há resposta para copiar.');
+        if (!b) return this.poe('aviso', tr`Ainda não há resposta para copiar.`);
         return this.copia(semCitacao(b.texto).trim());
       }
-      case '/exportar': {
+      case '/export': {
         const s = this.sessao;
         const anteriores = Array.from({ length: s.registro.vezes }, (_, i) => { try { return fs.readFileSync(s.arquivo.replace(/\.jsonl$/, `.antes-${i + 1}.md`), 'utf8'); } catch { return ''; } });
         const texto = [...anteriores, transcreve(s.historico)].filter(Boolean).join('\n\n');
-        if (!texto) return this.poe('info', 'Não há conversa para exportar.');
-        const arq = `conversa-${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.md`;
+        if (!texto) return this.poe('info', tr`Não há conversa para exportar.`);
+        const arq = tr`conversa-${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.md`;
         fs.writeFileSync(arq, texto, { flag: 'wx' });
-        return this.poe('info', `Conversa salva em ${path.resolve(arq)}`);
+        return this.poe('info', tr`Conversa salva em ${path.resolve(arq)}`);
       }
-      case '/sugestoes':
+      case '/suggestions':
         troca({ sugerir: !this.sugerir });
         this.propoe();
-        return this.poe('info', this.sugerir ? 'Sugestões ligadas: quando o agente terminar, Tab aceita o próximo pedido sugerido.' : 'Sugestões desligadas.');
-      case '/tema': {
+        return this.poe('info', this.sugerir ? tr`Sugestões ligadas: quando o agente terminar, Tab aceita o próximo pedido sugerido.` : tr`Sugestões desligadas.`);
+      case '/theme': {
         const usa = (cores) => { troca({ cores }); this.usaTema(cores === 'claro' || (cores === 'auto' && Boolean(this.fundoClaro))); };
-        if (['auto', 'claro', 'escuro'].includes(arg)) return usa(arg);
-        return escolhe('Tema', [['auto', 'segue a cor de fundo do terminal'], ['escuro', ''], ['claro', '']].map(([rotulo, detalhe]) => ({ rotulo, detalhe, valor: rotulo })), ['auto', 'escuro', 'claro'].indexOf(this.cores), usa);
+        const cor = { auto: 'auto', light: 'claro', dark: 'escuro' }[arg];
+        if (cor) return usa(cor);
+        return escolhe(tr`Tema`, [['auto', tr`automático`, tr`segue a cor de fundo do terminal`], ['escuro', tr`escuro`, ''], ['claro', tr`claro`, '']].map(([valor, rotulo, detalhe]) => ({ rotulo, detalhe, valor })), ['auto', 'escuro', 'claro'].indexOf(this.cores), usa);
       }
-      case '/todo': case '/tarefas': return this.menuTarefas(arg, escolhe);
+      case '/todo': return this.menuTarefas(arg, escolhe);
       case '/openrouter': return parado() && this.menuOpenRouter(escolhe);
-      case '/decisoes': return this.menuDecisoes(arg, escolhe, troca);
-      case '/painel':
+      case '/decisions': return this.menuDecisoes(arg, escolhe, troca);
+      case '/panel':
         troca({ painel: !this.painel });
-        return this.avisa(this.painel ? 'Painel ligado (a partir de 100 colunas)' : 'Painel desligado; as abas mostram o mesmo');
-      case '/imagens': {
+        return this.avisa(this.painel ? tr`Painel ligado (a partir de 100 colunas)` : tr`Painel desligado; as abas mostram o mesmo`);
+      case '/images': {
         const usa = (imagens) => {
           troca({ imagens });
           for (const c of [this, ...this.conversas.values()]) for (const b of c.blocos) for (const i of [b, ...Object.values(b.imagens ?? {})]) if (i.figura) { i.figura = undefined; b.versao++; } // redesenha as abertas
           this.tela.limpa();
-          this.poe('info', `Imagens ${this.usaSixel ? 'em Sixel' : 'em blocos de texto'}. Se não aparecerem, /imagens blocos.`);
+          this.poe('info', tr`Imagens ${this.usaSixel ? tr`em Sixel` : tr`em blocos de texto`}. Se não aparecerem, /images blocks.`);
         };
-        if (['auto', 'blocos', 'sixel'].includes(arg)) return usa(arg);
-        return escolhe('Imagens', [['auto', 'Sixel onde funciona de fato; blocos no resto'], ['blocos', 'texto colorido: aparece em qualquer terminal'], ['sixel', 'pixels de verdade; no VS Code precisa ligar terminal.integrated.enableImages']].map(([rotulo, detalhe]) => ({ rotulo, detalhe, valor: rotulo })), ['auto', 'blocos', 'sixel'].indexOf(this.imagens), usa);
+        const jeito = { auto: 'auto', blocks: 'blocos', sixel: 'sixel' }[arg];
+        if (jeito) return usa(jeito);
+        return escolhe(tr`Imagens`, [['auto', tr`automático`, tr`Sixel onde funciona de fato; blocos no resto`], ['blocos', tr`blocos`, tr`texto colorido: aparece em qualquer terminal`], ['sixel', 'Sixel', tr`pixels de verdade; no VS Code precisa ligar terminal.integrated.enableImages`]].map(([valor, rotulo, detalhe]) => ({ rotulo, detalhe, valor })), ['auto', 'blocos', 'sixel'].indexOf(this.imagens), usa);
       }
-      case '/modelo': {
+      case '/model': {
         const usa = (modelo) => troca({ modelo, esforco: modelo.esforcos.includes(this.esforco) ? this.esforco : undefined });
         const exato = this.lista.find((m) => m.slug === arg);
         if (exato) return usa(exato);
-        if (arg && !this.lista.some((m) => m.slug.includes(arg.toLowerCase()))) return this.poe('erro', `Modelo desconhecido: ${arg}`);
-        return escolhe('Modelo', modelosDe(), this.lista.findIndex((m) => m.slug === this.modelo.slug), usa, arg);
+        if (arg && !this.lista.some((m) => m.slug.includes(arg.toLowerCase()))) return this.poe('erro', tr`Modelo desconhecido: ${arg}`);
+        return escolhe(tr`Modelo`, modelosDe(), this.lista.findIndex((m) => m.slug === this.modelo.slug), usa, arg);
       }
-      case '/esforco': {
+      case '/effort': {
         const niveis = this.modelo.esforcos ?? [];
-        if (arg) return niveis.includes(arg) ? troca({ esforco: arg }) : this.poe('erro', `Este modelo aceita: ${niveis.join(', ')}`);
-        return escolhe('Esforço de raciocínio', [{ rotulo: `padrão (${this.modelo.padrao})`, detalhe: 'sugerido para programar com este modelo', valor: undefined }, ...niveis.map((n) => ({ rotulo: n, valor: n }))], niveis.indexOf(this.esforco) + 1, (esforco) => troca({ esforco }));
+        if (arg) return niveis.includes(arg) ? troca({ esforco: arg }) : this.poe('erro', tr`Este modelo aceita: ${niveis.join(', ')}`);
+        return escolhe(tr`Esforço de raciocínio`, [{ rotulo: tr`padrão (${this.modelo.padrao})`, detalhe: tr`sugerido para programar com este modelo`, valor: undefined }, ...niveis.map((n) => ({ rotulo: n, valor: n }))], niveis.indexOf(this.esforco) + 1, (esforco) => troca({ esforco }));
       }
-      case '/novo': return parado() && this.troca(new Sessao({ extras: this.extras }));
-      case '/retomar': {
+      case '/new': return parado() && this.troca(new Sessao({ extras: this.extras }));
+      case '/resume': {
         if (!parado()) return;
         const s = Sessao.lista().filter((x) => x.id !== this.sessao.id).slice(0, 30);
-        if (!s.length) return this.poe('info', 'Nenhuma outra conversa nesta pasta.');
-        return escolhe('Retomar conversa', s.map((x) => ({ rotulo: limpa(x.titulo) || '(vazia)', detalhe: x.id.slice(0, 16).replace('T', ' '), valor: x.id })), 0, (id) => this.retoma(id));
+        if (!s.length) return this.poe('info', tr`Nenhuma outra conversa nesta pasta.`);
+        return escolhe(tr`Retomar conversa`, s.map((x) => ({ rotulo: limpa(x.titulo) || tr`(vazia)`, detalhe: x.id.slice(0, 16).replace('T', ' '), valor: x.id })), 0, (id) => this.retoma(id));
       }
-      case '/desfazer': {
+      case '/undo': {
         if (!parado()) return;
         const r = await this.sessao.desfaz();
-        if (!r) return this.poe('info', 'Nada para desfazer desde que o programa abriu.');
+        if (!r) return this.poe('info', tr`Nada para desfazer desde que o programa abriu.`);
         const i = this.blocos.findLastIndex((b) => b.tipo === 'usuario');
         if (i >= 0) this.blocos.splice(i);
         this.plano = this.sessao.registro?.plano ?? null;
         this.esqueceProposta(); // ela falava do que acabou de ser desfeito
-        const partes = [`Desfeito: ${r.pedido.replace(/\s+/g, ' ').slice(0, 80)}`, ...r.feitos.map((f) => `${fs.existsSync(path.join(this.sessao.fotos.git.cwd, f)) ? 'voltou' : 'removido'} ${f}`), ...r.pulados.map((f) => `mantido ${f}: mudou depois do pedido`)];
-        if (r.semFoto) partes.push('os arquivos não voltaram: este pedido ficou sem foto');
+        const partes = [tr`Desfeito: ${r.pedido.replace(/\s+/g, ' ').slice(0, 80)}`, ...r.feitos.map((f) => `${fs.existsSync(path.join(this.sessao.fotos.git.cwd, f)) ? tr`voltou` : tr`removido`} ${f}`), ...r.pulados.map((f) => tr`mantido ${f}: mudou depois do pedido`)];
+        if (r.semFoto) partes.push(tr`os arquivos não voltaram: este pedido ficou sem foto`);
         this.poe(r.semFoto || r.pulados.length ? 'aviso' : 'info', partes.join('\n'));
         if (!this.editor.texto) this.editor.define(r.pedido); // para corrigir e mandar de novo
         return this.atualizaEdicoes();
@@ -1278,12 +1205,12 @@ export class Tui {
       default: {
         if (this.extras.skills?.some((s) => s.usuario && `/${s.nome}` === nome)) return this.envia(texto);
         const p = this.ligados?.prompts().find((x) => `/${x.servidor}:${x.nome}` === nome);
-        if (!p) return this.poe('erro', `Comando desconhecido: ${nome}. Digite / para ver a lista.`);
+        if (!p) return this.poe('erro', tr`Comando desconhecido: ${nome}. Digite / para ver a lista.`);
         // Um valor por argumento, na ordem; o último leva o que sobrar.
         const palavras = arg.split(/\s+/).filter(Boolean);
         const args = Object.fromEntries(p.argumentos.map((a, i, t) => [a.name, i === t.length - 1 ? palavras.slice(i).join(' ') : palavras[i]]).filter(([, v]) => v));
         const falta = p.argumentos.find((a) => a.required && !args[a.name]);
-        if (falta) return this.poe('erro', `Falta ${falta.name}. Uso: ${nome} ${p.argumentos.map((a) => (a.required ? `<${a.name}>` : `[${a.name}]`)).join(' ')}`);
+        if (falta) return this.poe('erro', tr`Falta ${falta.name}. Uso: ${nome} ${p.argumentos.map((a) => (a.required ? `<${a.name}>` : `[${a.name}]`)).join(' ')}`);
         const r = await this.ligados.prompt(p.servidor, p.nome, args);
         return this.envia(r);
       }
@@ -1310,7 +1237,7 @@ export class Tui {
   async abreEdicoes(arquivo) {
     if (!this.edicoes.length) {
       this.visor = null;
-      return this.poe('info', this.sessao.turnos.some((t) => t.antes === false) ? 'Sem lista de edições: esta pasta ficou sem foto.' : 'Nenhum arquivo mudou nesta conversa.');
+      return this.poe('info', this.sessao.turnos.some((t) => t.antes === false) ? tr`Sem lista de edições: esta pasta ficou sem foto.` : tr`Nenhum arquivo mudou nesta conversa.`);
     }
     const e = this.edicoes.find((x) => x.path === arquivo) ?? this.edicoes[0];
     const v = this.visor = { path: e.path, topo: this.visor?.path === e.path ? this.visor.topo : 0, linhas: this.visor?.path === e.path ? this.visor.linhas : null };
@@ -1345,7 +1272,7 @@ export class Tui {
     if (e.sabe) { this.dizSixel = e.sabe.includes(4); return; }
     if (e.celula) { if (e.celula.w && e.celula.h) this.celula = e.celula; return; }
     if (e.fundo) {
-      const cor = e.fundo.match(/rgba?:([0-9a-f]+)\/([0-9a-f]+)\/([0-9a-f]+)/i)?.slice(1).map((h) => parseInt(h, 16) / (16 ** h.length - 1));      this.fundoClaro = Boolean(cor) && 0.2126 * cor[0] + 0.7152 * cor[1] + 0.0722 * cor[2] > 0.5;
+      this.fundoClaro = ehClaro(e.fundo);
       if (this.cores === 'auto') this.usaTema(this.fundoClaro);
       return;
     }
@@ -1378,7 +1305,7 @@ export class Tui {
     if (t === 'ctrl+e' || t === 'f2') { if (this.visor) this.visor = null; else this.abreEdicoes(); return; }
     if (/^alt\+[1-5]$/.test(t)) return this.abreAba(Number(t[4]) - 1);
     if (t === 'f3') return this.abreAba((ABAS.findIndex(([id]) => id === this.aba) + 1) % (ABAS.length - 1)); // as edições têm o Ctrl+E
-    if (t === 'f1') { this.abreAba('conversa'); return this.comando('/ajuda'); }
+    if (t === 'f1') { this.abreAba('conversa'); return this.comando('/help'); }
     if ((t === 'alt+v' || t === 'ctrl+v') && !this.visor && !this.menu) return void this.colaImagem(t === 'ctrl+v');
     if (this.visor) {
       if (t === 'esc' || e.texto === 'q') this.visor = null;
@@ -1406,9 +1333,10 @@ export class Tui {
       if (this.colando.size) return void Promise.all(this.colando).then(() => { this.evento(e); this.pede(); }); // a imagem ainda está chegando: envia quando chegar
       const texto = this.editor.envia();
       this.iSug = 0;
+      const comBarra = texto.replace(/^\/\w+/, (n) => canonico(n));
       if (this.vendo && texto && !texto.startsWith('/')) return this.falaComAgente(texto);
-      if (texto && !(this.naAba && /^(\/(todo|tarefas|painel)\b|!)/.test(texto))) this.aba = 'conversa'; // a resposta aparece lá
-      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(objetivo|time|plano|todo|tarefas)\s/.test(texto))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
+      if (texto && !(this.naAba && /^(\/(todo|panel)\b|!)/.test(comBarra))) this.aba = 'conversa'; // a resposta aparece lá
+      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(goal|team|plan|todo)\s/.test(comBarra))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
       if (/^!\s*\S/.test(texto)) return this.roda(this.expande(texto.slice(1).trim()));
       return texto ? this.envia(texto) : undefined;
     }
@@ -1453,7 +1381,7 @@ export class Tui {
     const skills = (this.extras.skills ?? []).filter((s) => s.usuario);
     if (/^\/[\w:.-]*$/.test(texto)) {
       const prompts = this.ligados?.prompts?.().map((p) => [`/${p.servidor}:${p.nome}`, limpa(p.descricao ?? '')]) ?? [];
-      return [...COMANDOS, ...prompts, ...skills.map((s) => [`/${s.nome}`, s.descricao])].filter(([c]) => c.startsWith(texto)).map(([rotulo, detalhe]) => ({ rotulo, detalhe, usa: () => this.editor.define(rotulo) }));
+      return [...COMANDOS(), ...prompts, ...skills.map((s) => [`/${s.nome}`, s.descricao])].filter(([c]) => c.startsWith(texto)).map(([rotulo, detalhe]) => ({ rotulo, detalhe, usa: () => this.editor.define(rotulo) }));
     }
     const s = antes.match(/(?:^|\s)\$([\w:.-]*)$/)?.[1];
     if (s !== undefined) {
@@ -1485,7 +1413,7 @@ export class Tui {
     // Em blocos, tamanho é nitidez: usa mais da tela. A célula do VS Code é mais estreita, e o console do Windows informa uma medida inventada.
     const [colunas, linhas] = celula ? [80, 24] : [120, 40];
     const proporcao = process.platform !== 'win32' && this.celula ? this.celula.w / this.celula.h : process.env.TERM_PROGRAM === 'vscode' ? 0.42 : 0.5;
-    try { f = await figura(b.imagem, { colunas: Math.min(colunas, max - 4), linhas: Math.max(6, Math.min(linhas, this.altura - 4)), celula, proporcao, claro: this.fundoClaro ?? this.cores === 'claro' }); } catch (e) { f = { erro: limpa(e.code === 'ENOENT' ? 'a imagem não existe mais' : e.message) }; }
+    try { f = await figura(b.imagem, { colunas: Math.min(colunas, max - 4), linhas: Math.max(6, Math.min(linhas, this.altura - 4)), celula, proporcao, claro: this.fundoClaro ?? this.cores === 'claro' }); } catch (e) { f = { erro: limpa(e.code === 'ENOENT' ? tr`a imagem não existe mais` : e.message) }; }
     Object.assign(b, { figura: f, carregando: false });
     this.muda(dono, {});
   }
@@ -1547,8 +1475,8 @@ export class Tui {
   #cabecalho(L) {
     const n = this.edicoes.length;
     const soma = (c) => this.edicoes.reduce((s, e) => s + (e[c] ?? 0), 0);
-    const direita = n ? [[`${n} ${n === 1 ? 'arquivo' : 'arquivos'} `, COR.fraco], [`+${soma('mais')} `, COR.ok], [`−${soma('menos')} `, COR.erro]] : [];
-    const esquerda = this.vendo ? [[' ← ', COR.acento], [encurta(this.vendo.agente.nome, 32), COR.forte], [encurta(`  ${this.vendo.agente.estado} · Esc volta`, Math.max(0, L - 36 - larguraLinha(direita))), COR.fraco]] : [[' ◆ NewCodex ', `${COR.forte};${COR.acento}`], [encurtaCaminho(this.pasta, Math.max(0, L - 14 - larguraLinha(direita))), COR.fraco]];
+    const direita = n ? [[`${n} ${n === 1 ? tr`arquivo` : tr`arquivos`} `, COR.fraco], [`+${soma('mais')} `, COR.ok], [`−${soma('menos')} `, COR.erro]] : [];
+    const esquerda = this.vendo ? [[' ← ', COR.acento], [encurta(this.vendo.agente.nome, 32), COR.forte], [encurta(tr`  ${nomeDoEstado(this.vendo.agente.estado)} · Esc volta`, Math.max(0, L - 36 - larguraLinha(direita))), COR.fraco]] : [[' ◆ NewCodex ', `${COR.forte};${COR.acento}`], [encurtaCaminho(this.pasta, Math.max(0, L - 14 - larguraLinha(direita))), COR.fraco]];
     if (n) this.cliques.push({ y: 0, de: L - larguraLinha(direita), ate: L, faz: () => this.abreEdicoes() });
     return pinta(esquerda, L - larguraLinha(direita)) + pinta(direita);
   }
@@ -1558,7 +1486,8 @@ export class Tui {
     const curto = L < 76; // sem os números do atalho
     const spans = [];
     let x = 0;
-    ABAS.forEach(([id, nome], i) => {
+    ABAS.forEach(([id, nomeDaAba], i) => {
+      const nome = nomeDaAba();
       const n = contador(this, id);
       const partes = [[curto ? ' ' : ` ${i + 1} `, COR.borda], [nome, id === atual ? `4;${COR.forte};${COR.acento}` : n ? '' : COR.fraco], ...(n ? [[` ${n[0]}`, n[1]]] : []), ['  ', '']];
       const w = larguraLinha(partes);
@@ -1620,7 +1549,7 @@ export class Tui {
         for (const [t, , link] of l) {
           const de = x;
           x += largura(t);
-          if (link) this.cliques.push({ y: y + this.y0, de, ate: Math.min(x, L - 1), faz: () => { if (!abre(link, { abreUrl: abreNavegador })) this.avisa(`Não achei ${limpa(link)}`); } });
+          if (link) this.cliques.push({ y: y + this.y0, de, ate: Math.min(x, L - 1), faz: () => { if (!abre(link, { abreUrl: abreNavegador })) this.avisa(tr`Não achei ${limpa(link)}`); } });
         }
         if (l.app) clique(() => abreNavegador(path.resolve(l.app)));
         else if (l.arquivo) clique(() => this.abreEdicoes(l.arquivo));
@@ -1657,8 +1586,8 @@ export class Tui {
   #boasVindas(L, altura) {
     const linhas = [
       [['◆ NewCodex', `${COR.forte};${COR.acento}`]], [],
-      [['Diga o que você quer fazer neste projeto.', '']], [],
-      ...[['/', 'comandos'], ['F3', 'abas: terminais, time, tarefas'], ['Ctrl+E', 'edições de arquivos'], ['Clique', 'ver o conteúdo de uma ação'], ['Arraste', 'copiar o texto'], ['Ctrl+V', 'colar texto ou imagem'],['F1', 'todas as teclas']].map(([t, d]) => [[t.padEnd(14), COR.acento], [d, COR.fraco]]),
+      [[tr`Diga o que você quer fazer neste projeto.`, '']], [],
+      ...[['/', tr`comandos`], ['F3', tr`abas: terminais, time, tarefas`], ['Ctrl+E', tr`edições de arquivos`], [tr`Clique`, tr`ver o conteúdo de uma ação`], [tr`Arraste`, tr`copiar o texto`], ['Ctrl+V', tr`colar texto ou imagem`],['F1', tr`todas as teclas`]].map(([t, d]) => [[t.padEnd(14), COR.acento], [d, COR.fraco]]),
     ];
     const cima = Math.max(0, Math.floor((altura - linhas.length) / 2));
     const lado = ' '.repeat(Math.max(1, Math.floor((L - 42) / 2)));
@@ -1670,20 +1599,20 @@ export class Tui {
     const linhas = [];
     if (this.equipe?.agentes.length) {
       const { agentes } = this.equipe;
-      linhas.push({ l: [['Time', COR.forte], [`  ${agentes.filter((a) => a.estado === 'pronto').length}/${agentes.length} prontos`, COR.borda]] });
+      linhas.push({ l: [[tr`Time`, COR.forte], [tr`  ${agentes.filter((a) => a.estado === 'pronto').length}/${agentes.length} prontos`, COR.borda]] });
       for (const a of agentes) {
         const [s, cor] = { trabalhando: [GIRO[Math.floor(Date.now() / 100) % GIRO.length], COR.acento], pronto: ['✓', COR.ok], falhou: ['✗', COR.erro], perguntou: ['?', COR.aviso], parado: ['■', COR.fraco] }[a.estado] ?? ['·', COR.fraco];
         const custo = a.gasto ? mil(a.gasto) : '';
         const faz = () => { const c = this.conversas.get(a.nome); if (c) this.abreAgente(c); };
         const nome = encurta(limpa(a.nome), w - 4 - largura(custo));
         linhas.push({ l: [[`${s} `, cor], [nome, this.vendo?.agente === a ? COR.forte : ''], [' '.repeat(Math.max(1, w - 2 - largura(nome) - largura(custo))), ''], [custo, COR.borda]], faz });
-        const fazendo = a.estado === 'trabalhando' ? a.fazendo : { perguntou: 'perguntou ao líder', falhou: a.erro, 'na fila': 'na fila' }[a.estado];
+        const fazendo = a.estado === 'trabalhando' ? a.fazendo : { perguntou: tr`perguntou ao líder`, falhou: a.erro, 'na fila': tr`na fila` }[a.estado];
         if (fazendo) linhas.push({ l: [['  ', ''], [encurta(limpa(fazendo).replace(/\s+/g, ' '), w - 2), COR.fraco]], faz });
       }
       linhas.push({ l: [] });
     }
     if (this.edicoes.length) {
-      linhas.push({ l: [['Edições', COR.forte], ['  Ctrl+E abre', COR.borda]] });
+      linhas.push({ l: [[tr`Edições`, COR.forte], [tr`  Ctrl+E abre`, COR.borda]] });
       const cabem = Math.max(3, Math.floor(altura * (this.plano ? 0.5 : 0.9)) - 2);
       for (const e of this.edicoes.slice(0, cabem)) {
         const n = contagem(e);
@@ -1691,11 +1620,11 @@ export class Tui {
         const nome = encurtaCaminho(limpa(e.path), w - 3 - larguraLinha(n));
         linhas.push({ l: [[`${s} `, cor], [nome, ''], [' '.repeat(Math.max(1, w - 2 - largura(nome) - larguraLinha(n))), ''], ...n], faz: () => this.abreEdicoes(e.path) });
       }
-      if (this.edicoes.length > cabem) linhas.push({ l: [[`… mais ${this.edicoes.length - cabem}`, COR.fraco]], faz: () => this.abreEdicoes() });
+      if (this.edicoes.length > cabem) linhas.push({ l: [[tr`… mais ${this.edicoes.length - cabem}`, COR.fraco]], faz: () => this.abreEdicoes() });
       linhas.push({ l: [] });
     }
     if (this.plano) {
-      linhas.push({ l: [['Tarefas', COR.forte], [`  ${this.plano.filter((p) => p.status === 'completed').length}/${this.plano.length}`, COR.borda]] });
+      linhas.push({ l: [[tr`Tarefas`, COR.forte], [`  ${this.plano.filter((p) => p.status === 'completed').length}/${this.plano.length}`, COR.borda]] });
       for (const p of this.plano) {
         const [s, cor, estilo] = { completed: ['✓', COR.ok, COR.fraco], in_progress: ['▸', COR.acento, COR.forte] }[p.status] ?? ['·', COR.fraco, ''];
         quebra([[p.step, estilo]], w - 2).forEach((l, i) => linhas.push({ l: [[i ? '  ' : `${s} `, cor], ...l] }));
@@ -1712,20 +1641,20 @@ export class Tui {
     const c = this.vendo ?? this;
     const b = c.blocos.findLast((x) => x.estado === 'rodando' && !x.solto);
     if (!b) return c.fase ?? '';
-    if (b.nome === 'wait_agents') return `Esperando o time · ${this.equipe?.agentes.filter((a) => a.estado === 'trabalhando').length ?? 0} trabalhando`;
+    if (b.nome === 'wait_agents') return tr`Esperando o time · ${this.equipe?.agentes.filter((a) => a.estado === 'trabalhando').length ?? 0} trabalhando`;
     const n = b.rascunho === undefined ? 0 : parcial(b.nome, b.rascunho).conteudo.split('\n').length;
-    return `${titulo(b)}${n > 1 ? ` · ${n} linhas` : ''}`;
+    return `${titulo(b)}${n > 1 ? tr` · ${n} linhas` : ''}`;
   }
 
   #atividade(L) {
-    const direita = this.topo === null || this.parada || this.naAba ? [] : [['↓ há mais abaixo ', COR.acento]];
+    const direita = this.topo === null || this.parada || this.naAba ? [] : [[tr`↓ há mais abaixo `, COR.acento]];
     const w = L - larguraLinha(direita);
     if (direita.length) this.cliques.push({ y: this.y0 + this.altura, de: w, ate: L, faz: () => { this.topo = null; } });
     let esquerda = [];
-    if (this.colando.size) esquerda = [[' Lendo a imagem…', COR.fraco]];
+    if (this.colando.size) esquerda = [[tr` Lendo a imagem…`, COR.fraco]];
     else if (this.recado?.ate > Date.now()) esquerda = [[` ${this.recado.texto}`, COR.ok]];
     else if (this.controle) {
-      const resto = ` ${tempo(Math.floor((Date.now() - this.inicio) / 1000) * 1000).replace(',0', '')} · Esc ${this.vendo ? 'volta' : this.naAba ? 'volta para a conversa' : 'interrompe'}`;
+      const resto = tr` ${tempo(Math.floor((Date.now() - this.inicio) / 1000) * 1000).replace(/[.,]0/, '')} · Esc ${this.vendo ? tr`volta` : this.naAba ? tr`volta para a conversa` : tr`interrompe`}`;
       esquerda = [[` ${GIRO[Math.floor(Date.now() / 100) % GIRO.length]} `, COR.acento], [encurta(this.#agora(), Math.max(8, w - 5 - largura(resto))), ''], [resto, COR.fraco]];
     }
     return pinta(esquerda, w) + pinta(direita);
@@ -1733,11 +1662,11 @@ export class Tui {
 
   /** Recados que o agente ainda não leu. */
   #desenhaFila(L) {
-    const dica = '  ↑ para corrigir ';
+    const dica = tr`  ↑ para corrigir `;
     return this.fila.slice(-3).map((r, i, t) => {
       const ultima = i === t.length - 1;
       const texto = encurta(pedidoDe(r).replace(/\s+/g, ' '), L - 14 - largura(dica));
-      return pinta([['  na fila  ', COR.aviso], [texto, COR.fraco], [ultima ? dica : '', COR.borda]], L);
+      return pinta([[tr`  na fila  `, COR.aviso], [texto, COR.fraco], [ultima ? dica : '', COR.borda]], L);
     });
   }
 
@@ -1749,7 +1678,7 @@ export class Tui {
     const de = Math.max(0, Math.min(m.i - Math.floor(n / 2), m.itens.length - n));
     const nomeDe = (x) => `${m.marcados && x.valor ? `[${m.marcados.has(x.valor) ? 'x' : ' '}] ` : ''}${x.rotulo}`;
     const rotulo = Math.min(48, Math.max(0, ...m.itens.map((x) => largura(nomeDe(x)))));
-    const linhas = m.titulo ? [pinta([[` ${m.titulo}`, `${COR.forte};${m.cor}`], [m.filtro ? `: ${m.filtro}` : '', ''], [m.itens.length ? '' : '  nada com esse nome', COR.aviso], [m.itens.length > n ? `  ${m.i + 1}/${m.itens.length}` : '', COR.borda]], L)] : [];
+    const linhas = m.titulo ? [pinta([[` ${m.titulo}`, `${COR.forte};${m.cor}`], [m.filtro ? `: ${m.filtro}` : '', ''], [m.itens.length ? '' : tr`  nada com esse nome`, COR.aviso], [m.itens.length > n ? `  ${m.i + 1}/${m.itens.length}` : '', COR.borda]], L)] : [];
     m.itens.slice(de, de + n).forEach((x, k) => {
       const atual = de + k === m.i;
       const nome = encurta(nomeDe(x), rotulo);
@@ -1763,12 +1692,12 @@ export class Tui {
   #caixa(L, altura) {
     const cor = this.menu?.responde ? this.menu.cor : this.planejando ? COR.ok : this.bypass ? COR.erro : this.auto ? COR.aviso : this.controle ? COR.borda : COR.acento;
     const d = this.editor.desenho(L - 6, altura);
-    const dica = this.menu?.responde ? 'Escolha acima, ou escreva sua resposta' : this.vendo ? `Escreva para ${this.vendo.agente.nome}` : this.controle ? 'Escreva um recado; o agente lê no próximo passo' : 'Peça uma mudança, @arquivo, !comando ou / para comandos';
-    const prazo = this.objetivo?.ms ? ` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
-    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.bypass ? 'SEM PERMISSÕES' : this.auto && 'automático', this.sessao.tela && 'vendo uma janela'].filter(Boolean).map((t) => ` ${t} `).join('·');
+    const dica = this.menu?.responde ? tr`Escolha acima, ou escreva sua resposta` : this.vendo ? tr`Escreva para ${this.vendo.agente.nome}` : this.controle ? tr`Escreva um recado; o agente lê no próximo passo` : tr`Peça uma mudança, @arquivo, !comando ou / para comandos`;
+    const prazo = this.objetivo?.ms ? tr` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })}` : '';
+    const rotulo = [this.objetivo && tr`objetivo${prazo}`, this.planejando && tr`plano`, this.bypass ? tr`SEM PERMISSÕES` : this.auto && tr`automático`, this.sessao.tela && tr`vendo uma janela`].filter(Boolean).map((t) => ` ${t} `).join('·');
     const p = this.proposta;
     const total = this.propostas.length;
-    let tab = p ? ` Tab aceita${!this.editor.texto && total > 1 ? ` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';
+    let tab = p ? tr` Tab aceita${!this.editor.texto && total > 1 ? tr` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';
     if (largura(rotulo) + largura(tab) > L - 6) tab = '';
     const linhas = [pinta([['╭─', cor], [rotulo, `${COR.forte};${cor}`], ['─'.repeat(L - 4 - largura(rotulo) - largura(tab)), cor], [tab, COR.fraco], ['─╮', cor]], L)];
     const sel = this.editor.selecao;
@@ -1786,17 +1715,17 @@ export class Tui {
 
   #rodape(L) {
     const { modelo, esforco } = this.planejando && this.planejar ? this.planejar : this; // quem responde agora
-    const rapido = this.rapido && modelo.rapido ? [[' rápido', COR.aviso]] : [];
-    const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...rapido], [[openrouter.deLa(modelo.slug) ? `OpenRouter ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : 'plano ChatGPT', COR.fraco]]];
+    const rapido = this.rapido && modelo.rapido ? [[tr` rápido`, COR.aviso]] : [];
+    const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...rapido], [[openrouter.deLa(modelo.slug) ? `OpenRouter ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : tr`plano ChatGPT`, COR.fraco]]];
     const limite = this.limite ?? this.modelo.contexto;
     const { contexto = 0, gasto } = this.sessao;
     if (contexto && limite) {
       const f = Math.min(1, contexto / limite);
       const cheios = Math.round(f * 8);
-      partes.push([['contexto ', COR.fraco], ['━'.repeat(cheios), f > 0.7 ? COR.aviso : COR.acento], ['━'.repeat(8 - cheios), COR.borda], [` ${mil(contexto)} de ${mil(limite)}`, COR.fraco]]);
-      if (gasto?.cache) partes.push([[`cache ${Math.round((gasto.cache / gasto.entrada) * 100)}%`, COR.fraco]]);
+      partes.push([[tr`contexto `, COR.fraco], ['━'.repeat(cheios), f > 0.7 ? COR.aviso : COR.acento], ['━'.repeat(8 - cheios), COR.borda], [tr` ${mil(contexto)} de ${mil(limite)}`, COR.fraco]]);
+      if (gasto?.cache) partes.push([[tr`cache ${Math.round((gasto.cache / gasto.entrada) * 100)}%`, COR.fraco]]);
     }
-    partes.push([[this.tudoAberto ? 'Ctrl+O recolhe tudo' : 'Ctrl+O abre tudo', COR.borda]], [[`uso: ${openrouter.deLa(modelo.slug) ? 'openrouter.ai/activity' : USO.slice(8)}`, COR.borda]]);
+    partes.push([[this.tudoAberto ? tr`Ctrl+O recolhe tudo` : tr`Ctrl+O abre tudo`, COR.borda]], [[tr`uso: ${openrouter.deLa(modelo.slug) ? 'openrouter.ai/activity' : USO.slice(8)}`, COR.borda]]);
     const linha = [[' ', '']];
     for (const p of partes) { // o que não couber inteiro fica de fora
       const sep = linha.length > 1 ? [[' · ', COR.borda]] : [];
@@ -1813,7 +1742,7 @@ export class Tui {
     const altura = this.altura = A - 3;
     const e = this.edicoes.find((x) => x.path === v.path) ?? { path: v.path, mais: 0, menos: 0 };
     const n = contagem(e);
-    const cab = pinta([[' Edições ', `${COR.forte};${COR.acento}`], [encurtaCaminho(limpa(e.path), Math.max(5, L - 14 - larguraLinha(n))), COR.forte], ['  ', ''], ...n], L);
+    const cab = pinta([[tr` Edições `, `${COR.forte};${COR.acento}`], [encurtaCaminho(limpa(e.path), Math.max(5, L - 14 - larguraLinha(n))), COR.forte], ['  ', ''], ...n], L);
 
     const casas = String((v.linhas ?? []).reduce((m, l) => Math.max(m, l.novo ?? l.velho ?? 0), 1)).length;
     const calha = casas * 2 + 3; // números de linha, antes e depois
@@ -1831,7 +1760,7 @@ export class Tui {
     const direita = Array.from({ length: altura }, (_, i) => {
       const l = linhas[v.topo + i];
       let s;
-      if (!l) s = pinta(i === 0 && !linhas.length ? [[v.linhas ? ' Só mudou a existência do arquivo.' : ' Carregando…', COR.fraco]] : [], w - 1);
+      if (!l) s = pinta(i === 0 && !linhas.length ? [[v.linhas ? tr` Só mudou a existência do arquivo.` : tr` Carregando…`, COR.fraco]] : [], w - 1);
       else if (l.tipo === '@') s = pinta([[` ${'┄'.repeat(calha)} ${l.texto}`, COR.acento]], w - 1);
       else if (l.tipo === 'i') s = pinta([[` ${l.texto}`, COR.fraco]], w - 1);
       else {
@@ -1857,7 +1786,7 @@ export class Tui {
     });
 
     const pos = linhas.length > altura ? `${Math.round((v.topo / (linhas.length - altura)) * 100)}%` : '';
-    const pe = pinta([[' ← → troca de arquivo · ↑ ↓ PgUp PgDn ou roda rola · arraste copia · Esc volta ', COR.fraco], [pos, COR.acento], [this.recado?.ate > Date.now() ? `  ${this.recado.texto}` : '', COR.ok]], L);
+    const pe = pinta([[tr` ← → troca de arquivo · ↑ ↓ PgUp PgDn ou roda rola · arraste copia · Esc volta `, COR.fraco], [pos, COR.acento], [this.recado?.ate > Date.now() ? `  ${this.recado.texto}` : '', COR.ok]], L);
     const quadro = [cab, ...direita.map((l, i) => (lista[i] ?? '') + l), pinta([['─'.repeat(L), COR.borda]], L), pe];
     this.#mostra(quadro.slice(0, A), null);
   }

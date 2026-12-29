@@ -1,5 +1,6 @@
 // Formato de patch em que os modelos GPT são treinados (V4A, o "apply_patch" do Codex).
 // Calcula tudo em memória; quem chama só grava se o patch inteiro couber.
+import { tr } from '../idioma.mjs';
 
 const semCR = (l) => (l.endsWith('\r') ? l.slice(0, -1) : l);
 
@@ -21,14 +22,14 @@ export function dica(texto, procurado) {
   const linhas = texto.split('\n').map(semCR);
   const chave = procurado.split('\n').map((l) => l.trim()).filter(Boolean).sort((a, b) => b.length - a.length)[0];
   const i = chave ? linhas.findIndex((l) => l.includes(chave)) : -1;
-  return i < 0 ? 'nada parecido no arquivo; leia-o de novo'
-    : `trecho parecido na linha ${i + 1}:\n${linhas.slice(Math.max(0, i - 3), i + 4).join('\n')}`;
+  return i < 0 ? tr`nada parecido no arquivo; leia-o de novo`
+    : tr`trecho parecido na linha ${i + 1}:\n${linhas.slice(Math.max(0, i - 3), i + 4).join('\n')}`;
 }
 
 export function le(patch) {
   const linhas = patch.trim().split('\n').map(semCR);
   if (linhas[0].trim() !== '*** Begin Patch' || linhas.at(-1).trim() !== '*** End Patch') {
-    throw new Error('o patch precisa começar com "*** Begin Patch" e terminar com "*** End Patch"');
+    throw new Error(tr`o patch precisa começar com "*** Begin Patch" e terminar com "*** End Patch"`);
   }
   const ops = [];
   let op, parte;
@@ -38,12 +39,12 @@ export function le(patch) {
       ops.push(op = { acao: cab[1], path: cab[2].trim(), partes: [], conteudo: [] });
       parte = null;
     } else if (!op) {
-      throw new Error(`linha fora de um arquivo: ${l}`);
+      throw new Error(tr`linha fora de um arquivo: ${l}`);
     } else if (op.acao === 'Add') {
-      if (l[0] !== '+') throw new Error(`em Add File toda linha começa com "+": ${l}`);
+      if (l[0] !== '+') throw new Error(tr`em Add File toda linha começa com "+": ${l}`);
       op.conteudo.push(l.slice(1));
     } else if (op.acao === 'Delete') {
-      if (l.trim()) throw new Error(`Delete File não leva conteúdo: ${l}`);
+      if (l.trim()) throw new Error(tr`Delete File não leva conteúdo: ${l}`);
     } else if (l.startsWith('*** Move to: ')) {
       op.destino = l.slice(13).trim();
     } else if (l.trim() === '*** End of File') {
@@ -54,11 +55,11 @@ export function le(patch) {
       else op.partes.push(parte = { titulos: titulo ? [titulo] : [], linhas: [] });
     } else {
       if (!parte) op.partes.push(parte = { titulos: [], linhas: [] });
-      if (l && !' +-'.includes(l[0])) throw new Error(`linha de patch sem " ", "+" ou "-" no início: ${l}`);
+      if (l && !' +-'.includes(l[0])) throw new Error(tr`linha de patch sem " ", "+" ou "-" no início: ${l}`);
       parte.linhas.push([l[0] ?? ' ', l.slice(1)]);
     }
   }
-  if (!ops.length) throw new Error('patch vazio');
+  if (!ops.length) throw new Error(tr`patch vazio`);
   return ops;
 }
 
@@ -72,7 +73,7 @@ export function aplica(texto, partes) {
     for (const t of titulos) {
       const [i] = posicoes(linhas, [t], de);
       const j = i ?? linhas.findIndex((l, k) => k >= de && l.includes(t));
-      if (j < 0) throw new Error(`não achei "@@ ${t}"; ${dica(texto, t)}`);
+      if (j < 0) throw new Error(tr`não achei "@@ ${t}"; ${dica(texto, t)}`);
       de = j + 1;
     }
     const antigas = mudancas.filter(([s]) => s !== '+').map(([, l]) => l);
@@ -81,9 +82,9 @@ export function aplica(texto, partes) {
       let achados = posicoes(linhas, antigas, de);
       // O próprio "@@" pode repetir a primeira linha do trecho.
       if (!achados.length && titulos.length) achados = posicoes(linhas, antigas, de - 1);
-      if (!achados.length) throw new Error(`o trecho não existe no arquivo; ${dica(texto, antigas.join('\n'))}`);
+      if (!achados.length) throw new Error(tr`o trecho não existe no arquivo; ${dica(texto, antigas.join('\n'))}`);
       if (achados.length > 1 && !titulos.length && !noFim) {
-        throw new Error(`o trecho aparece ${achados.length} vezes (linhas ${achados.slice(0, 5).map((i) => i + 1).join(', ')}); inclua mais contexto ou um "@@ função"`);
+        throw new Error(tr`o trecho aparece ${achados.length} vezes (linhas ${achados.slice(0, 5).map((i) => i + 1).join(', ')}); inclua mais contexto ou um "@@ função"`);
       }
       em = noFim ? achados.at(-1) : achados[0];
     } else if (!titulos.length) {
