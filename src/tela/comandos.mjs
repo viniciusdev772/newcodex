@@ -28,6 +28,8 @@ export const COMANDOS = porIdioma(() => [
   ['/context', tr`escolhe quanto contexto usar antes de compactar`],
   ['/status', tr`mostra contexto, cache, consumo e servidores MCP`],
   ['/review', tr`procura problemas nas suas mudanças ainda sem commit`],
+  ['/check', tr`roda de novo o que já passava e diz se o último pedido quebrou: /check add npm test guarda; /check auto confere sozinho no fim`],
+  ['/mutate', tr`testa os testes: muda uma coisa por vez no código do último pedido, numa cópia, e mostra o que nenhum teste percebeu`],
   ['/trim', tr`tira os comentários desnecessários que o último pedido acrescentou`],
   ['/init', tr`cria ou melhora o AGENTS.md do projeto`],
   ['/paste', tr`cola a imagem copiada (Ctrl+V ou Alt+V)`],
