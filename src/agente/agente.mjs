@@ -11,7 +11,7 @@ import { FERRAMENTAS_CODIGO } from '../ferramentas/codigo.mjs';
 import { AVISO, SEGREDOS, cofre, ehEnv } from '../ferramentas/cofre.mjs';
 import { ensaia, ensaiavel, relatorio } from '../ferramentas/ensaio.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
-import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, resume, semCitacao, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos, oca, olha } from '../ferramentas/fotos.mjs';
 import { TITULO as PASTAS, confereSalvas, contem, examina, pastas as asPastas, relato, usaPastas } from '../ferramentas/pastas.mjs';
 import { VariasFotos } from '../ferramentas/varias-fotos.mjs';
@@ -33,6 +33,9 @@ import { Lsp } from '../lsp/lsp.mjs';
 import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
+import * as escolhas from './escolhas.mjs';
+import * as relatos from './relato.mjs';
+import { anota, anotaFim, medeMudancas, registro as numeraAta } from './ata.mjs';
 import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
 import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
 import { ACONSELHAR, CONSULTAS, FERRAMENTAS_CONSELHO, PRAZO as PRAZO_DO_CONSELHO, SOBRE_O_PLANO, conselho, destinoDe, nomeDe, nomeDoDestino, pacote } from './conselheiro.mjs';
@@ -143,11 +146,15 @@ export class Sessao {
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
     this.processos = new Processos(); // comandos em segundo plano
-    this.processos.aoAcabar = (p) => { if (p.fim === 'exit code 0' && !p.terminal && !this.isolada) passou(p.command); };
+    this.processos.aoAcabar = (p) => { const { ata } = this.dono.turnoAtual ?? {}; if (ata) anotaFim(ata, p, this.agente?.nome); if (p.fim === 'exit code 0' && !p.terminal && !this.isolada) passou(p.command); };
     this.falhasDaEscolha = 0; // de /effort auto e /model auto, seguidas
     this.hooks = extras.hooks ? new HooksDaSessao(this, extras.hooks) : null; // comandos da pessoa em pontos fixos
+    this.escolhas = escolhas.novas(); // as do /choices: as que esperam por ela e as que ela já trocou
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
   }
+
+  /** Quem fala com a pessoa: esta conversa ou, num subagente, a do líder. */
+  get dono() { return this.pai ?? this; }
 
   /** A pessoa mexeu na lista. Com o agente trabalhando, ele fica sabendo no próximo passo: um aviso não pode cair entre uma chamada e a resposta dela. */
   mudaTarefas(mudancas, trabalhando) {
@@ -192,6 +199,7 @@ export class Sessao {
     for (const i of itens) s.registro.anota(i);
     s.enxuga();
     s.modeloAuto = cabeca?.modelo;
+    s.escolhas = cabeca?.escolhas ?? s.escolhas;
     // Se o programa morreu no meio de uma ferramenta, a API recusaria a chamada sem resposta.
     const prontas = new Set(s.historico.filter((i) => i.type?.endsWith('_call_output')).map((i) => i.call_id));
     s.guarda(...s.historico.filter((i) => ehChamada(i) && !prontas.has(i.call_id)).map((i) => saidaDe(i, INTERROMPIDO)));
@@ -275,7 +283,7 @@ export class Sessao {
   #regrava() {
     fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
     const tmp = `${this.arquivo}.tmp`;
-    fs.writeFileSync(tmp, [{ cwd: process.cwd(), registro: this.registroBase, modelo: this.modeloAuto, conta: this.conta.id, ...(this.pastas.length && { pastas: this.pastas }) }, ...this.historico].map((i) => `${JSON.stringify(i)}\n`).join(''), { mode: 0o600 });
+    fs.writeFileSync(tmp, [{ cwd: process.cwd(), registro: this.registroBase, modelo: this.modeloAuto, conta: this.conta.id, ...(this.pastas.length && { pastas: this.pastas }), ...((this.escolhas.abertas.length || this.escolhas.trocadas.length) && { escolhas: this.escolhas }) }, ...this.historico].map((i) => `${JSON.stringify(i)}\n`).join(''), { mode: 0o600 });
     fs.renameSync(tmp, this.arquivo);
   }
 
@@ -673,7 +681,9 @@ export class Sessao {
 
   /** Uma chamada do modelo, com o que o harness tem a dizer junto do resultado. */
   async usa(chamada, opcoes, confere = false) {
-    let { a, saida, falhou, avisos } = await this.#faz(chamada, opcoes);
+    const feita = await this.#faz(chamada, opcoes);
+    this.#anotaNaAta(chamada, feita);
+    let { a, saida, falhou, avisos } = feita;
     const pe = a?.rodape ?? ''; // o de um programa é sempre o fim de verdade: depois dele não vem nem aviso nosso
     if (avisos === undefined) return saida + pe;
     // Só uma negativa sua começa por esta frase: é por ela que a ficha a reconhece, também ao reabrir a conversa.
@@ -686,6 +696,8 @@ export class Sessao {
     if (!extra) return saida;
     return Array.isArray(saida) ? [...saida, { type: 'input_text', text: extra }] : saida + extra;
   }
+
+  #anotaNaAta(chamada, feita) { const { ata } = this.dono.turnoAtual ?? {}; if (ata) anota(ata, chamada, feita, this.agente?.nome); }
 
   /** Confere, pergunta se for o caso, e faz. É o mesmo caminho para a chamada direta e para a que vem de um programa. */
   async #faz(chamada, opcoes) {
@@ -844,6 +856,7 @@ export class Sessao {
         if (!c) { falhas++; throw erro; }
         programa.firme = firme;
         const r = await this.#faz(c, { ...opcoes, ui: uiDele, sinal: dele, programa });
+        this.#anotaNaAta(c, r);
         const saida = Array.isArray(r.saida) ? r.saida.map((p) => p.text ?? `[${p.type === 'input_image' ? 'image' : 'file'} omitted: call ${nome} directly to see it]`).join('\n') : r.saida;
         nota.anota(c);
         nota.anota(saidaDe(c, saida));
@@ -1141,6 +1154,79 @@ export class Sessao {
   /** Outra leitura, fora da conversa, compara o que `material` traz (/best). Conexão própria, como a das sugestões. */
   compara(modelo, instrucoes, material, sinal) { return this.#aParte(modelo, instrucoes, material, sinal, 'medium'); }
 
+  // ---------- /choices e /verify ----------
+
+  /** O que um pedido mudou no disco, com as linhas numeradas. null: não deu para medir. */
+  async #mudouNo(turno) {
+    if (!turno.antes) return turno.antes === undefined ? [] : null; // undefined: nem precisou de foto
+    try { return await medeMudancas(this.fotos, turno.antes, turno.depois ?? await this.fotos.tira(), { nome: (p) => this.revisao.daqui(p), absoluto: (p) => path.resolve(this.fotos.git.cwd, p) }); } catch { return null; }
+  }
+
+  /** Uma leitura à parte, com o modelo leve do plano ou o próprio, e uma conexão que acaba com ela. */
+  async #leitura(instrucoes, conteudo, { modelo, lista, sinal }, usou) {
+    const quem = leve(modelo, lista);
+    const fio = new Fio(this.conta);
+    try {
+      return await this.#aParte(quem.modelo, instrucoes, conteudo, AbortSignal.any([sinal, AbortSignal.timeout(120_000)]), quem.modelo.esforcos?.includes('medium') ? 'medium' : quem.esforco, fio, usou);
+    } finally { fio.fecha(); }
+  }
+
+  /** O pedido de que /choices fala: o último que mudou arquivos ou, sem nenhum, o último que teve resposta. */
+  get #paraEscolhas() { return this.turnos.findLast((t) => t.resposta && t.antes && t.depois && t.antes !== t.depois) ?? this.turnos.findLast((t) => t.resposta); }
+  /** Ainda há um pedido que o /choices não olhou? O que nasceu de uma troca não conta: a pessoa ainda pode querer as outras da lista. */
+  get faltaVerEscolhas() { const t = this.#paraEscolhas; return Boolean(t && !t.escolhas && !t.deEscolha); }
+  /** As que esperam por ela, só as que continuam nos arquivos. */
+  get escolhasAbertas() { return escolhas.deAgora(this.escolhas.abertas); }
+
+  /** Procura o que foi decidido sem perguntar num pedido. Devolve { achadas, tokens }, ou null se não há pedido para olhar. */
+  async procuraEscolhas(opcoes, turno = this.#paraEscolhas, mudou) {
+    if (!turno) return null;
+    mudou ??= await this.#mudouNo(turno);
+    const { trocadas } = this.escolhas;
+    let tokens = 0;
+    const conteudo = escolhas.material({ ficha: this.registro.ficha(null), mudou, resposta: turno.resposta, regras: regrasDoProjeto(), memorias: this.extras.memoria?.lista(), trocadas });
+    const texto = await this.#leitura(escolhas.ESCOLHER(IDIOMAS[idioma()]), conteudo, opcoes, (u) => { tokens = (u.input_tokens ?? 0) + (u.output_tokens ?? 0); });
+    turno.escolhas = escolhas.leEscolhas(texto, { mudou, resposta: turno.resposta, trocadas, respondeu: turno.ata.flatMap((x) => x.respostas ?? []) });
+    this.escolhas = escolhas.soma(this.escolhas, turno.escolhas);
+    if (fs.existsSync(this.arquivo)) this.#regrava(); // no arquivo, e fora do que o modelo lê
+    return { achadas: turno.escolhas, tokens };
+  }
+
+  get #paraRelato() { return this.turnos.findLast((t) => t.resposta && t.ata.length); }
+  /** O que a última comparação achou, se já foi feita. */
+  get relato() { return this.#paraRelato?.relato ?? null; }
+
+  /** Compara a resposta final com a ata. Devolve { itens, certas, inteira, tokens }, ou null se não há o que comparar. */
+  async confereRelato(opcoes, turno = this.#paraRelato, mudou) {
+    if (!turno) return null;
+    mudou ??= await this.#mudouNo(turno);
+    const registro = numeraAta({ ata: turno.ata, mudou, prova: turno.prova?.filter((p) => !p.leitura) });
+    const i = this.turnos.indexOf(turno); // o que está acabando agora ainda não entrou na lista
+    const pedidos = this.registro.pedidos.slice(turno.registro.pedidos.length, i < 0 ? undefined : this.turnos[i + 1]?.registro.pedidos.length);
+    const sozinhas = relatos.citacoes(turno.resposta);
+    let tokens = 0;
+    const texto = await this.#leitura(relatos.RELATAR, relatos.material({ pedidos, registro, mudou, resposta: turno.resposta }), opcoes, (u) => { tokens = (u.input_tokens ?? 0) + (u.output_tokens ?? 0); });
+    const r = relatos.leRelato(texto, { resposta: turno.resposta, registro });
+    return turno.relato = { ...r, itens: [...sozinhas, ...r.itens], inteira: registro.inteira, tokens };
+  }
+
+  /** O fim de um pedido: guarda a resposta e, só se a pessoa ligou, faz as leituras. Esc larga a leitura, e não o pedido, que já acabou. */
+  async #leNoFim(turno, { escolhas: quer, relato, escolher, normal, sinal, ui }) {
+    turno.resposta = semCitacao(this.#ultimaResposta);
+    if (this.agente || turno.conta.encerrou || turno.conta.passou) return;
+    const mudou = turno.antes && (quer || relato) ? await this.#mudouNo(turno) : [];
+    const opcoes = { modelo: normal.modelo, lista: escolher?.lista, sinal };
+    const le = async (falhou, faz) => { try { return await faz(); } catch (e) { if (!sinal.aborted) ui.aviso(falhou(e.message)); return []; } };
+    const vaiRelato = relato && (mudou === null || mudou.length || turno.ata.some((x) => !x.olhou));
+    const vaiEscolhas = quer && !turno.deEscolha && mudou?.length;
+    if (vaiRelato || vaiEscolhas) ui.relendo?.(tr`Relendo o que foi feito`);
+    const linhas = await Promise.all([
+      vaiRelato && le((m) => tr`não consegui comparar o relato com o registro: ${m}`, async () => relatos.linha(await this.confereRelato(opcoes, turno, mudou))),
+      vaiEscolhas && le((m) => tr`não consegui procurar o que foi decidido sem perguntar: ${m}`, async () => escolhas.linha((await this.procuraEscolhas(opcoes, turno, mudou)).achadas)),
+    ]);
+    turno.prova = [...turno.prova ?? [], ...linhas.flatMap((l) => l || []).map((l) => ({ ...l, leitura: true }))];
+  }
+
   /** O que você provavelmente vai pedir agora. Nunca lança: sem sugestão, a caixa só fica vazia. */
   async sugere(modelo, { sinal, planejando } = {}) {
     const ultima = this.#ultimaResposta;
@@ -1263,12 +1349,13 @@ export class Sessao {
    * `opcoes.objetivo` { texto, ms? } só encerra quando a conferência confirma, ou quando o prazo acaba.
    * `opcoes.revisao` { revisores, alvo, foco } põe outros modelos para revisar antes, e o pedido vira conferir o que eles acharam.
    * `opcoes.conselheiro` { modelo, esforco, plano } é o do /advisor, e `opcoes.destinos`, as empresas que a pessoa sabe que recebem o código.
+   * `opcoes.escolhas` e `opcoes.relato` ligam as leituras do fim (/choices e /verify). `opcoes.escolha` { qual, para } é a que a pessoa trocou, e o pedido nasceu dela.
    * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
    * `opcoes.daAgenda`: veio do /queue ou do /schedule; espera a cota do plano voltar, se o servidor disser quando.
    */
   async turno(pedido, opcoes) {
     if (this.revisao?.vez) await this.revisao.vez; // uma recusa do /diff ainda gravando
-    const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null };
+    const turno = this.turnoAtual = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null, ata: [], escolhasAntes: this.escolhas };
     const conta = turno.conta = this.pai?.turnoAtual?.conta ?? new Conta(this.gasto, opcoes.orcamento);
     const vigia = new Vigia();
     const { modelo, esforco, planejando, planejar } = opcoes;
@@ -1296,7 +1383,13 @@ export class Sessao {
     };
     this.#situa(opcoes);
     if (this.hooks) this.guarda(...this.hooks.abertura);
-    if (revisao) this.guarda({ type: 'message', role: 'user', content: revisao }, ...(ditos ? [ditos] : [])); // sem recado(): um "$nome" no texto de outro modelo não chama skill
+    if (opcoes.escolha) {
+      const { qual, para } = opcoes.escolha;
+      [opcoes.escolha, turno.deEscolha] = [undefined, true];
+      this.escolhas = escolhas.troca(this.escolhas, qual, para);
+      this.guarda({ type: 'message', role: 'user', content: pedido }, ...(ditos ? [ditos] : [])); // sem recado(): parte do texto veio de outra leitura
+      this.#regrava();
+    } else if (revisao) this.guarda({ type: 'message', role: 'user', content: revisao }, ...(ditos ? [ditos] : [])); // sem recado(): um "$nome" no texto de outro modelo não chama skill
     else recado(pedido, ditos);
     this.#contaRecusas(turno);
     this.#contaTarefas();
@@ -1352,6 +1445,7 @@ export class Sessao {
           continue;
         }
         this.guarda(...r.itens);
+        for (const i of r.itens) if (i.type === 'web_search_call') this.dono.turnoAtual.ata.push({ nome: 'web_search', alvo: cofre.esconde(JSON.stringify(i.action ?? {})).slice(0, 300), estado: 'ok', olhou: true, fim: '' });
         if (r.uso.total_tokens) this.contado = { tokens: r.uso.total_tokens, ate: this.historico.length };
         opcoes.ui.uso(r.uso);
         const chamadas = r.itens.filter(ehChamada);
@@ -1426,13 +1520,13 @@ export class Sessao {
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';
           opcoes.ui.plano?.(turno.plano);
         }
-        if (!objetivo) return;
-        if (vencido) return void (turno.veredito = { estado: porque, itens: '' });
+        if (!objetivo) return void await this.#leNoFim(turno, opcoes);
+        if (vencido) { await this.#leNoFim(turno, opcoes); return void (turno.veredito = { estado: porque, itens: '' }); }
         opcoes.ui.aviso(tr`conferindo o objetivo, item por item`);
         const v = await this.#confere(opcoes);
         // Faltar de novo sem ele ter feito nada no meio, ou depois de muitas voltas, é sinal de que não vai sair sozinho.
         const parado = v.estado === 'missing' && (passosNaUltima === passos || ++checagens >= CHECAGENS);
-        if (v.estado !== 'missing' || parado) return void (turno.veredito = v);
+        if (v.estado !== 'missing' || parado) { turno.veredito = v; return void await this.#leNoFim(turno, opcoes); }
         passosNaUltima = passos;
         this.guarda(aviso(`An independent check of the goal against the record of your work found this missing:\n${v.itens}\n\nDo it now, or, if the check is wrong, show the evidence with a command. Then write the complete final answer again.`));
       }
@@ -1492,7 +1586,7 @@ export class Sessao {
     if (choca.length) throw new Error(tr`Nada foi aplicado: estes arquivos mudaram no projeto enquanto as tentativas trabalhavam: ${choca.join(', ')}`);
     const alvos = mudancas.map((m) => path.join(topo, m.path));
     const avisos = avisosDe(alvos);
-    const turno = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null, antes: agora, conta };
+    const turno = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null, antes: agora, conta, ata: [], escolhasAntes: this.escolhas, resposta };
     try {
       for (const m of mudancas) if (m.tipo === 'D') fs.rmSync(path.join(topo, m.path), { force: true });
       for (const m of mudancas) if (m.tipo !== 'D') {
@@ -1532,6 +1626,8 @@ export class Sessao {
     this.vistos = t.vistos; // compara o conteúdo: o arquivo que voltou a ser o que era está em dia
     this.registro = new Registro(t.registro); // a cópia guardada é só dados: sem isto, o pedido depois do /undo caía
     this.registroBase = t.registroBase;
+    this.escolhas = t.escolhasAntes ?? this.escolhas;
+    for (const x of this.turnos) x.escolhas = undefined; // a lista voltou: /choices pode olhar de novo
     this.aposCompactar = 0;
     this.fio.esquece();
     this.contado = { tokens: 0, ate: 0 };

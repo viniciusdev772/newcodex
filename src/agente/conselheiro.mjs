@@ -63,13 +63,16 @@ export function leArquivos(caminhos) {
   });
 }
 
-/** `ficha` é o registro exato (compacta.mjs), `diff` o que mudou no disco desde o começo do pedido, medido, e null quando não deu para medir. */
-export function pacote({ pergunta, plano, ficha, diff, arquivos = [] }) {
+/**
+ * `ficha` é o registro exato (compacta.mjs), `diff` o que mudou no disco desde o começo do pedido, medido, e null quando não deu para medir.
+ * `partes` são as seções de quem usa o mesmo pacote para outra leitura (/choices e /verify), no lugar da pergunta.
+ */
+export function pacote({ pergunta, plano, ficha, diff, arquivos = [], partes = [] }) {
   return [ficha,
     diff === null ? '# Changes on disk in this request\n(could not be measured)' : `# Changes on disk in this request, measured by the harness\n${diff.trim() ? corta(cofre.esconde(diff), DIFF) : '(none)'}`,
     arquivos.length && `# Files the agent wants you to see, as they are now\n${leArquivos(arquivos).join('\n\n')}`,
     plano && `# The plan the agent is about to show the user\n${plano}`,
-    `# The agent's question\n${pergunta}`].filter(Boolean).join('\n\n');
+    pergunta !== undefined && `# The agent's question\n${pergunta}`, ...partes].filter(Boolean).join('\n\n');
 }
 
 export const SOBRE_O_PLANO = 'Does this plan deliver everything the user asked for, and what in it would fail or is missing?';
