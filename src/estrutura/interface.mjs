@@ -4,12 +4,11 @@ import { ehTeste } from '../agente/prova.mjs';
 import { ignoradas } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { familia, le } from './estrutura.mjs';
-import { folego } from './indice.mjs';
+import { folego, prazos } from './indice.mjs';
 import { NOME, TEXTO, cod } from './tokens.mjs';
 
 const [PA, CA, DP, IG, PT, ARR, AA] = ['(', '{', ':', '=', '.', '@', '['].map(cod);
 const ARQUIVOS = 200;
-const TEMPO = 1000; // ms no fim de um pedido; passou disso, fica para o /api
 const METODOS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
 
 /** Uma chave { nome: { default: x } } de um objeto literal: [[nome, a, b)], com a e b do valor. */
@@ -334,7 +333,7 @@ export const frase = (s) => `${s.acao === '~' ? '' : s.acao === '-' ? '−' : '+
 
 /** A linha do fim do pedido: só se algo que existia saiu ou mudou, ou se há uma opção ou um comando novo. */
 export async function linha(fotos, antes, depois, mudou) {
-  const lista = (await mudancas(fotos, antes, depois, { mudou, resumido: true, prazo: TEMPO }) ?? []).filter((s) => !s.dentro);
+  const lista = (await mudancas(fotos, antes, depois, { mudou, resumido: true, prazo: prazos.fim }) ?? []).filter((s) => !s.dentro);
   const conta = lista.filter((s) => s.acao !== '+' || ['opcao', 'comando'].includes(s.tipo)).sort((a, b) => (a.acao === '+') - (b.acao === '+'));
   if (!conta.length) return null;
   return `${tr`muda para quem usa: ${conta.slice(0, 3).map(frase).join(' · ')}`}${conta.length > 3 ? tr` (e mais ${conta.length - 3})` : ''} · ${tr`/api mostra tudo`}`;

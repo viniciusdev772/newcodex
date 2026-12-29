@@ -9,6 +9,12 @@ import { ignoradas } from '../ferramentas/ferramentas.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { digere, familia, le, marcas } from './estrutura.mjs';
 
+/**
+ * Milissegundos das perguntas do fim do pedido (fim.mjs). Elas correm juntas, então é também a espera máxima. No Windows cada ida ao Git pode
+ * passar de 100 ms: com 300 ms, a da função repetida às vezes ficava sem resposta até num projeto minúsculo. Os testes mudam `fim` para não medir a máquina.
+ */
+export const prazos = { fim: 1000 };
+
 export const ESTRUTURA = path.join(PASTA, 'estrutura');
 const VERSAO = 2; // muda quando a leitura muda: o que foi guardado antes não serve
 const LOTE = 100; // arquivos lidos por vez
