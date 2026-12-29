@@ -105,10 +105,10 @@ export function raizDe(arquivo, marcas, base = raizDoCaminho(arquivo)) {
 /** Onde os instaladores deixam as coisas, mesmo fora do PATH. */
 const deCostume = (casa = os.homedir()) => ['go/bin', '.cargo/bin', '.dotnet/tools', '.local/bin'].map((p) => path.join(casa, p));
 /** O PATH, sem as entradas relativas: elas mudam de sentido com a pasta. */
-const doSistema = (env) => [...String(env[Object.keys(env).findLast((k) => k.toUpperCase() === 'PATH')] ?? '').split(path.delimiter).map((p) => p.replaceAll('"', '')).filter((p) => path.isAbsolute(p)), ...deCostume()];
+export const doSistema = (env) => [...String(env[Object.keys(env).findLast((k) => k.toUpperCase() === 'PATH')] ?? '').split(path.delimiter).map((p) => p.replaceAll('"', '')).filter((p) => path.isAbsolute(p)), ...deCostume()];
 const doProjeto = (raiz, base) => [...new Set([raiz, base])].flatMap((p) => ['node_modules/.bin', ...['.venv', 'venv'].map((v) => `${v}/${WINDOWS ? 'Scripts' : 'bin'}`), 'vendor/bin'].map((d) => path.join(p, d)));
 
-function acha(nome, pastas) {
+export function acha(nome, pastas) {
   // No Windows, o arquivo sem extensão ao lado do .cmd é para o sh e não roda.
   const exts = !WINDOWS || /\.(exe|com|bat|cmd)$/i.test(nome) ? [''] : ['.exe', '.com', '.cmd', '.bat'];
   for (const p of path.isAbsolute(nome) ? [''] : pastas) {

@@ -99,8 +99,8 @@ export function mata(filho) {
   else try { process.kill(-filho.pid, 'SIGKILL'); } catch { /* já saiu */ }
 }
 
-/** Com `processos`, o que passa do prazo continua em segundo plano em vez de morrer: matar um build de minutos é jogar o trabalho fora. */
-export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno, inteiro, pasta, ambiente, instante = 1500 } = {}) {
+/** `ambiente` soma variáveis, e `aoLigar({ texto, para })` deixa quem chamou acompanhar e parar o comando. Com `processos`, o que passa do prazo continua em segundo plano em vez de morrer: matar um build de minutos é jogar o trabalho fora. */
+export function shell({ command, timeout_s = 120, background = false }, { sinal, ui, chamada, processos, turno, inteiro, pasta, ambiente, aoLigar, instante = 1500 } = {}) {
   const segue = Boolean(processos) && !processos.cheio;
   if (background && !segue) throw new Error('too many background commands; stop one with background_command');
   const { comando, env } = cofre.noShell(command, SHELL);
@@ -117,6 +117,7 @@ export function shell({ command, timeout_s = 120, background = false }, { sinal,
     const para = (m) => { motivo ||= m; mata(filho); };
     const aborta = () => para('interrupted by the user');
     const texto = () => cofre.esconde(stripVTControlCharacters(pedacos.join('')));
+    aoLigar?.({ texto, para });
     // Só o que foi medido. Um programa que espera alguém digitar fica assim, e aqui ninguém digita: quem decide o que é isso é o modelo.
     const silencio = () => { const s = Math.round((Date.now() - ultima) / 1000); return s < 10 ? '' : `, ${total ? 'last output' : 'no output yet, started'} ${s}s ago`; };
     const solta = () => {

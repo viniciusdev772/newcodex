@@ -195,6 +195,8 @@ The copies have no Git remote, history, MCP or memory. They are not a sandbox: a
 
 With a language server on your computer or in the project, the agent goes straight to a definition, finds every use, sees types and errors, and renames a symbol across the project, showing the whole diff first. `/lsp` lists what was found. NewCodex installs nothing, and the first start asks you, because a server can run code of the project. After an edit, the agent learns only the errors that edit created; `/lsp errors off` turns that off.
 
+The agent has a real debugger too: on the command you already use (npm scripts, jest, vitest, pytest, TypeScript through source maps), it records expressions each time a line runs, stops where an exception was thrown with its variables, and shows where a stuck program is. Node and Python need nothing installed; Go uses `dlv`, C, C++ and Rust use `lldb-dap`, and C# uses `netcoredbg`, if you have them.
+
 The agent can also run programs that need a terminal: `npm init`, `git rebase -i`, vim, a Python console. There is no native module: ConPTY on Windows, `python3` or `script` elsewhere. When a program hides what is typed, **you** type the password straight into it, and the model never sees it. In the Terminals tab you watch it live; click to type, Ctrl+] to leave.
 
 ## Queue and schedule
@@ -498,6 +500,9 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | running them; where they are and trust; what each event does; tool names |
 | **`lsp/`** | **language servers** |
 | `lsp.mjs`, `servidor.mjs`, `servidores.mjs`, `protocolo.mjs` | life of the servers, one server, the table of languages, messages |
+| **`depura/`** | **the debugger** |
+| `depurador.mjs`, `mostra.mjs`, `mapa.mjs` | the tool, what the model reads, source maps |
+| `no.mjs`, `fio.mjs`, `liga.cjs`, `dap.mjs`, `adaptadores.mjs`, `py/` | Node by its inspector; Python and the other languages by DAP |
 | **`mcp/`** | **MCP servers** |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | client, OAuth sign-in, settings and approval |
 | **`tela/`** | **the terminal** |

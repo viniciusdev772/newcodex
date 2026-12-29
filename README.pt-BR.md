@@ -195,6 +195,8 @@ As cópias não têm remoto nem histórico do Git, MCP ou memória. Não são sa
 
 Com um servidor de linguagem no computador ou no projeto, o agente vai direto a uma definição, acha todos os usos, vê tipos e erros, e renomeia um símbolo no projeto inteiro, mostrando antes o diff todo. `/lsp` lista o que foi achado. O NewCodex não instala nada, e a primeira partida pergunta a você, porque um servidor pode rodar código do projeto. Depois de uma edição, o agente fica sabendo só dos erros que ela criou; `/lsp errors off` desliga.
 
+O agente tem também um depurador de verdade: no comando que você já usa (scripts do npm, jest, vitest, pytest, TypeScript por source map), ele anota expressões cada vez que uma linha roda, para onde uma exceção foi lançada, com as variáveis, e mostra onde um programa ficou preso. Node e Python não precisam instalar nada; Go usa o `dlv`, C, C++ e Rust usam o `lldb-dap`, e C# usa o `netcoredbg`, se você os tiver.
+
 O agente também usa programas que precisam de um terminal: `npm init`, `git rebase -i`, vim, um console de Python. Sem módulo nativo: ConPTY no Windows, `python3` ou `script` nos outros. Quando o programa esconde o que se digita, **você** digita a senha direto nele, e o modelo nunca a vê. Na aba Terminais você acompanha ao vivo; clique para digitar, Ctrl+] para sair.
 
 ## Fila e agenda
@@ -498,6 +500,9 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | rodar; onde estão e confiança; o que cada evento faz; nomes das ferramentas |
 | **`lsp/`** | **servidores de linguagem** |
 | `lsp.mjs`, `servidor.mjs`, `servidores.mjs`, `protocolo.mjs` | vida dos servidores, um servidor, a tabela de linguagens, mensagens |
+| **`depura/`** | **o depurador** |
+| `depurador.mjs`, `mostra.mjs`, `mapa.mjs` | a ferramenta, o que o modelo lê, source maps |
+| `no.mjs`, `fio.mjs`, `liga.cjs`, `dap.mjs`, `adaptadores.mjs`, `py/` | Node pelo inspetor dele; Python e as outras linguagens por DAP |
 | **`mcp/`** | **servidores MCP** |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente, login OAuth, configuração e aprovação |
 | **`tela/`** | **o terminal** |

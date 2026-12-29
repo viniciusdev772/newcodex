@@ -71,10 +71,10 @@ export class Registro {
     // As respostas do usuário são decisões: sem isto elas somem na compactação e não chegam aos agentes.
     if (nome === 'ask_user') { if (saida.includes('\n-> ')) poeNoFim(this.notas, corta(`The user answered: ${saida}`, 4000), 60); return; }
     const falhou = saida.startsWith('Error:') || saida.startsWith('Interrupted');
-    if (nome === 'shell' || nome === 'run_before') {
+    if (['shell', 'run_before', 'debug'].includes(nome)) {
       const codigo = saida.match(/\[exit code (-?\d+)\]/)?.[1];
       const fim = saida.replace(/\n?\[exit code -?\d+\][\s\S]*$/, '').trim().split('\n').slice(-4).join(' | ');
-      return poeNoFim(this.comandos, { comando: `${nome === 'shell' ? '' : '(on the code before this request) '}${umaLinha(a.command ?? '', 300)}`, fim: `${codigo === undefined ? 'did not finish' : `exit ${codigo}`}${fim ? `: ${umaLinha(fim, 240)}` : ''}` }, 20);
+      return poeNoFim(this.comandos, { comando: `${{ run_before: '(on the code before this request) ', debug: '(under the debugger) ' }[nome] ?? ''}${umaLinha(a.command ?? '', 300)}`, fim: nome === 'debug' ? umaLinha(saida.split('\nProgram output:\n')[0].split('\n').slice(0, 3).join(' '), 300) : `${codigo === undefined ? 'did not finish' : `exit ${codigo}`}${fim ? `: ${umaLinha(fim, 240)}` : ''}` }, 20);
     }
     if (falhou) return;
     if (nome === 'terminal') { if (a.action === 'start') poeNoFim(this.comandos, { comando: `(in a terminal) ${umaLinha(a.command ?? '', 300)}`, fim: 'answered by hand; see the transcript' }, 20); return; }

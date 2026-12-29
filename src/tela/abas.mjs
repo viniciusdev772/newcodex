@@ -15,7 +15,7 @@ const vazia = (texto, max) => quebra([[texto, COR.fraco]], max).map((l) => linha
 
 /** Comandos de todas as conversas, inclusive os dos subagentes e os seus: os que rodam primeiro, depois do mais novo para o mais velho. */
 export function terminais(t) {
-  const todos = [t, ...t.conversas.values()].flatMap((c) => c.blocos.filter((b) => (b.nome === 'shell' || b.terminal) && b.rascunho === undefined && b.estado !== 'negado').map((b) => ({ b, de: c.agente?.nome ?? '' })));
+  const todos = [t, ...t.conversas.values()].flatMap((c) => c.blocos.filter((b) => (['shell', 'debug'].includes(b.nome) || b.terminal) && b.rascunho === undefined && b.estado !== 'negado').map((b) => ({ b, de: c.agente?.nome ?? '' })));
   const roda = ({ b }) => b.estado === 'rodando' || b.estado === 'pergunta';
   return todos.reverse().sort((x, y) => roda(y) - roda(x) || y.b.inicio - x.b.inicio);
 }

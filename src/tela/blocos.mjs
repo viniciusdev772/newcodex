@@ -1,5 +1,6 @@
 // Como cada bloco da conversa vira linhas. Regra geral: uma linha de resumo, conteúdo só ao clicar.
 import { frase } from '../agente/comentarios.mjs';
+import { ondeParou } from '../depura/depurador.mjs';
 import { FERRAMENTAS, limpa, semCitacao } from '../ferramentas/ferramentas.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
 import { decimal, porIdioma, tr } from '../idioma.mjs';
@@ -13,7 +14,7 @@ const VERBO = porIdioma(() => ({
   apply_patch: EDITAR(), edit_file: EDITAR(), write_file: [tr`Escrevendo`, tr`Reescreveu`],
   move_file: [tr`Movendo`, tr`Moveu`], copy_file: [tr`Copiando`, tr`Copiou`], delete_file: [tr`Apagando`, tr`Apagou`],
   generate_image: [tr`Gerando`, tr`Gerou`], render_image: [tr`Renderizando`, tr`Renderizou`],
-  code: [tr`Consultando`, tr`Consultou`], rename_symbol: [tr`Renomeando`, tr`Renomeou`],
+  code: [tr`Consultando`, tr`Consultou`], debug: [tr`Depurando`, tr`Depurou`], rename_symbol: [tr`Renomeando`, tr`Renomeou`],
   ask_advisor: [tr`Consultando`, tr`Consultou`], report_findings: [tr`Entregando`, tr`Entregou`],
   use_skill: [tr`Abrindo`, tr`Usou`], remember: [tr`Guardando na memória`, tr`Guardou na memória`], recall: [tr`Consultando`, tr`Consultou`], forget: [tr`Esquecendo`, tr`Esqueceu`],
   spawn_agents: [tr`Delegando a`, tr`Delegou a`], wait_agents: [tr`Esperando`, tr`Esperou`], message_agent: [tr`Escrevendo`, tr`Mandou mensagem`], stop_agent: [tr`Parando`, tr`Parou`],
@@ -113,9 +114,11 @@ function resumoDaAcao(b, corpo, le, max) {
     const n = (s) => corpo.filter((l) => l[0] === s).length;
     return [[`+${n('+')}`, COR.ok], [' ', ''], [`−${n('-')}`, COR.erro]];
   }
-  if ((b.nome === 'shell' || b.terminal) && b.estado === 'rodando') return [[[b.solto && tr`em segundo plano`, tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(/[.,]0/, ''), b.saida && plural(b.saida.split('\n').length, tr`linha`, tr`linhas`)].filter(Boolean).join(' · '), COR.fraco]];
+  if ((['shell', 'debug'].includes(b.nome) || b.terminal) && b.estado === 'rodando') return [[[b.solto && tr`em segundo plano`, tempo(Math.floor((Date.now() - b.inicio) / 1000) * 1000).replace(/[.,]0/, ''), b.saida && plural(b.saida.split('\n').length, tr`linha`, tr`linhas`)].filter(Boolean).join(' · '), COR.fraco]];
   if (b.estado === 'rodando' || b.estado === 'pergunta') return b.andamento ? [[encurta(b.andamento, Math.min(40, max - 15)), COR.fraco]] : []; // 15: o começo do título e a seta
   if (b.nome === 'ask_user' && b.estado === 'ok') return [[encurta(b.saida.split('\n').filter((l) => l.startsWith('-> ')).map((l) => l.slice(3).replace('You decide.', tr`o agente decide`)).join(' · '), 60), COR.ok]];
+  const parou = b.estado === 'ok' && ['debug', 'debug_control'].includes(b.nome) && ondeParou(b.saida);
+  if (parou) return [[tr`parou em ${parou}`, COR.aviso]];
   const linhas = b.chamadas ? plural(b.chamadas.n, tr`chamada`, tr`chamadas`) : b.imagem ? tr`imagem` : b.saida ? plural(b.saida.split('\n').length, tr`linha`, tr`linhas`) : '';
   const partes = [!le && b.ms !== undefined && tempo(b.ms), linhas].filter(Boolean).join(' · ');
   const ruim = b.codigo ? tr`código ${b.codigo}` : b.chamadas?.falhou;

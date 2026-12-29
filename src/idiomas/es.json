@@ -1662,5 +1662,20 @@
  "Não há conta com o nome \"{0}\". Você tem: {1}. Para acrescentar: newcodex login --account {2}": "No hay una cuenta con el nombre \"{0}\". Tienes: {1}. Para agregarla: newcodex login --account {2}",
  "Nome de conta: até 24 letras, números, ponto, hífen ou sublinhado, sem espaço. Ex.: work": "Nombre de cuenta: hasta 24 letras, números, puntos, guiones o guiones bajos, sin espacios. Ej.: work",
  "Já existe uma conta com o nome \"{0}\".": "Ya existe una cuenta con el nombre \"{0}\".",
- "Você está usando a conta \"{0}\". Troque antes com /account use, ou saia dela com \"newcodex logout\".": "Estás usando la cuenta \"{0}\". Cambia antes con /account use, o cierra su sesión con \"newcodex logout\"."
+ "Você está usando a conta \"{0}\". Troque antes com /account use, ou saia dela com \"newcodex logout\".": "Estás usando la cuenta \"{0}\". Cambia antes con /account use, o cierra su sesión con \"newcodex logout\".",
+ " se {0}": " si {0}",
+ " · anota {0}": " · anota {0}",
+ " · conta as passagens": " · cuenta las pasadas",
+ " · para": " · se detiene",
+ "avalia {0}": "evalúa {0}",
+ "depurar {0}{1}": "depurar {0}{1}",
+ "depuração: seguir": "depuración: seguir",
+ "depuração: próxima linha": "depuración: línea siguiente",
+ "depuração: entrar na função": "depuración: entrar en la función",
+ "depuração: sair da função": "depuración: salir de la función",
+ "depuração: encerrar": "depuración: terminar",
+ "depuração: olhar": "depuración: mirar",
+ "Depurando": "Depurando",
+ "Depurou": "Depuró",
+ "parou em {0}": "se detuvo en {0}"
 }
