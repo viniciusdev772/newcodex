@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
+import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
+import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
 import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
@@ -15,6 +17,7 @@ import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/s
 import { PASTA } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
+import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
 import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
@@ -41,7 +44,7 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const ADIAR_ACIMA = 6000; // caracteres de ferramentas MCP que ainda valem ir inteiras em toda chamada
 
@@ -78,7 +81,7 @@ export class Sessao {
   constructor({ id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, historico = [], registro, extras = {}, pai, agente } = {}) {
     Object.assign(this, { extras, pai, agente });
     this.nomes = agente ? [...BASE.filter((n) => n !== 'update_plan' && (agente.papel === 'implement' || FERRAMENTAS[n].le || n === 'run_program')), ...Object.keys(FERRAMENTAS_AGENTE)]
-      : [...BASE, ...Object.keys(FERRAMENTAS_PLANO), ...(extras.skills?.length ? Object.keys(FERRAMENTAS_SKILLS) : []), ...(extras.memoria ? Object.keys(FERRAMENTAS_MEMORIA) : [])];
+      : [...BASE, ...Object.keys(FERRAMENTAS_PLANO), ...(extras.skills?.length ? Object.keys(FERRAMENTAS_SKILLS) : []), ...(extras.memoria ? [...Object.keys(FERRAMENTAS_MEMORIA), ...Object.keys(FERRAMENTAS_CONVERSAS)] : [])];
     this.id = id;
     this.historico = historico;
     this.registro = new Registro(structuredClone(registro));
@@ -700,11 +703,10 @@ export class Sessao {
   get #ultimaResposta() { return textoDe(this.historico.findLast((i) => i.type === 'message' && i.role === 'assistant')?.content); }
 
   /** Uma pergunta curta fora da conversa. Conexão própria: na principal, ela tomaria o lugar da última resposta que o servidor guarda. */
-  async #aParte(modelo, instrucoes, conteudo, sinal, esforco = 'low') {
-    this.fioLeve ??= new Fio();
+  async #aParte(modelo, instrucoes, conteudo, sinal, esforco = 'low', fio = (this.fioLeve ??= new Fio())) {
     let texto = '';
     const corpo = { model: modelo.slug, ...(modelo.esforcos?.includes(esforco) && { reasoning: { effort: esforco } }), store: false };
-    for await (const e of conversaCom(this.fioLeve, modelo, corpo, [aviso(instrucoes), { type: 'message', role: 'user', content: conteudo }], [], sinal)) {
+    for await (const e of conversaCom(fio, modelo, corpo, [aviso(instrucoes), { type: 'message', role: 'user', content: conteudo }], [], sinal)) {
       if (e.type === 'response.output_text.delta') texto += e.delta;
       else if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
       else if (e.type === 'response.completed') {
@@ -723,6 +725,40 @@ export class Sessao {
     try {
       return aproveita(await this.#aParte(modelo, SUGERIR, entrada, AbortSignal.any([sinal, AbortSignal.timeout(20_000)].filter(Boolean))), this.registro.pedidos);
     } catch { return []; } // interrompida, sem rede ou sem cota
+  }
+
+  /**
+   * Guarda o que o último pedido ensinou, se ensinou algo. Conexão só dela: roda em segundo plano, com você já pedindo outra coisa.
+   * `foco` vem do /aprender: aí olha a conversa inteira, sem exigir sinal. Devolve { feitas, recusadas }, ou null se nem precisou olhar.
+   */
+  async aprende(modelo, { sinal, foco } = {}) {
+    const { aprendidas, memoria: lembrancas } = this.extras;
+    const skills = this.extras.skills ??= [];
+    const t = this.turnos.at(-1);
+    if (!aprendidas || this.agente || !t) return null;
+    const itens = foco === undefined && t.historico === this.historico ? this.historico.slice(t.tamanho) : [...this.historico];
+    const usadas = itens.flatMap((i) => (i.name === 'use_skill' ? [i.arguments] : i.role === 'developer' ? [textoDe(i.content)] : []))
+      .flatMap((x) => skills.filter((s) => s.origem === 'aprendida' && (x.includes(`"${s.nome}"`))).map((s) => s.nome));
+    const achados = sinais(itens, [...new Set(usadas)]);
+    if (foco === undefined && !achados.length) return null;
+    const conhecidas = skills.filter((s) => s.origem === 'aprendida').map((s) => ({ ...s, texto: usadas.includes(s.nome) && aprendidas.le(s.nome) }));
+    const fio = new Fio();
+    try {
+      const texto = await this.#aParte(modelo, APRENDER, materia({ itens, achados, foco, conhecidas, memorias: lembrancas?.lista(), regras: regrasDoProjeto() }), AbortSignal.any([sinal, AbortSignal.timeout(120_000)].filter(Boolean)), 'medium', fio);
+      const provas = provasDe(this.historico);
+      const [feitas, recusadas] = [[], []];
+      for (const x of propostas(texto)) {
+        const suas = x?.kind === 'skill' && skills.some((s) => s.nome === x.name && s.origem !== 'aprendida');
+        const motivo = recusa(x, provas) ?? (suas ? 'the user has a skill with this name' : x.kind === 'memory' && !lembrancas ? 'memory is off' : null);
+        if (motivo) { recusadas.push({ nome: String(x?.name ?? '?'), motivo }); continue; }
+        if (x.kind === 'memory') { const r = lembrancas.guarda({ ...x, type: 'feedback' }); feitas.push({ tipo: 'memoria', nome: r.nome, descricao: x.description, mudou: r.substituiu }); continue; }
+        const s = aprendidas.guarda(x);
+        const onde = skills.findIndex((k) => k.nome === s.nome);
+        if (onde >= 0) skills[onde] = s; else skills.push(s); // vale já nesta conversa, por $nome
+        feitas.push({ tipo: 'skill', nome: s.nome, descricao: s.descricao, mudou: s.mudou });
+      }
+      return { feitas, recusadas };
+    } finally { fio.fecha(); }
   }
 
   /** Outra leitura, sem ver o raciocínio do agente, compara o objetivo com o que há de prova. */

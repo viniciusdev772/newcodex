@@ -42,6 +42,8 @@ const COMANDOS = [
   ['/skills', 'lista as skills; use com /nome ou $nome'],
   ['/mcp', 'servidores MCP: aprovar, entrar, religar, importar'],
   ['/memoria', 'o que o agente lembra entre conversas'],
+  ['/aprendido', 'o que o agente aprendeu a fazer sozinho: ver, desfazer, apagar, desligar'],
+  ['/aprender', 'guarda agora o que esta conversa ensinou: /aprender como rodar os testes'],
   ['/auto', 'liga e desliga a execução sem perguntas'],
   ['/compactar', 'resume a conversa para liberar contexto; aceita um foco: /compactar o login'],
   ['/contexto', 'escolhe quanto contexto usar antes de compactar'],
@@ -440,7 +442,20 @@ export class Tui {
       const resto = this.fila.splice(0);
       this.editor.define([...resto.map(pedidoDe), this.editor.texto].filter(Boolean).join('\n\n'));
     } else if (seguiu) this.propoe();
+    if (seguiu) this.aprende();
     this.pede();
+  }
+
+  /** Em segundo plano: guarda o que o pedido ensinou e conta em uma linha. Só fala quando guardou, ou quando foi você que pediu. */
+  async aprende(foco) {
+    const { sessao } = this;
+    if (!sessao.aprende || !this.extras.aprendidas || (foco === undefined && this.modelo.slug.endsWith(':free'))) return;
+    let r;
+    try { r = await sessao.aprende(this.modelo, { foco }); } catch (e) { if (foco !== undefined) this.poe('erro', `Não consegui aprender agora: ${e.message}`); return; }
+    if (sessao !== this.sessao) return;
+    for (const x of r?.feitas ?? []) this.poe('info', `${x.mudou ? 'Corrigi o que sabia' : 'Aprendi'}: ${x.nome} · ${limpa(x.descricao)}\n${x.tipo === 'skill' ? `/aprendido mostra, desfaz ou apaga` : `/memoria mostra; /memoria esquecer ${x.nome} apaga`}`);
+    if (foco === undefined || r?.feitas.length) return;
+    this.poe('info', !r ? 'Ainda não há trabalho nesta conversa para aprender.' : r.recusadas.length ? `Não guardei nada: ${r.recusadas.map((x) => `${limpa(x.nome)} (${limpa(x.motivo)})`).join('; ')}. Só guardo o que tem prova nesta conversa: um comando que passou ou uma frase sua.` : 'Não achei nada nesta conversa que valha guardar para as próximas.');
   }
 
   /** Fim do pedido: o que mudou, arquivo por arquivo. */
@@ -1034,6 +1049,28 @@ export class Tui {
         const itens = skills.filter((s) => s.usuario && `${s.nome} ${s.descricao}`.toLowerCase().includes(filtro)).map((s) => ({ rotulo: s.nome, detalhe: `${s.origem === 'projeto' ? 'projeto · ' : ''}${s.descricao}`, valor: s }));
         if (!itens.length) return this.poe('info', `Nenhuma skill com "${arg}".`);
         return escolhe(`Skills${this.desativadas.length ? ` (${this.desativadas.length} desligadas)` : ''}`, itens, 0, (s) => { this.editor.define(`/${s.nome} `); if (s.dica) this.avisa(`Argumentos: ${s.dica}`); });
+      }
+      case '/aprender':
+        if (!this.extras.aprendidas) return this.poe('info', 'O aprendizado está desligado. /aprendido ligar volta com ele.');
+        if (!parado()) return undefined;
+        this.avisa('Vendo o que esta conversa ensinou…');
+        return this.aprende(arg || 'whatever in this conversation is worth keeping');
+      case '/aprendido': {
+        const { aprendidas } = this.extras;
+        if (arg === 'ligar' || arg === 'desligar') { this.salva({ aprender: arg === 'ligar' }); return this.poe('info', `Aprendizado ${arg === 'ligar' ? 'ligado' : 'desligado'}. Vale quando você abrir o NewCodex de novo.`); }
+        if (!aprendidas) return this.poe('info', 'O aprendizado está desligado. /aprendido ligar volta com ele.');
+        const itens = aprendidas.lista().map((s) => ({ rotulo: s.nome, detalhe: `${s.escopo === 'general' ? 'todas as pastas' : 'este projeto'} · ${s.usos ? `usada ${s.usos}x` : 'ainda não usada'}${s.porque ? ` · ${s.porque}` : ''}`, valor: s }));
+        if (!itens.length) return this.poe('info', 'Nada aprendido ainda. Depois de um pedido difícil que deu certo, guardo como fazer. /aprender força agora, com o que esta conversa tem.');
+        const tira = (nome) => { this.extras.skills = this.sessao.extras.skills = (this.extras.skills ?? []).filter((k) => k.nome !== nome); };
+        return escolhe('O que aprendi', itens, 0, (s) => {
+          this.poe('texto', `${aprendidas.le(s.nome).replace(/^---[\s\S]*?\n---\n+/, `**${s.nome}**\n\n`)}\n\n**Prova:** ${(s.provas ?? []).map((p) => `\`${p}\``).join(', ')}\nArquivo: \`${s.arquivo}\``);
+          const voltas = aprendidas.versoes(s).length;
+          escolhe(s.nome, [
+            { rotulo: 'Está bom', valor: () => {} },
+            ...(voltas ? [{ rotulo: 'Desfazer a última mudança', detalhe: `${voltas} ${voltas === 1 ? 'versão anterior' : 'versões anteriores'}`, valor: () => { aprendidas.desfaz(s.nome); this.poe('info', `${s.nome} voltou à versão anterior.`); } }] : []),
+            { rotulo: 'Apagar', detalhe: 'fica no arquivo, para recuperar', valor: () => { const onde = aprendidas.esquece(s.nome); tira(s.nome); this.poe('info', `Esqueci ${s.nome}. Ficou em ${onde}`); } },
+          ], 0, (f) => f());
+        });
       }
       case '/memoria': {
         const { memoria } = this.extras;

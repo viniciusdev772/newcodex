@@ -8,6 +8,7 @@ import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
 import { atualiza } from './atualiza.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
+import { aprendidas } from './ferramentas/aprendidas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { descobre } from './ferramentas/skills.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp/mcp-config.mjs';
@@ -147,13 +148,16 @@ async function escolheModelo(avisa) {
   if (!modelo) throw new Error('Nenhum modelo disponível para esta conta.');
   const esforco = op.esforco ?? config.esforco;
   const mp = lista.find((m) => m.slug === config.planejar?.modelo);
-  const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas });
+  const aprendido = config.aprender === false ? null : aprendidas();
+  const paradas = aprendido?.poda() ?? [];
+  if (paradas.length) avisa(`arquivei o que aprendi e não usei mais: ${paradas.join(', ')}`);
+  const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [] });
   avisos.forEach(avisa);
   return {
     lista, modelo, esforco: op.esforco || modelo.esforcos.includes(esforco) ? esforco : undefined,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     decidir: config.decidir, planejando: op.plano, agentes: config.agentes, desativadas: config.skillsDesligadas,
-    extras: { skills, memoria: config.memoria === false ? null : memoria() },
+    extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria() },
     rapido: op.rapido ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, sugerir: config.sugerir,
   };
 }

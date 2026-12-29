@@ -231,6 +231,27 @@ O agente guarda o que você corrige ou pede para lembrar, e recebe a lista no co
 
 Regras suas que valem sempre também podem ir em `~/.newcodex/AGENTS.md`. Nos projetos, `AGENTS.md` é lido sozinho; sem ele, vale o `CLAUDE.md`.
 
+## Aprende com o que deu certo
+
+Quando um pedido ensina algo, uma leitura à parte, em segundo plano, guarda como fazer: uma skill com os passos, os comandos exatos e as armadilhas. Na próxima conversa neste projeto, ela já aparece na lista do agente. A ideia é do [Hermes Agent](https://github.com/NousResearch/hermes-agent), da Nous Research; as travas abaixo são nossas.
+
+**Só olha quando há sinal.** Um comando falhou e depois passou *sem ninguém mexer no código* (faltava saber como fazer); você corrigiu o agente ou explicou por que negou algo; o pedido levou 25 ações ou mais; ou uma skill aprendida estava em uso e algo falhou. Trabalho normal não gasta nada.
+
+**Só guarda com prova, conferida por programa.** Um comando que terminou bem na conversa, uma ferramenta de MCP que respondeu, ou uma frase sua, literal. Preferência sua só entra com as suas palavras. Um bloco de comando na skill só pode usar programas que rodaram e deram certo ali. O que tem cara de credencial é recusado.
+
+**Você manda.** Cada coisa aprendida é avisada em uma linha. `/aprendido` mostra a skill e a prova, desfaz a última mudança, apaga ou desliga tudo (`/aprendido desligar`). `/aprender como rodar os testes` pede para guardar agora. As suas skills nunca são alteradas, e ganham de uma aprendida de mesmo nome. Sem uso por 45 dias, a aprendida vai para o arquivo; nada é apagado.
+
+Medido num projeto em que `npm test` exigia dois preparos que o erro não explicava. O GPT-6.3 Astra descobriu, e a revisão leu 1.265 tokens. Em conversas novas, três de cada:
+
+| | Sem | Com o que o Astra aprendeu |
+|---|---|---|
+| GPT-6 Luna | 0 de 3 conseguiram | 3 de 3 |
+| GPT-6.3 Astra | 3 de 3, em 16 s e 7 ferramentas | 3 de 3, em 10 s e 2 ferramentas |
+
+É um projeto só, feito para isso. A prova garante que o comando funcionou, não que a explicação em volta está certa: vale olhar `/aprendido` de vez em quando.
+
+**Conversas anteriores.** O agente também procura no que vocês já fizeram neste projeto ("como naquele erro da semana passada") em vez de perguntar a você. De uma conversa compactada, ele vê o que veio depois da última compactação.
+
 ## MCP
 
 ```
@@ -281,6 +302,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`ferramentas/`** | **o que o modelo pode usar** |
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
 | `programa.mjs` | programas que chamam muitas ferramentas |
+| `aprendidas.mjs`, `conversas.mjs` | o que o agente aprendeu, com a conferência das provas; busca nas conversas anteriores |
 | `janela.mjs`, `janela.cs` | `/tela`: as regras, e o ajudante do Windows que fotografa, clica e digita |
 | `processos.mjs` | comandos em segundo plano |
 | `busca.mjs` | busca de arquivos e de texto, numa thread que o Esc mata até no meio de uma expressão sem fim |

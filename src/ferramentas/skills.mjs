@@ -97,11 +97,12 @@ function raizes(pasta, casa) {
   ];
 }
 
-export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativadas = [] } = {}) {
+/** `aprendidas` são as pastas do que o agente escreveu: vêm por último, então uma sua de mesmo nome ganha. */
+export function descobre({ pasta = process.cwd(), casa = os.homedir(), desativadas = [], aprendidas = [] } = {}) {
   const achadas = new Map();
   const avisos = [];
   const fora = new Set(desativadas);
-  for (const { dir: raiz, origem } of raizes(pasta, casa)) {
+  for (const { dir: raiz, origem } of [...raizes(pasta, casa), ...aprendidas.map((dir) => ({ dir, origem: 'aprendida' }))]) {
     const links = new Set(); // destinos de link já seguidos nesta raiz: sem isso um laço multiplicaria a varredura
     const anda = (dir, nivel) => {
       let itens;
@@ -246,6 +247,7 @@ function usa({ name, arguments: argumentos }, ctx) {
   const s = ctx.skills.find((x) => x.nome === pedido);
   if (!s) throw new Error(`unknown skill: ${pedido}`);
   if (!s.modelo) throw new Error(`skill ${pedido} can only be started by the user (they write $${pedido})`);
+  if (s.origem === 'aprendida') ctx.aprendidas?.usou(s.nome);
   return carrega(s, argumentos);
 }
 

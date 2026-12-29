@@ -231,6 +231,27 @@ The agent keeps what you correct or ask it to remember, and gets the list at the
 
 Rules that always apply can also go in `~/.newcodex/AGENTS.md`. In projects, `AGENTS.md` is read automatically; without it, `CLAUDE.md` is.
 
+## Learns from what worked
+
+When a request teaches something, a separate read in the background keeps how to do it: a skill with the steps, the exact commands and the traps. In the next conversation in this project it is already in the agent's list. The idea comes from [Hermes Agent](https://github.com/NousResearch/hermes-agent), by Nous Research; the safeguards below are ours.
+
+**It looks only when there is a sign.** A command failed and later worked *without anyone changing the code* (what was missing was knowing how); you corrected the agent or said why you denied something; the request took 25 actions or more; or a learned skill was in use and something failed. Ordinary work costs nothing.
+
+**It keeps only what has proof, checked by a program.** A command that ended well in the conversation, an MCP tool that answered, or a sentence of yours, word for word. A preference of yours gets in only with your own words. A command block in the skill can only use programs that ran and worked there. Anything that looks like a credential is refused.
+
+**You are in charge.** Each thing learned is announced in one line. `/aprendido` shows the skill and its proof, undoes the last change, deletes, or turns it all off (`/aprendido desligar`). `/aprender how to run the tests` asks it to keep something now. Your own skills are never changed, and win over a learned one of the same name. After 45 days without use, a learned skill goes to the archive; nothing is deleted.
+
+Measured in a project where `npm test` needed two preparations the error did not explain. GPT-6.3 Astra found out, and the review read 1,265 tokens. In new conversations, three of each:
+
+| | Without | With what Astra learned |
+|---|---|---|
+| GPT-6 Luna | 0 of 3 made it | 3 of 3 |
+| GPT-6.3 Astra | 3 of 3, in 16 s and 7 tools | 3 of 3, in 10 s and 2 tools |
+
+It is a single project, built for this. The proof guarantees that the command worked, not that the explanation around it is right: have a look at `/aprendido` now and then.
+
+**Earlier conversations.** The agent also searches what you have already done in this project ("like that error last week") instead of asking you. Of a compacted conversation, it sees what came after the last compaction.
+
 ## MCP
 
 ```
@@ -281,6 +302,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | **`ferramentas/`** | **what the model can use** |
 | `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |
 | `programa.mjs` | programs that call many tools |
+| `aprendidas.mjs`, `conversas.mjs` | what the agent learned, with the check of the proofs; search in earlier conversations |
 | `janela.mjs`, `janela.cs` | `/tela`: the rules, and the Windows helper that takes the pictures, clicks and types |
 | `processos.mjs` | commands in the background |
 | `busca.mjs` | file and text search, in a thread that Esc can kill even in the middle of an endless expression |
