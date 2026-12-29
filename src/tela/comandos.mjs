@@ -17,6 +17,7 @@ export const COMANDOS = porIdioma(() => [
   ['/team', tr`divide um trabalho grande entre subagentes; sem pedido, mostra o time`],
   ['/skills', tr`lista as skills; use com /nome ou $nome`],
   ['/mcp', tr`servidores MCP: aprovar, entrar, religar, importar`],
+  ['/hooks', tr`seus comandos em pontos fixos do trabalho: ver, aprovar, desligar, testar e as últimas execuções`],
   ['/memory', tr`o que o agente lembra entre conversas`],
   ['/learned', tr`o que o agente aprendeu a fazer sozinho: ver, desfazer, apagar, desligar`],
   ['/learn', tr`guarda agora o que esta conversa ensinou: /learn como rodar os testes`],

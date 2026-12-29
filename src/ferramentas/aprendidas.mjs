@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { textoDe } from '../agente/compacta.mjs';
+import { ehDeHook } from '../hooks/nomes.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
 import { limpa } from './ferramentas.mjs';
 import { chaveDe, temCredencial } from './memoria.mjs';
@@ -26,7 +27,7 @@ export function provasDe(historico) {
   const suas = [];
   const abertas = new Map();
   for (const i of historico) {
-    if (i.type === 'message' && i.role === 'user') suas.push(igual(textoDe(i.content)));
+    if (i.type === 'message' && i.role === 'user' && !ehDeHook(i)) suas.push(igual(textoDe(i.content)));
     else if (i.type === 'function_call') abertas.set(i.call_id, i);
     else if (i.type === 'function_call_output') {
       const c = abertas.get(i.call_id);
