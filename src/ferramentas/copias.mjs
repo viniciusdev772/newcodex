@@ -10,7 +10,7 @@ import { dentro } from './ferramentas.mjs';
 
 const WINDOWS = process.platform === 'win32';
 /** Dependências: caras de instalar, e ninguém as gera a partir do código. O que um build escreve não entra: a versão antiga escreveria por cima da sua. */
-const DEPENDENCIAS = /(^|\/)(node_modules|\.venv|venv|vendor|bower_components|Pods)\/$/;
+export const DEPENDENCIAS = /(^|\/)(node_modules|\.venv|venv|vendor|bower_components|Pods)\/$/;
 const CACHES = ['.cache', '.vite', '.vite-temp', '.vitest']; // dentro de node_modules: duas cópias escreveriam no mesmo
 const PREFIXO = 'newcodex-copia-';
 const DONO = 'dono.json';

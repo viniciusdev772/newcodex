@@ -10,7 +10,7 @@ import { dentro, perigoso, shell } from './ferramentas.mjs';
 
 export { apagaCopia };
 
-const COPIAS = path.join(PASTA, 'antes');
+export const COPIAS = path.join(PASTA, 'antes');
 
 /** Monta uma cópia do projeto como estava na foto, com as dependências ligadas, chama `fn({ pasta, cwd, ligacoes })` e apaga a cópia. `com`: arquivos a levar como estão agora. */
 export async function naCopia(fotos, foto, fn, { com = [], ui } = {}) {
