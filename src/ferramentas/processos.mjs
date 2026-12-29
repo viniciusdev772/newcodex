@@ -23,7 +23,7 @@ export class Processos {
     return { p, nota: nota(p.id, porque) };
   }
 
-  acabou(p, fim) { p.fim = fim; p.solta(); }
+  acabou(p, fim) { p.fim = fim; p.solta(); this.aoAcabar?.(p); }
 
   /** `background_command`: o que saiu desde a última leitura, esperando ou parando antes, se pedido. */
   async le({ id, wait_s = 0, stop = false }, { sinal } = {}) {

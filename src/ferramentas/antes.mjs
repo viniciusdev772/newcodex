@@ -12,32 +12,39 @@ export { apagaCopia };
 
 const COPIAS = path.join(PASTA, 'antes');
 
-async function executa({ command, with: com = [], timeout_s }, { sessao, turno, sinal, ui, chamada, inteiro }) {
-  const dono = sessao.pai ?? sessao;
-  const { antes } = dono.turnoAtual ?? turno ?? {};
-  if (!antes) throw new Error('there is no snapshot of the code before this request, so there is nothing to compare with');
-  const { fotos } = dono;
-  if (fotos.pontual) throw new Error('not available in the home folder: only the files you edited are in the snapshot');
+/** Monta uma cópia do projeto como estava na foto, com as dependências ligadas, chama `fn({ pasta, cwd, ligacoes })` e apaga a cópia. `com`: arquivos a levar como estão agora. */
+export async function naCopia(fotos, foto, fn, { com = [], ui } = {}) {
   const topo = fotos.git.cwd;
-  for (const c of com) if (typeof c !== 'string' || !dentro(c) || !fs.statSync(c, { throwIfNoEntry: false })?.isFile()) throw new Error(`"with" takes existing files of the project: ${c}`);
   const pasta = path.join(COPIAS, randomUUID().slice(0, 8));
   const ligacoes = [];
   let sobrou = false;
   try {
     fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
-    await fotos.copia(antes, pasta);
+    await fotos.copia(foto, pasta);
     ligaDependencias({ topo, pasta, ignorados: await fotos.ignorados(), ligacoes });
     for (const c of com) {
       const para = path.join(pasta, path.relative(topo, path.resolve(c)));
       fs.mkdirSync(path.dirname(para), { recursive: true });
       fs.copyFileSync(c, para);
     }
-    const saida = await shell({ command, timeout_s }, { sinal, ui, chamada, inteiro, pasta: path.join(pasta, path.relative(topo, process.cwd())) });
-    return `[This ran on a temporary copy of the code as it was before the current request${com.length ? `, with your current ${com.join(', ')}` : ''}.${ligacoes.length ? ' Installed dependencies are shared with the project; a workspace package of this repository is the old one, like the rest of the copy.' : ''} Build output and other ignored files are not in it. Compare which checks fail, not only the exit code.]\n${saida}`;
+    return await fn({ pasta, cwd: path.join(pasta, path.relative(topo, process.cwd())), ligacoes });
   } finally {
     try { sobrou = !apagaCopia(pasta, ligacoes); } catch { sobrou = true; }
     if (sobrou) ui?.aviso?.(tr`não consegui apagar a cópia temporária em ${pasta}`);
   }
+}
+
+async function executa({ command, with: com = [], timeout_s }, { sessao, turno, sinal, ui, chamada, inteiro }) {
+  const dono = sessao.pai ?? sessao;
+  const { antes } = dono.turnoAtual ?? turno ?? {};
+  if (!antes) throw new Error('there is no snapshot of the code before this request, so there is nothing to compare with');
+  const { fotos } = dono;
+  if (fotos.pontual) throw new Error('not available in the home folder: only the files you edited are in the snapshot');
+  for (const c of com) if (typeof c !== 'string' || !dentro(c) || !fs.statSync(c, { throwIfNoEntry: false })?.isFile()) throw new Error(`"with" takes existing files of the project: ${c}`);
+  return naCopia(fotos, antes, async ({ cwd, ligacoes }) => {
+    const saida = await shell({ command, timeout_s }, { sinal, ui, chamada, inteiro, pasta: cwd });
+    return `[This ran on a temporary copy of the code as it was before the current request${com.length ? `, with your current ${com.join(', ')}` : ''}.${ligacoes.length ? ' Installed dependencies are shared with the project; a workspace package of this repository is the old one, like the rest of the copy.' : ''} Build output and other ignored files are not in it. Compare which checks fail, not only the exit code.]\n${saida}`;
+  }, { com, ui });
 }
 
 export const FERRAMENTAS_ANTES = {

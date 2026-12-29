@@ -331,6 +331,7 @@ test('cada modelo tem prompt; modelo novo herda o da família', () => {
   const todos = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-luna'].map((m) => NUCLEO + perfil(m));
   assert.equal(new Set(todos).size, todos.length);
   for (const p of todos) assert.ok(p.length < 5000, 'prompt inchado');
+  assert.ok(NUCLEO.includes("check whether the user's latest message is consistent with what you explained and with the repository")); // medida assim, palavra por palavra
   assert.ok(NUCLEO.length <= 2875, 'o núcleo vai para todos os modelos: para acrescentar, corte');
   const { nomes } = new Sessao({ extras: { skills: [{}], memoria: { indice: () => '' } } });
   assert.ok(JSON.stringify(espaco('w', '', nomes)).length < 9700, 'ferramentas inchadas: isso vai em toda requisição');

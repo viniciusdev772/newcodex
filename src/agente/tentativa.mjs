@@ -3,6 +3,7 @@
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { ignoradas, mata, shell } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { idioma } from '../idioma.mjs';
@@ -92,7 +93,7 @@ export async function tenta({ copia, pedido, fundoPara, modelo, esforco, rapido,
   const id = novoId();
   const inicio = Date.now();
   const nota = `You are working on a disposable copy of the project, in the current directory. Only files inside it can be used, and nobody is there to answer questions.${copia.inteiras.length ? ` These dependency folders are links shared with other copies, so do not install into them or change them: ${copia.inteiras.join(', ')}.` : ''}`;
-  const comeca = { id, pedido, fundo: fundoPara?.(id), isolada: copia.isolada, nota, modelo, esforco, rapido, orcamento, web, desativadas, agentes, idioma: idioma() };
+  const comeca = { id, pedido, fundo: fundoPara?.(id), isolada: copia.isolada, nota, modelo, esforco, rapido, orcamento, web, desativadas, agentes, idioma: idioma(), segredos: cofre.config && { ...cofre.config, projetos: { [copia.aqui]: cofre.config.projetos?.[process.cwd()] } } };
   const r = await trabalha({ copia, comeca, ms, sinal, avisa });
   r.ms = Date.now() - inicio;
   const depois = await fotos.tira();

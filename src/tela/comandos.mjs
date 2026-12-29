@@ -23,11 +23,14 @@ export const COMANDOS = porIdioma(() => [
   ['/learned', tr`o que o agente aprendeu a fazer sozinho: ver, desfazer, apagar, desligar`],
   ['/learn', tr`guarda agora o que esta conversa ensinou: /learn como rodar os testes`],
   ['/auto', tr`liga e desliga a execução sem perguntas; ação destrutiva ou fora do projeto ainda pergunta`],
+  ['/secrets', tr`segredos dos arquivos .env que o modelo não vê: quais são; /secrets show NOME libera um, hide NOME esconde, off desliga`],
   ['/bypass', tr`sem permissões: não pergunta nada, nem o destrutivo, e vale para o time`],
   ['/compact', tr`resume a conversa para liberar contexto; aceita um foco: /compact o login, ou /compact pick para marcar o que fica por inteiro`],
   ['/context', tr`escolhe quanto contexto usar antes de compactar`],
   ['/status', tr`mostra contexto, cache, consumo e servidores MCP`],
   ['/review', tr`procura problemas nas suas mudanças ainda sem commit`],
+  ['/check', tr`roda de novo o que já passava e diz se o último pedido quebrou: /check add npm test guarda; /check auto confere sozinho no fim`],
+  ['/mutate', tr`testa os testes: muda uma coisa por vez no código do último pedido, numa cópia, e mostra o que nenhum teste percebeu`],
   ['/trim', tr`tira os comentários desnecessários que o último pedido acrescentou`],
   ['/init', tr`cria ou melhora o AGENTS.md do projeto`],
   ['/paste', tr`cola a imagem copiada (Ctrl+V ou Alt+V)`],
@@ -48,7 +51,7 @@ export const COMANDOS = porIdioma(() => [
 
 // Os nomes de antes, em português, e os que a mão já digita vindo de outros agentes. Funcionam, mas não aparecem na lista.
 const APELIDOS = {
-  edicoes: 'diff', desfazer: 'undo', modelo: 'model', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo', orcamento: 'budget',
+  edicoes: 'diff', desfazer: 'undo', modelo: 'model', decisoes: 'decisions', esforco: 'effort', rapido: 'fast', plano: 'plan', duplo: 'dual', objetivo: 'goal', time: 'team', memoria: 'memory', aprendido: 'learned', aprender: 'learn', compactar: 'compact', contexto: 'context', revisar: 'review', iniciar: 'init', imagem: 'paste', ver: 'view', tela: 'window', novo: 'new', retomar: 'resume', copiar: 'copy', exportar: 'export', sugestoes: 'suggestions', tema: 'theme', painel: 'panel', imagens: 'images', ajuda: 'help', sair: 'exit', tarefas: 'todo', orcamento: 'budget', segredos: 'secrets',
   rewind: 'undo', clear: 'new', quit: 'exit', agents: 'team', idioma: 'language', lang: 'language',
 };
 /** O nome de verdade de um comando. `ehSkill` diz se há uma skill com o nome digitado: ela vale mais que um apelido. */

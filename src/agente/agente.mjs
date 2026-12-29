@@ -7,12 +7,14 @@ import { FERRAMENTAS_ANTES } from '../ferramentas/antes.mjs';
 import { barraCopia } from '../ferramentas/copias.mjs';
 import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
+import { AVISO, SEGREDOS, cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
 import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
 import { FERRAMENTAS_TELA } from '../ferramentas/janela.mjs';
 import { FERRAMENTAS_MEMORIA } from '../ferramentas/memoria.mjs';
+import { le as lePatch } from '../ferramentas/patch.mjs';
 import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
@@ -27,7 +29,7 @@ import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compa
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
 import { DESISTE, PRAZO, comecou, instrucao, leResposta, leve, material, opcoesDe } from './escolha.mjs';
-import { Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
+import { SO_TEXTO, Vigia, ambiente, regrasDeSubpasta, regrasDoProjeto } from './harness.mjs';
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { guardadas, teto } from './pecas.mjs';
@@ -36,6 +38,7 @@ import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { mede } from './comentarios.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
+import { automatica, fatos, linhas as linhasDaConferencia, passou } from './regressao.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
 import { local, tr } from '../idioma.mjs';
@@ -57,6 +60,8 @@ const RECURSOS = {
 };
 Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
+const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
+const SO_O_CAMINHO = ['read_file', 'list_dir', 'search'];
 const NO_SHELL = ['shell', 'run_before']; // rodam um comando: as mesmas perguntas para os dois
 const ADIAR_ACIMA = 6000; // caracteres de ferramentas MCP que ainda valem ir inteiras em toda chamada
 
@@ -82,6 +87,9 @@ const saidaDe = (c, output) => ({ type: `${c.type}_output`, call_id: c.call_id, 
 const aviso = (content) => ({ type: 'message', role: 'developer', content });
 const NEGADO = 'The user denied this action.';
 const INTERROMPIDO = 'Interrupted by the user before finishing.';
+/** O que a pessoa lê antes de aprovar: que segredos a ação usa, pelo nome, e se algum vai parar num arquivo que hoje não o tem. */
+const notaDeSegredo = ({ usa = [], novos = [] }) => (novos.length ? `\n${novos.map((n) => tr`! grava o valor real de ${n.nome} em ${n.path}, que hoje não o tem`).join('\n')}`
+  : usa.length ? `\n${tr`* usa o valor real de ${usa.join(', ')}; o modelo só vê o nome`}` : '');
 /** Eventos de uma resposta, da OpenAI ou do OpenRouter, conforme o modelo. */
 const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (deLa(modelo.slug) ? pede(corpo, [...historico, ...extra], sinal, modelo) : fio.pede(corpo, historico, extra, sinal));
 
@@ -115,6 +123,7 @@ export class Sessao {
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
     this.processos = new Processos(); // comandos em segundo plano
+    this.processos.aoAcabar = (p) => { if (p.fim === 'exit code 0' && !this.isolada) passou(p.command); };
     this.falhasDaEscolha = 0; // de /effort auto e /model auto, seguidas
     this.hooks = extras.hooks ? new HooksDaSessao(this, extras.hooks) : null; // comandos da pessoa em pontos fixos
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
@@ -180,8 +189,10 @@ export class Sessao {
     try { this.fotos.apaga(); } catch { /* foto ainda em andamento; limpaVelhos cuida depois */ }
   }
 
+  /** O único jeito de algo entrar no histórico, e por isso é aqui que os valores secretos saem: do disco, da transcrição e do que vai ao modelo. */
   guarda(...itens) {
     if (!itens.length) return;
+    itens = itens.map((i) => cofre.esconde(i));
     if (!fs.existsSync(this.arquivo)) this.#regrava();
     fs.appendFileSync(this.arquivo, itens.map((i) => `${JSON.stringify(i)}\n`).join(''));
     this.historico.push(...itens);
@@ -220,18 +231,23 @@ export class Sessao {
         `# Environment\n${ambiente()}`].filter(Boolean).join('\n\n')));
     }
     const atual = this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(PERFIL));
-    const quer = perfil(modelo.slug);
+    const quer = cofre.esconde(perfil(modelo.slug)); // como guarda() o deixaria: se diferisse, entraria de novo a cada passo
     if (textoDe(atual?.content) !== quer) this.guarda(aviso(quer));
     // O que o subagente sabe do líder: uma vez só, antes do primeiro pedido, e de novo quando a compactação o leva embora.
-    if (this.fundo && !this.historico.some((i) => i.role === 'developer' && textoDe(i.content) === this.fundo)) this.guarda(aviso(this.fundo));
+    if (this.fundo && !this.historico.some((i) => i.role === 'developer' && textoDe(i.content) === this.fundo)) this.guarda(aviso(this.fundo = cofre.esconde(this.fundo)));
   }
 
   /** Modelo e modo podem mudar no meio do pedido, quando você aprova um plano. */
-  #situa({ modelo, planejando }) {
+  #situa({ modelo, planejando, ui }) {
     this.prepara(modelo);
     const dito = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(MODO))?.content);
-    const quer = planejando ? PLANEJAR : IMPLEMENTAR;
+    const quer = cofre.esconde(planejando ? PLANEJAR : IMPLEMENTAR);
     if (dito !== quer && (planejando || dito)) this.guarda(aviso(quer));
+    if (cofre.ativo && !this.historico.some((i) => i.role === 'developer' && textoDe(i.content).startsWith(SEGREDOS))) {
+      this.guarda(aviso(AVISO));
+      if (!this.agente && !this.avisouSegredos) ui?.aviso(tr`os valores secretos dos arquivos .env não vão para o modelo: ele vê só os nomes. /secrets mostra quais`);
+      this.avisouSegredos = true;
+    }
   }
 
   /**
@@ -378,7 +394,7 @@ export class Sessao {
     this.registro.vezes++;
     const transcricao = path.join(SESSOES, `${this.id}.antes-${this.registro.vezes}.md`);
     fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(transcricao, transcreve(this.historico), { mode: 0o600 });
+    fs.writeFileSync(transcricao, cofre.esconde(transcreve(this.historico)), { mode: 0o600 });
     let resumo;
     let escrito = '';
     const fora = deLa(opcoes.modelo.slug);
@@ -445,7 +461,7 @@ export class Sessao {
     if (mcp?.tem(chamada.namespace)) {
       const args = JSON.parse(bruto || '{}');
       const nome = `${chamada.namespace.slice(4)}.${chamada.name}`;
-      return { bruto, args, caminhos: [], fora: [], perigo: false, livre: false, muda: !mcp.le?.(chamada.namespace, chamada.name), chave: nome, f: {
+      return { bruto, args, valores: cofre.revela(args), usa: cofre.citadosEm(args), novos: [], caminhos: [], fora: [], perigo: false, livre: false, muda: !mcp.le?.(chamada.namespace, chamada.name), chave: nome, f: {
         mostra: () => `mcp ${nome}\n${JSON.stringify(args, null, 2)}`,
         executa: async (a, { sinal, ui, inteiro, opcoes }) => {
           // Pode estar mudando algo: o fim do programa não a corta no meio, só o Esc.
@@ -458,17 +474,24 @@ export class Sessao {
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
-    const caminhos = f.caminhos(args);
+    // As conferências valem para o caminho e o comando de verdade; o que a pessoa vê, e o que volta ao modelo, tem a marca.
+    const valores = COM_VALOR.includes(chamada.name) ? cofre.revela(args) : SO_O_CAMINHO.includes(chamada.name) && args.path ? { ...args, path: cofre.revela(args.path) } : args;
+    const caminhos = f.caminhos(args).map((p) => cofre.revela(p));
+    cofre.perto(caminhos);
+    const novos = cofre.novosEm(chamada.name === 'write_file' ? [{ path: valores.path, texto: args.content }] : chamada.name === 'edit_file' ? [{ path: valores.path, texto: args.new_text }]
+      : chamada.name === 'apply_patch' ? lePatch(args.patch).map((o) => ({ path: cofre.revela(o.destino ?? o.path), texto: [...o.conteudo, ...o.partes.flatMap((p) => p.linhas.filter(([s]) => s === '+').map(([, l]) => l))].join('\n') })) : []);
+    const usa = f.edita || NO_SHELL.includes(chamada.name) ? cofre.citadosEm(COM_VALOR.includes(chamada.name) || chamada.name === 'apply_patch' ? args : args.command ?? '') : [];
     // O que é do NewCodex pode ser lido fora do projeto: saídas longas, a transcrição desta conversa e as skills.
     const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || (this.extras.skills ?? []).some((s) => dentro(p, s.pasta));
     const longe = caminhos.filter((p) => !dentro(p) && !(f.le && nosso(path.resolve(p))));
     const fora = longe.length > 0;
     // Perigo pergunta sempre, mesmo no modo automático e mesmo depois de um "sempre".
     // A nossa pasta também, mesmo com o projeto sendo a pasta pessoal: é nela que ficam os hooks, que rodam sozinhos.
-    const perigo = Boolean(f.perigo?.(args) || (f.edita && (fora || caminhos.some((p) => dentro(path.resolve(p), PASTA)))));
+    // Um segredo que iria parar num arquivo que não é um .env também: dali ele vai para o Git.
+    const perigo = Boolean(f.perigo?.(args) || (usa.length && f.perigo?.(cofre.revela(args))) || (f.edita && (fora || caminhos.some((p) => dentro(path.resolve(p), PASTA)))) || novos.length);
     const soOlha = Boolean(f.interna || f.olha?.(args));
     const muda = NO_SHELL.includes(chamada.name) ? !soLe(args.command) : !(f.le || soOlha);
-    return { f, bruto, args, caminhos, fora: longe, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: NO_SHELL.includes(chamada.name) ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
+    return { f, bruto, args, valores, usa, novos, caminhos, fora: longe, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: NO_SHELL.includes(chamada.name) ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
   }
 
   /** O que esta conversa não pode fazer, com ou sem aprovação. */
@@ -576,24 +599,28 @@ export class Sessao {
     const { ui, auto, sinal, vigia, mcp, programa } = opcoes;
     let a, hook;
     const conclui = (saida, falhou) => {
+      saida = cofre.atualiza().esconde(saida); // o comando pode ter acabado de criar o .env
       if (a?.f !== FERRAMENTAS.shell || !emSegundoPlano(saida)) ui.resultado(falhou ? 'erro' : chamada.name, a?.rodape ? saida + a.rodape : saida, chamada); // o que segue rodando conta à tela quando acabar
+      if (a?.f && !a.f.le && !a.f.interna) this.#anotaPassou(chamada, a, saida);
       return { a, saida, falhou, avisos: vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou, Boolean(programa)) + (a?.ditos ?? '') + junta(hook?.dito) };
     };
     /** O que um hook diz ao modelo vai junto do resultado; dentro de um programa, junto do resultado dele, porque o da chamada é dado do programa. */
     const junta = (dito = '') => { if (!programa) return dito; programa.ditos = ((programa.ditos ?? '') + dito).slice(0, 10_000); return ''; };
     try {
+      const mostra = () => a.f.mostra(a.args) + notaDeSegredo(a);
       const confere = () => {
         a = this.#analisa(chamada, mcp);
+        if (NO_SHELL.includes(chamada.name)) cofre.citados(a.args.command);
         this.#barra(a, chamada.name, opcoes.planejando);
         // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
         if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
       };
       confere();
       hook = this.hooks?.tem('PreToolUse') ? await this.hooks.antes(a, chamada, opcoes) : null;
-      if (hook?.nega) { ui.ferramenta(a.f.mostra(a.args), false, chamada, a.args); throw new Error(hook.nega); }
+      if (hook?.nega) { ui.ferramenta(mostra(), false, chamada, a.args); throw new Error(hook.nega); }
       if (hook?.nova) { chamada = hook.nova; confere(); } // trocada pelo hook, ela passa por tudo de novo
       // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
-      const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(NO_SHELL.includes(chamada.name) && catastrofe(a.args.command));
+      const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(NO_SHELL.includes(chamada.name) && (catastrofe(a.args.command) || (a.usa.length && catastrofe(cofre.revela(a.args.command)))));
       const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
       let perguntar = pede();
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
@@ -602,7 +629,7 @@ export class Sessao {
       // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
       if (!daTela && (perguntar || !this.tela?.daBarra)) await this.tela?.volta();
-      ui.ferramenta(a.f.mostra(a.args), perguntar, chamada, a.args);
+      ui.ferramenta(mostra(), perguntar, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
       if (hook?.pergunta !== undefined) { ui.aviso(tr`um hook seu pede que você confirme: ${hook.pergunta}`); ui.pedidoDeHook?.(chamada); }
       if (perguntar) {
@@ -621,11 +648,11 @@ export class Sessao {
         sinal.throwIfAborted();
       }
       // O perigo que só aparece no meio, como um botão "Enviar" debaixo do clique.
-      const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${a.f.mostra(a.args)}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
-      const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.args.to] : a.caminhos : [];
+      const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${mostra()}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
+      const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.valores.to] : a.caminhos : [];
       for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
       const inicio = Date.now();
-      const saida = await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
+      const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
       if (editados.length) editou(editados);
       const r = conclui(saida);
       if (this.hooks?.tem('PostToolUse')) r.avisos += junta(await this.hooks.depois(a, chamada, saida, opcoes, Date.now() - inicio).catch((e) => { ui.aviso(e.message); return ''; })); // a ação já aconteceu: daqui não sai erro dela
@@ -633,6 +660,14 @@ export class Sessao {
     } catch (e) {
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
     }
+  }
+
+  /** Um comando que saiu com 0 pode virar conferência (/check). E `feito` é o que passou sem nada mudar depois: não precisa rodar de novo no fim. */
+  #anotaPassou(chamada, a, saida) {
+    const ok = chamada.name === 'shell' && typeof saida === 'string' && saida.endsWith('\n[exit code 0]');
+    if (ok && !this.isolada) passou(a.args.command);
+    const turno = (this.pai ?? this).turnoAtual;
+    if (turno) turno.feito = ok ? a.args.command : null;
   }
 
   /** O pedido de um programa vira uma chamada igual às do modelo. O que ele não pode chamar é recusado aqui. */
@@ -753,8 +788,8 @@ export class Sessao {
     const transcricao = path.join(SESSOES, `${id}.antes-lider.md`);
     const antes = Array.from({ length: this.registro.vezes }, (_, k) => path.join(SESSOES, `${this.id}.antes-${k + 1}.md`)).filter((f) => fs.existsSync(f));
     fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(transcricao, [...antes.map((f) => fs.readFileSync(f, 'utf8')), transcreve(this.historico)].join('\n\n'), { mode: 0o600 });
-    return this.registro.paraAgente({ colegas, transcricao });
+    fs.writeFileSync(transcricao, [...antes.map((f) => fs.readFileSync(f, 'utf8')), cofre.esconde(transcreve(this.historico))].join('\n\n'), { mode: 0o600 });
+    return cofre.esconde(this.registro.paraAgente({ colegas, transcricao }));
   }
 
   /** Apaga do disco esta conversa e o que ela deixou: a de uma tentativa numa cópia não é para ser retomada. */
@@ -953,15 +988,24 @@ export class Sessao {
   // ---------- turno ----------
 
   /** O que dá para provar deste pedido, medido e não perguntado: os testes que ficaram mais fracos e a última conferência. Vazio num subagente: quem fecha é o líder. */
-  async #prova(turno, vigia) {
+  async #prova(turno, vigia, conferiu = []) {
     if (this.agente || !turno.antes) return [];
     try {
       const agora = await this.fotos.tira();
       const mudou = await this.fotos.mudancas(turno.antes, agora);
       const testes = mudou.filter((m) => m.tipo !== 'A' && ehTeste(m.path)).length ? mudou.filter((m) => ehTeste(m.path)).slice(0, 200) : [];
       const achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await this.fotos.diff(turno.antes, agora, p) }))));
-      return laudo({ codigo: mudou.filter((m) => ehCodigo(m.path)), ultima: vigia.ultima, antes: vigia.noAntigo, achados });
-    } catch { return []; } // sem foto não há prova; o aviso já apareceu
+      const codigo = conferiu.length ? [] : mudou.filter((m) => ehCodigo(m.path)); // o /check auto rodou: não falta conferir
+      const ultima = conferiu.some((r) => r.comando === vigia.ultima?.comando) ? null : vigia.ultima;
+      return [...laudo({ codigo, ultima, antes: vigia.noAntigo, achados }), ...linhasDaConferencia(conferiu)];
+    } catch { return linhasDaConferencia(conferiu); } // sem foto não há prova; o aviso já apareceu
+  }
+
+  /** /check auto: se o pedido mudou código, roda de novo o que já passava. Nada disso existe enquanto a pessoa não ligar. */
+  async #confereOQuePassava(turno, { ui, sinal }) {
+    if (this.agente || !turno.antes) return [];
+    const mudouCodigo = () => this.fotos.tira().then((agora) => this.fotos.mudancas(turno.antes, agora)).then((m) => m.some((x) => !SO_TEXTO.test(x.path)), () => false);
+    return automatica({ fotos: this.fotos, antes: turno.antes, feito: this.hooks?.tem('PostToolUse') ? null : turno.feito, mudouCodigo, sinal, ui });
   }
 
   /**
@@ -977,6 +1021,7 @@ export class Sessao {
     const vigia = new Vigia();
     const { modelo, esforco, planejando, planejar } = opcoes;
     const { objetivo } = opcoes;
+    if (!this.agente) cofre.atualiza({ anda: true });
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
     let ditos;
     if (this.hooks) {
@@ -1103,7 +1148,16 @@ export class Sessao {
         }
         const volta = await this.hooks?.fim(opcoes, { passos, resposta: this.#ultimaResposta, vencido: Boolean(vencido) });
         if (volta) { this.guarda(volta); continue; }
-        turno.prova = await this.#prova(turno, vigia);
+        const conferiu = await this.#confereOQuePassava(turno, opcoes);
+        // Uma vez por pedido, e só o que foi medido. Se você falou com ele ou negou algo no meio, quem decide é você.
+        const quebrou = turno.contouQuebra || vencido || conta.passou || vigia.negou || vigia.falou ? null : fatos(conferiu);
+        if (quebrou) {
+          turno.contouQuebra = true;
+          opcoes.ui.aviso(tr`este pedido quebrou o que passava; contei ao agente: ${conferiu.filter((r) => r.estado === 'quebrou').map((r) => r.comando).join(' · ')}`);
+          this.guarda(aviso(quebrou));
+          continue;
+        }
+        turno.prova = await this.#prova(turno, vigia, conferiu);
         if (soFaltaEste(turno.plano)) {
           // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';

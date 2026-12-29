@@ -1,6 +1,7 @@
 // Um pedido inteiro num processo só dele, com a pasta atual numa cópia do projeto. O resto do NewCodex usa process.cwd(): num processo só, duas
 // cópias não rodariam ao mesmo tempo. Fala com quem o abriu (tentativa.mjs) por mensagens, e não com a pessoa.
 import { usaIdioma } from '../idioma.mjs';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { descobre } from '../ferramentas/skills.mjs';
 import { Sessao } from './agente.mjs';
 import { textoDe } from './compacta.mjs';
@@ -10,8 +11,9 @@ const diz = (m) => new Promise((ok) => { if (process.connected) process.send(m, 
 process.on('SIGINT', () => {}); // no Windows o Ctrl+C chega a todos do terminal: quem decide é o pai
 process.on('disconnect', () => { controle.abort(); setTimeout(() => process.exit(1), 5000).unref(); });
 
-async function roda({ id, pedido, fundo, isolada, nota, web, idioma, desativadas, orcamento, ...opcoes }) {
+async function roda({ id, pedido, fundo, isolada, nota, web, idioma, desativadas, orcamento, segredos, ...opcoes }) {
   usaIdioma(idioma);
+  cofre.configura(segredos); // o que a pessoa decidiu em /secrets vale para os .env da cópia
   const { skills } = descobre({ desativadas }); // as suas valem; o que o agente aprendeu, a memória, os hooks e o MCP ficam de fora
   const sessao = new Sessao({ id, extras: { skills }, isolada });
   sessao.web = web;

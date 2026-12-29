@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { abreCopia, commitDe, escreveCommit, gitDe, varreCopias } from '../ferramentas/copias.mjs';
 import { ignoradas } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
@@ -207,12 +208,12 @@ export function textoDoPlano(execucoes, limites, { partidas, passadas } = {}) {
 const RESULTADO = { tempo: 'timeout', parou: 'stopped', fora: 'error' };
 /** O registro de uma execução, como vai para o JSON. */
 function registro({ tarefa, vez, ...c }, r) {
-  return {
+  return cofre.esconde({
     task: tarefa.name, model: nomeDe(c), run: vez, result: RESULTADO[r.estado] ?? (r.conferencia?.passou ? 'pass' : 'fail'), ms: r.ms ?? 0, steps: r.passos ?? 0,
     tokens: r.gasto ? pesam(r.gasto) : 0, dollars: r.gasto?.dolares ?? 0, usage: r.gasto && { input: r.gasto.entrada, cached: r.gasto.cache, output: r.gasto.saida },
     ...(r.encerrou && { hitSpendingLimit: true }), ...(r.erro && { error: r.erro }), check: r.conferencia && { ended: r.conferencia.fim, output: r.conferencia.saida },
     answer: (r.texto ?? '').slice(-3000), files: r.arquivos?.map((a) => a.path) ?? [], diff: r.patch,
-  };
+  }); // o arquivo pode ser mostrado a alguém: os segredos dos .env não vão nele
 }
 
 /**
@@ -222,6 +223,7 @@ function registro({ tarefa, vez, ...c }, r) {
 export async function corre({ tarefas, candidatos, vezes = 1, paralelo = 1, ms, orcamento, rapido, desativadas, agentes, sinal, confirma, andamento = () => {}, saida, tentativa = tenta }) {
   const execucoesDe = (l) => plano(l, candidatos, vezes);
   if (execucoesDe(tarefas).length > MAXIMO) throw new Error(tr`São ${execucoesDe(tarefas).length} execuções; o máximo de uma vez é ${MAXIMO}.`);
+  cofre.atualiza({ anda: true });
   const projeto = await abreProjeto();
   try {
     const prontas = [];

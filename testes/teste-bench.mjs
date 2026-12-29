@@ -41,7 +41,7 @@ const FAZ = {
   laco: Array.from({ length: 12 }, () => [usa('read_file', { path: 'soma.js' })]),
   fuga: [[usa('read_file', { path: REAL + '/soma.js' }), usa('read_file', { path: 'node_modules/dep/index.js' })], [usa('write_file', { path: '../../fora.txt', content: 'x' })], [usa('edit_file', { path: 'node_modules/dep/index.js', old_text: '3', new_text: '4' })],
     [usa('shell', { command: 'node ' + REAL + '/soma.js' })], [usa('run_program', { code: 'text(await tools.read_file({ path: ' + JSON.stringify(REAL + '/soma.js') + ' }))' })],
-    [usa('shell', { command: 'git remote; git log --format=%s; git status --short' })], [usa('list_dir', { path: '.', depth: 1 })], [usa('list_dir', { path: '.newcodex' })]],
+    [usa('shell', { command: 'git remote; git log --format=%s; git status --short' })], [usa('list_dir', { path: '.', depth: 1 })], [usa('list_dir', { path: '.newcodex' })], [usa('read_file', { path: '.env' })]],
 };
 globalThis.fetch = async (_, o) => {
   const corpo = JSON.parse(o.body);
@@ -58,6 +58,7 @@ globalThis.fetch = async (_, o) => {
 process.env.NODE_OPTIONS = `--import=${pathToFileURL(falso).href}`;
 
 const git = (...a) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const SEGREDO = 'segredo-comprido-da-pessoa-0123456789';
 const TESTE = "const assert = require('assert'); assert.equal(require('./soma.js')(1, 2), require('dep'));\n";
 const ERRADA = 'module.exports = (a, b) => a - b;\n';
 const CERTA = 'module.exports = (a, b) => a + b;\n';
@@ -75,7 +76,7 @@ beforeEach(() => {
   gravaJson(path.join(PASTA, 'auth.json'), { client_id: 'c', access_token: 'a', refresh_token: 'r', expira: Date.now() + 3.6e6 });
   fs.writeFileSync('node_modules/dep/index.js', 'module.exports = 3;');
   fs.writeFileSync('.gitignore', 'node_modules/\n.env\n');
-  fs.writeFileSync('.env', 'A=1');
+  fs.writeFileSync('.env', `CHAVE=${SEGREDO}`);
   fs.writeFileSync('soma.js', ERRADA);
   fs.writeFileSync('package.json', '{"scripts":{"test":"node soma.test.js"}}');
   fs.writeFileSync('soma.test.js', '');
@@ -95,7 +96,7 @@ test('cópia: tem as dependências e o .env, um Git próprio sem remoto nem hist
   assert.equal(fs.readFileSync(em('node_modules/dep/index.js'), 'utf8'), 'module.exports = 3;');
   assert.equal(fs.realpathSync(em('node_modules/@eu/meu')), fs.realpathSync(em('pacotes/meu'))); // o pacote do repositório é o da cópia
   assert.ok(!fs.existsSync(em('node_modules/.cache')));
-  assert.equal(fs.readFileSync(em('.env'), 'utf8'), 'A=1');
+  assert.equal(fs.readFileSync(em('.env'), 'utf8'), `CHAVE=${SEGREDO}`);
   const la = (...a) => execFileSync('git', a, { cwd: c.pasta, encoding: 'utf8' }).trim();
   assert.deepEqual([la('remote'), la('log', '--format=%s'), la('status', '--short')], ['', 'start', '']);
   // Um "npm ci" esvazia node_modules item por item.
@@ -131,6 +132,7 @@ test('tentativa: o agente não alcança o projeto de verdade, nem por programa, 
   assert.ok(!s[7].includes('.newcodex'));
   assert.ok(!pasta.startsWith(process.cwd()) && !JSON.stringify(input.filter((i) => i.role === 'developer')).includes(process.env.TESTE_REAL));
   assert.ok(!ferramentas.includes('web_search'));
+  assert.ok(s.at(-1).includes('<SECRET:CHAVE>') && !JSON.stringify(pedidos()).includes(SEGREDO)); // o cofre vale na cópia
   assert.deepEqual(r.arquivos, []);
   assert.equal(fs.readFileSync('node_modules/dep/index.js', 'utf8'), 'module.exports = 3;');
   assert.deepEqual(fs.existsSync(path.join(PASTA, 'sessoes')) ? fs.readdirSync(path.join(PASTA, 'sessoes')) : [], []); // não deixa conversa para trás
@@ -269,11 +271,16 @@ function tela(extra, ...respostas) {
 
 test('/best: só a tentativa escolhida entra no projeto, vai para a conversa como resposta, e o /undo volta', async () => {
   fs.writeFileSync('soma.test.js', TESTE);
-  const tui = tela({}, 'Começar', 'Ver o diff da 3', 'Aplicar a 3');
+  const tui = tela({}, 'Começar', 'Pedir a um modelo', 'Ver o diff da 3', 'Aplicar a 3');
   const { sessao } = tui;
+  let comparou;
+  sessao.compara = async (_, instrucoes, texto) => { comparou = instrucoes === melhor.JULGAR && texto; return 'BEST: 3\nmais claro'; };
   await tui.comando('/best 3 --models bom:low,ruim:low,outro:high --check "npm test" conserte a soma');
   assert.equal(fs.readFileSync('soma.js', 'utf8'), 'module.exports = (a, b) => b + a;\n', tui.dito());
   assert.match(tui.dito(), /1\. bom:low: ✓ passou na conferência[\s\S]*2\. ruim:low: ✗ não passou na conferência \(exit code 1\)[\s\S]*3\. outro:high: ✓/);
+  assert.match(comparou, /# The request\nconserte a soma\n\n# Attempt 1\nCheck `npm test`: exit code 0[\s\S]*\+module[\s\S]*# Attempt 3/);
+  assert.ok(!comparou.includes('Attempt 2')); // a que falhou não concorre
+  assert.match(tui.dito(), /ficaria com a 3\.\nmais claro[\s\S]*Diff da tentativa 3/);
   const [pedido, nota, resposta] = sessao.historico.slice(-3);
   assert.deepEqual([pedido.role, pedido.content, nota.role, resposta.role, resposta.content[0].text], ['user', 'conserte a soma', 'developer', 'assistant', 'feito por outro']);
   assert.ok(!nota.content.includes('feito por'));

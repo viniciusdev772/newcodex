@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, SHELL, dentro, lista } from '../ferramentas/ferramentas.mjs';
 import { emSegundoPlano } from '../ferramentas/processos.mjs';
 import { PASTA } from '../provedores/auth.mjs';
@@ -11,7 +12,7 @@ import { confere } from './prova.mjs';
 import { soFaltaEste } from './tarefas.mjs';
 import { tr } from '../idioma.mjs';
 
-const leRegra = (arq) => fs.readFileSync(arq, 'utf8').slice(0, 32_000);
+const leRegra = (arq) => cofre.esconde(fs.readFileSync(arq, 'utf8')).slice(0, 32_000);
 /** O arquivo de regras de uma pasta: AGENTS.md ou, na falta dele, o CLAUDE.md. */
 const regraDe = (pasta) => ['AGENTS.md', 'CLAUDE.md'].map((n) => path.join(pasta, n)).find((a) => fs.statSync(a, { throwIfNoEntry: false })?.isFile());
 
@@ -51,7 +52,7 @@ export function ambiente() {
   try { partes.push(`Files:\n${lista({ path: '.', depth: 2 }, null, 80)}`); } catch { /* pasta sem permissão de leitura */ }
   try {
     const { scripts } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-    if (scripts) partes.push(`package.json scripts: ${Object.entries(scripts).map(([k, v]) => `${k} = ${v}`).join('; ').slice(0, 1500)}`);
+    if (scripts) partes.push(`package.json scripts: ${cofre.esconde(Object.entries(scripts).map(([k, v]) => `${k} = ${v}`).join('; ')).slice(0, 1500)}`);
   } catch { /* sem package.json */ }
   return partes.join('\n\n');
 }
@@ -77,7 +78,7 @@ export function regrasDeSubpasta(caminhos, vistas) {
 }
 
 // Regra do projeto: o harness não adivinha, por palavras, o que a pessoa quis dizer. Quem lê o que ela escreve é o modelo.
-const SO_TEXTO =/\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há teste a rodar
+export const SO_TEXTO = /\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há teste a rodar
 
 /** Acompanha um turno: o que foi feito, o que se repete e se dá para encerrar. */
 export class Vigia {
