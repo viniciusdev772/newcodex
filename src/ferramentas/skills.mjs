@@ -202,8 +202,10 @@ function acompanhantes(pasta) {
   return lista;
 }
 
-export function carrega(skill, argumentos = '') {
+/** Toda abertura passa por aqui, a do modelo e a sua ($nome, /nome): é onde o uso de uma aprendida conta, ou ela seria arquivada em uso. */
+export function carrega(skill, argumentos = '', { aprendidas, agente } = {}) {
   const { campos, corpo } = frontmatter(fs.readFileSync(skill.arquivo, 'utf8'));
+  if (skill.origem === 'aprendida') aprendidas?.usou(skill.nome);
   const inteiro = String(argumentos).trim();
   const partes = separa(inteiro);
   const declarados = campos?.arguments ?? [];
@@ -224,7 +226,7 @@ export function carrega(skill, argumentos = '') {
   if (inteiro && !recebeu) texto += `\n\nARGUMENTS: ${inteiro}`;
   const notas = [`Skill directory: ${skill.pasta}`, 'Relative paths in this skill are relative to that directory.'];
   // Rodar na hora de carregar pularia a aprovação do usuário.
-  if (/(^|\s)!`[^`\n]+`|^\s*```!/m.test(texto)) notas.push('Commands written as !`command` or in ```! blocks were NOT run. If you need their output, run them with the shell tool.');
+  if (/(^|\s)!`[^`\n]+`|^\s*```!/m.test(texto)) notas.push('Commands written as !`command` or in ```! blocks were NOT run.' + (agente?.papel === 'explore' ? '' : ' If you need their output, run them with the shell tool.')); // o explorador não tem shell
   const arquivos = acompanhantes(skill.pasta);
   if (arquivos.length) notas.push(`Files in it:\n${arquivos.slice(0, ARQUIVOS).map((a) => `- ${a}`).join('\n')}${arquivos.length > ARQUIVOS ? '\n(more files not listed)' : ''}`);
   return `<skill name="${skill.nome}">\n${texto}\n\n${notas.join('\n')}\n</skill>`;
@@ -247,8 +249,7 @@ function usa({ name, arguments: argumentos }, ctx) {
   const s = ctx.skills.find((x) => x.nome === pedido);
   if (!s) throw new Error(`unknown skill: ${pedido}`);
   if (!s.modelo) throw new Error(`skill ${pedido} can only be started by the user (they write $${pedido})`);
-  if (s.origem === 'aprendida') ctx.aprendidas?.usou(s.nome);
-  return carrega(s, argumentos);
+  return carrega(s, argumentos, ctx);
 }
 
 export const FERRAMENTAS_SKILLS = {

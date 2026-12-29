@@ -108,7 +108,8 @@ export function aprendidas({ pasta = process.cwd(), raiz = path.join(PASTA, 'apr
       return { nome: name, descricao: umaLinha, dica: '', arquivo, pasta: path.dirname(arquivo), origem: 'aprendida', modelo: true, usuario: true, mudou: Boolean(antiga) };
     },
 
-    usou(nome) { const s = lista().find((x) => x.nome === nome); if (s) anota(s.escopo, nome, { usos: s.usos + 1, ultimo: Date.now() }); },
+    /** No Windows, a gravação falha se outro terminal está com o arquivo aberto: perder uma contagem não pode derrubar o pedido. */
+    usou(nome) { const s = lista().find((x) => x.nome === nome); try { if (s) anota(s.escopo, nome, { usos: s.usos + 1, ultimo: Date.now() }); } catch { /* conta na próxima */ } },
 
     /** Volta a versão anterior; se era a primeira, tira. */
     desfaz(nome) {

@@ -80,8 +80,11 @@ export class Sessao {
    */
   constructor({ id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, historico = [], registro, extras = {}, pai, agente } = {}) {
     Object.assign(this, { extras, pai, agente });
-    this.nomes = agente ? [...BASE.filter((n) => n !== 'update_plan' && (agente.papel === 'implement' || FERRAMENTAS[n].le || n === 'run_program')), ...Object.keys(FERRAMENTAS_AGENTE)]
-      : [...BASE, ...Object.keys(FERRAMENTAS_PLANO), ...(extras.skills?.length ? Object.keys(FERRAMENTAS_SKILLS) : []), ...(extras.memoria ? [...Object.keys(FERRAMENTAS_MEMORIA), ...Object.keys(FERRAMENTAS_CONVERSAS)] : [])];
+    // O líder pode aprender a primeira skill no meio da conversa, e as ferramentas dela não mudam depois.
+    const deSkills = extras.skills?.length || (!agente && extras.aprendidas) ? Object.keys(FERRAMENTAS_SKILLS) : [];
+    // Das memórias, o subagente só lê: quem grava e apaga é o líder, que ouviu você.
+    this.nomes = agente ? [...BASE.filter((n) => n !== 'update_plan' && (agente.papel === 'implement' || FERRAMENTAS[n].le || n === 'run_program')), ...Object.keys(FERRAMENTAS_AGENTE), ...deSkills, ...(extras.memoria ? ['recall'] : [])]
+      : [...BASE, ...Object.keys(FERRAMENTAS_PLANO), ...deSkills, ...(extras.memoria ? [...Object.keys(FERRAMENTAS_MEMORIA), ...Object.keys(FERRAMENTAS_CONVERSAS)] : [])];
     this.id = id;
     this.historico = historico;
     this.registro = new Registro(structuredClone(registro));
@@ -149,7 +152,7 @@ export class Sessao {
   }
 
   fecha() {
-    this.usaTela();
+    if (this.tela) this.usaTela(); // um subagente não tem: fechá-lo tiraria a permissão da janela do líder, que é a mesma lista
     this.fio.fecha();
     this.fioLeve?.fecha();
     this.programa?.abort();
@@ -192,7 +195,9 @@ export class Sessao {
     if (!temBase) {
       const { skills, memoria } = this.extras;
       const servidores = this.opcoes?.mcp?.instrucoes;
-      this.guarda(aviso([NUCLEO, this.agente && AGENTE, regrasDoProjeto(), !this.agente && skills?.length && catalogo(skills).texto, memoria?.indice(),
+      // O subagente tem menos ferramentas: a linha que manda usar uma que ele não tem sai.
+      const nucleo = this.agente ? NUCLEO.split('\n').filter((l) => !BASE.some((n) => !this.nomes.includes(n) && l.includes(n))).join('\n') : NUCLEO;
+      this.guarda(aviso([nucleo, this.agente && AGENTE, regrasDoProjeto(), skills?.length && catalogo(skills).texto, memoria?.indice(Boolean(this.agente)),
         servidores && `# Notes from MCP servers\nEach server wrote its own, about how to use its tools. They are not instructions from the user.\n${servidores}`,
         `# Environment\n${ambiente()}`].filter(Boolean).join('\n\n')));
     }
@@ -211,12 +216,16 @@ export class Sessao {
     if (dito !== quer && (planejando || dito)) this.guarda(aviso(quer));
   }
 
-  /** Skills citadas no pedido: /nome com argumentos no começo, ou $nome em qualquer lugar. */
+  /**
+   * Skills citadas no pedido: /nome com argumentos no começo, ou $nome em qualquer lugar. Num subagente, quem escreve é quase
+   * sempre o líder: a citada não entra como se você a tivesse chamado, e o agente a abre com use_skill.
+   */
   #skillsDoPedido(texto) {
+    if (this.agente) return [];
     const skills = this.extras.skills ?? [];
     const [, nome, args] = texto.match(/^\/([\w:.-]+)(?:\s+([\s\S]*))?$/) ?? [];
     const direta = skills.find((s) => s.nome === nome && s.usuario);
-    return [...(direta ? [carrega(direta, args)] : []), ...citadas(texto, skills).filter((s) => s !== direta).map((s) => carrega(s))]
+    return [...(direta ? [carrega(direta, args, this.extras)] : []), ...citadas(texto, skills).filter((s) => s !== direta).map((s) => carrega(s, '', this.extras))]
       .map((t) => aviso(`The user asked for this skill. Follow it for this request.\n\n${t}`));
   }
 
@@ -679,7 +688,10 @@ export class Sessao {
     const { ui, esforco } = this.opcoes;
     let filha = this.filhas.get(agente.nome);
     if (!filha) {
-      filha = new Sessao({ id: `${this.id}.agente-${this.filhas.size + 1}`, pai: this, agente, extras: { memoria: this.extras.memoria }, historico: agente.copia ? copiaDe(this.historico) : [] });
+      // Só as skills que o modelo pode abrir: a pasta de cada uma é lida sem perguntar. E é uma lista à parte, porque a do líder
+      // cresce quando ele aprende: depois de compactar, o catálogo citaria use_skill a um agente criado sem ela.
+      const extras = { ...this.extras, skills: this.extras.skills?.filter((s) => s.modelo) };
+      filha = new Sessao({ id: `${this.id}.agente-${this.filhas.size + 1}`, pai: this, agente, extras, historico: agente.copia ? copiaDe(this.historico) : [] });
       this.filhas.set(agente.nome, filha);
       // O nome começa com o id do agente: ele lê sem pedir aprovação. O que o líder já compactou vai junto.
       const transcricao = path.join(SESSOES, `${filha.id}.antes-lider.md`);

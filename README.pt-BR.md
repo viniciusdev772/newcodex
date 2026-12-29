@@ -188,7 +188,7 @@ Trabalho longo gasta cota longa. Comece com um prazo, use Git e, se puder, uma p
 
 ## Time de subagentes
 
-Por padrão, o agente principal faz o trabalho sozinho e só delega partes grandes e independentes; se você disser quantos agentes quer, ele segue. `/time <trabalho>`, ou a opção no fim do plano, pede um time. Os subagentes rodam em paralelo (4 por vez; `"agentes": 6` no `config.json` muda), e o principal responde às perguntas deles, confere o resultado e testa.
+Por padrão, o agente principal faz o trabalho sozinho e só delega partes grandes e independentes; se você disser quantos agentes quer, ele segue. `/time <trabalho>`, ou a opção no fim do plano, pede um time. Os subagentes rodam em paralelo (4 por vez; `"agentes": 6` no `config.json` muda), e o principal responde às perguntas deles, confere o resultado e testa. Eles abrem as suas skills, inclusive as aprendidas, e leem as memórias; guardar e apagar memória fica com o principal.
 
 Cada agente recebe do principal um plano próprio: o objetivo, o que já se sabe, os passos em ordem, os limites e como conferir o resultado. O harness acrescenta, sem modelo no meio, os seus pedidos (os muito longos cortados), o plano aprovado, as notas e decisões do principal, as ações que você negou, os arquivos já alterados, o que os outros agentes estão fazendo e o caminho da transcrição principal, para procurar quando faltar um detalhe.
 

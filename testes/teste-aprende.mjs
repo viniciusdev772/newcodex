@@ -85,6 +85,16 @@ test('guarda, corrige com versão, desfaz, arquiva a parada e nunca passa na fre
   assert.throws(() => a.esquece('rodar-testes'), /não há nada aprendido/);
 });
 
+test('sem skill nenhuma, o líder já pode abrir a primeira que aprender; e fechar um agente não mexe nas permissões dele', () => {
+  const extras = { skills: [], aprendidas: aprendidas() };
+  const lider = new Sessao({ extras });
+  assert.ok(lider.nomes.includes('use_skill'));
+  assert.ok(!new Sessao({ extras: { skills: [] } }).nomes.includes('use_skill'));
+  lider.liberadas.add('screen').add('shell');
+  new Sessao({ extras, pai: lider, agente: { nome: 'a', papel: 'explore' } }).fecha();
+  assert.deepEqual([...lider.liberadas], ['screen', 'shell']);
+});
+
 test('resposta estranha do modelo não guarda nada', () => {
   assert.deepEqual([propostas('nada'), propostas('{"save": 3}'), propostas('{"save": [1,2,3]}'), propostas('```json\n{"save": []}\n```')], [[], [], [1, 2], []]);
 });
@@ -126,6 +136,19 @@ test('na conversa: pedido comum não chama ninguém; depois da luta guarda, vale
   assert.match(textoDe(p[0].input[0].content), /- rodar-testes: Como rodar os testes/);
   assert.match(textoDe(p[1].input.at(-1).output), /<skill name="rodar-testes">/);
   assert.equal(a.lista()[0].usos, 1);
+  // Chamada por você também conta, por $nome e por /nome.
+  api();
+  await new Sessao({ extras }).turno('use $rodar-testes', opcoes());
+  assert.equal(a.lista()[0].usos, 2);
+  await new Sessao({ extras }).turno('/rodar-testes agora', opcoes());
+  assert.equal(a.lista()[0].usos, 3);
+  // Sem conseguir gravar a contagem, a skill abre do mesmo jeito.
+  const uso = path.join(a.dirs.project, 'uso.json');
+  fs.rmSync(uso);
+  fs.mkdirSync(uso);
+  p = api();
+  await new Sessao({ extras }).turno('use $rodar-testes', opcoes());
+  assert.match(JSON.stringify(p[0].input), /<skill name=\\"rodar-testes\\">/);
 });
 
 test('busca nas conversas: acha sem acento, a mais completa primeiro, só deste projeto, e lê em volta', async () => {

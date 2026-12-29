@@ -14,8 +14,10 @@ globalThis.WebSocket = undefined;
 const { PASTA, gravaJson } = await import('../src/provedores/auth.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
 const { textoDe } = await import('../src/agente/compacta.mjs');
-const { semCitacao, shell } = await import('../src/ferramentas/ferramentas.mjs');
+const { NUCLEO } = await import('../src/agente/prompts.mjs');
+const { FERRAMENTAS, semCitacao, shell } = await import('../src/ferramentas/ferramentas.mjs');
 const { Processos } = await import('../src/ferramentas/processos.mjs');
+const { aprendidas } = await import('../src/ferramentas/aprendidas.mjs');
 const { memoria } = await import('../src/ferramentas/memoria.mjs');
 const { soLe } = await import('../src/agente/plano.mjs');
 const { descobre } = await import('../src/ferramentas/skills.mjs');
@@ -468,6 +470,74 @@ test('time: agente com cópia da conversa que termina calado não devolve a narr
   const entregue = pedidos.at(-1).corpo.input.map((i) => textoDe(i.output ?? i.content)).join('\n');
   assert.match(entregue, /## um: finished\n\(no text\)/);
   s.fecha();
+});
+
+/** Um líder que cria um explorador e um implementador, e cada um faz `chamadas` no primeiro passo. Devolve os pedidos de cada conversa. */
+async function comTime(extras, chamadas, citacao = '') {
+  const [olho, mao] = [`tarefa olho${citacao}`, `tarefa mão${citacao}`];
+  let perguntas = 0;
+  const pedidos = api((corpo, conversa, vez) => {
+    if (conversa !== 'grande') return vez === 1 ? chamadas() : [fala('fim')];
+    if (vez === 1) return [usa('spawn_agents', { agents: [agente('olho', 'explore', olho), agente('mao', 'implement', mao, { files: ['a'] })] }, time())];
+    const veio = JSON.stringify(corpo.input);
+    return /olho: finished/.test(veio) && /mao: finished/.test(veio) ? [fala('pronto')] : [usa('wait_agents', {}, time())];
+  });
+  const s = new Sessao({ extras });
+  await s.turno('grande', opcoes({ time: true, auto: () => false, ui: ui({ agente: () => ui({ aprova: async () => { perguntas++; return ''; } }) }) }));
+  s.fecha();
+  const de = (c) => pedidos.filter((p) => p.conversa === c).map((p) => p.corpo);
+  return { perguntas, lider: de('grande'), olho: de(olho), mao: de(mao) };
+}
+const doProjeto = (corpo) => corpo.tools.find((t) => t.name === 'workspace').tools.map((t) => t.name);
+
+test('time: os dois papéis leem memórias e usam skills, o uso conta, e o texto só manda usar o que cada um tem', async () => {
+  const guia = skill('publicar', 'Publique com cuidado. !`git log`');
+  const segredo = skill('so-sua', 'Segredo.', 'disable-model-invocation: true\n');
+  const a = aprendidas();
+  a.guarda({ name: 'rodar-testes', description: 'Como rodar os testes', content: 'Rode npm test.', evidence: ['npm test'] });
+  const m = memoria();
+  m.guarda({ name: 'estilo', description: 'Indentar com espaços', content: 'Nada de tabs.', type: 'feedback' });
+  const { skills } = descobre({ aprendidas: Object.values(a.dirs) });
+  const r = await comTime({ skills, aprendidas: a, memoria: m }, () => [usa('use_skill', { name: 'rodar-testes' }), usa('use_skill', { name: 'publicar' }), usa('use_skill', { name: 'so-sua' }),
+    usa('recall', { name: 'estilo' }), usa('read_file', { path: guia }), usa('read_file', { path: segredo }), usa('remember', { name: 'x', description: 'd', content: 'c', type: 'feedback' }), usa('forget', { name: 'estilo' })], ' $publicar $so-sua');
+  assert.equal(r.perguntas, 2); // cada um, só pela pasta da skill que é sua
+  for (const [primeiro, segundo] of [r.olho, r.mao]) {
+    const texto = doHarness(primeiro);
+    assert.match(texto, /- publicar: Serve para publicar/);
+    assert.match(texto, /- rodar-testes: Como rodar os testes/);
+    assert.match(texto, /recall reads one\.[\s\S]*say it in your report[\s\S]*- estilo \(feedback\): Indentar com espaços/);
+    // O pedido é do líder: a skill citada nele não entra como se você a tivesse chamado.
+    assert.doesNotMatch(texto, /\b(remember|forget|update_plan)\b|- so-sua|The user asked for this skill|Publique com cuidado/);
+    const nomes = doProjeto(primeiro);
+    assert.ok(nomes.includes('recall') && nomes.includes('use_skill'));
+    assert.ok(!['remember', 'forget', 'update_plan'].some((x) => nomes.includes(x)));
+    const [aprendida, sua, negada, lembranca, ...resto] = saidas(segundo);
+    assert.match(aprendida, /<skill name="rodar-testes">\nRode npm test\./);
+    assert.match(sua, /Publique com cuidado[\s\S]*were NOT run/);
+    assert.equal(/run them with the shell tool/.test(sua), primeiro === r.mao[0]); // o explorador não tem shell
+    assert.equal(negada, 'Error: unknown skill: so-sua');
+    assert.match(lembranca, /Nada de tabs/);
+    assert.deepEqual(resto, ['conteúdo do guia', 'The user denied this action.', 'Error: unknown tool: remember', 'Error: unknown tool: forget']);
+    assert.equal(segundo.input.filter((i) => textoDe(i.content).startsWith(NUCLEO.slice(0, 40))).length, 1); // sem linhas, ainda é reconhecido
+    const tem = primeiro.tools.flatMap((t) => t.tools ?? []).map((t) => t.name);
+    for (const f of Object.keys(FERRAMENTAS)) if (f.includes('_') && !tem.includes(f)) assert.ok(!texto.includes(f), f);
+  }
+  // O que sai do NUCLEO, linha por linha: quem o editar e fizer sumir outra instrução descobre aqui.
+  const saiu = ([corpo]) => NUCLEO.split('\n').filter((l) => !doHarness(corpo).split('\n').includes(l)).map((l) => l.slice(0, 32));
+  assert.deepEqual([r.olho, r.mao, r.lider].map(saiu), [['- Prefer the file tools to shell', '- Use update_plan only for long '], ['- Use update_plan only for long '], []]);
+  assert.match(doHarness(r.lider[0]), /remember saves or updates one, forget drops/); // o do líder não muda
+  assert.equal(a.lista().find((s) => s.nome === 'rodar-testes').usos, 2);
+  assert.deepEqual(m.lista().filter((x) => x.escopo === 'project').map((x) => x.nome), ['estilo']);
+});
+
+test('time: sem skill que o modelo possa abrir e com a memória desligada, o agente não ouve falar delas', async () => {
+  skill('so-sua', 'Segredo.', 'disable-model-invocation: true\n');
+  const r = await comTime({ skills: descobre().skills.filter((s) => s.nome === 'so-sua'), memoria: null }, () =>[usa('use_skill', { name: 'publicar' }), usa('recall', { name: 'estilo' })]);
+  for (const [primeiro, segundo] of [r.olho, r.mao]) {
+    assert.doesNotMatch(doHarness(primeiro), /# Skills|# Memory|use_skill|\brecall\b/);
+    assert.ok(!doProjeto(primeiro).some((x) => ['use_skill', 'recall'].includes(x)));
+    assert.deepEqual(saidas(segundo), ['Error: unknown tool: use_skill', 'Error: unknown tool: recall']);
+  }
 });
 
 test('time: interromper para todos e a conversa continua utilizável', async () => {

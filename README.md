@@ -188,7 +188,7 @@ Long work uses a lot of quota. Start with a deadline, use Git and, if you can, a
 
 ## Teams of sub-agents
 
-The main agent does the work alone by default and delegates only large, independent parts; if you say how many agents you want, it follows. `/time <work>`, or the option at the end of a plan, asks for a team. The sub-agents run in parallel (4 at a time; `"agentes": 6` in `config.json` changes it), and the main agent answers their questions, checks the result and tests.
+The main agent does the work alone by default and delegates only large, independent parts; if you say how many agents you want, it follows. `/time <work>`, or the option at the end of a plan, asks for a team. The sub-agents run in parallel (4 at a time; `"agentes": 6` in `config.json` changes it), and the main agent answers their questions, checks the result and tests. They can open your skills, the learned ones included, and read the memories; saving and removing memories stays with the main agent.
 
 Each agent gets its own plan from the main one: the goal, what is already known, the steps in order, the limits and how to check the result. The harness adds, with no model involved, your requests (very long ones cut), the approved plan, the main agent's notes and decisions, the actions you denied, the files already changed, what the other agents are doing, and the path to the main transcript, to search when a detail is missing.
 

@@ -84,6 +84,8 @@ test('índice respeita 200 linhas e 25 KB e avisa o corte', (t) => {
   poe(150, 'é'.repeat(300));
   i = m.indice();
   assert.ok(Buffer.byteLength(i) <= 25_000 && i.includes('index cut'));
+  assert.match(i, /merge or forget old ones\]$/);
+  assert.match(m.indice(true), /more memories not shown\]$/); // quem só lê não tem como juntar nem esquecer
 });
 
 test('duas sessões gravando juntas não corrompem o índice', async (t) => {
