@@ -112,6 +112,18 @@ Measured by renaming and checking 40 objects through MCP: GPT-6.3 Astra went fro
 - Esc stops it.
 - On screen it takes one line, with the calls made so far and, at the end, the time and how many calls failed. A click shows the code and what it printed.
 
+## See and use a window
+
+`/tela` (Windows only) lets the agent see and use **one** window you choose, with mouse and keyboard: play the game it has just made, check how something looks, use a program with no command line. `/tela` again turns it off. Where there is an MCP server, a file or a command, those are still faster and more reliable.
+
+It is not real time: it looks at a picture, acts and looks again. In one test, GPT-6.3 Astra took 28 seconds to pick up three coins in a browser game, type a name and submit it.
+
+- **Only that window.** The pictures show it and its menus; anything from another program on top of it is painted black. Clicks and keys are sent only while it is in front. Terminals, editors with a terminal and password managers cannot be chosen.
+- **You stop it whenever you want.** Moving the mouse interrupts it at once, and the next action asks. Esc interrupts the request, also with that window in front.
+- **It asks before what cannot be undone**, even if you allowed the rest or are in automatic mode: a button with a name like Send, Delete or Buy, Enter in a text field, Delete, and whatever the model says is sensitive. It does not type in password fields.
+- **The limit of that:** the check reads the button's name through Windows accessibility. A button drawn inside a game, or an icon with no name, goes unrecognized; there, only the model's own warning is left. For a window with something important in it, choose "Perguntar antes de agir" (ask before acting).
+- **The pictures go to the model's provider** and are stored in the conversation, on your computer. Keep personal data out of that window.
+
 ## Plan with one model, implement with another
 
 Shift+Tab (or `/plano`, or `newcodex --plano`) turns plan mode on: the agent reads the code, changes nothing and presents a plan. Then you choose to implement, compact and implement, implement with a team, implement without questions, or write what to change. Compacting is for when the investigation has already filled the context: it goes away, and the approved plan stays whole.
@@ -265,6 +277,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | **`ferramentas/`** | **what the model can use** |
 | `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |
 | `programa.mjs` | programs that call many tools |
+| `janela.mjs`, `janela.cs` | `/tela`: the rules, and the Windows helper that takes the pictures, clicks and types |
 | `processos.mjs` | commands in the background |
 | `busca.mjs` | file and text search, in a thread that Esc can kill even in the middle of an endless expression |
 | `fotos.mjs` | file states for `/desfazer` and the edits |

@@ -112,6 +112,18 @@ Medido renomeando e conferindo 40 objetos por MCP: o GPT-6.3 Astra foi de 68 par
 - Esc para o programa.
 - Na tela ele ocupa uma linha, com as chamadas já feitas e, no fim, o tempo e quantas falharam. O clique mostra o código e o que ele imprimiu.
 
+## Ver e usar uma janela
+
+`/tela` (só no Windows) deixa o agente ver e usar **uma** janela que você escolhe, com mouse e teclado: jogar o jogo que ele acabou de fazer, conferir um visual, usar um programa sem linha de comando. `/tela` de novo desliga. Para o que tem MCP, arquivo ou comando, esses caminhos continuam mais rápidos e certos.
+
+Não é tempo real: ele olha uma foto, age e olha de novo. Num teste, o GPT-6.3 Astra levou 28 segundos para pegar três moedas num jogo de navegador, escrever um nome e enviar.
+
+- **Só aquela janela.** As fotos mostram ela e os menus dela; o que for de outro programa por cima sai coberto de preto. Clique e tecla só saem se ela estiver na frente. Terminais, editores com terminal e gerenciadores de senha não podem ser escolhidos.
+- **Você para quando quiser.** Mexer no mouse interrompe na hora, e a próxima ação pergunta. Esc interrompe o pedido, também com a janela na frente.
+- **Pergunta antes do que não tem volta**, mesmo se você liberou o resto ou está no automático: botão com nome como Enviar, Excluir ou Comprar, Enter num campo de texto, Delete, e o que o modelo disser que é delicado. Em campo de senha ele não digita.
+- **O limite disso:** a trava lê o nome do botão pela acessibilidade do Windows. Um botão desenhado dentro de um jogo, ou só com um ícone sem nome, passa sem ela reconhecer; ali sobra o aviso do modelo. Numa janela com coisa importante, escolha "Perguntar antes de agir".
+- **As fotos vão para o provedor do modelo** e ficam gravadas na conversa, no seu computador. Não deixe dados pessoais naquela janela.
+
 ## Planejar com um modelo, implementar com outro
 
 Shift+Tab (ou `/plano`, ou `newcodex --plano`) liga o modo plano: o agente lê o código, não muda nada e apresenta um plano. Aí você escolhe implementar, compactar e implementar, implementar com um time, implementar sem perguntas, ou escreve o que mudar. Compactar serve para quando a investigação já encheu o contexto: ela sai, e o plano aprovado fica por inteiro.
@@ -265,6 +277,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`ferramentas/`** | **o que o modelo pode usar** |
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
 | `programa.mjs` | programas que chamam muitas ferramentas |
+| `janela.mjs`, `janela.cs` | `/tela`: as regras, e o ajudante do Windows que fotografa, clica e digita |
 | `processos.mjs` | comandos em segundo plano |
 | `busca.mjs` | busca de arquivos e de texto, numa thread que o Esc mata até no meio de uma expressão sem fim |
 | `fotos.mjs` | estado dos arquivos para `/desfazer` e as edições |

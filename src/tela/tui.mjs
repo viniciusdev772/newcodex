@@ -14,6 +14,7 @@ import { ETIQUETA, NOTA, areaDeTransferencia, imagensNo, parte, pedidoDe, prepar
 import { FERRAMENTAS, limpa, listaArquivos, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
+import { Tela as Janela } from '../ferramentas/janela.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
@@ -49,6 +50,7 @@ const COMANDOS = [
   ['/iniciar', 'cria ou melhora o AGENTS.md do projeto'],
   ['/imagem', 'cola a imagem copiada (Ctrl+V ou Alt+V)'],
   ['/ver', 'mostra uma imagem do projeto aqui: /ver logo.png'],
+  ['/tela', 'deixa o agente ver e usar uma janela que você escolhe, com mouse e teclado; de novo, desliga'],
   ['/novo', 'começa uma conversa nova'],
   ['/retomar', 'abre uma conversa anterior desta pasta'],
   ['/copiar', 'copia a última resposta'],
@@ -268,7 +270,7 @@ export class Tui {
   }
 
   fecha(b, saida, estado) {
-    let texto = typeof saida === 'string' ? limpa(saida).trimEnd() : '(arquivo enviado ao modelo)';
+    let texto = limpa(typeof saida === 'string' ? saida : textoDe(saida.filter((p) => p.text))).trimEnd() || (typeof saida === 'string' ? '' : '(arquivo enviado ao modelo)');
     const codigo = b.nome === 'shell' && texto.match(/\n\[exit code (-?\d+)\]$/);
     if (codigo) {
       texto = texto.slice(0, codigo.index).trim();
@@ -931,6 +933,39 @@ export class Tui {
     ], 0, (f) => f());
   }
 
+  /** /tela: você escolhe a janela e se ele pergunta antes de agir. Ligado, desliga. */
+  async menuTela(escolhe, abre = () => new Janela()) {
+    const { sessao } = this;
+    if (sessao.tela) {
+      sessao.usaTela();
+      return this.poe('info', 'O agente não vê mais a janela.');
+    }
+    if (process.platform !== 'win32') return this.poe('aviso', 'Por enquanto o /tela só funciona no Windows.');
+    if (this.modelo.imagens === false) return this.poe('aviso', `O ${this.modelo.slug} não vê imagens. /modelo troca.`);
+    this.avisa('Procurando as janelas abertas…');
+    const tela = abre();
+    try {
+      const janelas = await tela.janelas();
+      if (!janelas.length) throw new Error('Não achei nenhuma janela que eu possa usar. Abra o programa e tente de novo. Terminais, editores com terminal e gerenciadores de senha ficam de fora.');
+      const desistiu = () => tela.fecha();
+      escolhe('Que janela o agente pode ver e usar?', janelas.map((j) => ({ rotulo: encurta(limpa(j.titulo), 60), detalhe: limpa(j.exe), valor: j })), 0, async (janela) => {
+        const nome = encurta(limpa(janela.titulo), 60);
+        escolhe(`Agir em "${nome}"`, [
+          { rotulo: 'Perguntar antes de agir', detalhe: 'olhar não pergunta', valor: false },
+          { rotulo: 'Agir sem perguntar', detalhe: 'enviar, apagar e comprar ainda perguntam, quando dá para reconhecer', valor: true },
+        ], 0, async (livre) => {
+          try { await tela.escolhe(janela); } catch (e) { tela.fecha(); throw e; }
+          tela.aoEsc = () => this.controle?.abort();
+          sessao.usaTela(tela);
+          if (livre) sessao.liberadas.add('screen');
+          this.poe('info', `O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? 'o OpenRouter' : 'a OpenAI'} e ficam nesta conversa: não deixe dados pessoais nela.\nMexer no mouse ou apertar Esc faz ele parar. /tela de novo desliga.`);
+        });
+        this.menu.desistiu = desistiu;
+      });
+      this.menu.desistiu = desistiu;
+    } catch (e) { tela.fecha(); throw e; }
+  }
+
   async comando(texto) {
     const [, nome, arg] = texto.match(/^(\/\S+)\s*([\s\S]*)$/);
     const parado = () => { if (this.controle) this.poe('aviso', `Espere o agente terminar para usar ${nome}, ou interrompa com Esc.`); return !this.controle; };
@@ -1041,6 +1076,7 @@ export class Tui {
         const b = this.novaAcao(`ler ${arq}`, { name: 'read_file', call_id: `ver-${Date.now()}` }, { imagem: arq, aberto: true }); // foi você que quis ver
         return this.fecha(b, '', 'ok');
       }
+      case '/tela': return parado() && this.menuTela(escolhe);
       case '/edicoes': case '/diff': return this.abreEdicoes();
       case '/ajuda': return this.poe('texto', `${COMANDOS.map(([c, d]) => `- \`${c}\` ${d}`).join('\n')}\n\n${TECLAS}`);
       case '/sair': return process.exit(0);
@@ -1270,7 +1306,7 @@ export class Tui {
     if (m.todos && e.texto) return this.filtra(m.filtro + e.texto);
     if (m.todos && e.tecla === 'volta') return this.filtra(m.filtro.slice(0, -1));
     if (!n && e.tecla !== 'esc') return;
-    if (e.tecla === 'esc') { if (m.fecha) this.menu = null; else this.controle?.abort(); return; }
+    if (e.tecla === 'esc') { if (m.fecha) { this.menu = null; m.desistiu?.(); } else this.controle?.abort(); return; }
     // Um Enter que já vinha a caminho quando a pergunta apareceu não pode aprovar nada.
     if (m.desde && Date.now() - m.desde < 400) return;
     if (e.tecla === 'enter') return m.responde && this.editor.texto.trim() ? m.responde(this.editor.texto.trim()) : m.escolhe(m.itens[m.i]);
@@ -1603,7 +1639,7 @@ export class Tui {
     const d = this.editor.desenho(L - 6, altura);
     const dica = this.menu?.responde ? 'Escolha acima, ou escreva sua resposta' : this.vendo ? `Escreva para ${this.vendo.agente.nome}` : this.controle ? 'Escreva um recado; o agente lê no próximo passo' : 'Peça uma mudança, @arquivo, !comando ou / para comandos';
     const prazo = this.objetivo?.ms ? ` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
-    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático'].filter(Boolean).map((t) => ` ${t} `).join('·');
+    const rotulo = [this.objetivo && `objetivo${prazo}`, this.planejando && 'plano', this.auto && 'automático', this.sessao.tela && 'vendo uma janela'].filter(Boolean).map((t) => ` ${t} `).join('·');
     const p = this.proposta;
     const total = this.propostas.length;
     let tab = p ? ` Tab aceita${!this.editor.texto && total > 1 ? ` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';

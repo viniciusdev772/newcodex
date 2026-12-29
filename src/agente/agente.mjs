@@ -7,6 +7,7 @@ import { pedidoDe } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, resume, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
+import { FERRAMENTAS_TELA } from '../ferramentas/janela.mjs';
 import { FERRAMENTAS_MEMORIA } from '../ferramentas/memoria.mjs';
 import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
@@ -39,7 +40,7 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const ADIAR_ACIMA = 6000; // caracteres de ferramentas MCP que ainda valem ir inteiras em toda chamada
 
@@ -133,7 +134,15 @@ export class Sessao {
     return s;
   }
 
+  /** A janela que você divide com o agente, ou nada. Ela é desta conversa: numa nova, você escolhe de novo. */
+  usaTela(tela) {
+    this.tela?.fecha();
+    this.tela = tela;
+    this.liberadas.delete('screen');
+  }
+
   fecha() {
+    this.usaTela();
     this.fio.fecha();
     this.fioLeve?.fecha();
     this.programa?.abort();
@@ -210,7 +219,8 @@ export class Sessao {
 
   /** As ferramentas do projeto vão sempre; imagens, time e MCP grande ficam atrás de uma busca, que só custa quando usada. */
   #ferramentas(mcp) {
-    const fixas = [espaco('workspace', 'Read, search, edit and run things in the user project.', this.nomes)];
+    const fixas = [espaco('workspace', 'Read, search, edit and run things in the user project.', this.nomes),
+      ...(this.tela ? [espaco('window', `The user shared one window with you: ${JSON.stringify(this.tela.janela.titulo.slice(0, 100))} (${this.tela.janela.exe}).`, Object.keys(FERRAMENTAS_TELA))] : [])];
     const outras = [...(mcp?.esquema ?? [])];
     if (mcp?.recursos?.().length || mcp?.modelosDeRecurso?.().length) outras.push(espaco('mcp_resources', 'Resources offered by the MCP servers.', Object.keys(RECURSOS)));
     const raras = [
@@ -384,7 +394,7 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : Object.keys(FERRAMENTAS_IMAGEM)),...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : Object.keys(FERRAMENTAS_IMAGEM)),...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
@@ -394,8 +404,9 @@ export class Sessao {
     const fora = caminhos.some((p) => !dentro(p) && !(f.le && nosso(path.resolve(p))));
     // Perigo pergunta sempre, mesmo no modo automático e mesmo depois de um "sempre".
     const perigo = Boolean(f.perigo?.(args) || (f.edita && fora));
-    const muda = chamada.name === 'shell' ? !soLe(args.command) : !(f.le || f.interna);
-    return { f, bruto, args, caminhos, perigo, livre: Boolean(f.le && !fora) || Boolean(f.interna), muda, chave: chamada.name };
+    const soOlha = Boolean(f.interna || f.olha?.(args));
+    const muda = chamada.name === 'shell' ? !soLe(args.command) : !(f.le || soOlha);
+    return { f, bruto, args, caminhos, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: chamada.name };
   }
 
   /** O que esta conversa não pode fazer, com ou sem aprovação. */
@@ -493,10 +504,11 @@ export class Sessao {
       this.#barra(a, chamada.name, opcoes.planejando);
       // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
       if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
-      let perguntar = a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave));
+      let perguntar = a.perigo || Boolean(a.f.pausada?.(this)) || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave));
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
       const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
+      if (perguntar || chamada.name !== 'screen') await this.tela?.volta(); // a janela do /tela estaria na frente do que você precisa ver
       ui.ferramenta(a.f.mostra(a.args), perguntar, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
       if (perguntar) {
@@ -513,7 +525,9 @@ export class Sessao {
         await this.#antesDeMudar(a, ui);
         sinal.throwIfAborted();
       }
-      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
+      // O perigo que só aparece no meio, como um botão "Enviar" debaixo do clique.
+      const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${a.f.mostra(a.args)}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada); };
+      return conclui(await a.f.executa(a.args, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras }));
     } catch (e) {
       return sinal.aborted ? { a, falhou: true, saida: INTERROMPIDO } : conclui(`Error: ${e.message}`, true);
     }
@@ -836,6 +850,7 @@ export class Sessao {
       this.processos.para((p) => p.turno === turno); // o servidor de um pedido anterior continua
       throw e;
     } finally {
+      await this.tela?.volta();
       if (this.agente) this.processos.para(); // o líder não tem como ler nem parar os de um agente
       clearTimeout(semSono);
       sono?.();

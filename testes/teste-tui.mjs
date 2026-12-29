@@ -128,6 +128,31 @@ test('lista comprida de modelos: digitar filtra, apagar volta, e nada encontrado
   assert.match(t.ve(), /Modelo desconhecido: nenhum-assim/);
 });
 
+test('/tela: você escolhe a janela e o modo; Esc desiste e fecha o ajudante; de novo, desliga', { skip: process.platform !== 'win32' }, async () => {
+  const t = monta(120, 30);
+  const s = t.sessao = Object.assign(new Sessao(), { edicoes: async () => [] });
+  let fechou = 0;
+  const abre = () => ({ janelas: async () => [{ h: 1, titulo: 'Meu\x1b[31m jogo', exe: 'jogo' }, { h: 2, titulo: 'Outra', exe: 'x' }], escolhe: async (j) => { t.escolhida = j.h; }, fecha() { fechou++; }, volta() {} });
+  const menu = t.menuTela.bind(t);
+  t.menuTela = (escolhe) => menu(escolhe, abre);
+  await t.comando('/tela');
+  assert.match(t.ve(), /Que janela o agente pode ver e usar\?[\s\S]*Meu.*jogo[\s\S]*Outra/);
+  t.evento({ tecla: 'enter' }); await dorme(1);
+  assert.match(t.ve(), /Agir em "Meu.*[\s\S]*Perguntar antes de agir/);
+  t.evento({ tecla: 'esc' });
+  assert.deepEqual([fechou, s.tela, t.menu], [1, undefined, null]);
+  for (const [tecla, livre] of [['1', false], ['2', true]]) {
+    await t.comando('/tela'); t.evento({ texto: '1' }); await dorme(1); t.evento({ texto: tecla }); await dorme(1);
+    assert.match(t.ve(), /vendo uma janela/);
+    assert.deepEqual([t.escolhida, s.liberadas.has('screen')], [1, livre]);
+    t.controle = new AbortController(); s.tela.aoEsc(); assert.ok(t.controle.signal.aborted); t.controle = null;
+    await t.comando('/tela');
+    assert.deepEqual([s.tela, s.liberadas.has('screen')], [undefined, false]);
+    assert.doesNotMatch(t.ve(), /vendo uma janela/);
+  }
+  assert.equal(fechou, 3);
+});
+
 test('decisão no shell: marca de quem aprovou no resumo, notas só ao abrir, e motivo na pergunta', async () => {
   const t = monta(110, 30);
   t.controle = new AbortController(); t.inicio = Date.now();
