@@ -6,7 +6,7 @@ Agente de código no terminal que usa a sua assinatura do ChatGPT e, se você qu
 
 ![A tela do NewCodex na aba Terminais: dois comandos rodando com a saída ao vivo, um deles de um subagente, e os contadores das outras abas](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
 
-> Projeto independente, sem vínculo com a OpenAI. Usa o fluxo público de login para apps de código aberto, que está em preview e pode mudar. Feito e testado no Windows 11 com o Windows Terminal; no macOS e no Linux, ainda não foi testado.
+> Projeto independente, sem vínculo com a OpenAI. Usa o fluxo público de login para apps de código aberto, que está em preview e pode mudar. **A tela fala português, inglês e espanhol**; o agente responde no idioma em que você escreve. Feito e testado no Windows 11 com o Windows Terminal; no macOS e no Linux, ainda não foi testado.
 
 ```
 npm install -g newcodex
@@ -50,7 +50,7 @@ Para lançar uma versão: `npm version patch` (ou `minor`), com tudo já em comm
 | `!comando` | você roda o comando, e o agente vê o resultado |
 | Ctrl+V | cola texto ou imagem; Alt+V se o seu terminal não deixar a imagem passar |
 
-Dá para escrever enquanto o agente trabalha: ele lê o recado no próximo passo. Outros comandos: `/compact`, `/context`, `/fast`, `/status`, `/review`, `/init`, `/copy`, `/export`, `/theme`, `/language`.
+Dá para escrever enquanto o agente trabalha: ele lê o recado no próximo passo.
 
 As abas no topo dão a tela inteira a cada assunto, com os contadores sempre à vista:
 
@@ -72,11 +72,41 @@ As cores seguem o fundo do terminal, se ele souber responder; `/theme` escolhe n
 
 As edições mostram tudo que mudou nos arquivos desde a primeira ação da conversa, inclusive o que você mesmo alterou.
 
+## Comandos
+
+Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
+
+| Comando | O que faz |
+| --- | --- |
+| `/undo` | volta arquivos e conversa para antes do último pedido |
+| `/diff` | o que mudou nos arquivos (Ctrl+E) |
+| `/model`, `/effort`, `/fast` | modelo, esforço de raciocínio e modo rápido |
+| `/plan`, `/dual` | [modo plano](#planejar-com-um-modelo-implementar-com-outro), e um modelo para planejar com outro para implementar |
+| `/goal` | [trabalha por horas](#trabalho-de-horas) até cumprir |
+| `/team` | [divide o trabalho](#time-de-subagentes) entre subagentes |
+| `/todo` | a [lista de tarefas](#perguntas-e-tarefas) |
+| `/compact`, `/context` | libera contexto, ou limita quanto usar |
+| `/review`, `/init` | revisa suas mudanças ainda sem commit; cria ou melhora o `AGENTS.md` |
+| `/new`, `/resume` | começa uma conversa, ou abre uma anterior |
+| `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memória](#memória) e [o que ele aprendeu](#aprende-com-o-que-deu-certo) |
+| `/mcp`, `/openrouter`, `/decisions` | servidores [MCP](#mcp), [OpenRouter](#openrouter) e quem aprova os comandos |
+| `/window` | deixa o agente [usar uma janela](#ver-e-usar-uma-janela) |
+| `/paste`, `/view`, `/images` | [imagens](#imagens): colar, mostrar e como desenhar |
+| `/auto`, `/bypass` | pergunta menos, ou [não pergunta nada](#segurança) |
+| `/copy`, `/export` | copia a última resposta; salva a conversa em Markdown |
+| `/status` | contexto, cache, consumo e servidores |
+| `/language`, `/theme`, `/panel`, `/suggestions` | a tela |
+| `/help`, `/exit` | todas as teclas; fecha |
+
+Uma skill se chama com `/nome` ou `$nome`. Se o nome dela também for de um comando, como `review` ou `plan`, use `$nome`.
+
 ## Idiomas
 
-A tela segue o idioma do sistema: inglês, português ou espanhol, e inglês para os demais. `/language` troca, `newcodex --lang en` troca só naquela execução, e a escolha fica no `config.json`.
+![A tela de boas-vindas: o logo do NewCodex, os três passos e a escolha do idioma](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/boas-vindas.png)
 
-Os comandos são em inglês em qualquer idioma, como nos outros agentes de código. Os nomes antigos em português (`/desfazer`, `/compactar`, `--plano`...) continuam funcionando, mas não aparecem mais na lista.
+A tela segue o idioma do sistema: inglês, português ou espanhol, e inglês para os demais. `/language` troca, `newcodex --lang en` troca só naquela execução. A escolha feita nas boas-vindas ou com `/language` fica guardada.
+
+Os nomes antigos dos comandos, em português (`/desfazer`, `/compactar`, `--plano`...) continuam funcionando, mas não aparecem mais na lista.
 
 Na primeira vez, uma tela de boas-vindas pergunta o idioma e a conta, em três passos. Ela copia ou reabre o endereço do login, pode ser cancelada em qualquer ponto e, por SSH, mostra o túnel a abrir ou pede o código. A animação para sozinha; `NO_MOTION=1` a desliga.
 
@@ -277,7 +307,7 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 
 - Fala o protocolo 2026-07-28 e os anteriores, por processo, HTTP e SSE antigo: ferramentas, recursos, prompts (viram `/servidor:prompt`), pedidos de dado ao usuário e login OAuth.
 - **O `.mcp.json` de um projeto não liga nada sozinho.** Você vê o comando inteiro e aprova em `/mcp`; se ele mudar, pergunta de novo.
-- Toda chamada pede aprovação, até você escolher "Sempre" para aquela ferramenta.
+- Toda chamada pede aprovação, até você escolher "Sempre nesta conversa" para aquela ferramenta.
 - Servidor com muitas ferramentas não pesa no contexto: elas são carregadas quando o modelo procura. Num teste com 60 ferramentas, a chamada caiu de 3.609 para 646 tokens.
 
 ## Prompts por modelo

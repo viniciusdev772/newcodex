@@ -4,7 +4,7 @@
 
 A coding agent for the terminal that runs on your ChatGPT plan and, if you want, on OpenRouter models.
 
-![The NewCodex screen on the Terminals tab: two commands running with live output, one of them from a sub-agent, and the counters of the other tabs](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/tela.png)
+![The NewCodex screen on the Terminals tab: two commands running with live output, one of them from a sub-agent, and the counters of the other tabs](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/screen.png)
 
 > Independent project, not affiliated with OpenAI. It uses the public sign-in flow for open source apps, which is in preview and may change. **The interface speaks English, Portuguese and Spanish**; the agent answers in the language you write in. Built and tested on Windows 11 with Windows Terminal; not yet tested on macOS or Linux.
 
@@ -50,11 +50,11 @@ To release: `npm version patch` (or `minor`) with everything committed. It creat
 | `!command` | you run the command, and the agent sees the result |
 | Ctrl+V | pastes text or an image; Alt+V if your terminal does not let the image through |
 
-You can write while the agent works: it reads the message on its next step. Other commands: `/compact`, `/context` (context limit), `/fast` (fast mode), `/status`, `/review`, `/init` (creates AGENTS.md), `/copy`, `/export`, `/theme`, `/language`.
+You can write while the agent works: it reads the message on its next step.
 
 The tabs at the top give each subject the whole screen, with counters always in sight:
 
-- **Conversation**: the conversation.
+- **Conversation**.
 - **Terminals**: every command, from the agent, the team and you, with its output live. The running ones come first; click to open or collapse.
 - **Team**: what each sub-agent is doing or delivered, its time and tokens. Click one to see its conversation and write to it.
 - **Tasks**: the task list, where a click checks an item off, and the plan you approved.
@@ -66,17 +66,47 @@ Each action takes one summary line, always with the file name or the command. Wh
 
 Code is colored in answers, in files written and read, while the model writes, and in diffs: 190 languages, plus close relatives (`.shader`, `.usf`, `.vue`, `.gd`, `.unity`...). Above 300 thousand characters, no colors.
 
-When the agent finishes, the box suggests up to three next requests. The model of the conversation reads your requests, the code written, the command output, what you denied and the last answer, and writes the way you do. It is a separate call of 2 to 6 thousand tokens that stays out of the conversation. `/suggestions` turns it off.
+When the agent finishes, the box suggests up to three next requests. The model of the conversation reads your requests, the code written, the command output, what you denied and the last answer, and writes the way you do. It is a separate call of 2 to 6 thousand tokens that stays out of the conversation. Typing the start of a suggestion completes it too. `/suggestions` turns it off.
 
 Colors follow the terminal background, if it answers the question; `/theme` sets them by hand.
 
 The edits show everything that changed in the files since the first action of the conversation, including what you changed yourself.
 
+## Commands
+
+Type `/` for the list. The names are in English in every language.
+
+| Command | What it does |
+| --- | --- |
+| `/undo` | takes files and conversation back to before the last request |
+| `/diff` | what changed in the files (Ctrl+E) |
+| `/model`, `/effort`, `/fast` | model, reasoning effort and fast mode |
+| `/plan`, `/dual` | [plan mode](#plan-with-one-model-implement-with-another), and one model to plan with another to implement |
+| `/goal` | [works for hours](#work-that-takes-hours) until it is done |
+| `/team` | [splits the work](#teams-of-sub-agents) among sub-agents |
+| `/todo` | the [task list](#questions-and-tasks) |
+| `/compact`, `/context` | frees context, or limits how much is used |
+| `/review`, `/init` | reviews your uncommitted changes; creates or improves `AGENTS.md` |
+| `/new`, `/resume` | starts a conversation, or opens an earlier one |
+| `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memory](#memory) and [what it learned](#learns-from-what-worked) |
+| `/mcp`, `/openrouter`, `/decisions` | [MCP](#mcp) servers, [OpenRouter](#openrouter) and who approves commands |
+| `/window` | lets the agent [use a window](#see-and-use-a-window) |
+| `/paste`, `/view`, `/images` | [images](#images): paste, show, and how to draw them |
+| `/auto`, `/bypass` | asks less, or [asks nothing](#security) |
+| `/copy`, `/export` | copies the last answer; saves the conversation as Markdown |
+| `/status` | context, cache, usage and servers |
+| `/language`, `/theme`, `/panel`, `/suggestions` | the screen |
+| `/help`, `/exit` | every key; quits |
+
+A skill is called with `/name` or `$name`. If its name is also a command, as `review` or `plan`, use `$name`.
+
 ## Languages
 
-The screen follows your system's language: English, Portuguese or Spanish, and English for the rest. `/language` changes it, `newcodex --lang en` changes it for one run, and the choice is kept in `config.json`.
+![The welcome screen: the NewCodex logo, the three steps and the choice of language](https://raw.githubusercontent.com/viniciusdev772/newcodex/main/docs/welcome.png)
 
-The commands are in English in every language, as in other coding agents. The old Portuguese names (`/desfazer`, `/compactar`, `--plano`...) still work, but are no longer listed.
+The screen follows your system's language: English, Portuguese or Spanish, and English for the rest. `/language` changes it, `newcodex --lang en` changes it for one run. The choice made in the welcome screen or with `/language` is kept.
+
+The old Portuguese command names (`/desfazer`, `/compactar`, `--plano`...) still work, but are no longer listed.
 
 The first time, a welcome screen asks for the language and the account, in three steps. It copies or reopens the sign-in address, can be cancelled at any point, and over SSH it shows the tunnel to open or asks for the code. The animation stops by itself; `NO_MOTION=1` turns it off.
 
@@ -132,10 +162,10 @@ A pilot does the acting: GPT-6.1 Terra in fast mode (which uses more quota), on 
 
 Measured in a browser game, the pilot alone, few runs: three still coins in 12 seconds; three moving ones in 29 to 42; typing a name and submitting it in 4. That is about 1.5 seconds per turn: good for walking, chasing and filling in, not for games of reflex.
 
-A bar at the top of the screen shows what it is doing, takes requests and has the buttons Permitir (allow), Não (no) and Parar (stop). "Ditar" opens Windows dictation (Win+H), which sends your voice to Microsoft. The bar does not show up in the pictures, and the model cannot click it. It can also draw a circle with a sentence on your screen, to show you where to click.
+A bar at the top of the screen shows what it is doing, takes requests and has the buttons Allow, No and Stop. "Dictate" opens Windows dictation (Win+H), which sends your voice to Microsoft. The bar does not show up in the pictures, and the model cannot click it. It can also draw a circle with a sentence on your screen, to show you where to click.
 
 - **Only that window.** The pictures show it and its menus; anything from another program on top of it is painted black. Clicks and keys are sent only while it is in front. Terminals, editors with a terminal and password managers cannot be chosen.
-- **You stop it whenever you want.** Moving the mouse interrupts it at once. In "Agir sem perguntar" (act without asking) it waits for you to let go of the mouse and goes on; in "Perguntar antes de cada objetivo" (ask before each goal) the next action asks. Esc and the Parar button end the request, also with that window in front.
+- **You stop it whenever you want.** Moving the mouse interrupts it at once. In "Act without asking" it waits for you to let go of the mouse and goes on; in "Ask before each goal" the next action asks. Esc and the Stop button end the request, also with that window in front.
 - **It asks before what cannot be undone**, even if you allowed the rest or are in automatic mode: a button with a name like Send, Delete or Buy, Enter in a text field, Delete, and whatever the model says is sensitive. It does not type in password fields.
 - **The limit of that:** the check reads the button's name through Windows accessibility. A button drawn inside a game, or an icon with no name, goes unrecognized; there, only the model's own warning is left. Do not use it on a window where a wrong click would be costly.
 - **The pictures go to the model's provider** and are stored in the conversation, on your computer. Keep personal data out of that window.
@@ -152,7 +182,7 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 **Questions.** When a choice is yours and the project does not answer it, the agent asks with options: Enter or the number picks, space marks several, and you can write another answer or leave it to the agent. It works outside plan mode too. In `exec`, or in a goal with no answer within 3 minutes, it takes the safest option and tells you at the end.
 
-**Tasks.** The list in the Tarefas tab belongs to both of you. On long work the agent adds its own steps and marks them as it goes; with a team, each agent's step goes in progress when it starts and done when it finishes, on its own. If the list stands still, the agent is told how it looks. Clicking to check an item off is optional. With `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
+**Tasks.** The list in the Tasks tab belongs to both of you. On long work the agent adds its own steps and marks them as it goes; with a team, each agent's step goes in progress when it starts and done when it finishes, on its own. If the list stands still, the agent is told how it looks. Clicking to check an item off is optional. With `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
 
 ## OpenRouter
 
@@ -214,14 +244,14 @@ Each agent uses your quota. For a small task, or one in a single file, one agent
 
 ## Images
 
-**Paste.** Ctrl+V with a screenshot copied (Win+Shift+S) puts `[Imagem 1]` at the cursor: "make the button look like the one in [Imagem 1]". Dragging files into the window, copying them in Explorer or pasting their path does the same, several at a time.
+**Paste.** Ctrl+V with a screenshot copied (Win+Shift+S) puts `[Image 1]` at the cursor: "make the button look like the one in [Image 1]". Dragging files into the window, copying them in Explorer or pasting their path does the same, several at a time.
 
 - The tag behaves like one letter: Backspace removes the image, and the up arrow or `/undo` brings the request back with it.
-- The model also gets the path of the file, so you can ask it to "use [Imagem 1] as the logo".
+- The model also gets the path of the file, so you can ask it to "use [Image 1] as the logo".
 - Above 2048 pixels it is reduced, and the original size is reported. Phone photos are straightened and BMP becomes PNG (all three only on Windows). A file that is not really an image is refused before it enters the conversation.
 - In Windows Terminal, Ctrl+V with an image needs version 1.25 or newer. In older versions and other terminals, use Alt+V. Linux needs `wl-clipboard` or `xclip`. WSL, macOS and Linux have not been tested for real yet.
 
-Pasted text over 8 lines or a thousand characters becomes `[Texto 1 · 80 linhas]` in the box and goes to the agent in full.
+Pasted text over 8 lines or a thousand characters becomes `[Text 1 · 80 lines]` in the box and goes to the agent in full.
 
 **View.** An image that was read, generated or rendered takes one summary line; a click shows it inside the conversation, with a shortcut to open it in your app. `/view logo.png` shows it right away. It works in any terminal with 24-bit color, VS Code's included: NewCodex draws the image with colored text blocks. The bigger the window, the sharper it gets. Where Sixel really works, as in Windows Terminal 1.22 or newer, it comes out in pixels. `/images` sets it by hand. PNG and SVG work on any system; JPEG, WebP, GIF and BMP only on Windows.
 
@@ -277,7 +307,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 
 - Speaks protocol 2026-07-28 and earlier ones, over a process, HTTP and legacy SSE: tools, resources, prompts (they become `/server:prompt`), requests for user input and OAuth sign-in.
 - **A project's `.mcp.json` starts nothing by itself.** You see the whole command and approve it in `/mcp`; if it changes, you are asked again.
-- Every call asks for approval, until you choose "Sempre" (always) for that tool.
+- Every call asks for approval, until you choose "Always in this conversation" for that tool.
 - A server with many tools does not weigh on the context: they are loaded when the model looks for them. In a test with 60 tools, the call went from 3,609 to 646 tokens.
 
 ## Prompts per model
@@ -287,7 +317,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 ## Security
 
 - Commands and edits ask for approval, and so does reading outside the project folder.
-- `/auto` (or `--auto`) runs without asking, except for destructive actions or ones outside the project. `/bypass` (or `--bypass`) asks **nothing**: deleting, working outside the project, publishing and MCP go straight through, for the team too. At the end of a plan, "Implementar com um time, sem permissões" (implement with a team, no permissions) turns both on at once. It lasts until you close the program or type `/bypass` again, and the box stays red meanwhile.
+- `/auto` (or `--auto`) runs without asking, except for destructive actions or ones outside the project. `/bypass` (or `--bypass`) asks **nothing**: deleting, working outside the project, publishing and MCP go straight through, for the team too. At the end of a plan, "Implement with a team, no permissions" turns both on at once. It lasts until you close the program or type `/bypass` again, and the box stays red meanwhile.
 - Shift+Tab switches between the modes at any time, also while the agent works or with a question open, and it applies to everything, the team included. Approvals the new mode no longer needs go ahead on their own. It takes effect only after 0.8 seconds without pressing again, so that you can pass through "no permissions" without letting anything through.
 - Even with `/bypass`, it still asks before deleting your home folder or one above it, shutting down the computer or formatting a disk, and before what is sensitive in `/window`. Plan mode still changes nothing. The questions the agent asks about the work also remain. Use it with Git, and preferably in a folder or machine with nothing you cannot afford to lose.
 - **There is no sandbox.** The brake recognizes destructive commands by their text, and a disguised one gets through. Whatever runs has your permissions.
@@ -297,7 +327,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 
 ## Files
 
-`cli.mjs` in the root is only the entry point and must stay there: the automatic update reopens through it. The code is in `src/` and the tests in `testes/`. Names and comments are in Portuguese.
+`cli.mjs` in the root is only the entry point and must stay there: the automatic update reopens through it. The code is in `src/` and the tests in `testes/`. Names and comments are in Portuguese; what you read on the screen is translated in `src/idiomas/`.
 
 | In `src/` | Role |
 | --- | --- |
