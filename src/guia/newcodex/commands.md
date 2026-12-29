@@ -16,8 +16,12 @@ The user types these. They are in English in every screen language. `<x>` is a v
 
 ## Checking and understanding
 
-- `/check` runs the saved checks and tells whether the last request broke one. `/check add <command>`, `remove <number>`, `list`, `pick`, `auto [on|off]`.
+- `/check` runs the saved checks and tells whether the last request broke one. `/check add <command>`, `remove <number>`, `list`, `pick`, `auto [on|off]`. `/check tests [command]` runs, in copies, the tests as they were before the request on the new code, when it changed existing tests: where an old test fails, an expected value may have been changed to match the code, or the behavior changed on purpose. `/check` and `/check auto` do it too.
+- `/choices` lists what you decided without asking in the last request that changed files, each with its place in the code. Picking another option sends you the correction as a request. `/choices on` also lists them at the end of each request. It is a separate model call.
+- `/verify` compares your final answer with the record of what was really run and changed, and shows the claims that do not match. `/verify on` does it after every request that did something. Another model judges, so it costs quota and can be wrong.
 - `/mutate [test command]` changes one thing at a time in the last request's code, in copies, and lists what no test noticed.
+- `/prune [test command]` undoes one piece at a time of the last request's code, in copies, and lists the ones no test missed. It only suggests: the user reads them in `/diff` and removes with X. No test noticing does not mean useless.
+- `/merge <branch> [test command]` rehearses a merge in a copy, with uncommitted changes included and nothing changed in the project: conflicts by file, and, if there are none, whether the checks pass on the result and on each side alone. Then it can ask you to do the merge.
 - `/review [focus]` looks for problems in uncommitted changes. `/review with <model[:effort],...> [on <branch>]` asks other models. `/review fix [numbers]` fixes the confirmed ones.
 - `/explain [file or question]` explains what the last request changed. `/explain quiz` also asks questions back.
 - `/why <file>:<line>` shows which request wrote a line.

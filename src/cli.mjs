@@ -7,6 +7,8 @@ import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
 import { leModelos } from './agente/bench.mjs';
 import { OPCOES_BENCH, comandoBench } from './agente/bench-cli.mjs';
+import { porExtenso } from './agente/escolhas.mjs';
+import { frase as fraseDoRelato } from './agente/relato.mjs';
 import { frase, notavel } from './agente/comentarios.mjs';
 import { Destinos, nomeDe, nomeDoDestino } from './agente/conselheiro.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
@@ -131,6 +133,7 @@ const ui = {
     if (fim) linha(`  ${fim.frase}`, 'dim');
   },
   uso() {},
+  relendo(t) { linha(`· ${t}`, 'dim'); },
   escolheu({ modelo, esforco }) { linha(tr`· automático: ${`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim()}`, 'dim'); },
   decidiu(_, d) { linha(`  ${d.frase}${d.aprova ? tr` · aprovado` : d.barra ? tr` · barrado` : ''}`, 'dim'); },
   aprova: async (_, perigo) => (perigo ? 'non-interactive session: destructive or out-of-project actions, and writing a secret into a file that is not an env file, are blocked. Use a safer way or report it.'
@@ -214,7 +217,7 @@ async function escolheModelo(avisa) {
     conselheiro, destinos: config.destinos,
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {}, debug: config.debug ?? {} },
-    orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, horas: config.horas, bichinho: config.bichinho, sugerir: config.sugerir,
+    orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, horas: config.horas, escolhas: config.escolhas, relato: config.relato, bichinho: config.bichinho, sugerir: config.sugerir,
   };
 }
 
@@ -258,6 +261,10 @@ async function exec(pedido, pastas) {
   if (v) linha(tr`\n· conferência: ${{ done: tr`objetivo cumprido`, blocked: tr`depende de você`, prazo: tr`o prazo acabou`, orcamento: tr`o limite de gasto acabou`, missing: tr`ficou faltando` }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
   if ((v && v.estado !== 'done') || sessao.turnos.at(-1)?.conta.encerrou) process.exitCode = 2; // para um script saber que não terminou
   for (const p of sessao.turnos.at(-1)?.prova ?? []) linha(`${{ ok: '✓', erro: '✗' }[p.tom] ?? '!'} ${limpa(p.texto)}`, { ok: 'green', erro: 'red', aviso: 'yellow' }[p.tom]);
+  // Aqui não há /choices nem /verify para abrir: sai tudo.
+  const { escolhas = [], relato } = sessao.turnos.at(-1) ?? {};
+  for (const t of porExtenso(escolhas)) linha(`  · ${limpa(t)}`, 'dim');
+  for (const x of relato?.itens.slice(1) ?? []) linha(`  · ${limpa(fraseDoRelato(x))}`, 'dim');
   if (notavel(comentarios)) linha(`· ${frase(comentarios)}`, 'dim');
   const g = sessao.gasto;
   linha(tr`\n· ${g.pedidos} chamadas, ${g.entrada} tokens enviados (${g.entrada - g.cache} fora do cache), ${g.saida} gerados${g.dolares ? tr`, ${openrouter.dolar(g.dolares)} no OpenRouter` : ''}`, 'dim');

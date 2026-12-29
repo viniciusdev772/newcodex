@@ -36,7 +36,8 @@ export function contexto(registro, { historico = [], memorias = [], ultima = '',
     'Write the user\'s next message.'].filter(Boolean).join('\n\n');
 }
 
-const igual = (s) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Duas frases iguais, fora maiúsculas, acentos e pontuação. */
+export const igual = (s) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** Linhas prontas para oferecer. Descarta só o que não serve pela forma: repetido, comprido ou numerado. NONE é o combinado para "nada". */
 export function aproveita(texto, pedidos = []) {
