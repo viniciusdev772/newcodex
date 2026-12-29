@@ -50,6 +50,7 @@ import { linguaDe, prepara, realcaDiff } from './cores.mjs';
 import { COMANDOS, TECLAS, canonico, palavra } from './comandos.mjs';
 import { Bichinho, LARGO, cabe } from './bichinho.mjs';
 import { ContasNaTela } from './contas-tela.mjs';
+import * as estruturaNaTela from './estrutura-tela.mjs';
 import { depoisDoCheck, ensaiaMerge, podaPedido, testesDeAntes } from './copias-tela.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
 import { Tela } from './tela.mjs';
@@ -1842,6 +1843,9 @@ export class Tui {
         });
       }
       case '/check': return this.menuConferencias(arg, escolhe, parado);
+      case '/dedupe': return parado() && estruturaNaTela.dedupe(this, arg);
+      case '/api': return parado() && estruturaNaTela.api(this);
+      case '/map': return parado() && estruturaNaTela.mostraMapa(this, arg.trim().toLowerCase());
       case '/choices': return this.menuEscolhas(arg, parado);
       case '/verify': return this.menuRelato(arg, escolhe, parado);
       case '/mutate': return parado() && this.testaTestes(arg, escolhe);

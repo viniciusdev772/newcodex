@@ -30,6 +30,8 @@ import { comandoDe } from '../hooks/hooks-config.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
 import { FERRAMENTAS_DEPURA } from '../depura/depurador.mjs';
+import { doFim } from '../estrutura/fim.mjs';
+import { ESTRUTURA } from '../estrutura/indice.mjs';
 import { Lsp } from '../lsp/lsp.mjs';
 import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
@@ -91,7 +93,7 @@ const FOTOS = path.join(PASTA, 'fotos');
 /** Apaga fotos e saídas nossas com mais de 7 dias (sobras de execuções que não terminaram direito). */
 export function limpaVelhos() {
   varreAntigas();
-  for (const pasta of [FOTOS, SAIDAS, ABERTOS, ORIGINAIS]) {
+  for (const pasta of [FOTOS, SAIDAS, ABERTOS, ORIGINAIS, ESTRUTURA]) {
     if (!fs.existsSync(pasta)) continue;
     for (const f of fs.readdirSync(pasta)) {
       const alvo = path.join(pasta, f);
@@ -1378,7 +1380,7 @@ export class Sessao {
       turno.testou = vigia.ultima?.comando; // o /check tests o usa se não houver outro guardado
       const velhos = await testesVelhosNoFim({ fotos: this.fotos, antes: turno.antes, agora, mudancas: mudou, conferiu, sinal, ui }).catch(() => []);
       sinal?.throwIfAborted();
-      return [...laudo({ codigo, ultima, antes: vigia.noAntigo, achados }), ...linhasDaConferencia(conferiu), ...velhos];
+      return [...laudo({ codigo, ultima, antes: vigia.noAntigo, achados }), ...linhasDaConferencia(conferiu), ...velhos, ...await doFim(this.fotos, turno.antes, agora, mudou)];
     } catch { sinal?.throwIfAborted(); return linhasDaConferencia(conferiu); } // sem foto não há prova; o aviso já apareceu
   }
 

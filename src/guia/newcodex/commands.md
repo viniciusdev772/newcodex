@@ -25,6 +25,9 @@ The user types these. They are in English in every screen language. `<x>` is a v
 - `/review [focus]` looks for problems in uncommitted changes. `/review with <model[:effort],...> [on <branch>]` asks other models. `/review fix [numbers]` fixes the confirmed ones.
 - `/explain [file or question]` explains what the last request changed. `/explain quiz` also asks questions back.
 - `/why <file>:<line>` shows which request wrote a line.
+- `/map` draws which files of the last request import which, with new and removed links. `/map all`: the whole conversation.
+- `/api` lists what the last request changed for users: options, subcommands, routes, environment variables, `package.json`, exported functions.
+- `/dedupe` asks you to reuse existing functions that new ones of the last request repeat.
 - `/trim` removes the needless comments of the last request.
 - `/advisor <model:effort>` sets a second model you can consult with `ask_advisor`. `/advisor plan` makes it read plans first, `/advisor off`.
 

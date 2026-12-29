@@ -295,6 +295,33 @@ export class Fotos {
     return saida;
   }
 
+  /** Todos os arquivos comuns de uma foto: caminho -> sha do conteúdo. */
+  async arvore(foto) {
+    const pronta = this.arvores?.get(foto);
+    if (pronta) return pronta;
+    const saida = new Map();
+    for (const l of lista(await roda(['ls-tree', '-r', '-z', foto], this.git))) if (l.startsWith('100')) { const t = l.indexOf('\t'); saida.set(l.slice(t + 1), l.slice(12, t)); } // "100644 blob <sha>"
+    this.arvores = new Map([...this.arvores ?? [], [foto, saida]].slice(-2)); // a de depois de um pedido costuma ser a de antes do seguinte
+    return saida;
+  }
+
+  /** O texto destes conteúdos, pelo sha, na mesma ordem. */
+  async textos(shas) {
+    const tudo = shas.length ? await roda(['cat-file', '--batch'], { ...this.git, encoding: 'buffer', entrada: shas.map((s) => `${s}\n`).join('') }) : null;
+    let i = 0;
+    return shas.map(() => {
+      const fim = tudo.indexOf(10, i);
+      const n = Number(tudo.toString('latin1', i, fim).split(' ')[2]);
+      i = fim + 2 + n;
+      return tudo.toString('utf8', fim + 1, fim + 1 + n);
+    });
+  }
+
+  /** Os arquivos de uma foto em que esta palavra aparece. */
+  async comPalavra(foto, palavra) {
+    return lista(await roda(['grep', '-l', '-z', '-w', '-F', '-e', palavra, foto], { ...this.git, aceita: 1 })).map((f) => f.slice(foto.length + 1));
+  }
+
   /** Arquivos que só mudaram de nome, ou quase: novo -> velho. */
   async renomes(a, b) {
     const campos = lista(await roda(['diff-tree', '-r', '-z', '-M', '--diff-filter=R', '--name-status', a, b], this.git));
