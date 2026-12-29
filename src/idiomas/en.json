@@ -1993,5 +1993,15 @@
  "/verify mostra": "/verify shows it",
  "Comparei a sua resposta com o registro do que foi feito, e isto não bate:\n{0}\n\nResolva cada ponto: faça o que falta ou corrija o que você disse. A comparação pode errar: se um ponto estiver certo, mostre a prova.": "I compared your answer with the record of what was done, and this does not match:\n{0}\n\nSettle each point: do what is missing, or correct what you said. The comparison can be wrong: if a point is right, show the proof.",
   "desde o último pedido mudou o que a sua regra \"{0}\" protege: {1}. Pode ter sido você, ou um comando que ficou rodando": "since the last request, what your rule \"{0}\" protects changed: {1}. It may have been you, or a command left running",
-  "      --game            modo Game Dev nesta execução: para criar jogos, afinado para o gpt-6.3-astra": "      --game            Game Dev mode for this run: for making games, tuned for gpt-6.3-astra"
+  "      --game            modo Game Dev nesta execução: para criar jogos, afinado para o gpt-6.3-astra": "      --game            Game Dev mode for this run: for making games, tuned for gpt-6.3-astra",
+  "passo {0} de {1}: {2}": "step {0} of {1}: {2}",
+  "jogar {0}": "play {0}",
+  " numa janela": " in a window",
+  " com acesso a {0}": " with access to {0}",
+  "o jogo mudou e não foi jogado": "the game changed and was not played",
+  "o agente não jogou o jogo neste pedido": "the agent did not play the game in this request",
+  "o jogo mudou depois da última vez que o agente jogou": "the game changed after the last time the agent played it",
+  "o agente jogou depois da última mudança, mas a partida não foi até o fim": "the agent played after the last change, but the run did not reach its end",
+  "o agente jogou depois da última mudança; erros na página: {0}": "the agent played after the last change; errors on the page: {0}",
+  "o agente jogou depois da última mudança, sem erros na página": "the agent played after the last change, with no errors on the page"
 }

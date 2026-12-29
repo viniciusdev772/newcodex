@@ -114,7 +114,7 @@ export class Vigia {
     if (n === 3 || n === 4) avisos.push(`This exact call has returned the same result ${n} times. Repeating it will not help: change the approach or explain the blocker.`);
     if (n >= 8) this.travado = true;
     // Um comando que ainda roda não provou nada; vale quando o resultado dele for lido.
-    if (nome === 'debug' ? !falhou : nome === 'shell' ? !emSegundoPlano(saida) : ['background_command', 'terminal'].includes(nome) && /: exit code -?\d+\]$/.test(saida)) this.semTeste.clear();
+    if (['debug', 'play_game'].includes(nome) ? !falhou : nome === 'shell' ? !emSegundoPlano(saida) : ['background_command', 'terminal'].includes(nome) && /: exit code -?\d+\]$/.test(saida)) this.semTeste.clear();
     this.#conferencia(nome, bruto, saida);
     if (f?.edita && !falhou) {
       if (this.ultima && caminhos.some((c) => !SO_TEXTO.test(c))) this.ultima.velha = true;
@@ -167,8 +167,11 @@ export class Vigia {
     return null;
   }
 
-  /** O modelo parou de chamar ferramentas. Devolve o que ainda falta, ou null se pode encerrar. Cobra cada coisa uma vez só. */
-  falta(mensagens, plano) {
+  /** Vale a pena medir se falta jogar? Não, se isso já foi dito, ou se a pessoa negou algo ou falou com ele no meio. */
+  get podeJogar() { return !this.#cobrou.has('jogo') && !this.negou && !this.falou; }
+
+  /** O modelo parou de chamar ferramentas. Devolve o que ainda falta, ou null se pode encerrar. Cobra cada coisa uma vez só. `jogo` é o fato do modo Game Dev, se houver. */
+  falta(mensagens, plano, jogo) {
     const texto = mensagens.flatMap((m) => m.content ?? []).map((c) => c.text ?? c.refusal ?? '').join('').trim();
     this.motivos = [];
     if (!texto || mensagens.every((m) => m.phase === 'commentary')) {
@@ -184,6 +187,11 @@ export class Vigia {
       this.#cobrou.add('plano');
       this.motivos.push(tr`${abertos.length} ${abertos.length === 1 ? tr`passo aberto` : tr`passos abertos`} no plano`);
       pedidos.push(`Your plan still has open steps: ${abertos.map((p) => p.step).join('; ')}. Do the ones that are not blocked. Update the plan, and in the final answer name what blocks any that remain.`);
+    }
+    if (jogo && !this.#cobrou.has('jogo')) {
+      this.#cobrou.add('jogo').add('teste'); // jogar já é a conferência: as duas juntas pediriam a mesma coisa
+      this.motivos.push(tr`o jogo mudou e não foi jogado`);
+      pedidos.push(jogo);
     }
     if (this.semTeste.size && !this.#cobrou.has('teste')) {
       this.#cobrou.add('teste');

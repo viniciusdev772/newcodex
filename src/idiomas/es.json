@@ -1993,5 +1993,15 @@
  "/verify mostra": "/verify lo muestra",
  "Comparei a sua resposta com o registro do que foi feito, e isto não bate:\n{0}\n\nResolva cada ponto: faça o que falta ou corrija o que você disse. A comparação pode errar: se um ponto estiver certo, mostre a prova.": "Comparé tu respuesta con el registro de lo que se hizo, y esto no coincide:\n{0}\n\nResuelve cada punto: haz lo que falta o corrige lo que dijiste. La comparación puede equivocarse: si un punto es correcto, muestra la prueba.",
   "desde o último pedido mudou o que a sua regra \"{0}\" protege: {1}. Pode ter sido você, ou um comando que ficou rodando": "desde el último pedido cambió lo que tu regla \"{0}\" protege: {1}. Puede que hayas sido tú, o un comando que quedó en ejecución",
-  "      --game            modo Game Dev nesta execução: para criar jogos, afinado para o gpt-6.3-astra": "      --game            modo Game Dev en esta ejecución: para crear juegos, ajustado para gpt-6.3-astra"
+  "      --game            modo Game Dev nesta execução: para criar jogos, afinado para o gpt-6.3-astra": "      --game            modo Game Dev en esta ejecución: para crear juegos, ajustado para gpt-6.3-astra",
+  "passo {0} de {1}: {2}": "paso {0} de {1}: {2}",
+  "jogar {0}": "jugar {0}",
+  " numa janela": " en una ventana",
+  " com acesso a {0}": " con acceso a {0}",
+  "o jogo mudou e não foi jogado": "el juego cambió y no se jugó",
+  "o agente não jogou o jogo neste pedido": "el agente no jugó el juego en este pedido",
+  "o jogo mudou depois da última vez que o agente jogou": "el juego cambió después de la última vez que el agente lo jugó",
+  "o agente jogou depois da última mudança, mas a partida não foi até o fim": "el agente jugó después del último cambio, pero la partida no llegó al final",
+  "o agente jogou depois da última mudança; erros na página: {0}": "el agente jugó después del último cambio; errores en la página: {0}",
+  "o agente jogou depois da última mudança, sem erros na página": "el agente jugó después del último cambio, sin errores en la página"
 }

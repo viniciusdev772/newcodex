@@ -47,7 +47,7 @@ export const parteDe = (orcamento, n) => orcamento && { ...orcamento, valor: orc
  * Roda as tentativas a partir da foto `antes`, em cópias. `avisa(i, m)` acompanha cada uma. Devolve { tentativas, fecha }: as cópias ficam até
  * `fecha()`, porque a escolhida ainda vai ser lida. Interrompida, apaga tudo e lança.
  */
-export async function corre({ candidatos, pedido, fundoPara, fotos, antes, comando, orcamento, rapido, desativadas, agentes, hooks = [], sinal, avisa = () => {}, tentativa = tenta }) {
+export async function corre({ candidatos, pedido, fundoPara, fotos, antes, comando, orcamento, rapido, especial, desativadas, agentes, hooks = [], sinal, avisa = () => {}, tentativa = tenta }) {
   exigeRelativo(comando, fotos.git.cwd);
   varreCopias();
   const copias = [];
@@ -55,7 +55,7 @@ export async function corre({ candidatos, pedido, fundoPara, fotos, antes, coman
   try {
     for (const _ of candidatos) { sinal.throwIfAborted(); copias.push(await abreCopia({ fotos, foto: antes, hooks })); }
     const tentativas = await emParalelo(candidatos, candidatos.length, async (c, i) => {
-      const r = await tentativa({ ...c, copia: copias[i], pedido, fundoPara, comando, orcamento: parteDe(orcamento, candidatos.length), rapido, desativadas, agentes, hooks, ms: MINUTOS * 60_000, sinal, avisa: (m) => avisa(i, m) })
+      const r = await tentativa({ ...c, copia: copias[i], pedido, fundoPara, comando, orcamento: parteDe(orcamento, candidatos.length), rapido, especial, desativadas, agentes, hooks, ms: MINUTOS * 60_000, sinal, avisa: (m) => avisa(i, m) })
         .catch((e) => ({ estado: 'fora', erro: e.message, arquivos: [], texto: '', passos: 0, ms: 0 })); // o defeito de uma não derruba as outras; e todas têm de sair antes de a cópia ser apagada
       return { i, nome: nomeDe(c), copia: copias[i], ...r };
     });

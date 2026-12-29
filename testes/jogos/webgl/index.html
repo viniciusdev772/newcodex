@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nave</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// WebGL puro: uma nave que gira e anda; o clique liga, e ficar 1 s dentro do anel vence.
+const c = document.getElementById('c');
+const gl = c.getContext('webgl2');
+const prog = gl.createProgram();
+for (const [tipo, fonte] of [[gl.VERTEX_SHADER, `#version 300 es
+in vec2 p; uniform vec4 t; uniform float a; out vec2 v; void main(){ v=p; vec2 q=mat2(cos(t.w),sin(t.w),-sin(t.w),cos(t.w))*p*t.z+t.xy; gl_Position=vec4(q.x/a,q.y,0.,1.);} `],
+[gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; in vec2 v; uniform vec4 cor; uniform float anel; out vec4 o; void main(){ float d=length(v); if(anel>0. && (d>1.||d<.85)) discard; o=vec4(cor.rgb*(1.1-.5*v.y),1.);} `]]) {
+  const s = gl.createShader(tipo); gl.shaderSource(s, fonte.trim()); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  gl.attachShader(prog, s);
+}
+gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, -.7, -.8, .7, -.8, -1, -1, 1, -1, -1, 1, 1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
+const onde = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(onde); gl.vertexAttribPointer(onde, 2, gl.FLOAT, false, 0, 0);
+const u = (n) => gl.getUniformLocation(prog, n);
+const e = { ligado: false, x: -.9, giro: 0, dentro: 0, venceu: false, mouse: [0, 0] };
+const teclas = new Set();
+addEventListener('keydown', (k) => teclas.add(k.key.toLowerCase())); addEventListener('keyup', (k) => teclas.delete(k.key.toLowerCase()));
+c.addEventListener('mousedown', () => { e.ligado = true; });
+addEventListener('mousemove', (m) => { e.mouse = [m.clientX, m.clientY]; });
+window.render_game_to_text = () => JSON.stringify(e);
+let antes = 0;
+requestAnimationFrame(function quadro(t) {
+  const dt = Math.min(.1, (t - antes) / 1000); antes = t;
+  if (e.ligado) { e.giro += dt * 2; if (teclas.has('d')) e.x += dt * .8; if (teclas.has('a')) e.x -= dt * .8; }
+  e.dentro = Math.abs(e.x - .6) < .15 ? e.dentro + dt : 0; if (e.dentro > .5) e.venceu = true;
+  c.width = c.clientWidth; c.height = c.clientHeight; gl.viewport(0, 0, c.width, c.height);
+  gl.clearColor(.05, .06, .15, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1f(u('a'), c.width / c.height);
+  gl.uniform4f(u('t'), .6, 0, .35, 0); gl.uniform4f(u('cor'), e.venceu ? .2 : 1, .9, .3, 1); gl.uniform1f(u('anel'), 1); gl.drawArrays(gl.TRIANGLES, 3, 6);
+  gl.uniform4f(u('t'), e.x, 0, .18, e.giro); gl.uniform4f(u('cor'), .4, .7, 1, 1); gl.uniform1f(u('anel'), 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  requestAnimationFrame(quadro);
+});
+</script>
