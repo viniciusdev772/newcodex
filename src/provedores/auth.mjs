@@ -19,8 +19,19 @@ const SESSAO_MORTA = ['invalid_grant', 'invalid_refresh_token', 'token_expired',
   'refresh_token_invalidated', 'refresh_token_reused'];
 
 export const PASTA = path.join(os.homedir(), '.newcodex');
-const ARQUIVO = path.join(PASTA, 'auth.json');
-const TRAVA = path.join(PASTA, 'auth.lock');
+/**
+ * A primeira conta fica em auth.json, como sempre foi: uma versão antiga do NewCodex abre com ela e nem vê as outras. Cada conta a mais
+ * tem um arquivo e uma trava só dela, então renovar uma nunca escreve por cima de outra.
+ */
+export const PRINCIPAL = 'main';
+export const arquivoDe = (id, tipo = 'auth') => (id === PRINCIPAL ? path.join(PASTA, `${tipo}.json`) : path.join(PASTA, 'contas', `${id}${tipo === 'auth' ? '' : `.${tipo}`}.json`));
+const travaDe = (id) => arquivoDe(id).replace(/\.json$/, '.lock');
+
+// { id, nome }: a conta deste processo. O nome só existe quando há mais de uma. Quem escolhe é contas.mjs, a pedido da pessoa.
+let emUso = { id: PRINCIPAL, nome: '' };
+export const contaEmUso = () => emUso;
+export const usaConta = ({ id, nome }) => { emUso = { id, nome }; };
+const comandoLogin = ({ nome }) => `newcodex login${nome ? ` --account ${nome}` : ''}`;
 
 const aleatorio = () => randomBytes(32).toString('base64url');
 
@@ -40,7 +51,7 @@ export function gravaJson(arquivo, dados) {
   fs.renameSync(tmp, arquivo);
 }
 
-export const conta = () => leJson(ARQUIVO);
+export const conta = (id = emUso.id) => leJson(arquivoDe(id));
 
 async function postForm(url, campos) {
   const r = await fetch(url, { method: 'POST', body: new URLSearchParams(campos), signal: AbortSignal.timeout(20_000) });
@@ -110,11 +121,12 @@ function esperaRetorno(srv, state, sinal) {
 }
 
 /** `avisa` recebe a frase e, à parte, o endereço. */
-export async function login({ nova = false, avisa = console.log, abre = abreNavegador, sinal } = {}) {
-  let salvo = conta();
-  // O host_id identifica esta máquina e precisa existir antes do primeiro login.
-  if (!salvo.host_id) gravaJson(ARQUIVO, salvo = { ...salvo, host_id: `urn:uuid:${randomUUID()}` });
-  const registro = nova ? {} : salvo;
+export async function login({ id = emUso.id, nova = false, avisa = console.log, abre = abreNavegador, sinal } = {}) {
+  // O host_id identifica esta máquina, é um só para todas as contas e precisa existir antes do primeiro login.
+  if (!conta(PRINCIPAL).host_id) await comTrava(PRINCIPAL, () => { const c = conta(PRINCIPAL); if (!c.host_id) gravaJson(arquivoDe(PRINCIPAL), { ...c, host_id: `urn:uuid:${randomUUID()}` }); });
+  const { host_id } = conta(PRINCIPAL);
+  const registro = nova ? {} : conta(id);
+  const grava = (dados) => comTrava(id, () => gravaJson(arquivoDe(id), dados));
   const [state, nonce, verificador] = [aleatorio(), aleatorio(), aleatorio()];
   const srv = await abreEscuta();
   try {
@@ -123,7 +135,7 @@ export async function login({ nova = false, avisa = console.log, abre = abreNave
       ...(registro.client_id
         ? { client_id: registro.client_id, login_hint: registro.email ?? '', ...(registro.sem_plano && { prompt: 'consent' }) }
         : { client_id: 'dynamic_agent_client', agent_name_hint: 'NewCodex' }),
-      ext_agent_host_id: salvo.host_id,
+      ext_agent_host_id: host_id,
       response_type: 'code',
       redirect_uri,
       scope: ESCOPOS,
@@ -146,17 +158,17 @@ export async function login({ nova = false, avisa = console.log, abre = abreNave
       grant_type: 'authorization_code', client_id, code: p.get('code'), code_verifier: verificador, redirect_uri, resource: RECURSO,
     });
     const { keys } = await (await fetch(`${EMISSOR}/.well-known/jwks.json`, { signal: AbortSignal.timeout(20_000) })).json();
-    const id = await validaIdToken(t.id_token, { clientId: client_id, nonce, chaves: keys });
-    if (registro.sub && registro.sub !== id.sub) {
-      throw new Error(tr`Você entrou com outra conta. Para trocar de conta use "newcodex login --new".`);
+    const quem = await validaIdToken(t.id_token, { clientId: client_id, nonce, chaves: keys });
+    if (registro.sub && registro.sub !== quem.sub) {
+      throw new Error(tr`Você entrou com outra conta. Para trocar esta conta use "newcodex login --new"; para guardar as duas, "newcodex login --account <nome>".`);
     }
-    const base = { host_id: salvo.host_id, client_id, sub: id.sub, email: id.email };
+    const base = { host_id, client_id, sub: quem.sub, email: quem.email };
     if (!(t.scope ?? '').split(' ').includes(ESCOPO_PLANO)) {
-      gravaJson(ARQUIVO, { ...base, sem_plano: true });
+      await grava({ ...base, sem_plano: true });
       throw new Error(tr`Login feito, mas sem permissão para usar o seu plano. Rode "newcodex login" de novo e autorize o uso do plano.`);
     }
-    gravaJson(ARQUIVO, { ...base, ...camposDoToken(t) });
-    return id.email;
+    await grava({ ...base, ...camposDoToken(t) });
+    return quem.email;
   } finally {
     srv.close();
     srv.closeAllConnections();
@@ -164,60 +176,64 @@ export async function login({ nova = false, avisa = console.log, abre = abreNave
 }
 
 // O refresh token muda a cada uso. Sem trava, dois terminais renovando juntos derrubariam o login.
-async function comTrava(fn) {
+export async function comTrava(id, fn) {
+  const trava = travaDe(id);
+  fs.mkdirSync(path.dirname(trava), { recursive: true, mode: 0o700 });
   for (;;) {
     try {
-      fs.closeSync(fs.openSync(TRAVA, 'wx'));
+      fs.closeSync(fs.openSync(trava, 'wx'));
       break;
     } catch (e) {
       // No Windows, EPERM aparece quando o outro processo está apagando a trava neste instante.
       if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e;
-      const idade = Date.now() - (fs.statSync(TRAVA, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (idade > 60_000) fs.rmSync(TRAVA, { force: true }); // dono morreu; renovar leva no máximo 20 s
+      const idade = Date.now() - (fs.statSync(trava, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+      if (idade > 60_000) fs.rmSync(trava, { force: true }); // dono morreu; renovar leva no máximo 20 s
       await espera(100);
     }
   }
   try {
     return await fn();
   } finally {
-    fs.rmSync(TRAVA, { force: true });
+    fs.rmSync(trava, { force: true });
   }
 }
 
-/** Devolve um access token válido. `recusado` é o token que a API acabou de rejeitar com 401. */
-export async function token(recusado) {
+/** Devolve um access token válido da conta `dona`. `recusado` é o token que a API acabou de rejeitar com 401. */
+export async function token(recusado, dona = emUso) {
+  const { id } = dona;
+  const desconectada = () => new Error(tr`Você não está conectado. Rode "${comandoLogin(dona)}".`);
   const serve = (c) => c.access_token && c.access_token !== recusado && c.expira - Date.now() > 300_000;
-  let c = conta();
+  let c = conta(id);
   if (serve(c)) return c.access_token;
-  if (!c.refresh_token) throw new Error(tr`Você não está conectado. Rode "newcodex login".`);
-  return comTrava(async () => {
-    c = conta(); // outro terminal pode ter renovado enquanto esperávamos
+  if (!c.refresh_token) throw desconectada();
+  return comTrava(id, async () => {
+    c = conta(id); // outro terminal pode ter renovado enquanto esperávamos
     if (serve(c)) return c.access_token;
-    if (!c.refresh_token) throw new Error(tr`Você não está conectado. Rode "newcodex login".`);
+    if (!c.refresh_token) throw desconectada();
     try {
       const t = await postForm(TOKEN_URL, {
         grant_type: 'refresh_token', client_id: c.client_id, refresh_token: c.refresh_token, resource: RECURSO,
       });
-      gravaJson(ARQUIVO, { ...c, ...camposDoToken(t) });
+      gravaJson(arquivoDe(id), { ...c, ...camposDoToken(t) });
       return t.access_token;
     } catch (e) {
       if (!SESSAO_MORTA.includes(e.codigo)) throw e;
       const { access_token, refresh_token, expira, ...resto } = c;
-      gravaJson(ARQUIVO, resto);
-      throw new Error(tr`Sua sessão do ChatGPT terminou. Rode "newcodex login".`);
+      gravaJson(arquivoDe(id), resto);
+      throw new Error(tr`Sua sessão do ChatGPT terminou. Rode "${comandoLogin(dona)}".`);
     }
   });
 }
 
-/** Sai da conta. Devolve false se a OpenAI não confirmou a revogação. */
-export async function logout() {
-  const { access_token, refresh_token, expira, ...resto } = conta();
+/** Sai da conta. Devolve false se a OpenAI não confirmou a revogação. Com a trava: uma renovação em andamento não traz o login de volta. */
+export const logout = (id = emUso.id) => comTrava(id, async () => {
+  const { access_token, refresh_token, expira, ...resto } = conta(id);
   let revogado = true;
   if (refresh_token) {
     revogado = await postForm(`${EMISSOR}/api/accounts/oauth/revoke`, {
       token: refresh_token, token_type_hint: 'refresh_token', client_id: resto.client_id,
     }).then(() => true, () => false);
   }
-  gravaJson(ARQUIVO, resto);
+  gravaJson(arquivoDe(id), resto);
   return revogado;
-}
+});
