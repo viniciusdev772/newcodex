@@ -71,6 +71,33 @@ export function ligaDependencias({ topo, pasta, ignorados, ligacoes }) {
   return { inteiras, postos };
 }
 
+/**
+ * Copia para a cópia os scripts dos hooks que o .gitignore esconde (.claude/hooks, .codex/hooks, .newcodex/hooks): sem eles, um hook que a pessoa
+ * usa de regra falharia, e alguns deixam passar quando falham. Devolve o que pôs, a partir do topo.
+ */
+export function levaScripts(topo, pasta, dirs) {
+  const postos = [];
+  for (const d of new Set(dirs)) {
+    for (const p of arquivosDosScripts(path.join(topo, d))) {
+      const [de, para] = [path.join(topo, d, p), path.join(pasta, d, p)];
+      if (fs.lstatSync(para, { throwIfNoEntry: false }) || !fs.statSync(de, { throwIfNoEntry: false })?.isFile()) continue;
+      fs.mkdirSync(path.dirname(para), { recursive: true });
+      fs.copyFileSync(de, para);
+      postos.push(path.join(d, p).replaceAll('\\', '/'));
+    }
+  }
+  return postos;
+}
+/** O que há nas pastas de scripts de hooks de uma pasta, sem as dependências instaladas nelas. */
+export function arquivosDosScripts(dir) {
+  const anda = (rel) => {
+    let itens;
+    try { itens = fs.readdirSync(path.join(dir, rel), { withFileTypes: true }); } catch { return []; }
+    return itens.flatMap((e) => (!e.isDirectory() ? [path.join(rel, e.name)] : DEPENDENCIAS.test(`${e.name}/`) ? [] : anda(path.join(rel, e.name))));
+  };
+  return ['.claude', '.codex', '.newcodex'].flatMap((agente) => anda(path.join(agente, 'hooks')));
+}
+
 // ---------- commits ----------
 
 /** O sha inteiro de um commit que a pessoa escreveu. */
@@ -111,9 +138,9 @@ const caminhoDe = (p) => (WINDOWS ? p.replaceAll('/', '\\').toLowerCase() : p);
 /**
  * Uma cópia do projeto para um agente: `foto` (de `fotos`, que já a tirou) ou `commit`. Fica fora de ~/.newcodex, onde editar pede sempre permissão.
  * Tem um repositório Git próprio, com um commit só: sem remoto para onde enviar e sem o histórico, que mostraria a solução. `sem` são caminhos que não
- * entram. Devolve { raiz, pasta, aqui, isolada, inteiras, fecha }: `aqui` é a pasta em que você está, dentro da cópia.
+ * entram, e `hooks`, os que vão rodar nela (só o topo deles importa aqui). Devolve { raiz, pasta, topo, aqui, isolada, inteiras, fecha }: `aqui` é a pasta em que você está, dentro da cópia.
  */
-export async function abreCopia({ fotos, foto, commit, sem = [] }) {
+export async function abreCopia({ fotos, foto, commit, sem = [], hooks = [] }) {
   if (fotos.pontual) throw new Error(tr`não dá para copiar a pasta pessoal: rode dentro de um projeto`);
   const topo = fs.realpathSync.native(fotos.git.cwd);
   const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), PREFIXO)));
@@ -133,12 +160,13 @@ export async function abreCopia({ fotos, foto, commit, sem = [] }) {
     await meu('commit', '-q', '--allow-empty', '--no-verify', '-m', 'start');
     const { inteiras, postos } = ligaDependencias({ topo, pasta, ignorados: await fotos.ignorados(), ligacoes });
     anota();
+    if (hooks.length) postos.push(...levaScripts(topo, pasta, hooks.map((h) => path.relative(topo, fs.realpathSync.native(h.dir))).filter((d) => !d.startsWith('..') && !path.isAbsolute(d))));
     // Um .gitignore com "node_modules/" não vale para uma ligação de mesmo nome: sem isto ela pareceria um arquivo novo.
     fs.mkdirSync(path.join(pasta, '.git', 'info'), { recursive: true });
     fs.writeFileSync(path.join(pasta, '.git', 'info', 'exclude'), postos.map((p) => `/${p.replace(/[\\*?[\]#! ]/g, '\\$&')}\n`).join(''));
     const aqui = path.join(pasta, path.relative(topo, fs.realpathSync.native(process.cwd())));
     fs.mkdirSync(aqui, { recursive: true });
-    return { raiz, pasta, aqui, inteiras, fecha, isolada: { reais: [...new Set([topo, path.resolve(fotos.git.cwd), process.cwd(), ...pastas().flatMap((p) => [p.pasta, p.real])])], ligacoes } };
+    return { raiz, pasta, topo, aqui, inteiras, fecha, isolada: { reais: [...new Set([topo, path.resolve(fotos.git.cwd), process.cwd(), ...pastas().flatMap((p) => [p.pasta, p.real])])], ligacoes } };
   } catch (e) { fecha(); throw e; }
 }
 

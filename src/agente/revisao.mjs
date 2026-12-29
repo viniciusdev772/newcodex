@@ -70,6 +70,31 @@ export function semTrechos(agora, antes, trechos) {
   return Buffer.from(novo.join(''), 'latin1');
 }
 
+/** As linhas de antes que um trecho troca, um intervalo [de, ate) por mudança seguida. Só acrescentar é um intervalo vazio, no lugar onde entrou. */
+export function trocadas({ a, linhas }) {
+  let n = a[1] ? a[0] : a[0] + 1; // com zero linhas, o Git diz a linha de cima
+  const faixas = [];
+  let aberta = null;
+  for (const l of linhas) {
+    if (l[0] === '\\') continue;
+    if (l[0] === ' ') { n++; aberta = null; continue; }
+    if (!aberta) faixas.push(aberta = [n, n]);
+    if (l[0] === '-') aberta[1] = ++n;
+  }
+  return faixas;
+}
+
+/**
+ * Num estado anterior do arquivo, comparado com a mesma base, as mudanças que caem no que foi recusado. `dentro`: as que cabem inteiras ali, e podem
+ * sair. `mistura`: alguma só encosta, porque um pedido posterior a mudou, e não dá para separar o que é de quem.
+ */
+export function noEstado(recusado, estado) {
+  const suas = trocadas(recusado);
+  const toca = estado.filter((x) => trocadas(x).some(([de, ate]) => suas.some(([i, f]) => de <= f && i <= ate)));
+  const cabe = (x) => trocadas(x).every(([de, ate]) => suas.some(([i, f]) => de >= i && ate <= f));
+  return { dentro: toca, mistura: !toca.every(cabe) };
+}
+
 /** O que há no disco: o conteúdo, para onde aponta uma ligação, null se não existe, ou undefined se não é arquivo. */
 function noDisco(p) {
   const st = fs.lstatSync(p, { throwIfNoEntry: false });
@@ -114,6 +139,7 @@ export class Revisao {
   vistos = new Set(); // chaves dos trechos que a pessoa marcou
   fatos = []; // recusas que o modelo ainda não sabe
   lotes = [];
+  voltam = []; // recusas que um /undo vai trazer de volta: [{ turno, path, linha }]
 
   constructor(sessao) { this.sessao = sessao; }
 
@@ -184,10 +210,14 @@ export class Revisao {
     if (!itens.length) return r;
     editou(itens.map((i) => this.#absoluto(i.path)));
     this.sessao.lsp?.esquece(); // como no /undo: os documentos abertos no servidor de linguagem ficaram velhos
-    const { trocas, dono } = await this.#acertaFotos(itens.map((i) => i.path), agora, turnos);
-    const fatos = itens.flatMap(({ path: p, depois }) => this.#conta(p, plano.get(p), tipos.get(p), renomes, plano).map((linha) => ({ linha, path: p, depois, turno: dono.get(p) })));
+    const { trocas, dono, selos } = await this.#acertaFotos(itens.map((i) => i.path), agora, turnos);
+    const linhas = new Map(itens.map(({ path: p }) => [p, this.#conta(p, plano.get(p), tipos.get(p), renomes, plano)]));
+    const { origem, voltam } = await this.#limpaAnteriores(base, turnos, selos, new Map(itens.map((i) => [i.path, plano.get(i.path)])), trocas, tipos);
+    const fatos = itens.flatMap(({ path: p, depois }) => linhas.get(p).map((linha, i) => ({ linha, path: p, depois, turno: origem.get(`${p}\0${i}`) ?? dono.get(p) })));
     this.fatos.push(...fatos);
-    this.lotes.push({ itens, foto: agora, trocas, fatos });
+    const deVolta = voltam.map(({ turno, path: p, i }) => ({ turno, path: p, linha: linhas.get(p)[i] })).filter((v) => v.linha);
+    this.voltam.push(...deVolta);
+    this.lotes.push({ itens, foto: agora, trocas, fatos, deVolta });
     if (this.lotes.length > LOTES) this.lotes.shift();
     return r;
   }
@@ -223,7 +253,61 @@ export class Revisao {
       t[campo] = novas.get(de);
       trocas.push({ t, campo, de, para: t[campo], nomes: iguais });
     }
-    return { trocas, dono };
+    return { trocas, dono, selos };
+  }
+
+  /**
+   * As fotos entre a base e a tela também têm, em outro estado, o que foi recusado: sem isto, o /undo de um pedido posterior no mesmo arquivo o traria
+   * de volta. Um arquivo recusado inteiro fica como na base; um trecho sai de onde as linhas trocadas são só as dele. `origem` é o pedido que o
+   * escreveu primeiro; `voltam`, o que não deu para separar: [{ turno, path, i }], com o /undo que o traz de volta.
+   */
+  async #limpaAnteriores(base, turnos, selos, recusas, trocas, tipos) {
+    const { fotos } = this.sessao;
+    const nomes = [...recusas.keys()];
+    const daBase = await fotos.selos(base, nomes);
+    const [eraBase, marcas, novas] = [await fotos.blobs(base, nomes), new Map(), new Map()];
+    /** O que fazer numa foto (a de antes das trocas): caminho -> { tem, mistura } por trecho, e `por`, o que põe no lugar. */
+    const olha = async (foto) => {
+      const [aqui, da] = [new Map(), selos.get(foto)];
+      const outros = nomes.filter((p) => da.get(p) !== daBase.get(p) && (fotos.cobre?.(foto, p) ?? true));
+      const mudancas = outros.length ? (await fotos.mudancas(base, foto)).filter((m) => outros.includes(m.path)) : [];
+      const comTexto = mudancas.filter((m) => m.tipo === 'M' && recusas.get(m.path)).map((m) => m.path);
+      const partes = comTexto.length ? trechosDe(await fotos.inteiros(base, foto, comTexto, 0)) : [];
+      const conteudos = comTexto.length ? await fotos.blobs(foto, comTexto) : new Map();
+      for (const p of outros) {
+        const trechos = recusas.get(p);
+        if (!trechos && tipos.get(p) === 'D' && da.has(p)) continue; // recusou só a remoção: o que o arquivo era antes dela fica
+        if (!trechos) { aqui.set(p, { tem: [true], mistura: [false], por: eraBase.get(p) ?? null }); continue; }
+        const k = comTexto.indexOf(p);
+        if (k < 0) continue; // apagado, ou virou ligação: o trecho não está lá
+        const vistos = trechos.map((t) => noEstado(t, partes[k]?.trechos ?? []));
+        const saem = new Set(vistos.flatMap((v) => (v.mistura ? [] : v.dentro)));
+        const { modo, conteudo } = conteudos.get(p);
+        aqui.set(p, { tem: vistos.map((v) => v.dentro.length > 0), mistura: vistos.map((v) => v.mistura), ...(saem.size && { por: { modo, conteudo: semTrechos(conteudo, eraBase.get(p).conteudo, [...saem]) } }) });
+      }
+      return aqui;
+    };
+    for (const foto of selos.keys()) marcas.set(foto, await olha(foto));
+    const [origem, voltam] = [new Map(), []];
+    const originais = new Map(trocas.map((x) => [`${turnos.indexOf(x.t)} ${x.campo}`, x])); // as que já ganharam o de agora
+    const fotoDe = (t, campo) => originais.get(`${turnos.indexOf(t)} ${campo}`)?.de ?? t[campo];
+    const plano = turnos.filter((t) => t.antes && t.depois).map((t) => ({ t, antes: fotoDe(t, 'antes'), depois: fotoDe(t, 'depois') }));
+    for (const { t, antes, depois } of plano) for (const p of nomes) for (let i = 0; i < (recusas.get(p)?.length ?? 1); i++) {
+      const [a, d] = [marcas.get(antes).get(p), marcas.get(depois).get(p)];
+      if (d?.tem[i] && !a?.tem[i] && !origem.has(`${p}\0${i}`)) origem.set(`${p}\0${i}`, t);
+      if (a?.mistura[i] && !d?.mistura[i]) voltam.push({ turno: t, path: p, i });
+    }
+    for (const x of plano) for (const campo of ['antes', 'depois']) {
+      const { t } = x;
+      const prontos = originais.get(`${turnos.indexOf(t)} ${campo}`)?.nomes ?? [];
+      const itens = new Map([...marcas.get(x[campo])].filter(([p, m]) => m.por !== undefined && !prontos.includes(p)).map(([p, m]) => [p, m.por]));
+      if (!itens.size) continue;
+      const de = t[campo];
+      if (!novas.has(de)) novas.set(de, await fotos.monta(de, itens));
+      t[campo] = novas.get(de);
+      trocas.push({ t, campo, de, para: t[campo], nomes: [...itens.keys()] });
+    }
+    return { origem, voltam };
   }
 
   /** Desfaz a última recusa. null: não há. */
@@ -249,8 +333,12 @@ export class Revisao {
     this.sessao.lsp?.esquece(); // como no /undo: os documentos abertos no servidor de linguagem ficaram velhos
     for (const { t, campo, de, para, nomes } of lote.trocas.reverse()) {
       const seus = nomes.filter((p) => voltaram.has(p));
-      if (seus.length) t[campo] = t[campo] === para && seus.length === nomes.length ? de : await fotos.encaixa(t[campo], seus);
+      if (!seus.length) continue;
+      if (t[campo] === para && seus.length === nomes.length) { t[campo] = de; continue; }
+      const eram = await fotos.blobs(de, seus);
+      t[campo] = await fotos.monta(t[campo], new Map(seus.map((p) => [p, eram.get(p) ?? null])));
     }
+    this.voltam = this.voltam.filter((v) => !(lote.deVolta.includes(v) && voltaram.has(v.path)));
     for (const f of lote.fatos.filter((x) => voltaram.has(x.path))) {
       if (this.fatos.includes(f)) this.fatos.splice(this.fatos.indexOf(f), 1);
       else this.fatos.push({ ...f, voltou: true, depois: lote.itens.find((i) => i.path === f.path).antes?.conteudo ?? null });
@@ -258,9 +346,32 @@ export class Revisao {
     return r;
   }
 
-  /** Um /undo apagou este pedido da conversa: o que ele tinha contado ao modelo volta a esperar, menos o que falava dele mesmo ou já não vale no disco. */
-  aposDesfazer(turno) {
-    this.fatos = [...(turno.recusas ?? []), ...this.fatos].filter((f) => f.turno !== turno && igual(noDisco(this.#absoluto(f.path)), f.depois));
+  /** Antes de um /undo: como ficam os arquivos das recusas de pedidos anteriores que ele vai mudar, já sem o que foi recusado. */
+  async antesDeDesfazer(turno) {
+    if (!turno.antes) return new Map();
+    const presos = new Set(this.voltam.filter((v) => v.turno === turno).map((v) => v.path));
+    const nomes = [...new Set([...(turno.recusas ?? []), ...this.fatos].filter((f) => f.turno !== turno && !presos.has(f.path)).map((f) => f.path))];
+    if (!nomes.length) return new Map();
+    const blobs = await this.sessao.fotos.blobs(turno.antes, nomes);
+    return new Map(nomes.map((p) => [p, blobs.get(p)?.conteudo ?? null]));
+  }
+
+  /**
+   * Um /undo apagou este pedido da conversa: o que ele tinha contado ao modelo volta a esperar, menos o que falava dele mesmo ou já não vale no disco.
+   * Devolve as recusas que voltaram com os `feitos`.
+   */
+  aposDesfazer(turno, previstos = new Map(), feitos = []) {
+    this.fatos = [...(turno.recusas ?? []), ...this.fatos].filter((f) => {
+      if (f.turno === turno) return false;
+      const agora = noDisco(this.#absoluto(f.path));
+      if (igual(agora, f.depois)) return true;
+      if (!previstos.has(f.path) || !igual(agora, previstos.get(f.path))) return false;
+      f.depois = agora;
+      return true;
+    });
+    const dele = this.voltam.filter((v) => v.turno === turno);
+    this.voltam = this.voltam.filter((v) => v.turno !== turno);
+    return dele.filter((v) => feitos.includes(v.path)).map((v) => v.linha);
   }
 
   marca(chave, sim = !this.vistos.has(chave)) { if (sim) this.vistos.add(chave); else this.vistos.delete(chave); return sim; }

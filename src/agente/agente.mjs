@@ -25,6 +25,7 @@ import { FERRAMENTAS_TERMINAL } from '../ferramentas/terminal.mjs';
 import { fatosPara, frasesDosAusentes, guarda } from '../ferramentas/registros.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
+import { comandoDe } from '../hooks/hooks-config.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
 import { FERRAMENTAS_DEPURA } from '../depura/depurador.mjs';
@@ -1458,18 +1459,26 @@ export class Sessao {
   /**
    * Traz para o projeto o que uma tentativa fez numa cópia (/best), como se fosse um pedido: tem foto, resumo e /undo. `antes` é a foto de onde
    * as cópias saíram; se um arquivo que ela mudou também mudou aqui desde então, nada é tocado. `mudancas` é [{ tipo, path }], com caminho a partir do topo.
+   * Antes, os hooks de PreToolUse da pessoa veem cada arquivo: se um barrar, nada entra. `confirma(motivo)` atende o que pede uma confirmação.
    * A conversa ganha o pedido, um fato nosso e a resposta da tentativa, com o peso de resposta e não de instrução. Devolve os outros arquivos que mudaram aqui.
    */
-  async adota({ pedido, nota, resposta, antes, mudancas, pasta, conta, modelo, mcp }) {
-    const agora = await this.fotos.tira();
-    const seus = new Set((await this.fotos.mudancas(antes, agora)).map((m) => m.path));
+  async adota({ pedido, nota, resposta, antes, mudancas, pasta, conta, modelo, mcp, ui, sinal, confirma }) {
     const topo = this.fotos.git.cwd;
     const st = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+    const estranho = mudancas.find((m) => !dentro(path.join(topo, m.path), topo) || (m.tipo !== 'D' && !st(path.join(pasta, m.path))?.isFile()));
+    if (estranho) throw new Error(tr`Nada foi aplicado: ${estranho.path} não é um arquivo comum do projeto`);
+    if (this.hooks?.tem('PreToolUse')) {
+      const le = (p) => (st(p)?.isFile() ? cofre.esconde(fs.readFileSync(p, 'utf8')) : '');
+      const nao = await this.hooks.antesDeAplicar(mudancas.map((m) => ({ tipo: m.tipo, arquivo: path.join(topo, m.path), ...(m.tipo !== 'D' && { antes: le(path.join(topo, m.path)), depois: le(path.join(pasta, m.path)) }) })), { modelo, ui, sinal });
+      if (nao && !nao.pergunta) throw new Error(tr`Nada foi aplicado: o hook "${comandoDe(nao.h).slice(0, 200)}", de ${nao.h.arquivo}, barrou ${nao.arquivo ? path.relative(topo, nao.arquivo) : tr`a mudança`}: ${nao.motivo}`);
+      if (nao && !(await confirma?.(nao.motivo))) throw new Error(tr`Nada foi aplicado: um hook seu pediu confirmação (${nao.motivo})`);
+    }
+    // Só agora: um hook demora, e o que mudar enquanto ele roda também conta.
+    const agora = await this.fotos.tira();
+    const seus = new Set((await this.fotos.mudancas(antes, agora)).map((m) => m.path));
     // Um arquivo ignorado pelo Git não está na foto: por isso o disco também é olhado.
     const choca = mudancas.filter((m) => seus.has(m.path) || (m.tipo === 'A' && st(path.join(topo, m.path)))).map((m) => m.path);
     if (choca.length) throw new Error(tr`Nada foi aplicado: estes arquivos mudaram no projeto enquanto as tentativas trabalhavam: ${choca.join(', ')}`);
-    const estranho = mudancas.find((m) => !dentro(path.join(topo, m.path), topo) || (m.tipo !== 'D' && !st(path.join(pasta, m.path))?.isFile()));
-    if (estranho) throw new Error(tr`Nada foi aplicado: ${estranho.path} não é um arquivo comum do projeto`);
     const alvos = mudancas.map((m) => path.join(topo, m.path));
     const avisos = avisosDe(alvos);
     const turno = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null, antes: agora, conta };
@@ -1496,9 +1505,10 @@ export class Sessao {
     if (this.revisao?.vez) await this.revisao.vez;
     const t = this.turnos.at(-1);
     if (!t) return null;
+    const recusas = await this.revisao?.antesDeDesfazer(t);
     const r = t.antes && t.depois ? await this.fotos.desfaz(t.antes, t.depois) : { feitos: [], pulados: [] };
     this.turnos.pop();
-    this.revisao?.aposDesfazer(t);
+    const recusasDeVolta = this.revisao?.aposDesfazer(t, recusas, r.feitos) ?? [];
     this.lsp.esquece();
     if (this.base === t.antes && !this.turnos.some((x) => x.antes === t.antes)) this.base = null;
     this.historico = t.historico.slice(0, t.tamanho);
@@ -1509,7 +1519,7 @@ export class Sessao {
     this.fio.esquece();
     this.contado = { tokens: 0, ate: 0 };
     this.#regrava();
-    return { ...r, pedido: t.pedido, semFoto: t.antes === false || (t.antes && !t.depois) };
+    return { ...r, ...(recusasDeVolta.length && { recusasDeVolta }), pedido: t.pedido, semFoto: t.antes === false || (t.antes && !t.depois) };
   }
 
   /** Arquivos que mudaram desde a primeira edição desta conversa, inclusive os que você mesmo mexeu. */

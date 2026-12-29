@@ -258,6 +258,20 @@ export class Fotos {
     return vez;
   }
 
+  /** Uma cópia desta foto com estes arquivos trocados, sem passar pelo disco: caminho -> { modo, conteudo }, ou null para tirar. */
+  monta(foto, itens) {
+    const vez = Promise.resolve(this.fila).then(async () => {
+      const git = { ...this.git, env: { ...this.git.env, GIT_INDEX_FILE: path.join(this.pasta, 'index-toca') } };
+      const linhas = [];
+      for (const [p, x] of itens) linhas.push(x ? `${x.modo} ${(await roda(['hash-object', '-w', '--no-filters', '--stdin'], { ...git, entrada: x.conteudo })).trim()}\t${p}` : `0 ${'0'.repeat(foto.length)}\t${p}`);
+      await roda(['read-tree', foto], git);
+      await roda(['update-index', '--replace', '-z', '--index-info'], { ...git, entrada: linhas.map((l) => `${l}\0`).join('') });
+      return (await roda(['write-tree'], git)).trim();
+    });
+    this.fila = vez.catch(() => {});
+    return vez;
+  }
+
   apaga() {
     fs.rmSync(this.pasta, { recursive: true, force: true, maxRetries: 3 });
   }

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { SHELL, mata } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { lanca } from '../mcp/mcp.mjs';
-import { comandoDe, configHooks, decideHooks } from './hooks-config.mjs';
+import { comandoDe, configHooks, decideHooks, scriptsDaCopia } from './hooks-config.mjs';
 import { casa, vistasDo } from './nomes.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -121,10 +121,14 @@ export class Hooks {
   corridas = [];
   #vivos = new Set();
 
-  constructor({ pasta, casa: pessoal } = {}) { this.onde = { pasta, casa: pessoal }; this.recarrega(); }
+  /** `lista` vem pronta de quem já conferiu a aprovação (tentativa.mjs): aí nenhum arquivo é lido, nem agora nem depois. */
+  constructor({ pasta, casa: pessoal, lista } = {}) { this.onde = { pasta, casa: pessoal }; this.fixa = lista; this.recarrega(); this.scripts = lista && scriptsDaCopia(lista); }
+
+  /** Numa cópia ninguém confere o que o agente edita: se ele mudou um script de que os hooks dependem, eles já não valem como regra. */
+  adulterado() { return [...this.scripts ?? []].find(([p, era]) => { try { return !fs.readFileSync(p).equals(era); } catch { return true; } })?.[0]; }
 
   /** Só ao abrir o programa e no /hooks: um arquivo mudado no meio do trabalho não passa a rodar sozinho. */
-  recarrega() { Object.assign(this, configHooks(this.onde)); }
+  recarrega() { Object.assign(this, this.fixa ? { lista: this.fixa, avisos: [] } : configHooks(this.onde)); }
   decide(hooks, sim) { decideHooks(hooks, sim, { lista: this.lista, casa: this.onde.casa }); this.recarrega(); }
 
   get pendentes() { return this.lista.filter((h) => h.estado === 'pendente'); }
@@ -176,8 +180,8 @@ export class Hooks {
     esperados.forEach(({ h, v }, n) => {
       const r = saidas[n];
       this.#conta(h, r, ui);
-      if (r.estado === 'barrou') soma.barrou.push({ h, texto: r.motivo });
-      if (r.estado === 'falhou' && h.falha === 'block') soma.barrou.push({ h, texto: `the hook itself failed, so the action was blocked: ${r.motivo}` });
+      if (r.estado === 'barrou') soma.barrou.push({ h, v, texto: r.motivo });
+      if (r.estado === 'falhou' && h.falha === 'block') soma.barrou.push({ h, v, texto: `the hook itself failed, so the action was blocked: ${r.motivo}` });
       if (r.contexto) soma.ditos.push({ h, texto: r.contexto });
       if (r.novo) soma.novos.push({ h, v, novo: r.novo });
       if (r.para && soma.para === undefined) Object.assign(soma, { para: r.para, quem: h });

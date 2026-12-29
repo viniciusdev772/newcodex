@@ -222,13 +222,13 @@ const deOnde = process.cwd(); // o --add-dir é a partir de onde você escreveu,
 /** As pastas do --add-dir, conferidas. Uma que não serve para tudo: seguir sem ela faria o agente trabalhar pela metade. */
 const pastasPedidas = () => (op['add-dir'] ?? []).reduce((tem, p) => [...tem, examina(p, { base: deOnde, tem })], []);
 
-async function exec(pedido) {
+async function exec(pedido, pastas) {
   if (!pedido || pedido === '-') pedido = await leTudo(process.stdin);
   if (!pedido.trim()) throw new Error(tr`Faltou o pedido. Ex.: newcodex exec "explique este projeto"`);
   if (!conta().refresh_token && !openrouter.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT) ou "newcodex openrouter login".`);
   const controle = new AbortController();
   process.on('SIGINT', () => controle.abort());
-  const pastas = pastasPedidas();
+  pastas ??= pastasPedidas();
   const escolha = await escolheModelo(ui.aviso);
   vizinhos.abre().forEach(ui.aviso);
   const central = centralMcp({}, ui.aviso);
@@ -321,7 +321,7 @@ async function principal() {
     return executa(op.task, (t) => {
       usaConta(qual({ pedida: op.account })); // a da pasta da tarefa, onde já estamos
       Object.assign(op, { auto: t.auto, bypass: false, budget: t.orcamento ?? 'off', goal: Boolean(t.objetivo) });
-      return exec(`${t.objetivo?.ms ? `${t.objetivo.ms / 60_000}min ` : ''}${t.texto}`);
+      return exec(`${t.objetivo?.ms ? `${t.objetivo.ms / 60_000}min ` : ''}${t.texto}`, t.pastas);
     });
   }
   if (op.dir) process.chdir(op.dir);

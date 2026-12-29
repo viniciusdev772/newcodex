@@ -64,6 +64,26 @@ export function vistasDe({ name, namespace }, args) {
 }
 
 /**
+ * Um arquivo inteiro que vai mudar, sem uma chamada por trás. O modificado atende por Edit e por Write: não se sabe com qual ele foi feito, e quem
+ * vigia um dos dois precisa vê-lo. Leva só a parte que mudou, em linhas, e o conteúdo final.
+ */
+export function vistasDeArquivo({ tipo, arquivo, antes, depois }) {
+  const file_path = cheio(arquivo);
+  if (tipo === 'D') return { outras: [edita({ file_path })], nossa: { nomes: ['delete_file'], input: { path: file_path }, arquivo: file_path } };
+  if (tipo === 'A') return { outras: [escreve({ file_path, content: depois })], nossa: { nomes: ['write_file'], input: { path: file_path, content: depois }, arquivo: file_path } };
+  const [a, b] = [antes, depois].map((t) => t.split('\n'));
+  let de = 0;
+  while (de < a.length && de < b.length && a[de] === b[de]) de++;
+  let fim = 0;
+  while (fim < a.length - de && fim < b.length - de && a.at(-1 - fim) === b.at(-1 - fim)) fim++;
+  const [velho, novo] = [a, b].map((l) => l.slice(de, l.length - fim).join('\n'));
+  return {
+    outras: [{ nomes: ['Edit', 'MultiEdit', 'Write'], input: { file_path, old_string: velho, new_string: novo, content: depois }, arquivo: file_path }],
+    nossa: { nomes: ['edit_file', 'write_file'], input: { path: file_path, old_text: velho, new_text: novo, content: depois }, arquivo: file_path },
+  };
+}
+
+/**
  * O filtro é de quem escreveu o hook, na regra do Claude Code: vazio ou "*" é tudo; só letras, "|" e "," são nomes exatos; o resto é
  * uma expressão regular. Devolve o nome que casou, ou undefined.
  */

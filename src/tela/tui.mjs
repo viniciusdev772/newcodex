@@ -33,7 +33,7 @@ import { Tela as Janela } from '../ferramentas/janela.mjs';
 import { doEvento } from '../ferramentas/terminal.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { guarda } from '../ferramentas/registros.mjs';
-import { comandoDe, resumoHook } from '../hooks/hooks-config.mjs';
+import { comandoDe, resumoHook, temDeChamada } from '../hooks/hooks-config.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
@@ -915,6 +915,8 @@ export class Tui {
     const { n, models, check, pedido: texto } = melhor.lePedido(arg);
     if (this.planejando) return this.poe('aviso', tr`No modo plano nada muda: saia dele (Shift+Tab) para usar /best.`);
     if (this.sessao.pastas?.length) this.poe('aviso', tr`O /best trabalha em cópias só do projeto: as pastas acrescentadas ficam de fora das tentativas.`);
+    const hooks = this.sessao.hooks?.hooks.lista ?? [];
+    if (temDeChamada(hooks)) this.poe('info', tr`Os seus hooks de PreToolUse e PostToolUse rodam em cada cópia, com a pasta dela, e os de PreToolUse conferem cada arquivo de novo, com o caminho de verdade, antes de a escolhida entrar no projeto. Um que decide pelo caminho inteiro do projeto só vale nessa segunda vez.`);
     const candidatos = melhor.candidatosDe(n, models && leModelos(models, this.lista), { modelo: this.modelo, esforco: this.esforco });
     const pedido = this.comColados(texto);
     const { sessao } = this;
@@ -932,7 +934,7 @@ export class Tui {
       const blocos = candidatos.map((c, i) => this.novaAcao(tr`Tentativa ${i + 1} · ${melhor.nomeDe(c)}`, { name: 'best', call_id: `best-${this.blocos.length}-${i}` }));
       const contado = candidatos.map(() => ({}));
       const { tentativas, fecha } = await melhor.corre({
-        candidatos, pedido, comando, antes, orcamento, sinal, fotos: sessao.fotos, rapido: this.rapido, desativadas: this.desativadas, agentes: this.agentes,
+        candidatos, pedido, comando, antes, orcamento, sinal, fotos: sessao.fotos, rapido: this.rapido, desativadas: this.desativadas, agentes: this.agentes, hooks,
         fundoPara: sessao.registro.pedidos.length ? (id) => sessao.fundoPara(id, '') : undefined,
         avisa: (i, m) => {
           const gasto = m.gasto ?? m.fim?.gasto;
@@ -942,10 +944,12 @@ export class Tui {
       });
       try {
         for (const t of tentativas) this.fecha(blocos[t.i], `${melhor.situacao(t)}\n\n${t.texto || t.erro || ''}`, melhor.serve(t) && (!comando || melhor.passou(t)) ? 'ok' : 'erro');
+        for (const t of tentativas) for (const h of t.hooks ?? []) this.poe('aviso', `${h.barrou ? tr`Tentativa ${t.i + 1}: o hook ${h.evento} "${h.comando.slice(0, 120)}" barrou uma ação` : tr`Tentativa ${t.i + 1}: o hook ${h.evento} "${h.comando.slice(0, 120)}" falhou, e o trabalho seguiu`}: ${h.motivo.slice(0, 400)}`);
         const t = await this.#escolheTentativa(sinal, tentativas, { comando, pedido: pedidoDe(pedido) });
         if (!t) return void this.poe('info', tr`Nada foi aplicado: o projeto está como estava.`);
         conta.fecha();
-        const { avisos, outros } = await sessao.adota({ pedido, nota: melhor.notaDa(t, tentativas, comando), resposta: t.texto, antes, mudancas: t.arquivos, pasta: t.copia.pasta, conta, modelo: this.modelo, mcp: this.mcp });
+        const { avisos, outros } = await sessao.adota({ pedido, nota: melhor.notaDa(t, tentativas, comando), resposta: t.texto, antes, mudancas: t.arquivos, pasta: t.copia.pasta, conta, modelo: this.modelo, mcp: this.mcp, ui: this.ui, sinal,
+          confirma: (motivo) => this.#escolha(sinal, tr`Um hook seu pede que você confirme: ${motivo}. Aplicar a tentativa ${t.i + 1}?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, aplicar`, valor: true }]) });
         for (const a of avisos) this.poe('aviso', a);
         if (t.texto) this.poe('texto', t.texto, { em: Date.now() });
         this.poe('info', tr`A tentativa ${t.i + 1} está no projeto. /undo volta atrás.`);
@@ -1290,7 +1294,9 @@ export class Tui {
     const r = {};
     await this.trabalha(async (sinal) => {
       this.fase = tr`Procurando o que mudar no código do último pedido`;
-      const alvo = await mutantes.alvos(sessao);
+      const fora = [];
+      const alvo = await mutantes.alvos(sessao, (p) => fora.push(p));
+      if (fora.length) this.poe('aviso', tr`O /mutate só mexe no projeto: estes arquivos das pastas acrescentadas ficaram de fora: ${fora.slice(0, 10).join(', ')}${fora.length > 10 ? '…' : ''}`);
       if (!alvo?.todos.length) return void this.poe('info', tr`Nada para mudar: o último pedido não deixou código com condição, conta, retorno ou comando que eu saiba trocar.`);
       const lista = mutantes.amostra(alvo.todos, mutantes.QUANTOS);
       this.poe('info', tr`Testando os testes do pedido "${encurta(linhaDe(alvo.turno.pedido), 60)}": ${lista.length} mudanças, uma por vez, em cópias temporárias. O seu código não é tocado. Esc para e mostra o que já saiu.`);
@@ -1902,8 +1908,9 @@ export class Tui {
         this.esqueceProposta(); // ela falava do que acabou de ser desfeito
         const partes = [tr`Desfeito: ${r.pedido.replace(/\s+/g, ' ').slice(0, 80)}`, ...r.feitos.map((f) => `${fs.existsSync(path.resolve(this.sessao.fotos.git.cwd, f)) ? tr`voltou` : tr`removido`} ${f}`), ...r.pulados.map((f) => tr`mantido ${f}: mudou depois do pedido`)];
         for (const p of r.pastasSemFoto ?? []) partes.push(tr`os arquivos de ${p} não voltaram: a pasta ficou sem foto neste pedido`);
+        for (const f of r.recusasDeVolta ?? []) partes.push(tr`voltou junto, ao menos em parte, o que você tinha recusado no /diff: ${f}`);
         if (r.semFoto) partes.push(tr`os arquivos não voltaram: este pedido ficou sem foto`);
-        this.poe(r.semFoto || r.pastasSemFoto || r.pulados.length ? 'aviso' : 'info', partes.join('\n'));
+        this.poe(r.semFoto || r.pastasSemFoto || r.recusasDeVolta?.length || r.pulados.length ? 'aviso' : 'info', partes.join('\n'));
         if (!this.editor.texto) this.editor.define(r.pedido); // para corrigir e mandar de novo
         return this.atualizaEdicoes();
       }

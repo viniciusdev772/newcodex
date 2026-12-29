@@ -198,6 +198,14 @@ export class VariasFotos {
     return foto;
   }
 
+  async monta(foto, itens) {
+    for (const [l, seus] of this.#porLoja(itens.keys())) {
+      const id = this.#idEm(foto, l);
+      if (id) foto = this.#troca(foto, l, await (l?.fotos ?? this.principal).monta(id, new Map(seus.map((f) => [f, itens.get(this.#nome(l, f))]))));
+    }
+    return foto;
+  }
+
   /** Só o projeto: uma cópia para rodar testes não leva as pastas acrescentadas. */
   copia(foto, pasta) { return this.principal.copia(this.#le(foto).principal, pasta); }
   ignorados() { return this.principal.ignorados(); }
