@@ -88,6 +88,7 @@ export class Registro {
     else if (nome === 'render_image') { if (a.output) muda(a.output, `rendered from ${a.path}`); } else if (nome === 'delete_file') muda(a.path, 'deleted');
     else if (nome === 'move_file') { muda(a.from, `moved to ${a.to}`); muda(a.to, `moved from ${a.from}`); }
     else if (nome === 'copy_file') muda(a.to, `copied from ${a.from}`);
+    else if (nome === 'rename_symbol') for (const p of saida.split('\n').filter((l) => l.startsWith('M '))) muda(p.slice(2, p.lastIndexOf(' (')), 'edited');
     else if (nome === 'apply_patch') {
       for (const op of patch.le(a.patch)) {
         muda(op.path, op.destino ? `moved to ${op.destino}` : { Add: 'created', Delete: 'deleted', Update: this.mudados[op.path] === 'created' ? 'created' : 'edited' }[op.acao]);

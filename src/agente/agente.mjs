@@ -4,8 +4,10 @@ import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FERRAMENTAS_ANTES } from '../ferramentas/antes.mjs';
+import { barraCopia } from '../ferramentas/copias.mjs';
 import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
+import { FERRAMENTAS_CODIGO } from '../ferramentas/codigo.mjs';
 import { AVISO, SEGREDOS, cofre } from '../ferramentas/cofre.mjs';
 import { ensaia, ensaiavel, relatorio } from '../ferramentas/ensaio.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
@@ -22,6 +24,7 @@ import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/s
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
+import { Lsp } from '../lsp/lsp.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
@@ -59,10 +62,10 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
-const SO_O_CAMINHO = ['read_file', 'list_dir', 'search'];
+const SO_O_CAMINHO = ['read_file', 'list_dir', 'search', 'code', 'rename_symbol'];
 const NO_SHELL = ['shell', 'run_before']; // rodam um comando: as mesmas perguntas para os dois
 const ADIAR_ACIMA = 6000; // caracteres de ferramentas MCP que ainda valem ir inteiras em toda chamada
 
@@ -97,10 +100,10 @@ const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (deLa(model
 export class Sessao {
   /**
    * `extras` traz { skills, memoria }, quando houver. `pai` e `agente` existem na conversa de um subagente: ela divide
-   * com a do líder as fotos, o consumo e as permissões já dadas.
+   * com a do líder as fotos, o consumo e as permissões já dadas. `isolada` vem de uma cópia do projeto (copias.mjs): nada fora dela pode ser usado.
    */
-  constructor({ id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, historico = [], registro, extras = {}, pai, agente } = {}) {
-    Object.assign(this, { extras, pai, agente });
+  constructor({ id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, historico = [], registro, extras = {}, pai, agente, isolada = pai?.isolada } = {}) {
+    Object.assign(this, { extras, pai, agente, isolada });
     // O líder pode aprender a primeira skill no meio da conversa, e as ferramentas dela não mudam depois.
     const deSkills = extras.skills?.length || (!agente && extras.aprendidas) ? Object.keys(FERRAMENTAS_SKILLS) : [];
     // Das memórias, o subagente só lê: quem grava e apaga é o líder, que ouviu você.
@@ -117,6 +120,7 @@ export class Sessao {
     this.turnos = []; // ponytail: só na memória, então /undo vale enquanto o programa está aberto
     this.fotos = pai?.fotos ?? new Fotos(path.join(FOTOS, `${id}-${process.pid}`), ignoradas());
     this.vistos = new Vistos(agente?.copia ? pai?.vistos : undefined); // com a conversa copiada, ele viu o que o líder viu
+    this.lsp = pai?.lsp ?? new Lsp(extras.lsp); // servidores de linguagem: nenhum liga até alguém pedir
     this.fio = new Fio();
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
     this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter cobra por uso
@@ -124,7 +128,7 @@ export class Sessao {
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
     this.processos = new Processos(); // comandos em segundo plano
-    this.processos.aoAcabar = (p) => { if (p.fim === 'exit code 0') passou(p.command); };
+    this.processos.aoAcabar = (p) => { if (p.fim === 'exit code 0' && !this.isolada) passou(p.command); };
     this.falhasDaEscolha = 0; // de /effort auto e /model auto, seguidas
     this.hooks = extras.hooks ? new HooksDaSessao(this, extras.hooks) : null; // comandos da pessoa em pontos fixos
     this.novasTarefas = []; // o que a pessoa mudou na lista e o modelo ainda não sabe
@@ -187,6 +191,7 @@ export class Sessao {
     this.hooks?.fecha();
     this.#dispensa();
     if (this.pai) return;
+    this.lsp.fecha();
     try { this.fotos.apaga(); } catch { /* foto ainda em andamento; limpaVelhos cuida depois */ }
   }
 
@@ -277,6 +282,7 @@ export class Sessao {
     const raras = [
       ...(this.agente?.papel === 'explore' ? [] : [espaco('before', 'Run a check on the code as it was before this request: is a failure old, does a new test really catch the bug.', Object.keys(FERRAMENTAS_ANTES))]),
       ...(this.agente?.papel === 'explore' ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
+      ...(this.comLsp ? [espaco('code', 'Language server: go to a definition, find every use, types, outline and errors of a file, and rename a symbol everywhere.', this.#deCodigo)] : []),
       ...(this.agente ? [] : [espaco('team', 'Parallel sub-agents, for large independent parts of a job, or when the user asks for them or approved a team.', Object.keys(FERRAMENTAS_LIDER))]),
     ];
     const web = this.web ? [{ type: 'web_search' }] : [];
@@ -285,6 +291,8 @@ export class Sessao {
     if (!this.adiar || !(grandes || raras.length)) return [...fixas, ...outras, ...raras, ...web];
     return [...fixas, ...(grandes ? adia(outras) : outras), ...adia(raras), { type: 'tool_search' }, ...web];
   }
+
+  get #deCodigo() { return !this.comLsp ? [] : Object.keys(FERRAMENTAS_CODIGO).filter((n) => this.agente?.papel !== 'explore' || FERRAMENTAS[n].le); }
 
   #soma(uso = {}) {
     this.gasto.pedidos++;
@@ -457,12 +465,12 @@ export class Sessao {
   // ---------- ferramentas ----------
 
   /** Lê os argumentos e decide o que a chamada exige. Lança erro se o modelo mandou algo inválido. */
-  #analisa(chamada, mcp) {
+  #analisa(chamada, mcp, prontos) {
     const bruto = chamada.type === 'custom_tool_call' ? chamada.input : chamada.arguments;
     if (mcp?.tem(chamada.namespace)) {
       const args = JSON.parse(bruto || '{}');
       const nome = `${chamada.namespace.slice(4)}.${chamada.name}`;
-      return { bruto, args, valores: cofre.revela(args), usa: cofre.citadosEm(args), novos: [], caminhos: [], perigo: false, livre: false, muda: !mcp.le?.(chamada.namespace, chamada.name), chave: nome, f: {
+      return { bruto, args, valores: cofre.revela(args), usa: cofre.citadosEm(args), novos: [], caminhos: [], fora: [], perigo: false, livre: false, muda: !mcp.le?.(chamada.namespace, chamada.name), chave: nome, f: {
         mostra: () => `mcp ${nome}\n${JSON.stringify(args, null, 2)}`,
         executa: async (a, { sinal, ui, inteiro, opcoes }) => {
           // Pode estar mudando algo: o fim do programa não a corta no meio, só o Esc.
@@ -471,9 +479,9 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES)]),...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES)]), ...this.#deCodigo, ...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
-    const args = validaArgs(chamada.name, bruto);
+    const args = prontos ?? validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
     // As conferências valem para o caminho e o comando de verdade; o que a pessoa vê, e o que volta ao modelo, tem a marca.
     const valores = COM_VALOR.includes(chamada.name) ? cofre.revela(args) : SO_O_CAMINHO.includes(chamada.name) && args.path ? { ...args, path: cofre.revela(args.path) } : args;
@@ -484,18 +492,21 @@ export class Sessao {
     const usa = f.edita || NO_SHELL.includes(chamada.name) ? cofre.citadosEm(COM_VALOR.includes(chamada.name) || chamada.name === 'apply_patch' ? args : args.command ?? '') : [];
     // O que é do NewCodex pode ser lido fora do projeto: saídas longas, a transcrição desta conversa e as skills.
     const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || (this.extras.skills ?? []).some((s) => dentro(p, s.pasta));
-    const fora = caminhos.some((p) => !dentro(p) && !(f.le && nosso(path.resolve(p))));
+    const longe = caminhos.filter((p) => !dentro(p) && !(f.le && nosso(path.resolve(p))));
+    const fora = longe.length > 0;
     // Perigo pergunta sempre, mesmo no modo automático e mesmo depois de um "sempre".
     // A nossa pasta também, mesmo com o projeto sendo a pasta pessoal: é nela que ficam os hooks, que rodam sozinhos.
     // Um segredo que iria parar num arquivo que não é um .env também: dali ele vai para o Git.
     const perigo = Boolean(f.perigo?.(args) || (usa.length && f.perigo?.(cofre.revela(args))) || (f.edita && (fora || caminhos.some((p) => dentro(path.resolve(p), PASTA)))) || novos.length);
     const soOlha = Boolean(f.interna || f.olha?.(args));
     const muda = NO_SHELL.includes(chamada.name) ? !soLe(args.command) : !(f.le || soOlha);
-    return { f, bruto, args, valores, usa, novos, caminhos, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: NO_SHELL.includes(chamada.name) ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
+    const liga = f.liga?.(args, this) ?? null; // vai ligar um programa que lê o projeto: pergunta como um comando
+    return { f, bruto, args, valores, usa, novos, caminhos, fora: longe, perigo, liga, livre: (Boolean(f.le && !fora) || soOlha) && !liga, muda, chave: NO_SHELL.includes(chamada.name) ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
   }
 
   /** O que esta conversa não pode fazer, com ou sem aprovação. */
   #barra(a, nome, planejando) {
+    if (this.isolada) barraCopia(a, this.isolada);
     if (this.agente?.papel === 'explore' && a.muda) throw new Error('you are an explore agent: read only. Report what should change instead.');
     if (this.agente && a.f.edita) {
       const alheio = a.caminhos.find((c) => !podeEditar(this.agente, c, process.cwd()));
@@ -579,7 +590,7 @@ export class Sessao {
   }
 
   /** Uma chamada do modelo, com o que o harness tem a dizer junto do resultado. */
-  async usa(chamada, opcoes) {
+  async usa(chamada, opcoes, confere = false) {
     let { a, saida, falhou, avisos } = await this.#faz(chamada, opcoes);
     const pe = a?.rodape ?? ''; // o de um programa é sempre o fim de verdade: depois dele não vem nem aviso nosso
     if (avisos === undefined) return saida + pe;
@@ -587,6 +598,7 @@ export class Sessao {
     if (textoDe(saida).startsWith('The user denied')) saida = Array.isArray(saida) ? [{ type: 'input_text', text: 'Output:' }, ...saida] : `Output:\n${saida}`;
     const extra = avisos
       + (falhou || !a ? '' : regrasDeSubpasta(a.caminhos, this.regrasVistas).replace(/^(?=.)/, '\n\n'))
+      + (confere ? await this.lsp.novos(this, opcoes.sinal) : '').replace(/^(?=.)/, '\n\n')
       + this.processos.novidades(true).replace(/^(?=.)/, '\n\n[harness] ')
       + (chamada.name === 'update_plan' ? '' : lembraLista(opcoes.turno, this.equipe?.agentes.filter((x) => x.estado === 'pronto' && !x.item).length)) + pe;
     if (!extra) return saida;
@@ -606,18 +618,23 @@ export class Sessao {
     /** O que um hook diz ao modelo vai junto do resultado; dentro de um programa, junto do resultado dele, porque o da chamada é dado do programa. */
     const junta = (dito = '') => { if (!programa) return dito; programa.ditos = ((programa.ditos ?? '') + dito).slice(0, 10_000); return ''; };
     try {
-      const mostra = () => a.f.mostra(a.args) + notaDeSegredo(a);
-      const confere = () => {
+      const mostra = () => a.f.mostra(a.args) + notaDeSegredo(a) + (a.liga ? `\n${a.liga}` : '');
+      const confere = async () => {
         a = this.#analisa(chamada, mcp);
         if (NO_SHELL.includes(chamada.name)) cofre.citados(a.args.command);
         this.#barra(a, chamada.name, opcoes.planejando);
         // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
         if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
+        if (!a.f.prepara) return;
+        // O que ela muda só se sabe perguntando: aí é conferida de novo, com todos os arquivos, e só então os hooks e a pessoa a veem.
+        if (a.liga) throw new Error('the language server is not running yet: call code with action "references" on this symbol first.');
+        a = this.#analisa(chamada, mcp, await a.f.prepara(a.valores, { sinal, sessao: this }));
+        this.#barra(a, chamada.name, opcoes.planejando);
       };
-      confere();
+      await confere();
       hook = this.hooks?.tem('PreToolUse') ? await this.hooks.antes(a, chamada, opcoes) : null;
       if (hook?.nega) { ui.ferramenta(mostra(), false, chamada, a.args); throw new Error(hook.nega); }
-      if (hook?.nova) { chamada = hook.nova; confere(); } // trocada pelo hook, ela passa por tudo de novo
+      if (hook?.nova) { chamada = hook.nova; await confere(); } // trocada pelo hook, ela passa por tudo de novo
       // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
       const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(NO_SHELL.includes(chamada.name) && (catastrofe(a.args.command) || (a.usa.length && catastrofe(cofre.revela(a.args.command)))));
       // Pacote novo: um nome que não existe nem chega a rodar; o recém-criado, quase sem uso ou abandonado é você quem decide, até no automático.
@@ -626,7 +643,7 @@ export class Sessao {
       if (pacotes?.mudos && guarda.primeiroMudo()) ui.aviso(tr`o registro de pacotes não respondeu; instalo sem conferir os nomes`);
       const duvidas = pacotes?.duvidas ?? [];
       const contaPacotes = duvidas.map(({ p, fatos }) => `\n${fatosPara(p, fatos)}`).join('');
-      const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (duvidas.length || a.perigo || (opcoes.planejando && a.muda) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
+      const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (duvidas.length || a.perigo || (opcoes.planejando && (a.muda || a.liga)) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
       let perguntar = Boolean(pede());
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
       const decisao = NO_SHELL.includes(chamada.name) && hook?.pergunta === undefined && !a.perigo && !duvidas.length && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
@@ -670,8 +687,9 @@ export class Sessao {
       const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.valores.to] : a.caminhos : [];
       for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
       const inicio = Date.now();
+      if (editados.length) this.lsp.antes(this, editados);
       const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
-      if (editados.length) editou(editados);
+      if (editados.length) { editou(editados); this.lsp.mudou(this, editados); } else if (!a.livre) this.lsp.mexeram();
       const r = conclui(saida);
       if (this.hooks?.tem('PostToolUse')) r.avisos += junta(await this.hooks.depois(a, chamada, saida, opcoes, Date.now() - inicio).catch((e) => { ui.aviso(e.message); return ''; })); // a ação já aconteceu: daqui não sai erro dela
       return r;
@@ -683,7 +701,7 @@ export class Sessao {
   /** Um comando que saiu com 0 pode virar conferência (/check). E `feito` é o que passou sem nada mudar depois: não precisa rodar de novo no fim. */
   #anotaPassou(chamada, a, saida) {
     const ok = chamada.name === 'shell' && typeof saida === 'string' && saida.endsWith('\n[exit code 0]');
-    if (ok) passou(a.args.command);
+    if (ok && !this.isolada) passou(a.args.command);
     const turno = (this.pai ?? this).turnoAtual;
     if (turno) turno.feito = ok ? a.args.command : null;
   }
@@ -776,11 +794,12 @@ export class Sessao {
   /** Executa na ordem pedida; leituras vizinhas vão juntas. Toda chamada recebe resposta, mesmo interrompida. */
   async #executa(chamadas, opcoes) {
     const livre = (c) => { try { const { f, livre: sim } = this.#analisa(c, opcoes.mcp); return sim && !f.sozinha; } catch { return false; } };
+    const ultima = chamadas.findLastIndex((c) => c.name === 'run_program' || FERRAMENTAS[c.name]?.edita); // os erros novos saem com ela, e não a cada edição
     for (let i = 0; i < chamadas.length;) {
       let fim = i + 1;
       if (livre(chamadas[i])) while (fim < chamadas.length && livre(chamadas[fim])) fim++;
       const grupo = chamadas.slice(i, fim);
-      const saidas = await Promise.all(grupo.map((c) => (opcoes.sinal.aborted ? INTERROMPIDO : this.usa(c, opcoes))));
+      const saidas = await Promise.all(grupo.map((c, k) => (opcoes.sinal.aborted ? INTERROMPIDO : this.usa(c, opcoes, i + k === ultima))));
       this.guarda(...grupo.map((c, k) => saidaDe(c, saidas[k])));
       i = fim;
     }
@@ -801,6 +820,22 @@ export class Sessao {
     });
   }
 
+  /** O que outra conversa precisa saber desta. A transcrição leva o id dela no nome: ela lê sem pedir aprovação. O que já foi compactado vai junto. */
+  fundoPara(id, colegas) {
+    const transcricao = path.join(SESSOES, `${id}.antes-lider.md`);
+    const antes = Array.from({ length: this.registro.vezes }, (_, k) => path.join(SESSOES, `${this.id}.antes-${k + 1}.md`)).filter((f) => fs.existsSync(f));
+    fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(transcricao, [...antes.map((f) => fs.readFileSync(f, 'utf8')), cofre.esconde(transcreve(this.historico))].join('\n\n'), { mode: 0o600 });
+    return cofre.esconde(this.registro.paraAgente({ colegas, transcricao }));
+  }
+
+  /** Apaga do disco esta conversa e o que ela deixou: a de uma tentativa numa cópia não é para ser retomada. */
+  apaga() {
+    this.fecha();
+    if (!fs.existsSync(SESSOES)) return;
+    for (const f of fs.readdirSync(SESSOES)) if (f.startsWith(`${this.id}.`)) fs.rmSync(path.join(SESSOES, f), { force: true });
+  }
+
   /** Um pedido do líder a um agente. A conversa dele continua de onde parou na vez anterior. */
   async #rodaAgente(agente, pedido, { sinal, recados, avisa }) {
     const { ui, esforco } = this.opcoes;
@@ -811,12 +846,7 @@ export class Sessao {
       const extras = { ...this.extras, skills: this.extras.skills?.filter((s) => s.modelo) };
       filha = new Sessao({ id: `${this.id}.agente-${this.filhas.size + 1}`, pai: this, agente, extras, historico: agente.copia ? copiaDe(this.historico) : [] });
       this.filhas.set(agente.nome, filha);
-      // O nome começa com o id do agente: ele lê sem pedir aprovação. O que o líder já compactou vai junto.
-      const transcricao = path.join(SESSOES, `${filha.id}.antes-lider.md`);
-      const antes = Array.from({ length: this.registro.vezes }, (_, k) => path.join(SESSOES, `${this.id}.antes-${k + 1}.md`)).filter((f) => fs.existsSync(f));
-      fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(transcricao, [...antes.map((f) => fs.readFileSync(f, 'utf8')), cofre.esconde(transcreve(this.historico))].join('\n\n'), { mode: 0o600 });
-      filha.fundo = cofre.esconde(this.registro.paraAgente({ colegas: this.equipe.resumo(agente), transcricao }));
+      filha.fundo = this.fundoPara(filha.id, this.equipe.resumo(agente));
       if (agente.arquivos.length) pedido += `\n\nYour files, which you may create if they do not exist yet, with their folders: ${agente.arquivos.join(', ')}`;
     }
     const dele = ui.agente?.(agente, pedido) ?? { mensagem() {}, texto() {}, raciocinio() {}, aviso() {}, ferramenta() {}, resultado() {}, uso() {}, aprova: ui.aprova };
@@ -899,6 +929,9 @@ export class Sessao {
     }
     ui.escolheu?.(opcoes.normal);
   }
+
+  /** Outra leitura, fora da conversa, compara o que `material` traz (/best). Conexão própria, como a das sugestões. */
+  compara(modelo, instrucoes, material, sinal) { return this.#aParte(modelo, instrucoes, material, sinal, 'medium'); }
 
   /** O que você provavelmente vai pedir agora. Nunca lança: sem sugestão, a caixa só fica vazia. */
   async sugere(modelo, { sinal, planejando } = {}) {
@@ -1033,6 +1066,8 @@ export class Sessao {
       try { ({ ditos } = await this.hooks.abre(textoDe(pedido), opcoes)); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // recusado ou interrompido: nada foi enviado
     }
     await this.#escolhe(pedido, opcoes);
+    this.comLsp ??= this.pai ? this.pai.comLsp : this.lsp.serve(); // uma vez: mudar a lista de ferramentas no meio perderia o cache
+    if (!this.agente) this.lsp.aviso = opcoes.ui.aviso;
     const recado = (content, dito) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
       this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto), ...(dito ? [dito] : []));
@@ -1110,12 +1145,12 @@ export class Sessao {
           opcoes.sinal.throwIfAborted();
           if (this.hooks?.parou) throw new Error(tr`Um hook seu encerrou o pedido: ${this.hooks.parou}`);
           if (vigia.travado) {
-            if (!objetivo || travou) throw new Error(tr`O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.`);
+            if (!objetivo || travou) throw Object.assign(new Error(tr`O agente repetiu a mesma ação 8 vezes com o mesmo resultado; parei para não gastar sua cota. Diga como seguir.`), { doAgente: true });
             travou = true; // no objetivo, uma chance de largar o item que emperrou e seguir com os outros
             vigia.destrava();
             this.guarda(aviso('You repeated the same action 8 times with the same result. Stop doing it. Record this item as blocked, with why, and go on with the next one. If it happens again the run ends.'));
           }
-          if (vencido && passos - vencido > 15) throw new Error(porque === 'orcamento' ? tr`O limite de gasto acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.` : tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`);
+          if (vencido && passos - vencido > 15) throw Object.assign(new Error(porque === 'orcamento' ? tr`O limite de gasto acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.` : tr`O prazo acabou e o agente não encerrou; parei aqui. O que ele fez está nos arquivos.`), { doAgente: true });
           const volta = lembrete(++passos, { tarefa: objetivo?.texto ?? turno.pedido, plano: turno.plano, notas: this.registro.notas, ms: Date.now() - inicio });
           if (volta) this.guarda(aviso(volta));
         }
@@ -1207,12 +1242,49 @@ export class Sessao {
     return turno?.antes && turno.depois ? mede(this.fotos, turno.antes, turno.depois).catch(() => null) : null;
   }
 
+  /**
+   * Traz para o projeto o que uma tentativa fez numa cópia (/best), como se fosse um pedido: tem foto, resumo e /undo. `antes` é a foto de onde
+   * as cópias saíram; se um arquivo que ela mudou também mudou aqui desde então, nada é tocado. `mudancas` é [{ tipo, path }], com caminho a partir do topo.
+   * A conversa ganha o pedido, um fato nosso e a resposta da tentativa, com o peso de resposta e não de instrução. Devolve os outros arquivos que mudaram aqui.
+   */
+  async adota({ pedido, nota, resposta, antes, mudancas, pasta, conta, modelo, mcp }) {
+    const agora = await this.fotos.tira();
+    const seus = new Set((await this.fotos.mudancas(antes, agora)).map((m) => m.path));
+    const topo = this.fotos.git.cwd;
+    const st = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+    // Um arquivo ignorado pelo Git não está na foto: por isso o disco também é olhado.
+    const choca = mudancas.filter((m) => seus.has(m.path) || (m.tipo === 'A' && st(path.join(topo, m.path)))).map((m) => m.path);
+    if (choca.length) throw new Error(tr`Nada foi aplicado: estes arquivos mudaram no projeto enquanto as tentativas trabalhavam: ${choca.join(', ')}`);
+    const estranho = mudancas.find((m) => !dentro(path.join(topo, m.path), topo) || (m.tipo !== 'D' && !st(path.join(pasta, m.path))?.isFile()));
+    if (estranho) throw new Error(tr`Nada foi aplicado: ${estranho.path} não é um arquivo comum do projeto`);
+    const alvos = mudancas.map((m) => path.join(topo, m.path));
+    const avisos = avisosDe(alvos);
+    const turno = { pedido: pedidoDe(pedido), historico: this.historico, tamanho: this.historico.length, registro: structuredClone(this.registro), registroBase: this.registroBase, vistos: new Vistos(this.vistos), plano: null, antes: agora, conta };
+    try {
+      for (const m of mudancas) if (m.tipo === 'D') fs.rmSync(path.join(topo, m.path), { force: true });
+      for (const m of mudancas) if (m.tipo !== 'D') { fs.mkdirSync(path.dirname(path.join(topo, m.path)), { recursive: true }); fs.copyFileSync(path.join(pasta, m.path), path.join(topo, m.path)); }
+      turno.depois = await this.fotos.tira();
+    } catch (e) { // pela metade seria pior que nada
+      await this.fotos.desfaz(agora, await this.fotos.tira());
+      throw e;
+    }
+    this.base ??= agora;
+    editou(alvos);
+    this.opcoes = { ...this.opcoes, mcp: await mcp };
+    this.prepara(modelo);
+    this.guarda({ type: 'message', role: 'user', content: pedido }, aviso(nota), ...(resposta ? [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: resposta }] }] : []));
+    this.registro.tarefa = this.registro.pedidos.length - 1;
+    this.turnos.push(turno);
+    return { avisos, outros: [...seus] };
+  }
+
   /** Volta arquivos e conversa para antes do último pedido. Devolve null se não há o que desfazer. */
   async desfaz() {
     const t = this.turnos.at(-1);
     if (!t) return null;
     const r = t.antes && t.depois ? await this.fotos.desfaz(t.antes, t.depois) : { feitos: [], pulados: [] };
     this.turnos.pop();
+    this.lsp.esquece();
     if (this.base === t.antes && !this.turnos.some((x) => x.antes === t.antes)) this.base = null;
     this.historico = t.historico.slice(0, t.tamanho);
     this.vistos = t.vistos; // compara o conteúdo: o arquivo que voltou a ser o que era está em dia
