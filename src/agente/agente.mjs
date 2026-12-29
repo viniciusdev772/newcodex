@@ -826,11 +826,11 @@ export class Sessao {
       const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.valores.to] : a.caminhos : [];
       for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
       const inicio = Date.now();
-      cerca = this.travas.cerca(a, chamada, { ui, turno: (this.pai ?? this).turnoAtual, confirma });
+      cerca = this.travas.cerca(a, chamada, { ui, turno: (this.pai ?? this).turnoAtual, confirma, permitida: trava?.regra });
       if (editados.length) this.lsp.antes(this, editados);
       const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
       if (cerca) { const { depois } = cerca; cerca = null; medido = (await depois()).replace(/^(?=.)/, '\n\n'); }
-      if (chamada.name === 'terminal' || (typeof saida === 'string' && emSegundoPlano(saida))) this.travas.solto = true;
+      if (chamada.name === 'terminal' || (typeof saida === 'string' && emSegundoPlano(saida))) this.travas.soltou();
       if (editados.length) { editou(editados); this.lsp.mudou(this, editados); } else if (!a.livre) this.lsp.mexeram();
       const r = conclui(saida);
       if (this.hooks?.tem('PostToolUse')) r.avisos += junta(await this.hooks.depois(a, chamada, r.saida, opcoes, Date.now() - inicio).catch((e) => { ui.aviso(e.message); return ''; })); // a ação já aconteceu: daqui não sai erro dela
@@ -1448,6 +1448,7 @@ export class Sessao {
     if (!this.agente) cofre.atualiza({ anda: true });
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
     if (!this.agente) try { this.travas.recarrega(); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // sem ler as regras, seguir seria ignorá-las
+    if (!this.agente) try { this.travas.comeca({ ui: opcoes.ui }); } catch { /* só o aviso se perde */ }
     let ditos;
     if (this.hooks) {
       opcoes.ui = this.hooks.vigia(opcoes);

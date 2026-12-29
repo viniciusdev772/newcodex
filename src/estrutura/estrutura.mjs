@@ -140,6 +140,9 @@ function nomeDado(x, k) {
   if (x.eh(i, DP)) return x.tipo[i - 1] === NOME || x.tipo[i - 1] === TEXTO ? { nome: x.valor(i - 1) ?? x.tx(i - 1), recebe: i - 1, campo: true } : null;
   if (!x.eh(i, IG)) return null;
   let j = i - 1;
+  let t = j; // const f: React.FC =
+  while (x.tipo[t] === NOME || x.eh(t, PT)) t--;
+  if (x.eh(t, DP) && DECLARA.has(x.nome(t - 2))) return { nome: x.tx(t - 1), recebe: t - 2, declara: true };
   if (x.tipo[j] === NOME && !x.eh(j - 1, DP) && !x.eh(j - 1, PT)) return { nome: x.tx(j), recebe: DECLARA.has(x.tx(j - 1)) ? j - 1 : j, declara: DECLARA.has(x.tx(j - 1)) };
   if (x.tipo[j] === NOME && x.eh(j - 1, PT)) { let r = j - 1; while (x.eh(r, PT) && x.tipo[r - 1] === NOME) r -= 2; return { nome: x.tx(j), recebe: r + 1, caminho: x.trecho(r + 1, j) }; }
   for (const chao = Math.max(0, i - 60); j > chao; j--) { // const f: Tipo<…> =

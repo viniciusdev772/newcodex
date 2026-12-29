@@ -4,10 +4,12 @@ import { ehTeste } from '../agente/prova.mjs';
 import { ignoradas } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { familia, le } from './estrutura.mjs';
+import { folego } from './indice.mjs';
 import { NOME, TEXTO, cod } from './tokens.mjs';
 
 const [PA, CA, DP, IG, PT, ARR, AA] = ['(', '{', ':', '=', '.', '@', '['].map(cod);
 const ARQUIVOS = 200;
+const TEMPO = 1000; // ms no fim de um pedido; passou disso, fica para o /api
 const METODOS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
 
 /** Uma chave { nome: { default: x } } de um objeto literal: [[nome, a, b)], com a e b do valor. */
@@ -41,7 +43,10 @@ export function contrato(e) {
       const ponto = x.eh(k - 1, PT);
       if (p === 'env' && ponto && (x.nome(k - 2) === 'process' || x.nome(k - 2) === 'meta')) {
         if (x.eh(k + 1, PT)) env(x.nome(k + 2), k); else if (x.eh(k + 1, AA) && x.par[k + 1] === k + 3) env(x.valor(k + 2), k);
-        else if (x.eh(k + 1, IG) === false && x.eh(k - 4, IG) && x.par[k - 5] >= 0 && x.par[k - 5] < k) for (const [a] of x.partes(x.par[k - 5] + 1, k - 5)) env(x.nome(a), a); // const { A } = process.env
+        else { // const { A } = process.env, ou = import.meta.env
+          const igual = x.nome(k - 2) === 'meta' ? k - 5 : k - 3;
+          if (x.eh(igual, IG) && x.cod[igual - 1] === cod('}') && x.par[igual - 1] >= 0) for (const [a] of x.partes(x.par[igual - 1] + 1, igual - 1)) env(x.nome(a), a);
+        }
         continue;
       }
       if (servidor && x.eh(k + 1, IG) && !ponto) {
@@ -204,9 +209,10 @@ export function resolveJs(de, spec, arvore) {
 }
 
 /**
- * [{ tipo, acao: '+' | '-' | '~', nome, detalhe, path, linha, dentro }]. `dentro`: quem usa o projeto de fora não alcança.
+ * [{ tipo, acao: '+' | '-' | '~', nome, detalhe, path, linha, dentro }]. `dentro`: quem usa o projeto de fora não alcança. null: não coube em `prazo` ms.
  */
-export async function mudancas(fotos, antes, depois, { mudou, resumido } = {}) {
+export async function mudancas(fotos, antes, depois, { mudou, resumido, prazo = Infinity, sinal } = {}) {
+  const segue = folego(performance.now() + prazo, sinal);
   const fora = new Set(ignoradas(fotos.git.cwd));
   const interessa = (p) => !ehTeste(p) && !p.split('/').slice(0, -1).some((d) => fora.has(d) || d === 'vendor');
   mudou = (mudou ?? await fotos.mudancas(antes, depois)).filter((m) => interessa(m.path));
@@ -219,6 +225,7 @@ export async function mudancas(fotos, antes, depois, { mudou, resumido } = {}) {
   const saida = [];
   const lados = [];
   for (const { path: p, tipo } of codigo) {
+    if (!await segue()) return null;
     const [a, b] = [va, vb].map((m) => (m.has(p) ? le(p, texto(m, p)) : null));
     if ((tipo !== 'A' && !a) || (tipo !== 'D' && !b)) continue; // um dos lados não dá para ler: comparar inventaria mudança
     lados.push({ p, tipo, a, b, ca: a ? contrato(a) : VAZIO(), cb: b ? contrato(b) : VAZIO() });
@@ -234,12 +241,15 @@ export async function mudancas(fotos, antes, depois, { mudou, resumido } = {}) {
     for (const [nome, d] of tinha) if (!tem.has(nome)) saida.push({ tipo, acao: '-', nome, path: d.path, linha: d.linha });
   }
   // Uma variável que outro arquivo lê não é nova, nem deixou de ser lida; e uma rota escrita em outro lugar pode continuar lá.
-  for (const s of saida.filter((x) => x.tipo === 'env' || (x.tipo === 'rota' && x.acao === '-')).slice(0, 20)) {
+  for (const s of saida.filter((x) => (x.tipo === 'env' && !(resumido && x.acao === '+')) || (x.tipo === 'rota' && x.acao === '-')).slice(0, 20)) { // a linha do fim não fala de variável nova
+    if (!await segue()) return null;
     const outros = (await fotos.comPalavra(s.acao === '+' ? antes : depois, s.tipo === 'rota' ? s.nome.slice(s.nome.indexOf('/')) : s.nome)).filter((p) => familia(p) && interessa(p) && (s.tipo === 'env' || p !== s.path));
     if (outros.length) s.some = true;
   }
   for (const { path: p } of pacotes) saida.push(...doPacote(p, texto(va, p), texto(vb, p)));
-  saida.push(...await dasFuncoes(fotos, depois, lados, antes, resumido));
+  const funcoes = await dasFuncoes(fotos, depois, lados, antes, resumido, segue);
+  if (!funcoes) return null;
+  saida.push(...funcoes);
   return saida.filter((s) => !s.some);
 }
 
@@ -262,7 +272,7 @@ function doPacote(p, a, b) {
 }
 
 /** As funções exportadas que entraram, saíram ou mudaram de parâmetros. */
-async function dasFuncoes(fotos, depois, lados, antes, resumido) {
+async function dasFuncoes(fotos, depois, lados, antes, resumido, segue) {
   let achados = [];
   const entrou = new Set(lados.flatMap(({ a, b }) => (b ? [...b.exporta.keys()].filter((n) => !a?.exporta.has(n)) : [])));
   for (const { p, a, b } of lados) {
@@ -315,7 +325,7 @@ async function dasFuncoes(fotos, depois, lados, antes, resumido) {
     const nomes = vitrines.get(chave)?.get(s.path);
     return nomes === true || Boolean(nomes?.has?.(s.fora));
   };
-  for (const s of achados) { s.dentro = s.mudouDeLugar || !(await quem(s)); delete s.fora; }
+  for (const s of achados) { if (!await segue()) return null; s.dentro = s.mudouDeLugar || !(await quem(s)); delete s.fora; }
   return achados;
 }
 
@@ -324,7 +334,7 @@ export const frase = (s) => `${s.acao === '~' ? '' : s.acao === '-' ? '−' : '+
 
 /** A linha do fim do pedido: só se algo que existia saiu ou mudou, ou se há uma opção ou um comando novo. */
 export async function linha(fotos, antes, depois, mudou) {
-  const lista = (await mudancas(fotos, antes, depois, { mudou, resumido: true })).filter((s) => !s.dentro);
+  const lista = (await mudancas(fotos, antes, depois, { mudou, resumido: true, prazo: TEMPO }) ?? []).filter((s) => !s.dentro);
   const conta = lista.filter((s) => s.acao !== '+' || ['opcao', 'comando'].includes(s.tipo)).sort((a, b) => (a.acao === '+') - (b.acao === '+'));
   if (!conta.length) return null;
   return `${tr`muda para quem usa: ${conta.slice(0, 3).map(frase).join(' · ')}`}${conta.length > 3 ? tr` (e mais ${conta.length - 3})` : ''} · ${tr`/api mostra tudo`}`;
