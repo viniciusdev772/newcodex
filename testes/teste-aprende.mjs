@@ -146,5 +146,10 @@ test('busca nas conversas: acha sem acento, a mais completa primeiro, só deste 
   assert.match(await procuraConversas({ id: '2026-12-01T10-00-00-000Z-aaaa', around: 1 }, op), /\[1\] AGENT: A física usava passo variável[\s\S]*\[2\] CALL shell/);
   for (const id of ['2026-12-21T10-00-00-000Z-cccc', '../auth', 'nada']) await assert.rejects(procuraConversas({ id }, op), /no conversation/, id);
   assert.match(await procuraConversas({ query: 'inexistente' }, op), /^Nothing in/);
-  await assert.rejects(procuraConversas({ query: 'a de' }, op), /three letters/);
+  for (const a of [{}, { query: 'a de' }]) { // "onde paramos?"
+    const u = await procuraConversas(a, op);
+    assert.match(u, /bbbb[\s\S]*Last request: mude a cor[\s\S]*aaaa[\s\S]*Last answer: A física usava/);
+    assert.doesNotMatch(u, /cccc|dddd/);
+  }
+  assert.match(await procuraConversas({}, { ...op, cwd: casa }), /^There are no earlier/);
 });

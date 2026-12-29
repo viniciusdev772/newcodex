@@ -27,7 +27,7 @@ export const FERRAMENTAS_PLANO = {
   ask_user: {
     interna: true, caminhos: () => [],
     mostra: ({ questions: qs }) => `perguntar ${qs.map((q) => q?.question).join(' · ')}\n${qs.map((q) => `${q?.question}\n${(q?.options ?? []).map((o) => `  - ${o?.label}${o?.detail ? `: ${o.detail}` : ''}`).join('\n')}`).join('\n')}`,
-    descricao: 'Ask the user 1 to 4 questions with options and wait for the answers. Only for a choice that is theirs, that the project does not answer and that would be costly to undo. Never to confirm what they already asked. Put the option you recommend first and say so in its detail. They can also answer in their own words.',
+    descricao: 'Ask the user 1 to 4 questions with options and wait for the answers. When they did not ask you to, use it for a choice that is theirs and that the project does not answer, rather than to confirm what they already asked. Put the option you recommend first and say so in its detail. They can also answer in their own words.',
     parametros: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, multiple: { type: 'boolean', description: 'more than one option can be chosen' }, options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string', description: '1 to 5 words' }, detail: { type: 'string', description: 'one line: what it implies' } }, required: ['label'], additionalProperties: false } } }, required: ['question', 'options'], additionalProperties: false } } },
     obrigatorios: ['questions'],
     async executa({ questions }, { opcoes, sinal, chamada }) {
