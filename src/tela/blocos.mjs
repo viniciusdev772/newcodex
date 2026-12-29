@@ -242,6 +242,7 @@ function resumo(b, max) {
     saida.push(linha([[`  ${s} `, cor], [encurtaCaminho(e.path, max - 8 - larguraLinha(contagem(e))), ''], ['  ', ''], ...contagem(e), ['  ▸', COR.borda]], { pre: 4, arquivo: e.path }));
   }
   if (b.arquivos.length > 8) saida.push(linha([[tr`    … mais ${b.arquivos.length - 8}`, COR.borda]], { arquivo: b.arquivos[8].path }));
+  for (const { tom, texto } of b.prova ?? []) saida.push(...quebra([[texto, tom === 'ok' ? COR.fraco : COR[tom]]], max - 4).map((l, i) => linha([[i ? '    ' : `  ${{ ok: '✓', erro: '✗' }[tom] ?? '!'} `, COR[tom]], ...l], { pre: 4, junta: l.junta })));
   return saida;
 }
 

@@ -410,7 +410,7 @@ export class Tui {
     const t = this.sessao.turnos.at(-1);
     if (!t?.antes || !t.depois) return;
     const arquivos = await this.sessao.fotos.resumo(t.antes, t.depois).catch(() => []);
-    if (arquivos.length) this.poe('resumo', '', { ms, arquivos: arquivos.map((e) => ({ ...e, path: limpa(e.path) })) });
+    if (arquivos.length) this.poe('resumo', '', { ms, prova: (t.prova ?? []).map((p) => ({ ...p, texto: limpa(p.texto) })), arquivos: arquivos.map((e) => ({ ...e, path: limpa(e.path) })) });
   }
 
   // ---------- cópia e seleção ----------

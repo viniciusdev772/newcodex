@@ -63,10 +63,10 @@ export class Registro {
     // As respostas do usuário são decisões: sem isto elas somem na compactação e não chegam aos agentes.
     if (nome === 'ask_user') { if (saida.includes('\n-> ')) poeNoFim(this.notas, corta(`The user answered: ${saida}`, 4000), 60); return; }
     const falhou = saida.startsWith('Error:') || saida.startsWith('Interrupted');
-    if (nome === 'shell') {
+    if (nome === 'shell' || nome === 'run_before') {
       const codigo = saida.match(/\[exit code (-?\d+)\]/)?.[1];
       const fim = saida.replace(/\n?\[exit code -?\d+\][\s\S]*$/, '').trim().split('\n').slice(-4).join(' | ');
-      return poeNoFim(this.comandos, { comando: umaLinha(a.command ?? '', 300), fim: `${codigo === undefined ? 'did not finish' : `exit ${codigo}`}${fim ? `: ${umaLinha(fim, 240)}` : ''}` }, 20);
+      return poeNoFim(this.comandos, { comando: `${nome === 'shell' ? '' : '(on the code before this request) '}${umaLinha(a.command ?? '', 300)}`, fim: `${codigo === undefined ? 'did not finish' : `exit ${codigo}`}${fim ? `: ${umaLinha(fim, 240)}` : ''}` }, 20);
     }
     if (falhou) return;
     if (nome === 'read_file') { this.lidos = this.lidos.filter((p) => p !== a.path); poeNoFim(this.lidos, a.path, 80); }
