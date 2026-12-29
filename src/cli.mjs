@@ -43,10 +43,10 @@ const AJUDA = () => [
   tr`      --bypass          sem permissões: não pergunta nada, nem ação destrutiva ou fora do projeto`,
   tr`  -p, --plan            só lê e propõe; nada muda antes de você aprovar`,
   tr`  -g, --goal            no exec: trabalha até uma conferência confirmar; "3h <pedido>" dá um prazo`,
-  tr`  -m, --model <nome>    modelo desta execução; auto escolhe pelo primeiro pedido`,
-  tr`  -e, --effort <nível>  esforço de raciocínio desta execução; auto escolhe a cada pedido`,
+  tr`  -m, --model <nome>    modelo desta execução, ou auto (pelo 1º pedido)`,
+  tr`  -e, --effort <nível>  esforço desta execução, ou auto (a cada pedido)`,
   tr`  -f, --fast            respostas ~2x mais velozes, com mais gasto de cota`,
-  tr`      --budget <valor>  limite de gasto por pedido: 200k (tokens), 2usd (dólares, só no OpenRouter) ou off`,
+  tr`      --budget <valor>  limite por pedido: 200k (tokens), 2usd ou off`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
   tr`  -l, --lang <idioma>   idioma da tela nesta execução: en, pt ou es`,
   tr`  -v, --version         mostra a versão`,
@@ -154,8 +154,9 @@ async function escolheModelo(avisa) {
   if (op.budget === undefined && config.orcamento) try { orcamento = leOrcamento(config.orcamento); } catch (e) { avisa(e.message); }
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };
   const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], openrouter.modelosDeLa().catch(falhou)])).flat();
-  const fixo = (v) => (v === 'auto' ? undefined : v);
-  const escolher = { modelo: op.model ? op.model === 'auto' : Boolean(config.escolher?.modelo), esforco: op.effort ? op.effort === 'auto' : Boolean(config.escolher?.esforco) };
+  const ehAuto = (v) => v?.toLowerCase() === 'auto';
+  const fixo = (v) => (ehAuto(v) ? undefined : v);
+  const escolher = { modelo: op.model ? ehAuto(op.model) : Boolean(config.escolher?.modelo), esforco: op.effort ? ehAuto(op.effort) : Boolean(config.escolher?.esforco) };
   const [quer, nivel] = [fixo(op.model), fixo(op.effort)];
   const slug = quer ?? config.modelo;
   if (openrouter.deLa(op.model) && !openrouter.chave()) throw new Error(tr`${op.model} é do OpenRouter. Conecte com "newcodex openrouter login".`);

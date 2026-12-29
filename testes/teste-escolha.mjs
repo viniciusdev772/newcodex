@@ -271,3 +271,21 @@ test('exec --model auto --effort auto: escolhe, diz o que escolheu e responde', 
   assert.match(stripVTControlCharacters(erro), /· automático: gpt-6-luna xhigh\n[\s\S]*2 chamadas/);
   assert.deepEqual(s.usados(), ['gpt-6-luna xhigh']);
 });
+
+test('/model auto com esforço fixado: quando só um modelo o aceita, ou a escolha falha, vai um que aceita', async () => {
+  const s = api();
+  const sessao = new Sessao();
+  await sessao.turno('oi', opcoes({ modelo: true }, { esforco: 'xhigh' })); // o astra, de partida, não aceita xhigh
+  assert.deepEqual([s.aParte.length, ...s.usados()], [0, 'gpt-6-luna xhigh']);
+  sessao.fecha();
+});
+
+test('--effort de uma execução não vira o de sempre ao mudar outra coisa', () => {
+  const salvos = [];
+  const t = new Tui({ lista, modelo: astra, escolher: { esforco: true }, mcp: Promise.resolve(null), salva: (c) => salvos.push(c) });
+  t.guardaConfig();
+  assert.ok(!('esforco' in salvos[0]) && !('escolher' in salvos[0]) && !('modelo' in salvos[0]));
+  t.mexeuNoModelo = true;
+  t.guardaConfig();
+  assert.deepEqual([salvos[1].modelo, salvos[1].escolher], ['gpt-6.3-astra', { esforco: true }]);
+});

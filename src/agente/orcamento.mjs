@@ -19,7 +19,8 @@ export function leOrcamento(texto) {
     t = t.slice(0, t.length - fim.length);
     vezes = n;
   }
-  const valor = t && [...t].every((c) => '0123456789.'.includes(c)) ? Number(t) * vezes : NaN;
+  const milhar = (moeda || vezes > 1) && t.split('.')[1]?.length === 3; // "$1,000" é mil ou é um? Pergunto de novo em vez de errar por mil
+  const valor = t && !milhar && [...t].every((c) => '0123456789.'.includes(c)) ? Number(t) * vezes : NaN;
   if (!(moeda ? valor > 0 : valor >= MINIMO)) throw new Error(tr`Não entendi o limite "${texto}". Use 200k (tokens), 2usd (dólares, só no OpenRouter) ou off.`);
   return { tipo: moeda ? 'dolares' : 'tokens', valor: moeda ? valor : Math.round(valor) };
 }

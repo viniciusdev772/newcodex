@@ -40,7 +40,7 @@ test('valor digitado: tokens, dólares, off, e o que não dá para ler', () => {
   const us = (valor) => ({ tipo: 'dolares', valor });
   for (const [t, v] of [['200k', tk(200_000)], ['200 mil', tk(200_000)], ['1.5m', tk(1_500_000)], ['1,5 mi', tk(1_500_000)], ['200000', tk(200_000)], ['200 mil tokens', tk(200_000)],
     ['$2', us(2)], ['$2,50', us(2.5)], ['US$ 0.5', us(0.5)], ['2usd', us(2)], ['OFF', null]]) assert.deepEqual(leOrcamento(t), v, t);
-  for (const t of ['', '200', '0', '-5k', '$0', '$', 'k', 'muito', '1,500,000', 'r$2', '1e9', 'infinity']) assert.throws(() => leOrcamento(t), /Não entendi o limite/, t);
+  for (const t of ['', '200', '0', '-5k', '$0', '$', 'k', 'muito', '1,500,000', 'r$2', '1e9', 'infinity', '$1,000', 'US$ 1.000', '1,000k']) assert.throws(() => leOrcamento(t), /Não entendi o limite/, t);
   for (const t of ['200k', '$2.5', 'off']) assert.deepEqual(leOrcamento(escreveOrcamento(leOrcamento(t)) ?? 'off'), leOrcamento(t)); // o que vai para a configuração volta igual
 });
 
@@ -308,7 +308,11 @@ test('a pergunta na tela: três saídas, texto não responde, e Esc interrompe',
   assert.match(t.ve(), /200 mil de 200 mil tokens\. Como seguir\?[\s\S]*1\. Continuar com mais 200 mil tokens[\s\S]*2\. Continuar sem limite[\s\S]*3\. Parar e arrematar/);
   t.evento({ tecla: 'enter' }); assert.ok(t.menu, 'Enter que já vinha a caminho não gasta mais');
   t.menu.desde = 1;
-  t.evento({ texto: 'continua' }); assert.ok(t.menu);
+  for (const c of 'pare depois de 2') t.evento({ texto: c }); // número no meio de um recado não escolhe
+  assert.equal(t.editor.texto, 'pare depois de 2');
+  t.evento({ tecla: 'enter' });
+  assert.deepEqual([Boolean(t.menu), t.fila, t.editor.texto], [true, ['pare depois de 2'], '']);
+  t.fila.length = 0;
   t.evento({ texto: '3' }); assert.equal(await p, 'para');
   for (const [k, v] of [['1', 'mais'], ['2', 'livre']]) { p = abre(); t.menu.desde = 1; t.evento({ texto: k }); assert.equal(await p, v); }
   p = abre(); t.evento({ tecla: 'esc' });

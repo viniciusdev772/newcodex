@@ -235,11 +235,11 @@ test('menu: lista longa rola com as setas, e acima do teto o Enter não sai', as
   t.evento({ texto: ' ' });
   assert.match(t.ve(), /26\. \[x\] \$ cmd-25/);
   for (let i = 1; i <= 9; i++) t.evento({ texto: String(i) });
-  assert.match(t.ve(), /não cabe, desmarque algo/);
+  assert.match(t.ve(), /Não cabe, desmarque algo · Manter/);
   t.evento({ tecla: 'enter' }); await dorme(5);
   assert.ok(t.menu && !t.feitas.length);
   for (let i = 3; i <= 9; i++) t.evento({ texto: String(i) });
-  assert.doesNotMatch(t.ve(), /não cabe/);
+  assert.doesNotMatch(t.ve(), /Não cabe/);
   t.evento({ tecla: 'enter' }); await dorme(5);
   assert.equal(t.feitas[0][1].length, 3);
 });

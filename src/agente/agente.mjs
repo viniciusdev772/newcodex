@@ -804,6 +804,8 @@ export class Sessao {
       this.falhasDaEscolha = r ? 0 : this.falhasDaEscolha + 1;
       if (this.falhasDaEscolha === DESISTE) ui.aviso(tr`a escolha automática falhou ${DESISTE} vezes seguidas: esta conversa segue sem ela`);
     }
+    // O modelo de partida pode não aceitar o esforço que você fixou: aí vale o primeiro que aceita, sem precisar perguntar.
+    if (!r && !possiveis.some((o) => o.modelo.slug === normal.modelo.slug)) r = possiveis[0];
     // Sem resposta no meio da conversa, fica o esforço de antes: voltar ao padrão faria o servidor ler tudo de novo.
     const antes = !primeiro && this.modeloUsado === normal.modelo.slug ? this.esforcoUsado : undefined;
     opcoes.normal = { modelo: r?.modelo ?? normal.modelo, esforco: r ? r.esforco : escolher.esforco ? antes : normal.esforco };
