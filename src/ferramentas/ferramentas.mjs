@@ -10,6 +10,7 @@ import { PASTA } from '../provedores/auth.mjs';
 import { procura } from './busca.mjs';
 import { cofre } from './cofre.mjs';
 import { contemPastaPessoal } from './fotos.mjs';
+import { contem, pastas } from './pastas.mjs';
 import * as patch from './patch.mjs';
 import { Vistos } from './vizinhos.mjs';
 import { tr } from '../idioma.mjs';
@@ -21,8 +22,8 @@ const GUARDADO = 10e6;
 const MUITOS = 50_000; // itens de uma lista ou busca pedida por um programa
 export const SAIDAS = path.join(PASTA, 'saidas');
 /** Pastas geradas, puladas quando não há .gitignore para dizer isso. */
-export const ignoradas = () => ['node_modules', '.git', 'Binaries', 'Intermediate', 'DerivedDataCache', 'Saved', 'dist', 'build', 'target', '.venv', '__pycache__',
-  ...(fs.existsSync('ProjectSettings') ? ['Library', 'Temp', 'Logs', 'obj', 'Builds', '.plastic'] : [])]; // projeto Unity
+export const ignoradas = (pasta = '.') => ['node_modules', '.git', 'Binaries', 'Intermediate', 'DerivedDataCache', 'Saved', 'dist', 'build', 'target', '.venv', '__pycache__',
+  ...(fs.existsSync(path.join(pasta, 'ProjectSettings')) ? ['Library', 'Temp', 'Logs', 'obj', 'Builds', '.plastic'] : [])]; // projeto Unity
 const IMAGENS = { '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.webp': 'webp', '.gif': 'gif' };
 
 export const SHELL = !WINDOWS ? 'bash' : spawnSync('where', ['pwsh'], { windowsHide: true }).status === 0 ? 'pwsh' : 'powershell';
@@ -47,18 +48,21 @@ export function resume(texto, limite = VISIVEL) {
 /** `inteiro` é a chamada feita de dentro de um programa: o corte só existe para poupar o contexto do modelo, e ali não há o que poupar. */
 export const visivel = (inteiro) => (inteiro ? Infinity : VISIVEL);
 
-export function dentro(alvo, raiz = process.cwd()) {
-  const contem = (r, a) => { const rel = path.relative(r, a); return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
+/** Sem `raiz`, vale o projeto inteiro: a pasta atual e as que você acrescentou com /add-dir. */
+export function dentro(alvo, raiz) {
+  const outras = raiz === undefined ? pastas() : [];
+  raiz ??= process.cwd();
   alvo = path.resolve(raiz, alvo);
   // Primeiro só pelo texto: tocar num caminho de rede (\\servidor) já enviaria credenciais do Windows.
-  if (!contem(path.resolve(raiz), alvo)) return false;
+  if (![path.resolve(raiz), ...outras.flatMap((p) => [p.pasta, p.real])].some((r) => contem(r, alvo))) return false;
   // Depois pelo disco: um link dentro do projeto pode apontar para fora.
   let existe = alvo;
   while (!fs.lstatSync(existe, { throwIfNoEntry: false })) {
     if (path.dirname(existe) === existe) return false;
     existe = path.dirname(existe);
   }
-  try { return contem(fs.realpathSync(raiz), fs.realpathSync(existe)); } catch { return false; }
+  // Das acrescentadas vale o lugar que você aprovou: trocar a pasta por uma ligação não leva a permissão junto.
+  try { const real = fs.realpathSync(existe); return contem(fs.realpathSync(raiz), real) || outras.some((p) => contem(p.real, real)); } catch { return false; }
 }
 
 // ponytail: cinto de segurança por texto, não uma barreira; um comando disfarçado passa. Barreira de verdade é sandbox.
@@ -213,24 +217,38 @@ export function lista({ path: raiz, depth = 2 }, ctx, maximo = ctx?.inteiro ? MU
   return saida.join('\n') + (saida.length >= maximo ? `\n[stopped at ${maximo} entries; list a subdirectory]` : '') || (ctx?.inteiro ? '' : '(empty)');
 }
 
+/** Os arquivos do projeto e, depois, os de cada pasta acrescentada, com o caminho a partir da atual ("../outro/src/a.js"). */
 export async function listaArquivos(sinal) {
+  const daqui = await arquivosDe('.', sinal);
+  for (const { pasta } of pastas()) {
+    let dela = [];
+    try { dela = await arquivosDe(pasta, sinal); } catch { sinal?.throwIfAborted(); } // a pasta sumiu: as outras continuam valendo
+    for (const f of dela) daqui.push(path.relative('.', path.join(pasta, f)).replaceAll('\\', '/'));
+  }
+  return daqui;
+}
+
+/** O começo do nome dos arquivos de cada pasta acrescentada: um glob vale a partir da raiz dela. */
+const prefixos = () => pastas().map(({ pasta }) => `${path.relative('.', pasta).replaceAll('\\', '/')}/`);
+
+async function arquivosDe(pasta, sinal) {
   try { // dentro de um repositório, o próprio Git aplica o .gitignore
     const { stdout } = await promisify(execFile)('git', ['-c', 'core.fsmonitor=false', 'ls-files', '-coz', '--exclude-standard'],
-      { maxBuffer: 100e6, windowsHide: true, signal: sinal });
+      { cwd: pasta, maxBuffer: 100e6, windowsHide: true, signal: sinal });
     return [...new Set(stdout.split('\0').filter(Boolean))];
   } catch { sinal?.throwIfAborted(); }
   const achados = [];
-  const ignora = ignoradas();
-  for await (const e of fs.promises.glob('**/*', { withFileTypes: true, exclude: (d) => ignora.includes(d.name) })) {
+  const ignora = ignoradas(pasta);
+  for await (const e of fs.promises.glob('**/*', { cwd: pasta, withFileTypes: true, exclude: (d) => ignora.includes(d.name) })) {
     sinal?.throwIfAborted();
-    if (e.isFile()) achados.push(path.relative('.', path.join(e.parentPath, e.name)));
+    if (e.isFile()) achados.push(path.relative(pasta, path.join(e.parentPath, e.name)));
     if (achados.length >= MUITOS) break;
   }
   return achados;
 }
 
 async function achaArquivos({ glob }, { sinal, inteiro } = {}) {
-  const { arquivos } = await procura({ arquivos: await listaArquivos(sinal), glob }, { sinal });
+  const { arquivos } = await procura({ arquivos: await listaArquivos(sinal), glob, prefixos: prefixos() }, { sinal });
   const maximo = inteiro ? Infinity : 500;
   return arquivos.slice(0, maximo).join('\n') + (arquivos.length > maximo ? `\n[${arquivos.length - maximo} more; narrow the glob]` : '') || (inteiro ? '' : 'No files.'); // num programa, a frase contaria como um arquivo
 }
@@ -240,7 +258,7 @@ async function busca({ pattern, path: onde, glob, context, ignore_case }, { sina
   const maximo = inteiro ? MUITOS : 200;
   const umArquivo = Boolean(onde) && fs.statSync(onde).isFile();
   const arquivos = umArquivo ? [onde] : (await listaArquivos(sinal)).filter((a) => !onde || dentro(path.resolve(a), path.resolve(onde)));
-  const { texto, parou } = await procura({ arquivos, glob, pattern, context, ignore_case, maximo, inteiro, umArquivo, segredos: cofre.paraBusca }, { sinal });
+  const { texto, parou } = await procura({ arquivos, glob, pattern, context, ignore_case, maximo, inteiro, umArquivo, prefixos: prefixos(), segredos: cofre.paraBusca }, { sinal });
   return resume(parou ? `${texto}\n[stopped at ${maximo} matches; narrow the search]` : texto, visivel(inteiro)) || (inteiro ? '' : 'No matches.');
 }
 

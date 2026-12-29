@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
+import { daqui } from '../ferramentas/pastas.mjs';
 import { editou } from '../ferramentas/vizinhos.mjs';
 
 const LOTES = 50; // recusas que dá para desfazer
@@ -130,9 +131,12 @@ export class Revisao {
     });
   }
 
-  #absoluto(p) { return path.join(this.sessao.fotos.git.cwd, p); }
+  #absoluto(p) { return this.sessao.fotos.absoluto(p); }
   /** Como o modelo o chama: a partir da pasta da conversa. O Git dá o caminho sem ligações nem nomes curtos do Windows; a pasta, nem sempre. */
-  daqui(p) { return path.relative(fs.realpathSync.native(process.cwd()), path.join(fs.realpathSync.native(this.sessao.fotos.git.cwd), p)).replaceAll('\\', '/'); }
+  daqui(p) {
+    if (this.sessao.fotos.externo(p)) return daqui(this.#absoluto(p));
+    return path.relative(fs.realpathSync.native(process.cwd()), path.join(fs.realpathSync.native(this.sessao.fotos.git.cwd), p)).replaceAll('\\', '/');
+  }
 
   /** Uma recusa por vez; um pedido novo e o /undo esperam por ela. */
   async #emVez(fn) {

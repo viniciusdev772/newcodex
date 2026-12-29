@@ -256,7 +256,7 @@ async function nasFotos(sessao, arquivo, linha, trabalhando) {
   const { fotos } = sessao;
   if (sessao.turnos.some((t) => t.antes === false)) return null; // um pedido sem foto passaria por mudança de fora
   const agora = await fotos.tira();
-  let p = path.relative(fs.realpathSync.native(fotos.git.cwd), fs.realpathSync.native(arquivo)).replaceAll('\\', '/');
+  let p = fotos.nomeDe(arquivo);
   if (!(await fotos.selos(agora, [p])).has(p)) return null;
   const turnos = [...sessao.turnos, ...(trabalhando && sessao.turnoAtual?.antes ? [{ ...sessao.turnoAtual, depois: agora }] : [])].filter((t) => t.antes && t.depois);
   let [n, foto] = [linha, agora];
@@ -270,6 +270,7 @@ async function nasFotos(sessao, arquivo, linha, trabalhando) {
     return true;
   };
   for (const t of turnos.reverse()) {
+    if (![t.antes, t.depois].every((f) => fotos.cobre(f, p))) break; // a pasta dele entrou depois: daí para trás, só o que as conversas gravaram
     if (!(await recua(t.depois))) return { fora: t };
     if (!(await recua(t.antes))) return { turno: t };
   }

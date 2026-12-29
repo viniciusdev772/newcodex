@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dentro, limpa } from '../ferramentas/ferramentas.mjs';
+import { contem, pastaDe, pastas } from '../ferramentas/pastas.mjs';
 import { tr } from '../idioma.mjs';
 
 const TOTAL = 12; // agentes por conversa
@@ -21,12 +22,22 @@ const corta = (t) => {
 const CURINGA = /[*?[\]{}()]/;
 const partes = (spec) => (spec === '.' ? [] : spec.split('/'));
 
-/** Caminho ou glob relativo ao projeto, com `/`; '.' é o projeto inteiro. */
+const barra = (p) => p.replaceAll('\\', '/').replace(/\/$/, '');
+const inteiro = (spec) => /^(\/|[a-z]:)/i.test(spec);
+
+/** Caminho ou glob relativo ao projeto, com `/`; '.' é o projeto inteiro. O de uma pasta acrescentada fica inteiro, a partir do disco. */
 function normaliza(arquivo) {
-  const s = typeof arquivo === 'string' ? arquivo.trim().replaceAll('\\', '/') : '';
+  let s = typeof arquivo === 'string' ? arquivo.trim().replaceAll('\\', '/') : '';
+  const fora = (inteiro(s) || s.startsWith('../')) && pastaDe(s);
+  if (fora) {
+    const alvo = path.resolve(s);
+    const raiz = contem(fora.pasta, alvo) ? fora.pasta : fora.real;
+    s = normaliza(barra(path.relative(raiz, alvo)) || '.');
+    return s === '.' ? barra(fora.real) : `${barra(fora.real)}/${s}`;
+  }
   const p = s.split('/').filter((x) => x && x !== '.');
   // Ponto ou espaço no fim o Windows ignora: seriam dois nomes para o mesmo arquivo.
-  if (!s || /^(\/|[a-z]:)/i.test(s) || p.some((x) => /[. ]$/.test(x))) throw new Error(`invalid path in files: "${arquivo}" (use paths or globs relative to the project, without "..")`);
+  if (!s || /^(\/|[a-z]:)/i.test(s) || p.some((x) => /[. ]$/.test(x))) throw new Error(`invalid path in files: "${arquivo}" (use paths or globs relative to the project, without ".."${pastas().length ? ', or a path inside one of the added folders' : ''})`);
   if (p.some((x) => x.split('{').length !== x.split('}').length)) throw new Error(`braces containing "/" are not supported, list each path: "${arquivo}"`);
   // Comparar um glob desses pode não terminar nunca, e isto roda a cada edição do agente.
   if (p.some((x) => x.length > 200 || (x.match(/\*/g)?.length ?? 0) > 4 || (x.match(/[{(]/g)?.length ?? 0) > 3)) throw new Error(`glob too complex: "${arquivo.slice(0, 100)}"; use a simpler one or list the paths`);
@@ -49,6 +60,7 @@ function mesmoNome(x, y) {
 
 // ponytail: `**` no meio conta como "cruza com tudo dali para baixo"; recusa a mais, nunca a menos.
 function cruzam(a, b) {
+  if (inteiro(a) !== inteiro(b)) return false; // um é do projeto e o outro de uma pasta acrescentada, que nunca está dentro dele
   // Sempre sem diferença de maiúsculas: fora do Windows só recusa a mais.
   const x = partes(a.toLowerCase());
   const y = partes(b.toLowerCase());
@@ -61,6 +73,13 @@ function cruzam(a, b) {
 
 /** O agente só mexe nos arquivos que recebeu. Vale o caminho real: link não leva para fora da parte dele. */
 export function podeEditar(agente, caminho, pasta = process.cwd()) {
+  const fora = typeof caminho === 'string' && agente?.papel === 'implement' && !dentro(caminho, pasta) && pastaDe(path.resolve(pasta, caminho));
+  if (fora && fora.real !== pasta) { // numa pasta acrescentada: vale o que ele recebeu dela, a partir da raiz dela
+    const [raiz, win] = [barra(fora.real), process.platform === 'win32'];
+    const igual = (x) => (win ? x.toLowerCase() : x);
+    const dela = agente.arquivos.filter((a) => igual(a) === igual(raiz) || igual(a).startsWith(`${igual(raiz)}/`)).map((a) => a.slice(raiz.length + 1) || '.');
+    return podeEditar({ ...agente, arquivos: dela }, path.join(fora.real, path.relative(contem(fora.pasta, path.resolve(pasta, caminho)) ? fora.pasta : fora.real, path.resolve(pasta, caminho))), fora.real);
+  }
   if (agente?.papel !== 'implement' || typeof caminho !== 'string' || !caminho || !dentro(caminho, pasta)) return false;
   let existe = path.resolve(pasta, caminho);
   const resto = [];

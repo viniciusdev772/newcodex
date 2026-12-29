@@ -251,6 +251,31 @@ function resumo(b, max) {
   return saida;
 }
 
+// ---------- a hora ----------
+
+export const CABE_HORA = 50; // colunas: mais estreito que isso, a hora tiraria lugar do texto
+
+/** A hora à direita: na primeira linha de um pedido, na última de uma resposta. `ate` diz onde o texto acaba: ela não entra no que você copia. */
+export function comHora(monta, b, max, hora) {
+  const w = larguraLinha([[hora, '']]);
+  const poe = (l) => {
+    const n = larguraLinha(l);
+    return Object.assign([...l, [' '.repeat(max - n - w), ''], [hora, COR.borda]], { ...marcasDe(l), ate: n });
+  };
+  const sobra = (l) => !l.figura && !l.fundo && larguraLinha(l) + 2 + w <= max;
+  let linhas = monta(b, max);
+  if (b.tipo === 'usuario') {
+    if (!sobra(linhas[0])) linhas = monta(b, max - w - 2); // o pedido inteiro quebra antes, e a hora cabe
+    return sobra(linhas[0]) ? [poe(linhas[0]), ...linhas.slice(1)] : linhas;
+  }
+  if (!linhas.length) return linhas;
+  return sobra(linhas.at(-1)) ? [...linhas.slice(0, -1), poe(linhas.at(-1))] : [...linhas, poe([])];
+}
+const marcasDe = (l) => Object.fromEntries(Object.entries(l).filter(([k]) => !/^\d+$/.test(k)));
+
+/** A data, onde o dia muda. */
+export const separador = (dia, max) => linha([[`── ${dia} `, COR.borda], ['─'.repeat(Math.max(0, Math.min(max, 60) - 4 - larguraLinha([[dia, '']]))), COR.borda]], { ate: 0 });
+
 /** Linhas de um bloco. `quadro` é o passo da animação. */
 export function monta(b, max, aberto, quadro) {
   const barra = (cor, texto, estilo) => soTexto(texto).split('\n').flatMap((l) => quebra([[l, estilo]], max - 2))

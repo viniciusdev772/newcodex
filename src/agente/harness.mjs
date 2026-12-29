@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, SHELL, dentro, lista } from '../ferramentas/ferramentas.mjs';
+import { contem, daqui, pastas } from '../ferramentas/pastas.mjs';
 import { emSegundoPlano } from '../ferramentas/processos.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { confere } from './prova.mjs';
@@ -23,10 +24,10 @@ const regraDe = (pasta) => ['AGENTS.md', 'CLAUDE.md'].map((n) => path.join(pasta
 const CODIGO_VALE = `When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code. This is only about how the code is written: rules about how to work, a stated move to a new convention, and whatever the user asks for still apply.`;
 
 /** Os arquivos de regras do projeto, da raiz do repositório até a pasta atual. */
-function doProjeto() {
-  const pastas = [process.cwd()];
+function doProjeto(pasta = process.cwd()) {
+  const pastas = [pasta];
   while (!fs.existsSync(path.join(pastas[0], '.git')) && path.dirname(pastas[0]) !== pastas[0]) pastas.unshift(path.dirname(pastas[0]));
-  return (fs.existsSync(path.join(pastas[0], '.git')) ? pastas : [process.cwd()]).map(regraDe).filter(Boolean);
+  return (fs.existsSync(path.join(pastas[0], '.git')) ? pastas : [pasta]).map(regraDe).filter(Boolean);
 }
 
 /** As suas regras para todos os projetos e as deste, da raiz do repositório até a pasta atual; a mais específica vem por último. */
@@ -36,6 +37,13 @@ export function regrasDoProjeto() {
   return [...(fs.existsSync(suas) ? [`# The user's instructions for every project (${suas})\n${leRegra(suas)}`] : []),
     ...(daqui.length ? [CODIGO_VALE] : []),
     ...daqui.map((a) => `# Project instructions (${a})\n${leRegra(a)}`)].join('\n\n');
+}
+
+/** As regras das pastas acrescentadas: [{ arquivo, texto }]. O arquivo que o projeto já tem, no mesmo repositório, não entra de novo. */
+export function regrasDasPastas() {
+  const daqui = doProjeto();
+  const novos = [...new Set(pastas().flatMap((p) => doProjeto(p.pasta)))].filter((a) => !daqui.includes(a));
+  return novos.map((a, i) => ({ arquivo: a, texto: `${!i && !daqui.length ? `${CODIGO_VALE}\n\n` : ''}# Project instructions (${a}), for the files in that folder\n${leRegra(a)}` }));
 }
 
 /** Retrato do ambiente, dado uma vez: poupa ao modelo as primeiras chamadas de reconhecimento. */
@@ -59,9 +67,10 @@ export function ambiente() {
 
 /** AGENTS.md de subpastas, entregue quando o agente toca na pasta pela primeira vez. */
 export function regrasDeSubpasta(caminhos, vistas) {
-  const raiz = process.cwd();
   const novas = [];
+  const raizes = [process.cwd(), ...pastas().flatMap((p) => [p.pasta, p.real])];
   for (const c of caminhos.filter((p) => dentro(p))) {
+    const raiz = raizes.find((r) => contem(r, path.resolve(c)));
     const partes = path.relative(raiz, path.resolve(c)).split(path.sep);
     for (let i = 1; i <= partes.length; i++) {
       const dir = path.join(raiz, ...partes.slice(0, i));
@@ -70,7 +79,7 @@ export function regrasDeSubpasta(caminhos, vistas) {
         if (!arq || vistas.has(arq)) continue;
         const nota = vistas.size || doProjeto().length ? '' : `. ${CODIGO_VALE}`; // com regras na raiz, já foi dita no começo da conversa
         vistas.add(arq);
-        novas.push(`[Project instructions for everything under ${path.relative(raiz, dir)}/, from its ${path.basename(arq)}${nota}]\n${leRegra(arq)}`);
+        novas.push(`[Project instructions for everything under ${raiz === raizes[0] ? path.relative(raiz, dir) : daqui(dir)}/, from its ${path.basename(arq)}${nota}]\n${leRegra(arq)}`);
       } catch { /* sem permissão de leitura: a chamada já foi feita e o resultado dela vale mais que a regra */ }
     }
   }

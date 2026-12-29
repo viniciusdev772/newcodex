@@ -8,6 +8,7 @@ import { aplicaEdicoes, caminhoDe, chaveDe, colunasDe, linhaEm, linhasDe } from 
 import { leArquivo } from '../lsp/servidor.mjs';
 import { cofre } from './cofre.mjs';
 import { dentro, ignoradas, limpa } from './ferramentas.mjs';
+import { raizDoCaminho } from './pastas.mjs';
 
 const LINHAS = 100; // lugares que o modelo vê
 const TEXTO = 160; // caracteres de cada linha
@@ -203,7 +204,7 @@ async function calcula(a, { sessao, sinal }) {
   const mudancas = [];
   for (const { caminho, edits } of porArquivo.values()) {
     if (!edits.length) continue;
-    if (dentro(caminho) && path.relative(process.cwd(), caminho).split(path.sep).slice(0, -1).some((p) => geradas.has(p))) throw new Error(`this rename would change ${relativo(caminho)}, a dependency or generated file. Nothing was changed.`);
+    if (dentro(caminho) && path.relative(raizDoCaminho(caminho), caminho).split(path.sep).slice(0, -1).some((p) => geradas.has(p))) throw new Error(`this rename would change ${relativo(caminho)}, a dependency or generated file. Nothing was changed.`);
     const texto = leArquivo(caminho); // o servidor conta as posições sem a marca BOM, e ela volta na hora de gravar
     if (texto === null) throw new Error(`${relativo(caminho)} does not exist any more`);
     const depois = aplicaEdicoes(texto, edits);
