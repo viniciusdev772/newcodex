@@ -3,13 +3,12 @@
 import { cofre } from '../ferramentas/cofre.mjs';
 import { tr } from '../idioma.mjs';
 import { digere, familia, le, marcas, parecidos } from './estrutura.mjs';
-import { MINIMO, filtro, folego, indiceDe, reaproveitaveis } from './indice.mjs';
+import { MINIMO, filtro, folego, indiceDe, reaproveitaveis, prazos } from './indice.mjs';
 
 // Medido em 17 mil funções de 14 projetos (este, o Go, o Python e pacotes do npm): com 0,90 e em arquivos diferentes, os 16 pares sorteados eram
 // cópias com um remendo. No mesmo arquivo, metade era de irmãs de propósito (Uint64 de um lado e do outro), e por isso lá só vale a igual.
 const QUASE = 0.9;
 const MINIMO_QUASE = 40;
-const TEMPO = 300; // ms no fim de um pedido; passou disso, fica para o /dedupe
 const ARQUIVOS = 200; // mudados: acima disto é uma migração, e não funções novas
 
 const chave = (f) => `${f.dono}.${f.nome}`;
@@ -101,7 +100,7 @@ export const conta = (r) => (r.igual === true ? tr`${r.nome}, em ${r.path}:${r.l
 
 /** A linha do fim do pedido, ou null. */
 export async function linha(fotos, antes, depois, mudou) {
-  const lista = await repetidas(fotos, antes, depois, { mudou, prazo: TEMPO });
+  const lista = await repetidas(fotos, antes, depois, { mudou, prazo: prazos.fim });
   if (!lista?.length) return null;
   return `${conta(lista[0])}${lista.length > 1 ? tr` (e mais ${lista.length - 1})` : ''} · ${tr`/dedupe pede para reaproveitar`}`;
 }

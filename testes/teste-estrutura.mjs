@@ -271,6 +271,9 @@ test('no fim do pedido e nos comandos /dedupe, /api e /map; clicar num arquivo d
   t.pede = () => {};
   t.troca(new Sessao());
   t.auto = true;
+  const { prazos } = await import('../src/estrutura/indice.mjs');
+  const era = prazos.fim;
+  prazos.fim = Infinity; // aqui se mede o que é dito, não a velocidade da máquina
   try {
     await t.envia('faça');
     const prova = t.blocos.find((b) => b.tipo === 'resumo').prova.map((p) => p.texto);
@@ -299,5 +302,6 @@ test('no fim do pedido e nos comandos /dedupe, /api e /map; clicar num arquivo d
     const pedido = JSON.stringify(corpos.at(-1).input);
     assert.match(pedido, /emTexto \(src\/novo\.mjs:2\) has the same body as formatDate \(src\/utils\.js:1\)/);
     assert.match(stripVTControlCharacters(t.blocos.map((b) => b.texto).join('\n')), /repete formatDate/);
-  } finally { t.sessao.fecha(); }
+  } finally {
+    prazos.fim = era; t.sessao.fecha(); }
 });
