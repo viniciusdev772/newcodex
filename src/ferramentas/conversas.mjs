@@ -5,7 +5,7 @@ import path from 'node:path';
 import { setImmediate as respira } from 'node:timers/promises';
 import { textoDe } from '../agente/compacta.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
-import { PASTA } from '../provedores/auth.mjs';
+import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
 import { cofre } from './cofre.mjs';
 import { limpa } from './ferramentas.mjs';
 import { tr } from '../idioma.mjs';
@@ -39,9 +39,10 @@ function trecho(texto, termos, tamanho = 420) {
 
 const PESO = { USER: 3, AGENT: 2 }; // o que foi dito vale mais que a saída de um comando
 
-export async function procuraConversas({ query, id, around }, { atual, pasta = SESSOES, cwd = process.cwd(), sinal } = {}) {
+export async function procuraConversas({ query, id, around }, { atual, pasta = SESSOES, cwd = process.cwd(), conta = contaEmUso().id, sinal } = {}) {
   const arquivo = (x) => path.join(pasta, `${x}.jsonl`);
-  const daqui = (texto) => { try { return JSON.parse(texto.slice(0, texto.indexOf('\n'))).cwd === cwd; } catch { return false; } };
+  // Só as da mesma conta: o que foi dito na do trabalho não vai para a pessoal por uma busca.
+  const daqui = (texto) => { try { const c = JSON.parse(texto.slice(0, texto.indexOf('\n'))); return c.cwd === cwd && (c.conta ?? PRINCIPAL) === conta; } catch { return false; } };
   if (id) {
     const texto = /^[\w-]+$/.test(id) && fs.existsSync(arquivo(id)) ? fs.readFileSync(arquivo(id), 'utf8') : '';
     if (!texto || !daqui(texto)) throw new Error('no conversation with that id in this project');

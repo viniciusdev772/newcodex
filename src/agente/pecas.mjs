@@ -6,7 +6,7 @@ import { FERRAMENTAS } from '../ferramentas/ferramentas.mjs';
 import { ESCOLHIDAS, estima, textoDe } from './compacta.mjs';
 
 // O que vale guardar é o que a ferramenta trouxe. O que ela mudou, as tarefas e as suas respostas já estão na ficha.
-const OFERECE = new Set(['read_file', 'list_dir', 'find_files', 'search', 'shell', 'run_before', 'background_command', 'run_program', 'recall', 'search_sessions', 'read_mcp_resource']);
+const OFERECE = new Set(['read_file', 'list_dir', 'find_files', 'search', 'shell', 'run_before', 'debug', 'debug_control', 'background_command', 'run_program', 'recall', 'search_sessions', 'read_mcp_resource']);
 const NAO_VALEU = ['Error:', 'Interrupted', 'The user denied']; // começos que o próprio harness escreve
 const CORTADA = 'cut by size, continue with offset]'; // o fim que o read_file escreve quando não mostrou tudo o que foi pedido
 const FOLGA = 30_000; // o mesmo espaço que a compactação automática garante para trabalhar

@@ -7,6 +7,7 @@ import { cofre } from '../ferramentas/cofre.mjs';
 import { ignoradas, mata, shell } from '../ferramentas/ferramentas.mjs';
 import { Fotos } from '../ferramentas/fotos.mjs';
 import { idioma } from '../idioma.mjs';
+import { contaEmUso } from '../provedores/auth.mjs';
 
 const FILHO = path.join(import.meta.dirname, 'tentativa-filho.mjs');
 const PACIENCIA = 5000; // ms entre pedir para parar e matar
@@ -70,7 +71,7 @@ function trabalha({ copia, comeca, ms, sinal, avisa }) {
     };
     filho.on('error', (e) => fecha(e.message));
     filho.on('close', () => fecha());
-    filho.send({ comeca }, () => {});
+    filho.send({ comeca: { ...comeca, conta: contaEmUso() } }, () => {});
   });
 }
 

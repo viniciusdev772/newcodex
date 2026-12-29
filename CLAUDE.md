@@ -56,6 +56,12 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 **Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` traduz a conversa para lá. A escolha é pelo slug do modelo (`deLa`).
 
+**Segredos e hooks.** Tudo o que vai a um modelo passa por `cofre.esconde` (`src/ferramentas/cofre.mjs`) **antes** de ser cortado, e a ferramenta executa com `a.valores` (reais) enquanto a tela e os hooks veem `a.args` (marcas). Os hooks da pessoa (`src/hooks/`) rodam dentro de `#faz()`: ferramenta nova não pode escapar deles, e um hook nunca afrouxa as regras.
+
+**Cópias do projeto.** `run_before`, `/check`, `/mutate`, `bench`, `/best` e o ensaio trabalham em cópias (`copias.mjs`), nunca no projeto. As dependências são ligações, que saem antes de a cópia ser apagada.
+
+**Caminhos no Windows.** A mesma pasta tem um nome curto (`RUNNER~1`) e um longo; o Git responde com o longo. Antes de comparar caminhos de origens diferentes, passe os dois por `fs.realpathSync.native` (o `realpathSync` comum não desfaz o nome curto).
+
 **Primeira vez.** `src/tela/boasvindas.mjs` cuida de idioma e conta antes da conversa (`newcodex setup` abre de novo). O idioma vem de `--lang`, da configuração ou do sistema, nessa ordem.
 
 **Tela.** Uma linha é uma lista de trechos `[texto, estilo SGR]`. `texto.mjs` tem as funções puras, `blocos.mjs` e `abas.mjs` transformam conteúdo em linhas, `tela.mjs` redesenha só o que mudou e `tui.mjs` junta tudo com teclado e mouse.

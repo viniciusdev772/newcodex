@@ -3,7 +3,7 @@
 import { setTimeout as espera } from 'node:timers/promises';
 import { VERSAO } from '../versao.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
-import { token } from './auth.mjs';
+import { contaEmUso, token } from './auth.mjs';
 import { tr } from '../idioma.mjs';
 
 const API = 'https://api.openai.com/v1';
@@ -38,10 +38,10 @@ export function erroDaResposta(erro, status, requisicao) {
     || tr`erro desconhecido da API`, { code, param, status, temporario });
 }
 
-async function chama(caminho, { sinal, ...opcoes } = {}) {
+async function chama(caminho, { sinal, conta = contaEmUso(), ...opcoes } = {}) {
   let recusado;
   for (;;) {
-    const acesso = await token(recusado);
+    const acesso = await token(recusado, conta);
     const r = await fetch(API + caminho, {
       ...opcoes,
       signal: sinal,
@@ -57,8 +57,8 @@ async function chama(caminho, { sinal, ...opcoes } = {}) {
 }
 
 /** Modelos que a conta pode usar, na ordem da OpenAI. */
-export async function modelos() {
-  const { models } = await (await chama('/models', { sinal: AbortSignal.timeout(30_000) })).json();
+export async function modelos(conta) {
+  const { models } = await (await chama('/models', { conta, sinal: AbortSignal.timeout(30_000) })).json();
   return models.filter((m) => m.visibility === 'list').map((m) => ({
     slug: m.slug, descricao: m.description, // a descrição só ajuda o /model auto a escolher
     // context_window é o padrão do Codex; max_context_window é o que o modelo aguenta.
@@ -91,6 +91,9 @@ export class Fio {
   #desde = 0; // quando a conexão abriu
   #abrindo = null; // promessa de adianta()
   #sobra = null; // promessa: a resposta interrompida que ainda ocupa a conexão terminou?
+
+  /** A conta da conversa: uma chamada atrasada, depois de trocar de conta, não pode levar esta conversa para a outra. */
+  constructor(conta = contaEmUso()) { this.conta = conta; }
 
   /** O histórico foi reescrito: a próxima chamada manda tudo de novo. */
   esquece() { this.#sabe = null; }
@@ -127,7 +130,7 @@ export class Fio {
     }
     if (this.#ws?.readyState === WebSocket.OPEN) return this.#ws;
     this.#sabe = null;
-    const ws = new WebSocket(`${API.replace('https', 'wss')}/responses`, { headers: { authorization: `Bearer ${await token()}`, 'user-agent': AGENTE } });
+    const ws = new WebSocket(`${API.replace('https', 'wss')}/responses`, { headers: { authorization: `Bearer ${await token(undefined, this.conta)}`, 'user-agent': AGENTE } });
     await new Promise((ok, erro) => {
       const prazo = AbortSignal.any([sinal, AbortSignal.timeout(10_000)]);
       const desiste = () => { ws.close(); erro(new Error(tr`WebSocket não abriu`)); };
@@ -155,7 +158,7 @@ export class Fio {
       }
       if (ws) return yield* this.#porWs(ws, corpo, historico, extra, sinal);
     }
-    const r = await chama('/responses', { method: 'POST', body: JSON.stringify(cofre.paraFora({ ...corpo, input: [...nossos(historico), ...extra], stream: true })), sinal });
+    const r = await chama('/responses', { conta: this.conta, method: 'POST', body: JSON.stringify(cofre.paraFora({ ...corpo, input: [...nossos(historico), ...extra], stream: true })), sinal });
     yield* eventos(r.body);
   }
 

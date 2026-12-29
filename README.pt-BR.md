@@ -22,6 +22,7 @@ newcodex resume                # continua a última conversa desta pasta
 newcodex exec "pedido"         # faz um pedido e sai; aceita texto por pipe
 newcodex --auto                # só pergunta em ação destrutiva ou fora do projeto
 newcodex openrouter login      # conecta o OpenRouter
+newcodex bench                 # compara modelos em tarefas do seu próprio projeto
 newcodex setup                 # as boas-vindas de novo: idioma e conta
 newcodex --help                # todas as opções
 ```
@@ -79,7 +80,15 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | Comando | O que faz |
 | --- | --- |
 | `/undo` | volta arquivos e conversa para antes do último pedido |
-| `/diff` | o que mudou nos arquivos (Ctrl+E) |
+| `/diff` | o que mudou nos arquivos (Ctrl+E); [recuse um trecho](#revisar-e-entender), ou `/diff guide` para uma ordem de leitura |
+| `/explain`, `/why` | [explica as mudanças](#revisar-e-entender); que pedido escreveu uma linha |
+| `/review`, `/advisor` | revisa suas mudanças ainda sem commit, também [com outros modelos](#revisar-e-entender); um segundo modelo para consultar |
+| `/check`, `/mutate` | [o que funcionava ainda funciona?](#quebrou-alguma-coisa) e seus testes notariam um defeito |
+| `/best` | [várias tentativas](#comparar-modelos-e-tentativas) do mesmo pedido, e fica uma |
+| `/lsp` | [servidores de linguagem](#entender-o-código) |
+| `/queue`, `/schedule` | [pedidos um depois do outro, ou na hora marcada](#fila-e-agenda) |
+| `/add-dir` | [outra pasta](#várias-pastas) na conversa |
+| `/secrets`, `/hooks`, `/packages` | [segredos escondidos](#segredos), [seus próprios comandos](#hooks) em pontos fixos, [pacotes novos](#pacotes-e-ensaio) |
 | `/model`, `/effort`, `/fast` | modelo, esforço de raciocínio e modo rápido |
 | `/plan`, `/dual` | [modo plano](#planejar-com-um-modelo-implementar-com-outro), e um modelo para planejar com outro para implementar |
 | `/goal` | [trabalha por horas](#trabalho-de-horas) até cumprir |
@@ -87,7 +96,7 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/todo` | a [lista de tarefas](#perguntas-e-tarefas) |
 | `/budget` | [limite de gasto](#gasto) por pedido |
 | `/compact`, `/context` | libera contexto, ou limita quanto usar; `/compact pick` deixa você [escolher o que fica](#contexto-e-compactação) |
-| `/review`, `/init` | revisa suas mudanças ainda sem commit; cria ou melhora o `AGENTS.md` |
+| `/init` | cria o `AGENTS.md`, ou confere com o código o que você já tem |
 | `/trim` | tira os [comentários desnecessários](#comentário-desnecessário) do último pedido |
 | `/new`, `/resume` | começa uma conversa, ou abre uma anterior |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memória](#memória) e [o que ele aprendeu](#aprende-com-o-que-deu-certo) |
@@ -97,7 +106,8 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/auto`, `/bypass` | pergunta menos, ou [não pergunta nada](#segurança) |
 | `/copy`, `/export` | copia a última resposta; salva a conversa em Markdown |
 | `/status` | contexto, cache, consumo e servidores |
-| `/language`, `/theme`, `/panel`, `/suggestions` | a tela |
+| `/account` | [várias contas](#várias-contas), como pessoal e trabalho |
+| `/language`, `/theme`, `/panel`, `/suggestions`, `/timestamps`, `/buddy` | a tela; o `/buddy` é um companheiro opcional ao lado da caixa, que reage a testes e perguntas, sem modelo no meio |
 | `/help`, `/exit` | todas as teclas; fecha |
 
 Uma skill se chama com `/nome` ou `$nome`. Se o nome dela também for de um comando, como `review` ou `plan`, use `$nome`.
@@ -154,6 +164,56 @@ Isto só informa você: reconhecer um teste pelo texto é palpite, então nunca 
 Quando pelo menos 8 das linhas novas, e um quarto do código novo, são só comentário, o resumo do pedido diz. A conta usa a gramática de cada linguagem: um `#` dentro de um texto ou um `//` num endereço não contam, nem o comentário que só mudou de lugar.
 
 `/trim` pede ao agente para tirar os que repetem o código e manter os que explicam um porquê, licenças, documentação e diretivas de ferramentas, sem mudar código. `/undo` desfaz. Até você usar o comando, o modelo não fica sabendo de nada.
+
+## Revisar e entender
+
+No `/diff`, N e P andam entre os trechos da mudança. Espaço marca um como visto, **X recusa**, Shift+X recusa o arquivo, Shift+A recusa tudo o que não foi marcado, U traz de volta a última recusa e C manda um comentário ao agente. A recusa só mexe num arquivo que ainda é o que você estava vendo, e o restaura byte por byte. O agente fica sabendo o que você recusou, para não refazer.
+
+- `/diff guide` sugere uma ordem de leitura, por que cada trecho importa e onde está o risco. É uma chamada a um modelo leve.
+- `/explain` diz o que mudou no comportamento, por quê e o que pode quebrar. `/explain quiz` também confere se você entendeu.
+- `/why src/a.js:42` mostra que pedido escreveu aquela linha, nesta conversa ou numa anterior, sem modelo no meio.
+- `/review with a:high,b on main` manda a mudança a até quatro modelos em paralelo, que só podem ler. O principal confere cada achado no código e conta só os confirmados, e quem achou. `/review fix` corrige. Modelos diferentes acham defeitos diferentes; nenhum é garantia.
+- `/advisor <modelo:esforço>` dá uma segunda opinião nas decisões que importam, até 3 por pedido. O modelo principal continua com a conversa e o cache. `/advisor plan` o faz ler cada plano antes de você.
+
+Você confirma uma vez antes de o seu código ir para uma empresa que não é a do modelo principal.
+
+## Quebrou alguma coisa?
+
+`/check add npm test` guarda uma conferência do projeto, e `/check` roda todas de novo. Quando uma falha, ela roda também no código de antes do pedido, numa cópia, e você fica sabendo se **este pedido quebrou**, se já falhava ou se é instável. `/check auto` faz isso depois de cada pedido que muda código; o agente só é avisado de uma quebra medida.
+
+`/mutate` muda uma coisa por vez no código que o agente acabou de escrever, numa cópia temporária, e lista o que nenhum teste percebeu. O código alterado roda com as suas permissões: se os seus testes mexem num banco de dados ou em arquivos fora do projeto, isso é de verdade.
+
+## Comparar modelos e tentativas
+
+`newcodex bench add <commit>` transforma uma correção passada em tarefa: parte de antes do commit, esconde os testes dele do agente e prova, sem modelo, que a conferência separa o certo do errado. `newcodex bench --models a:low,b:high` roda as tarefas e compara acerto, tempo e gasto. Quem decide é o código de saída da conferência, nunca o que o modelo diz, e ele avisa quando a amostra é pequena. As tarefas ficam em `.newcodex/bench.json`.
+
+`/best 3 <pedido>` faz de 2 a 4 tentativas, cada uma na sua cópia, e só a escolhida entra no projeto. Custa mais ou menos o mesmo que fazer o pedido esse número de vezes.
+
+As cópias não têm remoto nem histórico do Git, MCP ou memória. Não são sandbox: um script que monte o caminho verdadeiro por conta própria ainda alcança o projeto.
+
+## Entender o código
+
+Com um servidor de linguagem no computador ou no projeto, o agente vai direto a uma definição, acha todos os usos, vê tipos e erros, e renomeia um símbolo no projeto inteiro, mostrando antes o diff todo. `/lsp` lista o que foi achado. O NewCodex não instala nada, e a primeira partida pergunta a você, porque um servidor pode rodar código do projeto. Depois de uma edição, o agente fica sabendo só dos erros que ela criou; `/lsp errors off` desliga.
+
+O agente tem também um depurador de verdade: no comando que você já usa (scripts do npm, jest, vitest, pytest, TypeScript por source map), ele anota expressões cada vez que uma linha roda, para onde uma exceção foi lançada, com as variáveis, e mostra onde um programa ficou preso. Node e Python não precisam instalar nada; Go usa o `dlv`, C, C++ e Rust usam o `lldb-dap`, e C# usa o `netcoredbg`, se você os tiver.
+
+O agente também usa programas que precisam de um terminal: `npm init`, `git rebase -i`, vim, um console de Python. Sem módulo nativo: ConPTY no Windows, `python3` ou `script` nos outros. Quando o programa esconde o que se digita, **você** digita a senha direto nele, e o modelo nunca a vê. Na aba Terminais você acompanha ao vivo; clique para digitar, Ctrl+] para sair.
+
+## Fila e agenda
+
+`/queue <pedido>` roda pedidos inteiros, um depois do outro. Se o limite do plano acabar e o servidor disser quando volta, ela espera e continua. Para quando algo falha ou precisa de você, e sobrevive a fechar o programa. `/queue new` usa uma conversa nova.
+
+`/schedule in 30m`, `18:30`, `every 1h` ou `every day 9:00`, seguido do pedido, roda com o NewCodex aberto. `/schedule --os` roda com ele fechado, pelo Agendador de Tarefas do Windows, launchd ou cron, depois de mostrar exatamente o que será registrado. As repetições param depois de 20 vezes, se você não renovar.
+
+## Várias pastas
+
+`/add-dir ../api`, ou `--add-dir ../api`, põe outra pasta ou repositório na conversa: mesmas permissões, busca, `@`, `AGENTS.md`, `/diff` e `/undo`. Os comandos continuam começando na pasta do projeto, e as skills, hooks e servidores MCP da outra pasta não são carregados. `/timestamps on` mostra a hora de cada mensagem.
+
+## Várias contas
+
+`newcodex login --account work` acrescenta uma conta, e `/account` lista e troca. `/account use work here` faz uma pasta abrir sempre com aquela, e `--account work` vale para uma execução. Cada conta tem o próprio login, as próprias conversas e a própria chave do OpenRouter; memória, skills aprendidas e logins de MCP são de todas.
+
+Trocar começa uma conversa nova, porque o raciocínio guardado do modelo é da outra conta, e `/resume` reabre a antiga com a conta dela. Remover uma conta fecha o acesso às conversas dela. O NewCodex nunca troca sozinho: os termos da OpenAI proíbem contornar limites de uso.
 
 ## Gasto
 
@@ -352,6 +412,11 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 
 `src/agente/prompts.mjs` tem um núcleo comum e um trecho para cada modelo. Modelo novo herda o da família: `gpt-6.4-sol` usa o de `gpt-6.2-sol`. O guia da OpenAI para o GPT-6.3 recomenda tirar instruções amplas, então prefira cortar a acrescentar.
 
+[`docs/prompting-openai.md`](docs/prompting-openai.md) lista o que a OpenAI recomenda para cada modelo, com links, e o que o NewCodex deixa de seguir de propósito. Duas frases vêm de estudos que as mediram:
+
+- **O código vale mais que um `AGENTS.md` velho**: as escolhas que seguem o código foram [de 4% para 91%](https://arxiv.org/abs/2610.30571).
+- **O que você afirma sobre o código é conferido antes de agir**: sem a frase, os GPT testados seguiram uma afirmação falsa em [96% ou mais](https://arxiv.org/abs/2612.01056) das vezes; com ela, avisaram em 96% ou mais. O custo são algumas perguntas a mais quando você estava certo.
+
 ## Segurança
 
 - Comandos e edições pedem aprovação, assim como leitura fora da pasta do projeto.
@@ -362,6 +427,26 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 - Na pasta pessoal, `/undo` e as edições cobrem só o que o agente editar pelas ferramentas, não o que um comando mudar.
 - `/undo` vale enquanto o programa está aberto. Não cobre arquivos fora do projeto, ignorados pelo `.gitignore` ou grandes (acima de 10 MB; em projeto pesado o limite desce até 200 KB, com aviso).
 - Login, configuração e conversas ficam em `~/.newcodex`. As conversas guardam trechos dos arquivos lidos.
+
+### Segredos
+
+O provedor do modelo nunca recebe os valores que o cofre esconde dos seus arquivos `.env`: ele vê `<SECRET:NOME>`, no ChatGPT, no OpenRouter, nos subagentes e nas chamadas à parte. O valor de verdade só volta no seu computador, quando uma ferramenta roda, e a aprovação diz que segredo é usado. A comparação é exata, sem palpite sobre o que parece segredo, e se a conferência falhar nada é enviado. `/secrets` mostra os nomes, nunca os valores, e esconde ou mostra cada um.
+
+Não cobre: valores com menos de 12 caracteres, até você usar `/secrets hide NOME`; valores que um comando transforma; imagens e PDFs.
+
+### Hooks
+
+Comandos seus em pontos fixos: antes e depois de cada ferramenta, quando chega um pedido, no fim, antes de compactar. O formato é o do Claude Code e do Codex, em `~/.newcodex/hooks.json` ou no `.newcodex/hooks.json` do projeto, e o `/hooks` aproveita os que você já tem. Ele também aprova, testa e desliga, e mostra as últimas vezes em que rodaram.
+
+- Hooks de um projeto nunca rodam antes de você aprovar aquele texto exato, nem com `/bypass`.
+- Um guarda que quebra ou demora demais **barra** a ação, se você não disser o contrário.
+- Eles recebem também os tokens e dólares do pedido, o modelo, o esforço e o nome do subagente.
+
+### Pacotes e ensaio
+
+Antes de instalar um pacote novo, o NewCodex o procura no registro público (npm, PyPI, crates.io, RubyGems, Go, NuGet, Packagist). Um nome que não existe nunca roda: golpistas registram os nomes que a IA inventa. Um com menos de 14 dias, quase sem uso ou abandonado pergunta a você, mesmo no automático. Só o nome sai do seu computador, e nunca os dos seus registros privados. `/packages off` desliga.
+
+Quando um comando apagaria ou sobrescreveria arquivos, a aprovação oferece **ensaiar antes** numa cópia descartável, e mostra o que ele apagaria, mudaria ou criaria.
 
 ## Arquivos
 
@@ -378,12 +463,19 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `compacta.mjs`, `pecas.mjs` | ficha exata, transcrição e estimativa de tokens; as peças que você mantém no `/compact pick` |
 | `orcamento.mjs`, `escolha.mjs` | limite de gasto por pedido; esforço e modelo automáticos |
 | `comentarios.mjs` | quantas das linhas novas são só comentário |
+| `revisao.mjs`, `origem.mjs` | os trechos do `/diff`, recusas e guia de leitura; `/why` |
+| `conselheiro.mjs`, `revisores.mjs` | `/advisor`; `/review with` |
+| `regressao.mjs`, `mutantes.mjs` | `/check` e `/mutate` |
+| `bench.mjs`, `bench-cli.mjs`, `melhor.mjs`, `tentativa.mjs`, `tentativa-filho.mjs` | `newcodex bench` e `/best`; uma tentativa, no próprio processo |
+| `agenda.mjs`, `horario.mjs`, `sistema.mjs` | fila e agenda; leitura da hora; os agendadores do sistema |
+| `horas.mjs` | hora de cada mensagem |
 | `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
 | `harness.mjs`, `prova.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar; teste afrouxado e o que foi conferido de fato |
 | `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
 | `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | modo plano e perguntas, lista de tarefas, time de subagentes |
 | `prompts.mjs`, `sugere.mjs` | system prompt por modelo e sugestão do próximo pedido |
 | **`provedores/`** | **de onde vêm os modelos** |
+| `contas.mjs` | as contas guardadas e qual delas uma pasta usa |
 | `auth.mjs`, `rede.mjs` | ChatGPT: login e token; Responses API por WebSocket ou HTTP, e catálogo |
 | `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
 | **`ferramentas/`** | **o que o modelo pode usar** |
@@ -393,16 +485,30 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `janela.mjs`, `janela.cs` | `/window`: as regras, e o ajudante do Windows que fotografa, clica e digita |
 | `processos.mjs` | comandos em segundo plano |
 | `busca.mjs` | busca de arquivos e de texto, numa thread que o Esc mata até no meio de uma expressão sem fim |
-| `fotos.mjs`, `antes.mjs` | estado dos arquivos para `/undo` e as edições; rodar um comando no código de antes |
+| `fotos.mjs`, `varias-fotos.mjs` | estado dos arquivos para `/undo` e as edições, também com vários repositórios |
+| `antes.mjs`, `copias.mjs`, `ensaio.mjs` | o código de antes, cópias isoladas, e ensaiar um comando destrutivo |
+| `pastas.mjs` | as pastas acrescentadas com `/add-dir` |
+| `cofre.mjs`, `mascara.mjs` | o cofre de segredos |
+| `lexico.mjs`, `pacotes.mjs`, `registros.mjs` | leitura de um comando de Bash ou PowerShell; a guarda de pacotes |
+| `codigo.mjs` | as ferramentas que usam servidores de linguagem |
+| `terminal.mjs`, `emulador.mjs`, `pty.mjs`, `pty.cs`, `pty.py` | programas interativos: a ferramenta, a tela e abrir um terminal de verdade |
 | `vizinhos.mjs` | o que cada conversa viu de cada arquivo, e os outros NewCodex abertos |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
+| **`hooks/`** | **seus comandos em pontos fixos** |
+| `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | rodar; onde estão e confiança; o que cada evento faz; nomes das ferramentas |
+| **`lsp/`** | **servidores de linguagem** |
+| `lsp.mjs`, `servidor.mjs`, `servidores.mjs`, `protocolo.mjs` | vida dos servidores, um servidor, a tabela de linguagens, mensagens |
+| **`depura/`** | **o depurador** |
+| `depurador.mjs`, `mostra.mjs`, `mapa.mjs` | a ferramenta, o que o modelo lê, source maps |
+| `no.mjs`, `fio.mjs`, `liga.cjs`, `dap.mjs`, `adaptadores.mjs`, `py/` | Node pelo inspetor dele; Python e as outras linguagens por DAP |
 | **`mcp/`** | **servidores MCP** |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente, login OAuth, configuração e aprovação |
 | **`tela/`** | **o terminal** |
-| `tui.mjs`, `abas.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba |
+| `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba; os menus da fila e da agenda |
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
+| `contas-tela.mjs`, `bichinho.mjs` | os menus do `/account`; o `/buddy` |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 
