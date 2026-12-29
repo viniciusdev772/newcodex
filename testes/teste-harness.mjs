@@ -336,3 +336,15 @@ test('cada modelo tem prompt; modelo novo herda o da família', () => {
   const { nomes } = new Sessao({ extras: { skills: [{}], memoria: { indice: () => '' } } });
   assert.ok(JSON.stringify(espaco('w', '', nomes)).length < 9700, 'ferramentas inchadas: isso vai em toda requisição');
 });
+
+test('no Windows, abrir pelo nome curto da pasta passa a usar o longo, que é o que o Git responde', { skip: process.platform !== 'win32' }, async () => {
+  const { execFileSync, spawnSync } = await import('node:child_process');
+  const pasta = path.join(fs.realpathSync.native(raiz), 'uma pasta de nome comprido');
+  fs.mkdirSync(pasta);
+  const curto = execFileSync('cmd', ['/d', '/c', `for %I in ("${pasta}") do @echo %~sI`], { encoding: 'utf8', windowsVerbatimArguments: true }).trim();
+  if (!curto.includes('~')) return; // o disco pode estar sem nomes curtos
+  const cli = path.join(import.meta.dirname, '../cli.mjs');
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `process.argv = [process.argv[0], ${JSON.stringify(cli)}, 'logout', '--dir', ${JSON.stringify(curto)}]; process.on('exit', () => console.log('PASTA=' + process.cwd())); await import(${JSON.stringify(new URL('../cli.mjs', import.meta.url).href)});`],
+    { encoding: 'utf8', env: { ...process.env, USERPROFILE: path.join(pasta, 'casa'), HOME: path.join(pasta, 'casa') }, windowsHide: true });
+  assert.match(r.stdout, /PASTA=.*uma pasta de nome comprido/, r.stderr);
+});
