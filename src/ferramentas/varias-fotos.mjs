@@ -8,7 +8,7 @@ import { contem } from './pastas.mjs';
 
 const FALHOU = '!'; // no lugar do identificador: a pasta fazia parte, mas não deu para fotografar
 const mesmo = (a, b) => path.relative(a, b) === '';
-const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
 
 export class VariasFotos {
   #lojas = []; // depósitos, também os de pastas já tiradas: o /undo de um pedido anterior precisa deles

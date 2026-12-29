@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline/promises';
 import { text as leTudo } from 'node:stream/consumers';
 import { parseArgs, styleText } from 'node:util';
+import fs from 'node:fs';
 import path from 'node:path';
 import { Sessao, limpaVelhos } from './agente/agente.mjs';
 import { OPCOES_BENCH, comandoBench } from './agente/bench-cli.mjs';
@@ -9,6 +10,7 @@ import { frase, notavel } from './agente/comentarios.mjs';
 import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
 import { leOrcamento } from './agente/orcamento.mjs';
+import { executa } from './agente/sistema.mjs';
 import { atualiza } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
@@ -68,6 +70,7 @@ const { values: op, positionals } = parseArgs({
   options: {
     auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(), 'add-dir': { type: 'string', multiple: true },
     ...(cru[0] === 'bench' && OPCOES_BENCH),
+    task: texto(), // só para o /schedule --os: a tarefa que o agendador do sistema chamou
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
     // Como eram em português: continuam valendo, para não quebrar o script de ninguém.
     plano: chave(), objetivo: chave('o'), modelo: texto(), esforco: texto(), rapido: chave('r'), pasta: texto(), nova: chave(), codigo: chave(), ajuda: chave(), versao: chave(),
@@ -289,7 +292,18 @@ async function principal() {
     const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
   }
+  if (cmd === 'exec' && op.task) {
+    limpaVelhos();
+    return executa(op.task, (t) => {
+      Object.assign(op, { auto: t.auto, bypass: false, budget: t.orcamento ?? 'off', goal: Boolean(t.objetivo) });
+      return exec(`${t.objetivo?.ms ? `${t.objetivo.ms / 60_000}min ` : ''}${t.texto}`);
+    });
+  }
   if (op.dir) process.chdir(op.dir);
+  if (process.platform === 'win32' && process.cwd().includes('~')) {
+    // A mesma pasta tem dois nomes no Windows (RUNNER~1 e runneradmin). O Git responde com o longo: com o curto aqui, os caminhos não se encontram.
+    try { const longo = fs.realpathSync.native(process.cwd()); if (!longo.startsWith('\\\\')) process.chdir(longo); } catch { /* fica o nome que veio */ }
+  }
   limpaVelhos();
   if (cmd === 'login') return console.log(tr`Conectado como ${await login({ nova: op.new })}. Uso do plano: https://chatgpt.com/settings/usage`);
   if (cmd === 'logout') {

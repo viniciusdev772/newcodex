@@ -62,7 +62,7 @@ export function dentro(alvo, raiz) {
     existe = path.dirname(existe);
   }
   // Das acrescentadas vale o lugar que você aprovou: trocar a pasta por uma ligação não leva a permissão junto.
-  try { const real = fs.realpathSync(existe); return contem(fs.realpathSync(raiz), real) || outras.some((p) => contem(p.real, real)); } catch { return false; }
+  try { const real = fs.realpathSync.native(existe); return contem(fs.realpathSync.native(raiz), real) || outras.some((p) => contem(p.real, real)); } catch { return false; }
 }
 
 // ponytail: cinto de segurança por texto, não uma barreira; um comando disfarçado passa. Barreira de verdade é sandbox.

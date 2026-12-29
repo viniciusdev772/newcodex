@@ -35,6 +35,7 @@ import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
+import { AgendaNaTela } from './agenda-tela.mjs';
 import { ABAS, contador, conteudo, nomeDoEstado } from './abas.mjs';
 import { CABE_HORA, GIRO, agrupa, comHora, contagem, marca, monta, parcial, rodape, separador, tempo, titulo } from './blocos.mjs';
 import { linguaDe, prepara, realcaDiff } from './cores.mjs';
@@ -90,6 +91,9 @@ export class Tui {
   nColados = 0;
   colando = new Set(); // leituras em andamento
   arquivos = []; // para completar @nome
+  agendaNaTela = new AgendaNaTela(this); // /queue e /schedule
+  enviando = false; // um pedido em andamento, até as contas dele fecharem
+  daAgenda = null; // o pedido em andamento, se veio de lá
 
   /**
    * `limite` é o contexto escolhido em /context. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
@@ -132,6 +136,7 @@ export class Tui {
     this.usaMcp(this.mcp);
     setTimeout(prepara, 500).unref(); // cores de sintaxe: carrega enquanto você digita
     this.pede();
+    this.agendaNaTela.abre(Boolean(primeiro));
     if (primeiro) this.envia(primeiro);
   }
 
@@ -441,7 +446,7 @@ export class Tui {
       planejando: this.planejando, planejar: this.planejar, agentes: this.agentes, escolher: { ...this.escolher, lista: this.lista }, decidir: juizDe(this.decidir), piloto: this.piloto(),
       auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
       aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
-      orcamento: () => this.orcamento, sinal: this.controle.signal,
+      orcamento: () => this.orcamento, daAgenda: Boolean(this.daAgenda), sinal: this.controle.signal,
       recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
     };
   }
@@ -457,13 +462,14 @@ export class Tui {
   }
 
   /** `pedido` é texto, ou partes quando leva imagem. `time` pede ao modelo que divida o trabalho com subagentes. */
-  async envia(pedido, { time = false, objetivo } = {}) {
+  async envia(pedido, { time = false, objetivo, daAgenda = null } = {}) {
     if (typeof pedido === 'string') pedido = this.comColados(pedido);
     if (this.controle) { this.fila.push(pedido); this.sessao.equipe?.cutuca(); return this.pede(); }
     this.poePedido(pedido);
-    this.objetivo = objetivo;
-    const seguiu = await this.#ocupa(() => this.sessao.turno(pedido, { ...this.opcoes(), time, objetivo }));
-    this.objetivo = null;
+    Object.assign(this, { objetivo, daAgenda, enviando: true });
+    let sinal;
+    const seguiu = await this.#ocupa((s) => (sinal = s, this.sessao.turno(pedido, { ...this.opcoes(), time, objetivo })));
+    this.objetivo = this.daAgenda = null;
     if (seguiu) { const b = this.blocos.findLast((x) => x.tipo === 'texto' || x.tipo === 'usuario'); if (b?.tipo === 'texto') b.em = Date.now(); }
     const v = seguiu && this.sessao.turnos.at(-1)?.veredito;
     if (v) {
@@ -473,8 +479,10 @@ export class Tui {
     await this.poeResumo(Date.now() - this.inicio);
     this.atualizaEdicoes();
     this.listaArquivos();
+    this.enviando = false;
+    this.agendaNaTela.terminou(daAgenda, !seguiu ? (sinal.aborted ? 'parado' : 'falhou') : this.sessao.turnos.at(-1)?.conta?.encerrou ? 'gasto' : v && v.estado !== 'done' ? 'objetivo' : 'feito');
     if (seguiu && this.fila.length) return this.#soltaFila(true);
-    if (seguiu) this.propoe(); else this.#soltaFila(false);
+    if (!seguiu) this.#soltaFila(false); else if (!this.controle && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
     if (seguiu) this.aprende();
     this.pede();
   }
@@ -753,6 +761,7 @@ export class Tui {
 
   /** Abre um menu e espera você decidir. O que você escrevia fica guardado: não pode virar resposta. `le` traduz um texto livre. */
   #espera(sinal, menu, le = (t) => t) {
+    this.agendaNaTela.esperaVoce(this.daAgenda);
     const rascunho = this.editor.texto;
     const fase = this.fase;
     const { aba } = this;
@@ -1704,6 +1713,8 @@ export class Tui {
         this.horas = arg === 'on' ? true : arg === 'off' ? false : !this.horas;
         this.salva({ horas: this.horas });
         return this.avisa(this.horas ? tr`Horas ligadas (em janela de ${CABE_HORA + 4} colunas ou mais)` : tr`Horas desligadas`);
+      case '/queue': return this.agendaNaTela.fila(arg, escolhe);
+      case '/schedule': return this.agendaNaTela.agendar(arg, escolhe);
       case '/todo': return this.menuTarefas(arg, escolhe);
       case '/openrouter': return parado() && this.menuOpenRouter(escolhe);
       case '/decisions': return this.menuDecisoes(arg, escolhe, troca);
@@ -1990,6 +2001,7 @@ export class Tui {
   }
 
   evento(e) {
+    if (e.texto || e.tecla || e.cola) this.ultimaTecla = Date.now();
     if (e.roda) return this.rola(e.roda * 3);
     if (e.mouse) return this.#mouse(e);
     if (e.sabe) { this.dizSixel = e.sabe.includes(4); return; }
@@ -2052,7 +2064,7 @@ export class Tui {
       const comBarra = texto.replace(/^\/\w+/, (n) => canonico(n));
       if (this.vendo && texto && !texto.startsWith('/')) return this.falaComAgente(texto);
       if (texto && !(this.naAba && /^(\/(todo|panel)\b|!)/.test(comBarra))) this.aba = 'conversa'; // a resposta aparece lá
-      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(goal|team|plan|todo|best)\s/.test(comBarra))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
+      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(goal|team|plan|todo|best|queue|schedule)\s/.test(comBarra))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
       if (/^!\s*\S/.test(texto)) return this.roda(this.expande(texto.slice(1).trim()));
       return texto ? this.envia(texto) : undefined;
     }
@@ -2422,7 +2434,8 @@ export class Tui {
     const d = this.editor.desenho(L - 6, altura);
     const dica = this.menu?.responde ? this.menu.dica ?? tr`Escolha acima, ou escreva sua resposta` : this.vendo ? tr`Escreva para ${this.vendo.agente.nome}` : this.controle ? tr`Escreva um recado; o agente lê no próximo passo` : tr`Peça uma mudança, @arquivo, !comando ou / para comandos`;
     const prazo = this.objetivo?.ms ? tr` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })}` : '';
-    const rotulo = [this.objetivo && tr`objetivo${prazo}`, this.planejando && tr`plano`, this.bypass ? tr`SEM PERMISSÕES` : this.auto && tr`automático`, this.sessao.tela && tr`vendo uma janela`].filter(Boolean).map((t) => ` ${t} `).join('·');
+    const modos = [this.objetivo && tr`objetivo${prazo}`, this.planejando && tr`plano`, this.bypass ? tr`SEM PERMISSÕES` : this.auto && tr`automático`, this.sessao.tela && tr`vendo uma janela`].filter(Boolean).map((t) => ` ${t} `).join('·');
+    const rotulo = this.agendaNaTela.rotulo().reduce((s, t) => { const x = `${s}${s && '·'} ${t} `; return largura(x) <= L - 6 ? x : s; }, modos); // o que não couber está na aba Tarefas
     const p = this.proposta;
     const total = this.propostas.length;
     let tab = p ? tr` Tab aceita${!this.editor.texto && total > 1 ? tr` · ↓ outra ${this.iProp + 1}/${total}` : ''} ` : '';

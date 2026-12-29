@@ -430,10 +430,10 @@ export class Sessao {
    * Espera a hora de tentar de novo, ou lança se não adianta. Pedir de novo não gasta cota, então a paciência é grande:
    * uma queda de internet de madrugada não pode custar o trabalho da noite. Esc interrompe a qualquer momento.
    */
-  async #aguarda(e, { rede, n, inicio, paciente, ui, sinal, dorme = espera }) {
+  async #aguarda(e, { rede, n, inicio, paciente, daAgenda, ui, sinal, dorme = espera }) {
     const passou = Date.now() - inicio;
     let ms;
-    if (e.limite && paciente && passou < 8 * 864e5) { // até a cota semanal voltar
+    if (e.limite && (paciente || (daAgenda && e.volta)) && passou < 8 * 864e5) { // até a cota semanal voltar
       ms = e.volta ? Math.max(e.volta - Date.now(), 0) + 30_000 : 600_000; // sem a hora certa, pergunta a cada 10 min
       if (n === 1 || e.volta) ui.aviso(tr`limite de uso atingido: espero e retomo sozinho ${e.volta ? tr`às ${new Date(e.volta).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })}` : tr`quando ele voltar`}. Esc para`);
     } else if ((rede && passou < 12 * 36e5) || (e.temporario && n < (paciente ? 40 : 12))) { // o servidor respondeu e falhou: insistir pode gastar cota
@@ -1061,9 +1061,9 @@ export class Sessao {
   // ---------- limite de gasto ----------
 
   /** O pedido chegou ao limite: a pessoa decide. Sem ninguém para responder, é não. */
-  async #segueAlemDoTeto(conta, { ui, sinal, modelo, orcamento, paciente, ausente = AUSENTE }) {
+  async #segueAlemDoTeto(conta, { ui, sinal, modelo, orcamento, paciente, daAgenda, ausente = AUSENTE }) {
     if (!ui.passouDoTeto) return false;
-    const longe = paciente ? AbortSignal.timeout(ausente) : null; // num objetivo, quem não responde está longe
+    const longe = paciente || daAgenda ? AbortSignal.timeout(ausente) : null; // num objetivo ou na fila, quem não responde está longe
     try {
       const r = await ui.passouDoTeto(longe ? AbortSignal.any([sinal, longe]) : sinal, { usado: conta.texto(deLa(modelo.slug)), limite: orcamento() });
       if (r === 'mais') conta.renova();
@@ -1113,6 +1113,7 @@ export class Sessao {
    * `opcoes.escolher` { modelo, esforco, lista } deixa um modelo leve decidir um, outro ou os dois.
    * `opcoes.objetivo` { texto, ms? } só encerra quando a conferência confirma, ou quando o prazo acaba.
    * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
+   * `opcoes.daAgenda`: veio do /queue ou do /schedule; espera a cota do plano voltar, se o servidor disser quando.
    */
   async turno(pedido, opcoes) {
     if (this.revisao?.vez) await this.revisao.vez; // uma recusa do /diff ainda gravando

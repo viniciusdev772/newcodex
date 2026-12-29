@@ -40,12 +40,12 @@ export function examina(texto, { base = process.cwd(), tem = lista } = {}) {
   const pasta = path.resolve(base, limpo.replace(/^~(?=$|[\\/])/, () => os.homedir()));
   let real;
   try {
-    real = fs.realpathSync(pasta);
+    real = fs.realpathSync.native(pasta);
     if (!fs.statSync(real).isDirectory()) real = null;
   } catch { real = undefined; }
   if (real === undefined) throw new Error(tr`Não achei a pasta ${pasta}.`);
   if (real === null) throw new Error(tr`${pasta} é um arquivo, e não uma pasta.`);
-  const atual = fs.realpathSync(process.cwd());
+  const atual = fs.realpathSync.native(process.cwd());
   if (path.dirname(real) === real) throw new Error(tr`${pasta} é a raiz do disco: tudo nele passaria a contar como projeto. Escolha a pasta do outro projeto.`);
   if (contemPastaPessoal(real) || contem(real, casa())) throw new Error(tr`${pasta} é a sua pasta pessoal, ou está acima dela: seus outros arquivos passariam a contar como projeto. Escolha a pasta do outro projeto.`);
   if (contem(real, nossa()) || contem(nossa(), real)) throw new Error(tr`${pasta} guarda o login e as conversas do NewCodex, e não pode fazer parte de um projeto.`);
@@ -57,8 +57,8 @@ export function examina(texto, { base = process.cwd(), tem = lista } = {}) {
   if (dentro) throw new Error(tr`${pasta} contém ${dentro.pasta}, que já está na conversa. Tire aquela antes: /add-dir`);
   return { pasta, real };
 }
-const casa = () => { try { return fs.realpathSync(os.homedir()); } catch { return os.homedir(); } };
-const nossa = () => { try { return fs.realpathSync(PASTA); } catch { return PASTA; } };
+const casa = () => { try { return fs.realpathSync.native(os.homedir()); } catch { return os.homedir(); } };
+const nossa = () => { try { return fs.realpathSync.native(PASTA); } catch { return PASTA; } };
 
 /**
  * As pastas guardadas com uma conversa, conferidas antes de valerem de novo. `valem` são as que levam ao mesmo lugar de quando você as aprovou;
