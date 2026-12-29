@@ -57,13 +57,14 @@ test('um .env que ninguém tinha visto: numa pasta escondida, depois de um cd, e
   await turno('oi');
   assert.match(p[1].corpo, /<SECRET:A@\.docker\/\.env>/);
   limpo(p);
-  for (const chamada of [usa('shell', { command: 'cd a/b/c/d/e/f && cat .env' }), usa('search', { pattern: 'FUNDO=' })]) {
+  for (const chamada of [usa('shell', { command: 'cd a/b/c/d/e/f; cat .env' }), usa('shell', { command: 'cd a/b/c/d/e/f && cat .env' }), usa('search', { pattern: 'FUNDO=' })]) {
     fs.rmSync('.docker', { recursive: true, force: true });
     cofre.zera();
     poe('a/b/c/d/e/f/.env', `FUNDO=${CHAVE}\n`);
     p = api(chamada);
     await turno('oi');
-    assert.match(p[1].corpo, /<SECRET:FUNDO@a/);
+    const lido = JSON.parse(p[1].corpo).input.find((i) => i.type === 'function_call_output');
+    assert.match(JSON.stringify(lido), /<SECRET:FUNDO@a/, `${chamada[0].item.arguments}: ${JSON.stringify(lido)}`); // o corpo inteiro não caberia no erro
     limpo(p);
   }
 });
