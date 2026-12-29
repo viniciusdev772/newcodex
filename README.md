@@ -127,6 +127,24 @@ Each rule answers a recurring complaint in the openai/codex issues.
 | Keeps trying the same thing | Warns the model on the 3rd identical repeat and stops on the 8th |
 | Quota usage | Short prompt and tools, parallel reads, long output kept in a file instead of the context, and [one program](#programs-that-call-tools) in place of many calls |
 
+### Proof, not promises
+
+Agents say "all tests pass" after skipping one, or "that was already failing" without looking. NewCodex measures it, with no model involved, from the exit codes and from the snapshot it already keeps for `/undo`:
+
+- **Weakened tests.** At the end of a request it compares the tests with how they were: cases or assertions removed, commented out, skipped, focused with `.only`, or that can never fail. The agent has to restore them or explain. You see it even if it does neither.
+- **The old code as a witness.** `run_before` runs a command on a temporary copy of the code from before the request. It tells an old failure from a new one, and shows whether a new test really fails without the fix. Your project is not touched; dependencies are shared, not copied.
+- **Red at the end.** If the last test or build failed, the agent is held once, unless the old code was measured and fails too.
+- **A pipe is not a pass.** `npm test | tail` hides a failure: the agent is told, and it does not count as passed.
+
+The summary of each request ends with what was measured, for example:
+
+```
+✓ npm test passed, and the same test fails on the code from before this request
+! skipped tests: 1 in cart.test.js
+```
+
+The limits: it recognizes the usual test tools and file names, it does not notice an expected value swapped for a wrong one, and a check run by a sub-agent does not count as the main agent's.
+
 ## Context and compaction
 
 It uses the model's maximum, 872 thousand tokens (Codex defaults to 272 or 500 thousand), and compacts at 90%. Above 272 thousand the API charges double, and your plan may burn quota faster: `/context` lowers the limit and `/compact` frees space right away.
@@ -338,7 +356,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | `agente.mjs` | the agent loop, retries and the conversation on disk |
 | `compacta.mjs` | exact record, transcript and token estimate |
 | `decide.mjs` | decision model for shell commands, and the list of what it can never approve |
-| `harness.mjs` | initial context, `AGENTS.md`, repeats and the check before finishing |
+| `harness.mjs`, `prova.mjs` | initial context, `AGENTS.md`, repeats and the check before finishing; weakened tests and what was really checked |
 | `objetivo.mjs` | work that takes hours: check, reminders, deadline and keeping the computer awake |
 | `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | plan mode and questions, task list, teams of sub-agents |
 | `prompts.mjs`, `sugere.mjs` | system prompt per model and the suggested next request |
@@ -352,7 +370,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 | `janela.mjs`, `janela.cs` | `/window`: the rules, and the Windows helper that takes the pictures, clicks and types |
 | `processos.mjs` | commands in the background |
 | `busca.mjs` | file and text search, in a thread that Esc can kill even in the middle of an endless expression |
-| `fotos.mjs` | file states for `/undo` and the edits |
+| `fotos.mjs`, `antes.mjs` | file states for `/undo` and the edits; running a command on the code from before |
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |
 | `skills.mjs`, `memoria.mjs` | skills and memory across conversations |

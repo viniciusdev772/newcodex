@@ -883,5 +883,22 @@
  "a resposta falhou": "falló la respuesta",
  "perguntar {0}\n{1}": "preguntar {0}\n{1}",
  "ninguém respondeu à pergunta; o agente decide pelo mais seguro e conta no fim": "nadie respondió a la pregunta; el agente decide lo más seguro y lo cuenta al final",
- "apresentar o plano\n{0}": "presentar el plan\n{0}"
+ "apresentar o plano\n{0}": "presentar el plan\n{0}",
+ "testes pulados: {0} em {1}": "pruebas omitidas: {0} en {1}",
+ "verificações que nunca falham: {0} em {1}": "verificaciones que nunca fallan: {0} en {1}",
+ "testes a menos: {0} em {1}": "pruebas de menos: {0} en {1}",
+ "verificações a menos: {0} em {1}": "verificaciones de menos: {0} en {1}",
+ "{0} falhou (código {1}); também falha no código de antes deste pedido": "{0} falló (código {1}); también falla en el código de antes de este pedido",
+ "{0} falhou (código {1})": "{0} falló (código {1})",
+ "{0} rodou, mas o próprio comando esconde se falhou": "{0} se ejecutó, pero el propio comando oculta si falló",
+ "{0} passou, e o mesmo teste falha no código de antes deste pedido": "{0} pasó, y la misma prueba falla en el código de antes de este pedido",
+ "{0} passou, e falhava antes deste pedido": "{0} pasó, y fallaba antes de este pedido",
+ "{0} passou depois da última mudança": "{0} pasó después del último cambio",
+ "o código mudou depois do último teste ou build ({0})": "el código cambió después de la última prueba o build ({0})",
+ "nenhum teste ou build rodou neste pedido": "ninguna prueba ni build se ejecutó en este pedido",
+ "o último teste ou build falhou": "la última prueba o build falló",
+ "testes mais fracos que antes": "pruebas más débiles que antes",
+ "rodar no código de antes: {0}{1}": "ejecutar en el código de antes: {0}{1}",
+ " (com {0} de agora)": " (con {0} de ahora)",
+ "não consegui apagar a cópia temporária em {0}": "no pude borrar la copia temporal en {0}"
 }

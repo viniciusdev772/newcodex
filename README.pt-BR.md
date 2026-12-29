@@ -127,6 +127,24 @@ Cada regra responde a uma reclamação recorrente nas issues do openai/codex.
 | Insiste na mesma tentativa | Avisa o modelo na 3ª repetição idêntica e para na 8ª |
 | Gasto de cota | Prompt e ferramentas curtos, leituras em paralelo, saída longa em arquivo em vez de no contexto, e [um programa](#programas-que-chamam-ferramentas) no lugar de muitas chamadas |
 
+### Prova, e não promessa
+
+O agente diz "todos os testes passam" depois de pular um, ou "isso já falhava" sem ter olhado. O NewCodex mede, sem modelo no meio, pelos códigos de saída e pela foto que ele já guarda para o `/undo`:
+
+- **Teste afrouxado.** No fim do pedido, compara os testes com o que eles eram: caso ou verificação que sumiu, foi comentado, pulado, isolado com `.only` ou que nunca falha. O agente tem de restaurar ou explicar. Você vê mesmo que ele não faça nenhum dos dois.
+- **O código antigo como testemunha.** `run_before` roda um comando numa cópia temporária do código de antes do pedido. Separa a falha antiga da nova e mostra se um teste novo falha mesmo sem a correção. O seu projeto não é tocado; as dependências são ligadas, não copiadas.
+- **Vermelho no fim.** Se o último teste ou build falhou, o agente é cobrado uma vez, a não ser que o código antigo tenha sido medido e falhe também.
+- **Cano não é aprovação.** `npm test | tail` esconde a falha: o agente é avisado, e aquilo não conta como aprovado.
+
+O resumo de cada pedido termina com o que foi medido, por exemplo:
+
+```
+✓ npm test passou, e o mesmo teste falha no código de antes deste pedido
+! testes pulados: 1 em cart.test.js
+```
+
+Os limites: ele reconhece as ferramentas e os nomes de arquivo de teste mais comuns, não percebe um valor esperado trocado por outro errado, e o teste rodado por um subagente não conta como do principal.
+
 ## Contexto e compactação
 
 Usa o máximo do modelo, 872 mil tokens (o Codex usa 272 ou 500 mil por padrão), e compacta ao chegar em 90%. Acima de 272 mil a API cobra o dobro, e o plano pode gastar mais cota: `/context` baixa o limite e `/compact` libera espaço na hora.
@@ -338,7 +356,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
 | `compacta.mjs` | ficha exata, transcrição e estimativa de tokens |
 | `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
-| `harness.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar |
+| `harness.mjs`, `prova.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar; teste afrouxado e o que foi conferido de fato |
 | `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
 | `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | modo plano e perguntas, lista de tarefas, time de subagentes |
 | `prompts.mjs`, `sugere.mjs` | system prompt por modelo e sugestão do próximo pedido |
@@ -352,7 +370,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `janela.mjs`, `janela.cs` | `/window`: as regras, e o ajudante do Windows que fotografa, clica e digita |
 | `processos.mjs` | comandos em segundo plano |
 | `busca.mjs` | busca de arquivos e de texto, numa thread que o Esc mata até no meio de uma expressão sem fim |
-| `fotos.mjs` | estado dos arquivos para `/undo` e as edições |
+| `fotos.mjs`, `antes.mjs` | estado dos arquivos para `/undo` e as edições; rodar um comando no código de antes |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |

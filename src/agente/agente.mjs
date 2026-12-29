@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
+import { FERRAMENTAS_ANTES } from '../ferramentas/antes.mjs';
 import { provasDe, recusa } from '../ferramentas/aprendidas.mjs';
 import { pedidoDe } from '../ferramentas/colar.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
@@ -26,6 +27,7 @@ import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjet
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { pilota } from './piloto.mjs';
 import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
+import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
 import { SUGERIR, aproveita, contexto } from './sugere.mjs';
 import { avisaTarefas, lembraLista, marcaPeloTime, soFaltaEste } from './tarefas.mjs';
 import { local, tr } from '../idioma.mjs';
@@ -45,8 +47,9 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
+const NO_SHELL = ['shell', 'run_before']; // rodam um comando: as mesmas perguntas para os dois
 const ADIAR_ACIMA = 6000; // caracteres de ferramentas MCP que ainda valem ir inteiras em toda chamada
 
 const TENTATIVAS = 5;
@@ -234,13 +237,14 @@ export class Sessao {
 
   get contexto() { return this.contado.tokens + estima(this.historico.slice(this.contado.ate)); }
 
-  /** As ferramentas do projeto vão sempre; imagens, time e MCP grande ficam atrás de uma busca, que só custa quando usada. */
+  /** As ferramentas do projeto vão sempre; imagens, time, código de antes e MCP grande ficam atrás de uma busca, que só custa quando usada. */
   #ferramentas(mcp) {
     const fixas = [espaco('workspace', 'Read, search, edit and run things in the user project.', this.nomes),
       ...(this.tela ? [espaco('window', `The user shared one window with you: ${JSON.stringify(this.tela.janela.titulo.slice(0, 100))} (${this.tela.janela.exe}).`, Object.keys(FERRAMENTAS_TELA))] : [])];
     const outras = [...(mcp?.esquema ?? [])];
     if (mcp?.recursos?.().length || mcp?.modelosDeRecurso?.().length) outras.push(espaco('mcp_resources', 'Resources offered by the MCP servers.', Object.keys(RECURSOS)));
     const raras = [
+      ...(this.agente?.papel === 'explore' ? [] : [espaco('before', 'Run a check on the code as it was before this request: is a failure old, does a new test really catch the bug.', Object.keys(FERRAMENTAS_ANTES))]),
       ...(this.agente?.papel === 'explore' ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
       ...(this.agente ? [] : [espaco('team', 'Parallel sub-agents, for large independent parts of a job, or when the user asks for them or approved a team.', Object.keys(FERRAMENTAS_LIDER))]),
     ];
@@ -411,7 +415,7 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : Object.keys(FERRAMENTAS_IMAGEM)),...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES)]),...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
@@ -422,8 +426,8 @@ export class Sessao {
     // Perigo pergunta sempre, mesmo no modo automático e mesmo depois de um "sempre".
     const perigo = Boolean(f.perigo?.(args) || (f.edita && fora));
     const soOlha = Boolean(f.interna || f.olha?.(args));
-    const muda = chamada.name === 'shell' ? !soLe(args.command) : !(f.le || soOlha);
-    return { f, bruto, args, caminhos, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: chamada.name };
+    const muda = NO_SHELL.includes(chamada.name) ? !soLe(args.command) : !(f.le || soOlha);
+    return { f, bruto, args, caminhos, perigo, livre: Boolean(f.le && !fora) || soOlha, muda, chave: NO_SHELL.includes(chamada.name) ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
   }
 
   /** O que esta conversa não pode fazer, com ou sem aprovação. */
@@ -539,11 +543,11 @@ export class Sessao {
       // Sem isto, um programa tentaria variantes do que você negou até uma passar pelo automático ou pelo modelo de decisão.
       if (programa?.negou && !a.livre) throw new Error('not done: the user denied an earlier action of this program, so from then on it can only read project files. Do not look for another route.');
       // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
-      const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(chamada.name === 'shell' && catastrofe(a.args.command));
+      const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(NO_SHELL.includes(chamada.name) && catastrofe(a.args.command));
       const pede = () => Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (a.perigo || (opcoes.planejando && a.muda) || !(a.livre || auto() || this.liberadas.has(a.chave))));
       let perguntar = pede();
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
-      const decisao = chamada.name === 'shell' && !a.perigo && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
+      const decisao = NO_SHELL.includes(chamada.name) && !a.perigo && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.args.command, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
@@ -807,6 +811,18 @@ export class Sessao {
 
   // ---------- turno ----------
 
+  /** O que dá para provar deste pedido, medido e não perguntado: os testes que ficaram mais fracos e a última conferência. Vazio num subagente: quem fecha é o líder. */
+  async #prova(turno, vigia) {
+    if (this.agente || !turno.antes) return [];
+    try {
+      const agora = await this.fotos.tira();
+      const mudou = await this.fotos.mudancas(turno.antes, agora);
+      const testes = mudou.filter((m) => m.tipo !== 'A' && ehTeste(m.path)).length ? mudou.filter((m) => ehTeste(m.path)).slice(0, 200) : [];
+      vigia.achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await this.fotos.diff(turno.antes, agora, p) }))));
+      return laudo({ codigo: mudou.filter((m) => ehCodigo(m.path)), ultima: vigia.ultima, antes: vigia.noAntigo, achados: vigia.achados });
+    } catch { return []; } // sem foto não há prova; o aviso já apareceu
+  }
+
   /**
    * Um pedido do usuário até a resposta final. `pedido` é texto, ou partes quando leva imagem.
    * `opcoes.planejando` começa no modo plano, com o modelo e o esforço de `opcoes.planejar`; `opcoes.time` já pede um time.
@@ -907,12 +923,14 @@ export class Sessao {
         // Depois da resposta final ninguém mais lê o resultado de um comando que ficou rodando: pergunta uma vez se era para ficar.
         const soltos = turno.soltos || vigia.falou ? [] : this.processos.rodando.filter((p) => p.turno === turno);
         turno.soltos ||= soltos.length > 0;
+        const prova = await this.#prova(turno, vigia);
         const falta = [vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano), soltos.length && `Still running in the background: ${soltos.map((p) => `${p.id} (${p.command.slice(0, 200)})`).join('; ')}. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer. Then write the complete final answer again; it replaces the previous one.`].filter(Boolean).join('\n\n');
         if (falta && !vencido) {
           opcoes.ui.aviso(tr`o NewCodex pediu ao agente para conferir antes de encerrar: ${[...vigia.motivos, ...(soltos.length ? [tr`comando ainda rodando`] : [])].join(' · ')}`);
           this.guarda(aviso(falta));
           continue;
         }
+        turno.prova = prova;
         if (soFaltaEste(turno.plano)) {
           // ponytail: só na memória; ao retomar a conversa em outro dia, este item aparece em andamento.
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';

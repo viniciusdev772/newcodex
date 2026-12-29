@@ -48,6 +48,8 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 **Um caminho só para permissões.** Chamada direta, de subagente ou de dentro de um `run_program` passa por `#faz()`: `#analisa` (validação, caminhos, perigo), `#barra` (modo plano, papel do subagente), modelo de decisão (`decide.mjs`), aprovação, foto para o `/undo` (`fotos.mjs`) e execução. Não crie atalho por fora. Não há sandbox: `PERIGOS`, `catastrofe` e a lista fixa de `decide.mjs` reconhecem comandos pelo texto, e nota de modelo nunca passa por cima deles.
 
+**A prova.** O que a pessoa lê no fim do pedido sobre testes (`prova.mjs`) é medido por código de saída e pela diferença entre fotos, nunca pelo que o modelo diz. `antes.mjs` roda um comando numa cópia do código de antes do pedido; as dependências entram por ligação, que sai antes de a cópia ser apagada.
+
 **Subagentes** são outras `Sessao`, com `pai` e `agente`, que dividem com a do líder as fotos, o gasto e as permissões. `equipe.mjs` cuida de quem roda, espera e pergunta, e de não dar o mesmo arquivo a dois.
 
 **Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` traduz a conversa para lá. A escolha é pelo slug do modelo (`deLa`).
