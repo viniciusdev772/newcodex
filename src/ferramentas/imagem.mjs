@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { podeEditar } from '../agente/equipe.mjs';
 import { lanca } from '../mcp/mcp.mjs';
+import { cofre } from './cofre.mjs';
 import { SAIDAS, dentro, limpa, mata } from './ferramentas.mjs';
 import { mosaico, redimensiona, tamanhoEmCelulas } from './mosaico.mjs';
 import { tr } from '../idioma.mjs';
@@ -74,7 +75,7 @@ async function gera({ prompt, path: destino, references = [] }, { sinal, ui, cha
   const relogio = setInterval(() => ui?.andamento?.(chamada, tr`gerando há ${Math.round((Date.now() - inicio) / 1000)}s`), 1000);
   try {
     // O pedido vai pela entrada padrão: não passa por linha de comando nenhuma.
-    p.stdin.on('error', () => {}).end(`Use the built-in image generation tool exactly once${references.length ? ', using the attached images as references or as the image to edit' : ''}. Do not run commands and do not write files. Then reply only: done.\n\nImage request:\n${prompt}`);
+    p.stdin.on('error', () => {}).end(`Use the built-in image generation tool exactly once${references.length ? ', using the attached images as references or as the image to edit' : ''}. Do not run commands and do not write files. Then reply only: done.\n\nImage request:\n${cofre.esconde(prompt)}`);
     createInterface({ input: p.stdout }).on('line', (l) => {
       let e;
       try { e = JSON.parse(l); } catch { return; }

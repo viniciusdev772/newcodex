@@ -13,6 +13,7 @@ const VERBO = porIdioma(() => ({
   apply_patch: EDITAR(), edit_file: EDITAR(), write_file: [tr`Escrevendo`, tr`Reescreveu`],
   move_file: [tr`Movendo`, tr`Moveu`], copy_file: [tr`Copiando`, tr`Copiou`], delete_file: [tr`Apagando`, tr`Apagou`],
   generate_image: [tr`Gerando`, tr`Gerou`], render_image: [tr`Renderizando`, tr`Renderizou`],
+  code: [tr`Consultando`, tr`Consultou`], rename_symbol: [tr`Renomeando`, tr`Renomeou`],
   use_skill: [tr`Abrindo`, tr`Usou`], remember: [tr`Guardando na memória`, tr`Guardou na memória`], recall: [tr`Consultando`, tr`Consultou`], forget: [tr`Esquecendo`, tr`Esqueceu`],
   spawn_agents: [tr`Delegando a`, tr`Delegou a`], wait_agents: [tr`Esperando`, tr`Esperou`], message_agent: [tr`Escrevendo`, tr`Mandou mensagem`], stop_agent: [tr`Parando`, tr`Parou`],
   ask_lead: [tr`Perguntando`, tr`Perguntou`], ask_user: [tr`Perguntando`, tr`Perguntou`], list_mcp_resources: [tr`Listando`, tr`Listou`], read_mcp_resource: [tr`Lendo`, tr`Leu`],
@@ -134,7 +135,7 @@ function acao(b, max, aberto, quadro) {
     rodando: [GIRO[quadro], COR.acento], ok: ['✓', COR.ok], erro: ['✗', COR.erro], negado: ['⊘', COR.fraco], pergunta: ['?', COR.aviso], parado: ['■', COR.fraco],
   }[b.codigo ? 'erro' : b.estado];
   const le = Boolean(FERRAMENTAS[b.nome]?.le);
-  const patch = b.nome === 'apply_patch';
+  const patch = ['apply_patch', 'rename_symbol'].includes(b.nome);
   const vivo = b.rascunho !== undefined;
   const corpo = vivo ? [] : patch ? corpoDoPatch(b.corpo) : b.corpo;
   // Quem vai aprovar precisa ver tudo, sem corte e sem clicar.

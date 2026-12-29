@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, SHELL, dentro, lista } from '../ferramentas/ferramentas.mjs';
 import { emSegundoPlano } from '../ferramentas/processos.mjs';
 import { PASTA } from '../provedores/auth.mjs';
@@ -11,18 +12,30 @@ import { confere } from './prova.mjs';
 import { soFaltaEste } from './tarefas.mjs';
 import { tr } from '../idioma.mjs';
 
-const leRegra = (arq) => fs.readFileSync(arq, 'utf8').slice(0, 32_000);
+const leRegra = (arq) => cofre.esconde(fs.readFileSync(arq, 'utf8')).slice(0, 32_000);
 /** O arquivo de regras de uma pasta: AGENTS.md ou, na falta dele, o CLAUDE.md. */
 const regraDe = (pasta) => ['AGENTS.md', 'CLAUDE.md'].map((n) => path.join(pasta, n)).find((a) => fs.statSync(a, { throwIfNoEntry: false })?.isFile());
 
-/** As suas regras para todos os projetos e as deste, da raiz do repositório até a pasta atual; a mais específica vem por último. */
-export function regrasDoProjeto() {
+/**
+ * Quem segue um AGENTS.md velho contra o código quebra o projeto: a primeira frase, medida em 320 execuções, levou de 4% para 91% as
+ * escolhas que seguem o código (arXiv 2610.30571). O resto a limita a convenções: regra de trabalho, pedido da pessoa e migração valem.
+ */
+const CODIGO_VALE = `When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code. This is only about how the code is written: rules about how to work, a stated move to a new convention, and whatever the user asks for still apply.`;
+
+/** Os arquivos de regras do projeto, da raiz do repositório até a pasta atual. */
+function doProjeto() {
   const pastas = [process.cwd()];
   while (!fs.existsSync(path.join(pastas[0], '.git')) && path.dirname(pastas[0]) !== pastas[0]) pastas.unshift(path.dirname(pastas[0]));
-  const usar = fs.existsSync(path.join(pastas[0], '.git')) ? pastas : [process.cwd()];
+  return (fs.existsSync(path.join(pastas[0], '.git')) ? pastas : [process.cwd()]).map(regraDe).filter(Boolean);
+}
+
+/** As suas regras para todos os projetos e as deste, da raiz do repositório até a pasta atual; a mais específica vem por último. */
+export function regrasDoProjeto() {
+  const daqui = doProjeto();
   const suas = path.join(PASTA, 'AGENTS.md');
   return [...(fs.existsSync(suas) ? [`# The user's instructions for every project (${suas})\n${leRegra(suas)}`] : []),
-    ...usar.map(regraDe).filter(Boolean).map((a) => `# Project instructions (${a})\n${leRegra(a)}`)].join('\n\n');
+    ...(daqui.length ? [CODIGO_VALE] : []),
+    ...daqui.map((a) => `# Project instructions (${a})\n${leRegra(a)}`)].join('\n\n');
 }
 
 /** Retrato do ambiente, dado uma vez: poupa ao modelo as primeiras chamadas de reconhecimento. */
@@ -39,7 +52,7 @@ export function ambiente() {
   try { partes.push(`Files:\n${lista({ path: '.', depth: 2 }, null, 80)}`); } catch { /* pasta sem permissão de leitura */ }
   try {
     const { scripts } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-    if (scripts) partes.push(`package.json scripts: ${Object.entries(scripts).map(([k, v]) => `${k} = ${v}`).join('; ').slice(0, 1500)}`);
+    if (scripts) partes.push(`package.json scripts: ${cofre.esconde(Object.entries(scripts).map(([k, v]) => `${k} = ${v}`).join('; ')).slice(0, 1500)}`);
   } catch { /* sem package.json */ }
   return partes.join('\n\n');
 }
@@ -55,8 +68,9 @@ export function regrasDeSubpasta(caminhos, vistas) {
       try {
         const arq = regraDe(dir);
         if (!arq || vistas.has(arq)) continue;
+        const nota = vistas.size || doProjeto().length ? '' : `. ${CODIGO_VALE}`; // com regras na raiz, já foi dita no começo da conversa
         vistas.add(arq);
-        novas.push(`[Project instructions for everything under ${path.relative(raiz, dir)}/, from its ${path.basename(arq)}]\n${leRegra(arq)}`);
+        novas.push(`[Project instructions for everything under ${path.relative(raiz, dir)}/, from its ${path.basename(arq)}${nota}]\n${leRegra(arq)}`);
       } catch { /* sem permissão de leitura: a chamada já foi feita e o resultado dela vale mais que a regra */ }
     }
   }
@@ -64,7 +78,7 @@ export function regrasDeSubpasta(caminhos, vistas) {
 }
 
 // Regra do projeto: o harness não adivinha, por palavras, o que a pessoa quis dizer. Quem lê o que ela escreve é o modelo.
-const SO_TEXTO =/\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há teste a rodar
+export const SO_TEXTO = /\.(md|txt|rst|adoc|png|jpe?g|webp|gif|svg)$/i; // não há teste a rodar
 
 /** Acompanha um turno: o que foi feito, o que se repete e se dá para encerrar. */
 export class Vigia {
