@@ -299,7 +299,7 @@ export class Tui {
 
   fecha(b, saida, estado) {
     let texto = limpa(typeof saida === 'string' ? saida : textoDe(saida.filter((p) => p.text))).trimEnd() || (typeof saida === 'string' ? '' : tr`(arquivo enviado ao modelo)`);
-    const codigo = ['shell', 'terminal'].includes(b.nome) && texto.match(/(?:^|\n)\[(?:c\d+: )?exit code (-?\d+)\]$/);
+    const codigo = ['shell', 'terminal', 'debug', 'debug_control'].includes(b.nome) && texto.match(/(?:^|\n)\[(?:c\d+: )?exit code (-?\d+)\]$/);
     if (codigo) {
       texto = texto.slice(0, codigo.index).trim();
       b.codigo = Number(codigo[1]);

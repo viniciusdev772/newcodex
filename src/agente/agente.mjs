@@ -27,6 +27,7 @@ import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/s
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
+import { FERRAMENTAS_DEPURA } from '../depura/depurador.mjs';
 import { Lsp } from '../lsp/lsp.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
@@ -67,11 +68,11 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
 const SO_O_CAMINHO = ['read_file', 'list_dir', 'search', 'code', 'rename_symbol'];
-const NO_SHELL = ['shell', 'run_before']; // rodam um comando: as mesmas perguntas para os dois
+const NO_SHELL = ['shell', 'run_before', 'debug']; // rodam um comando: as mesmas perguntas para todos
 const ADIAR_ACIMA = 6000; // caracteres de ferramentas MCP que ainda valem ir inteiras em toda chamada
 
 const TENTATIVAS = 5;
@@ -244,6 +245,7 @@ export class Sessao {
     this.fioEscolha?.fecha();
     this.programa?.abort();
     this.processos.para();
+    this.depuracao?.para();
     this.hooks?.fecha();
     this.#dispensa();
     if (this.pai) return;
@@ -340,6 +342,7 @@ export class Sessao {
     const raras = [
       ...(this.agente?.papel === 'explore' ? [] : [espaco('before', 'Run a check on the code as it was before this request: is a failure old, does a new test really catch the bug.', Object.keys(FERRAMENTAS_ANTES))]),
       ...(this.agente?.papel === 'explore' ? [] : [espaco('interactive', 'Run a program that asks questions or needs a real terminal, and answer it: installers, REPLs, debuggers, git rebase -i.', Object.keys(FERRAMENTAS_TERMINAL))]),
+      ...(this.agente?.papel === 'explore' ? [] : [espaco('debugger', 'Real values from a running program: trace expressions at chosen lines in one call, or stop at a line, an exception or a hang, for Node, Python and other languages.', Object.keys(FERRAMENTAS_DEPURA))]),
       ...(this.agente?.papel === 'explore' ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
       ...(this.comLsp ? [espaco('code', 'Language server: go to a definition, find every use, types, outline and errors of a file, and rename a symbol everywhere.', this.#deCodigo)] : []),
       ...(this.agente ? [] : [espaco('team', 'Parallel sub-agents, for large independent parts of a job, or when the user asks for them or approved a team.', Object.keys(FERRAMENTAS_LIDER))]),
@@ -542,14 +545,14 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL)]), ...this.#deCodigo, ...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...this.#deCodigo, ...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = prontos ?? validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
     // As conferências valem para o caminho e o comando de verdade; o que a pessoa vê, e o que volta ao modelo, tem a marca.
     const valores = COM_VALOR.includes(chamada.name) ? cofre.revela(args) : SO_O_CAMINHO.includes(chamada.name) && args.path ? { ...args, path: cofre.revela(args.path) } : args;
     // O que vai rodar: um comando de shell, ou o que passaria a valer num terminal aberto se isto fosse digitado.
-    const comando = NO_SHELL.includes(chamada.name) ? args.command : f.comando?.(args, this);
+    const comando = !f.comando && NO_SHELL.includes(chamada.name) ? args.command : f.comando?.(args, this);
     const noShell = NO_SHELL.includes(chamada.name) || Boolean(f.abre?.(args));
     const caminhos = f.caminhos(args).map((p) => cofre.revela(p));
     cofre.perto(caminhos);
@@ -712,8 +715,8 @@ export class Sessao {
       const contaPacotes = duvidas.map(({ p, fatos }) => `\n${fatosPara(p, fatos)}`).join('');
       const pede = () => hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (duvidas.length || a.perigo || (opcoes.planejando && (a.muda || a.liga)) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
       let perguntar = Boolean(pede());
-      // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura.
-      const decisao = a.noShell && hook?.pergunta === undefined && !a.perigo && !duvidas.length && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.comando, perguntar, opcoes) : null;
+      // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura. E ele julga comandos: expressões do depurador, não.
+      const decisao = a.noShell && (!a.f.textos || a.comando === a.args.command) && hook?.pergunta === undefined && !a.perigo && !duvidas.length && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.comando, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
@@ -1288,6 +1291,7 @@ export class Sessao {
       throw e;
     } finally {
       if (!this.agente) conta.fecha();
+      this.depuracao?.para(); // um programa parado no meio não serve ao próximo pedido
       if (this.tela) {
         this.tela.para();
         const dito = opcoes.sinal.aborted ? tr`Parado.` : textoDe(this.historico.findLast((i) => i.role === 'assistant')?.content);

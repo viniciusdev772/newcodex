@@ -31,6 +31,7 @@ const comando = (a) => ({
 const COMO = {
   shell: (a) => [comando(a)],
   run_before: (a) => [comando(a)],
+  debug: (a) => [comando(a)],
   // O que se digita num terminal também é comando: quem vigia o Bash precisa ver os dois.
   terminal: (a) => { const campo = { start: 'command', send: 'text' }[a.action]; return campo && a[campo] ? [{ ...comando({ command: a[campo] }), volta: (n) => ({ ...a, [campo]: n.command }) }] : []; },
   read_file: (a) => [{ nomes: ['Read'], input: semVazios({ file_path: cheio(a.path), offset: a.offset, limit: a.limit }), volta: (n) => ({ path: n.file_path, offset: n.offset, limit: n.limit }) }],

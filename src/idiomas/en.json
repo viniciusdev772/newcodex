@@ -1541,5 +1541,20 @@
  "Não digitar": "Do not type it",
  "o agente fica sabendo que você não quis": "the agent is told you chose not to",
  "Digitando neste terminal · Ctrl+] ou um clique sai": "Typing into this terminal · Ctrl+] or a click leaves",
- "▸ clique para digitar neste terminal": "▸ click to type into this terminal"
+ "▸ clique para digitar neste terminal": "▸ click to type into this terminal",
+ " se {0}": " if {0}",
+ " · anota {0}": " · records {0}",
+ " · conta as passagens": " · counts the passes",
+ " · para": " · stops",
+ "avalia {0}": "evaluates {0}",
+ "depurar {0}{1}": "debug {0}{1}",
+ "depuração: seguir": "debugging: continue",
+ "depuração: próxima linha": "debugging: next line",
+ "depuração: entrar na função": "debugging: step into the function",
+ "depuração: sair da função": "debugging: step out of the function",
+ "depuração: encerrar": "debugging: stop",
+ "depuração: olhar": "debugging: look",
+ "Depurando": "Debugging",
+ "Depurou": "Debugged",
+ "parou em {0}": "stopped at {0}"
 }

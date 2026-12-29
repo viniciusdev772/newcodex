@@ -1541,5 +1541,20 @@
  "Não digitar": "No escribir",
  "o agente fica sabendo que você não quis": "el agente sabrá que no quisiste",
  "Digitando neste terminal · Ctrl+] ou um clique sai": "Escribiendo en esta terminal · Ctrl+] o un clic sale",
- "▸ clique para digitar neste terminal": "▸ haz clic para escribir en esta terminal"
+ "▸ clique para digitar neste terminal": "▸ haz clic para escribir en esta terminal",
+ " se {0}": " si {0}",
+ " · anota {0}": " · anota {0}",
+ " · conta as passagens": " · cuenta las pasadas",
+ " · para": " · se detiene",
+ "avalia {0}": "evalúa {0}",
+ "depurar {0}{1}": "depurar {0}{1}",
+ "depuração: seguir": "depuración: seguir",
+ "depuração: próxima linha": "depuración: línea siguiente",
+ "depuração: entrar na função": "depuración: entrar en la función",
+ "depuração: sair da função": "depuración: salir de la función",
+ "depuração: encerrar": "depuración: terminar",
+ "depuração: olhar": "depuración: mirar",
+ "Depurando": "Depurando",
+ "Depurou": "Depuró",
+ "parou em {0}": "se detuvo en {0}"
 }
