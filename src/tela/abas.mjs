@@ -28,7 +28,7 @@ export function contador(t, aba) {
     return rodando ? [`●${rodando}`, COR.acento] : todos.length ? [`${todos.length}`, COR.borda] : null;
   }
   if (aba === 'time' && t.equipe?.agentes.length) {
-    const { agentes } = t.equipe;
+    const agentes = t.equipe.todos ?? t.equipe.agentes;
     const espera = agentes.some((a) => a.estado === 'perguntou');
     return [`${agentes.filter((a) => a.estado === 'pronto').length}/${agentes.length}`, espera ? COR.aviso : agentes.some((a) => a.estado === 'trabalhando') ? COR.acento : COR.borda];
   }
@@ -81,16 +81,16 @@ export const nomeDoEstado = (estado) => ESTADO()[estado]?.[0] ?? estado;
 const SINAL = { pronto: '✓', falhou: '✗', perguntou: '?', parado: '■' };
 
 function abaTime(t, max) {
-  const agentes = t.equipe?.agentes ?? [];
+  const agentes = t.equipe?.todos ?? t.equipe?.agentes ?? [];
   if (!agentes.length) return vazia(tr`Nenhum subagente nesta conversa. /team e o trabalho divide entre eles; no fim de um plano, há a opção de implementar com um time.`, max);
   return [linha([[tr`Clique num agente para ver a conversa dele e escrever para ele`, COR.borda]]), linha([]), ...agentes.flatMap((a) => {
     const [estado, cor] = ESTADO()[a.estado] ?? [a.estado, COR.fraco];
     const abre = () => { const c = t.conversas.get(a.nome); if (c) t.abreAgente(c); };
     const ms = a.ms + (a.estado === 'trabalhando' ? Date.now() - a.inicio : 0);
-    const dados = [estado, a.quem, ms > 0 && inteiro(ms), a.gasto && `${mil(a.gasto)} tokens`, a.papel === 'explore' ? tr`só lê` : a.arquivos?.length && `${a.arquivos.length} ${a.arquivos.length === 1 ? tr`arquivo ou pasta` : tr`arquivos ou pastas`}`, a.plano?.length && `${a.plano.length} ${a.plano.length === 1 ? tr`passo` : tr`passos`}`, a.copia && tr`com cópia da conversa`].filter(Boolean).join(' · ');
+    const dados = [estado, a.quem, ms > 0 && inteiro(ms), a.gasto && `${mil(a.gasto)} tokens`, a.papel === 'explore' && !a.completo ? tr`só lê` : a.arquivos?.length && `${a.arquivos.length} ${a.arquivos.length === 1 ? tr`arquivo ou pasta` : tr`arquivos ou pastas`}`, a.plano?.length && `${a.plano.length} ${a.plano.length === 1 ? tr`passo` : tr`passos`}`, a.copia && tr`com cópia da conversa`].filter(Boolean).join(' · ');
     const uma = (texto, estilo) => linha([['  ', ''], [encurta(limpa(texto).replace(/\s+/g, ' ').trim(), max - 2), estilo]], abre);
     const agora = a.estado === 'trabalhando' && a.fazendo ? [uma(a.fazendo, '')] : a.estado === 'falhou' ? [uma(a.erro ?? '', COR.erro)] : a.resultado ? [uma(a.resultado, '')] : [];
-    return [linha([[`${SINAL[a.estado] ?? (a.estado === 'trabalhando' ? giro() : '·')} `, cor], [encurta(limpa(a.nome), 32), COR.forte], [`  ${dados}`, cor]], abre), uma(a.tarefa, COR.fraco), ...agora, linha([])];
+    return [linha([[`${SINAL[a.estado] ?? (a.estado === 'trabalhando' ? giro() : '·')} `, cor], [encurta(limpa(a.chefe ? `${a.chefe} › ${a.nome}` : a.nome), 40), COR.forte], [`  ${dados}`, cor]], abre), uma(a.tarefa, COR.fraco), ...agora, linha([])];
   })];
 }
 

@@ -53,7 +53,7 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 **A prova.** O que a pessoa lê no fim do pedido sobre testes (`prova.mjs`) é medido por código de saída e pela diferença entre fotos, nunca pelo que o modelo diz. `antes.mjs` roda um comando numa cópia do código de antes do pedido; as dependências entram por ligação, que sai antes de a cópia ser apagada.
 
-**Subagentes** são outras `Sessao`, com `pai` e `agente`, que dividem com a do líder as fotos, o gasto e as permissões. `equipe.mjs` cuida de quem roda, espera e pergunta, e de não dar o mesmo arquivo a dois.
+**Subagentes** são outras `Sessao`, com `pai` e `agente`, que dividem com a do líder as fotos, o gasto e as permissões. `equipe.mjs` cuida de quem roda, espera e pergunta, e de não dar o mesmo arquivo a dois. `pai` é sempre a conversa principal; `chefe`, quem o criou. Com `agente.completo` ele tem todas as ferramentas do principal, e o próprio time; revisores, `/discuss` e o modo plano ficam sem isso e só leem.
 
 **Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` e `anthropic.mjs` traduzem a conversa para lá. A escolha é pelo slug do modelo (`qual.mjs`). A Anthropic recusa ou descarta o raciocínio se algo já enviado mudar: `paraLa` precisa dar sempre o mesmo resultado para o mesmo começo de conversa. Os prompts dos Claude são textos publicados por ela (`docs/prompting-claude.md`): não os reescreva sem motivo.
 

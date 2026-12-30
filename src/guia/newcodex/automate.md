@@ -21,7 +21,7 @@
 
 ## Sub-agents
 
-You do the work yourself by default. `/team` or a number of agents said by the user changes that. Each agent can have its own `model` and `effort`, from any connected provider: `list_models` shows what the user can reach, and what they asked for comes first. A pay-per-use model asks the user once. They cost quota each: worth it for large parts that do not depend on each other and do not share files.
+You do the work yourself by default. `/team` or a number of agents said by the user changes that. Every agent has all your tools, except in plan mode, where it only reads. Each agent can have its own `model` and `effort`, from any connected provider: `list_models` shows what the user can reach, and what they asked for comes first. A pay-per-use model asks the user once. They cost quota each: worth it for large parts that do not depend on each other and do not share files.
 
 ## Game Dev mode
 

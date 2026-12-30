@@ -108,6 +108,21 @@ test('cada agente com o seu modelo: o líder vê o que há, o que não existe é
   assert.equal(perigo({ agents: [agente('w', sonnet.slug)] }, lider), false);
 });
 
+test('um agente tem o time dele, que aparece junto; no modo plano, nenhum muda nada', async () => {
+  const agente = (name, task) => ({ name, role: 'explore', task, known: null, plan: ['p'], limits: null, check: 'c', files: [], context: 'brief', effort: null, model: null, step: null });
+  const v = vistos();
+  const s = nova();
+  const neto = agente('neto', 'oi');
+  await s.turno(faz([c('spawn_agents', { agents: [agente('filho', faz([c('spawn_agents', { agents: [neto] })], [c('wait_agents', {})], [c('write_file', { path: 'f.txt', content: 'x' })]))] })], [c('wait_agents', {})]), opcoes(v));
+  assert.equal(fs.readFileSync('f.txt', 'utf8'), 'x');
+  assert.deepEqual(s.equipe.todos.map((a) => [a.nome, a.chefe, a.estado]), [['filho', undefined, 'pronto'], ['neto', 'filho', 'pronto']]);
+  assert.match(v.texto, /fim: .*filho: finished/s);
+  const p = nova();
+  await p.turno(faz([c('spawn_agents', { agents: [agente('leitor', faz([c('write_file', { path: 'g.txt', content: 'x' })]))] })], [c('wait_agents', {})]), opcoes(vistos(), { planejando: true }));
+  assert.equal(p.equipe.agentes[0].estado, 'pronto');
+  assert.ok(!fs.existsSync('g.txt'));
+});
+
 test('na tela, a conversa de um subagente diz o modelo e o esforço dele', async () => {
   const { Tui } = await import('../src/tela/tui.mjs');
   const { Tela } = await import('../src/tela/tela.mjs');
