@@ -3,6 +3,7 @@
  "Há a versão {0}, mas a instalação automática falhou hoje ({1}). Tente à mão: {2}": "Version {0} is out, but the automatic install failed today ({1}). Try by hand: {2}",
  "Atualizando o NewCodex: {0} → {1}…": "Updating NewCodex: {0} → {1}…",
  "Há a versão {0}. Esta cópia não veio do npm global; atualize por onde a instalou.": "Version {0} is out. This copy did not come from global npm; update it where you installed it from.",
+ "Há a versão {0}. Baixe o newcodex.exe novo em {1}": "Version {0} is out. Download the new newcodex.exe from {1}",
  "A versão {0} acabou de sair e ainda está chegando ao npm. Ela entra na próxima vez que você abrir.": "Version {0} has just been released and is still reaching npm. You will get it the next time you open NewCodex.",
  "Não consegui instalar a versão {0} ({1}). Seguindo com a {2}. À mão: {3}": "Could not install version {0} ({1}). Going on with {2}. By hand: {3}",
  "Uso:": "Usage:",

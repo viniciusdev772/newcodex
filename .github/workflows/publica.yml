@@ -66,3 +66,56 @@ jobs:
           TAG: v${{ needs.publica.outputs.nova }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null || gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+  # O .exe portátil. Fica depois de `publica` e ao lado de `marca`: se falhar, o npm e a tag já saíram.
+  monta:
+    if: needs.publica.outputs.nova
+    needs: publica
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run portatil
+      - name: O .exe diz a versão certa
+        env:
+          VERSAO: ${{ needs.publica.outputs.nova }}
+        run: |
+          $saiu = ./dist/newcodex.exe --version
+          if ($LASTEXITCODE -ne 0 -or $saiu -ne $env:VERSAO) { throw "Esperava $env:VERSAO, veio '$saiu' (código $LASTEXITCODE)" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portatil
+          path: |
+            dist/newcodex.exe
+            dist/newcodex.exe.sha256
+          if-no-files-found: error
+          overwrite: true
+  release:
+    needs: [publica, monta, marca]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # cria a release; não baixa o código nem roda dependência
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: portatil
+      - name: Cria a release, ou repõe os arquivos se ela já existe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.publica.outputs.nova }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" newcodex.exe newcodex.exe.sha256 --clobber
+          else
+            gh release create "$TAG" newcodex.exe newcodex.exe.sha256 --verify-tag --title "$TAG" --generate-notes
+          fi

@@ -382,10 +382,12 @@ async function principal() {
   if (op.version) return console.log(VERSAO);
   const [cmd, ...resto] = positionals;
   const avisos = [];
+  const portatil = Boolean(process.env.NEWCODEX_PORTATIL); // o lançador do newcodex.exe avisa por aqui
+  delete process.env.NEWCODEX_PORTATIL; // não passa para os comandos que o agente rodar
   // Só ao abrir a conversa: um script com `exec` não pode mudar de versão no meio. E antes do chdir, que a versão nova refaz.
   if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'anthropic', 'acp', 'mcp', 'exec', 'bench'].includes(cmd)) {
     const { atualizar } = leJson(CONFIG);
-    const codigo = await atualiza(cru, { liga: atualizar !== false, main: atualizar === 'main', avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
+    const codigo = await atualiza(cru, { liga: atualizar !== false, main: atualizar === 'main', portatil, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
   }
   if (cmd === 'exec' && op.task) {
