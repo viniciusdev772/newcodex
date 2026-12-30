@@ -74,6 +74,7 @@ They give you `code` and `rename_symbol`. NewCodex uses what is installed on the
 
 - `/model` also lists `claude-opus-5-6` and `claude-sonnet-5-6` through the user's Claude subscription: the installed Claude Code answers every message, with its own tools. `/goal`, `/team` and `/review with` still use the NewCodex model chosen before.
 - `/agent add claude [model:effort]` uses the user's installed Claude Code and its own sign-in. Any agent that speaks ACP: `/agent add <name> <command that starts it>`, such as `/agent add gemini gemini --acp`. `/agent remove <name>`.
+- They also get NewCodex tools their own do not cover (run_before, debugger, terminal, images, code, memory, ask_user, the user's MCP servers, play_game in Game Dev), with the same rules and approvals.
 - The user talks to one with `@name <message>`. You talk to it with `talk_to_agent`, which exists only when one is connected.
 - What it asks to do goes through the rules, hooks, approvals and `/undo`. What it does without asking, by its own settings, does not.
 - If it asks for a sign-in, the user opens that program once by itself and signs in there.

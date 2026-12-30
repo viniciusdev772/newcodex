@@ -17,6 +17,15 @@ async function le(req) {
   return JSON.parse(t);
 }
 
+/** O resultado de uma ferramenta nossa, no formato do MCP: texto e imagens. */
+function conteudo(r) {
+  if (typeof r === 'string') return [{ type: 'text', text: r }];
+  return r.flatMap((p) => {
+    const [, mimeType, data] = /^data:([^;]+);base64,(.+)$/s.exec(p.image_url ?? '') ?? [];
+    return data ? [{ type: 'image', mimeType, data }] : p.text ? [{ type: 'text', text: p.text }] : [];
+  });
+}
+
 async function responde(m, dono) {
   switch (m.method) {
     case 'initialize': return { protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'newcodex', version: VERSAO } };
@@ -24,7 +33,7 @@ async function responde(m, dono) {
     case 'tools/list': return { tools: dono.ferramentas };
     case 'tools/call': {
       if (!dono.ferramentas.some((f) => f.name === m.params?.name)) return { content: [{ type: 'text', text: `unknown tool: ${m.params?.name}` }], isError: true };
-      try { return { content: [{ type: 'text', text: await dono.chama(m.params.name, m.params.arguments ?? {}) }] }; } catch (e) { return { content: [{ type: 'text', text: `Error: ${e.message}` }], isError: true }; }
+      try { return { content: conteudo(await dono.chama(m.params.name, m.params.arguments ?? {})) }; } catch (e) { return { content: [{ type: 'text', text: `Error: ${e.message}` }], isError: true }; }
     }
     default: throw Object.assign(new Error('Method not found'), { code: -32601 });
   }
@@ -47,7 +56,7 @@ async function atende(req, res) {
   res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: m.id, ...r })}\n\n`);
 }
 
-/** Abre um endereço para um convidado. `ferramentas` no formato do MCP; `chama(nome, args)` devolve texto. */
+/** Abre um endereço para um convidado. `ferramentas` no formato do MCP; `chama(nome, args)` devolve texto, ou as partes de um resultado com imagem. */
 export async function abrePorta(dono) {
   if (!servidor) {
     const s = http.createServer((q, r) => { atende(q, r).catch(() => r.destroy()); });
