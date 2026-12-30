@@ -234,7 +234,9 @@ test('Esc encerra o programa e a próxima mensagem retoma a mesma conversa; erro
   await s.turno('x', opcoes(v, direto('ambiente')));
   const { sessao } = JSON.parse(v.texto);
   const c = new AbortController();
-  setTimeout(() => c.abort(), 300);
+  // Só depois de ele receber: antes disso não há resposta a cortar, e o programa, com razão, continua aberto. Um prazo fixo erraria numa máquina lenta.
+  const { texto } = v.ui;
+  v.ui.texto = (t) => { texto(t); if (v.texto.endsWith('travei')) c.abort(); };
   await assert.rejects(s.turno('x', opcoes(v, direto('trava', { sinal: c.signal }))));
   v.texto = '';
   await s.turno('x', opcoes(v, direto('ambiente')));
