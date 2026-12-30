@@ -42,6 +42,9 @@ import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
 import { contaEmUso } from '../provedores/auth.mjs';
+import { descreve, leNovo, paraQuem } from '../acp/convidados.mjs';
+import { acha } from '../acp/processo.mjs';
+import { RODADAS, lePedido as leDebate } from '../acp/debate.mjs';
 import * as anthropic from '../provedores/anthropic.mjs';
 import { daAnthropic, doPlano, porUso } from '../provedores/qual.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
@@ -118,10 +121,11 @@ export class Tui {
    * `limite` é o contexto escolhido em /context. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
    * `planejar` é { modelo, esforco } do modo plano; `escolher`, { modelo, esforco }, o que está em automático; `extras` é { skills, memoria }.
    */
-  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false, orcamento = null, escolher = {}, pastas = [], horas = false, conselheiro = null, destinos = [], bichinho, escolhas = false, relato = false, especial = null }) {
+  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false, orcamento = null, escolher = {}, pastas = [], horas = false, conselheiro = null, destinos = [], bichinho, escolhas = false, relato = false, especial = null, convidados = {} }) {
     this.destinos = new Destinos(destinos, (aceitos) => this.salva({ destinos: aceitos }));
     this.bichinho = new Bichinho({ salvo: bichinho, mudou: () => this.pede() }); // /buddy
     Object.assign(this, { escolhas, relato, conselheiro, pastas, horas, orcamento, escolher, base: modelo, sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
+    this.convidados = convidados; // os do /agent
     this.especial = especialDe(especial); // o modo especializado: 'game' ou null
     this.jogo = new Jogo(); // o que se mexe na tela com ele
     this.jogo.ligado = this.especial === 'game';
@@ -492,7 +496,7 @@ export class Tui {
       planejando: this.planejando, planejar: this.planoAgora, agentes: this.agentes, escolher: { ...this.escolher, lista: this.lista }, decidir: juizDe(this.decidir), piloto: this.piloto(),
       auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
       aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
-      conselheiro: this.conselheiro, destinos: this.destinos, escolhas: this.escolhas, relato: this.relato,
+      conselheiro: this.conselheiro, convidados: this.convidados, destinos: this.destinos, escolhas: this.escolhas, relato: this.relato,
       orcamento: () => this.orcamento, daAgenda: Boolean(this.daAgenda), sinal: this.controle.signal,
       recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
     };
@@ -509,7 +513,8 @@ export class Tui {
   }
 
   /** `pedido` é texto, ou partes quando leva imagem. `time` pede ao modelo que divida o trabalho com subagentes. `revisao` é a do /review with. */
-  async envia(pedido, { time = false, objetivo, revisao, escolha, daAgenda = null } = {}) {
+  async envia(pedido, { time = false, objetivo, revisao, escolha, daAgenda = null, convidado, debate } = {}) {
+    convidado ??= typeof pedido === 'string' && !this.controle && !objetivo && paraQuem(pedido, Object.keys(this.convidados));
     if (typeof pedido === 'string') pedido = this.comColados(pedido);
     if (this.controle && revisao) return this.poe('aviso', tr`Espere o agente terminar para usar ${'/review with'}, ou interrompa com Esc.`);
     if (this.controle) { this.fila.push(pedido); this.sessao.equipe?.cutuca(); return this.pede(); }
@@ -517,7 +522,7 @@ export class Tui {
     Object.assign(this, { objetivo, daAgenda, enviando: true, acompanhado: this.bichinho.acompanha(() => Boolean(this.sessao.turnoAtual?.conta?.perto)) });
     this.jogo.comeca();
     let sinal;
-    const seguiu = await this.#ocupa((s) => (sinal = s, this.sessao.turno(pedido, { ...this.opcoes(), time, objetivo, revisao, escolha })));
+    const seguiu = await this.#ocupa((s) => (sinal = s, this.sessao.turno(pedido, { ...this.opcoes(), time, objetivo, revisao, escolha, ...(convidado && { convidado: { ...convidado, podeEditar: true } }), debate })));
     this.objetivo = this.daAgenda = null;
     this.acompanhado.fim();
     if (seguiu) { const b = this.blocos.findLast((x) => x.tipo === 'texto' || x.tipo === 'usuario'); if (b?.tipo === 'texto') b.em = Date.now(); }
@@ -1531,6 +1536,55 @@ export class Tui {
       !cabe(colunas, linhas) && tr`Esta janela é pequena para ele: aparece a partir de 90 colunas e 20 linhas.`].filter(Boolean).join(' '));
   }
 
+  // ---------- convidados ----------
+
+  guardaConvidados(convidados) { this.convidados = convidados; this.salva({ convidados }); }
+
+  async menuAgentes(arg, escolhe, parado) {
+    const [verbo, ...resto] = arg.trim().split(/\s+/);
+    const nomes = Object.keys(this.convidados);
+    if (verbo === 'add' && resto.length) {
+      const [nome, quem] = leNovo(arg.trim().slice(3).trim());
+      const programa = quem.comando ?? 'claude';
+      if (!acha(programa)) throw new Error(tr`Não achei o programa "${programa}" neste computador. Instale-o, entre na sua conta por ele e tente de novo.`);
+      this.guardaConvidados({ ...this.convidados, [nome]: quem });
+      this.sessao.adiantaConvidado?.(nome, this.convidados);
+      return this.poe('info', tr`${nome} entrou: ${descreve(quem)}. Escreva @${nome} e a mensagem; o modelo também pode falar com ele. Ele usa a conta dele, lê o projeto por conta própria, e o que quiser mudar pergunta a você aqui.`);
+    }
+    if (verbo === 'remove') {
+      if (!nomes.includes(resto[0])) throw new Error(tr`Não há convidado com o nome "${resto[0] ?? ''}".`);
+      const { [resto[0]]: _fora, ...ficam } = this.convidados;
+      this.guardaConvidados(ficam);
+      return this.poe('info', tr`${resto[0]} saiu.`);
+    }
+    if (nomes.includes(verbo) && resto.length) return parado() && this.envia(arg.trim(), { convidado: { nome: verbo, texto: arg.trim().slice(verbo.length).trim() } });
+    if (verbo && !nomes.includes(verbo)) throw new Error(tr`Use /agent, /agent add <nome>, /agent remove <nome> ou /agent <nome> <mensagem>.`);
+    const claude = !this.convidados.claude && acha('claude');
+    return escolhe(tr`Outros agentes`, [
+      ...nomes.map((n) => ({ rotulo: n, detalhe: descreve(this.convidados[n]), valor: () => { this.editor.define(`@${n} `); this.pede(); } })),
+      ...(claude ? [{ rotulo: tr`Ligar o Claude Code`, detalhe: tr`achei neste computador; usa a sua assinatura do Claude, pelo login dele`, valor: () => this.menuAgentes('add claude', escolhe, parado) }] : []),
+      { rotulo: tr`Ligar outro, por ACP`, detalhe: tr`Gemini, Codex, Copilot, OpenCode…: diga o comando que o abre`, valor: () => { this.editor.define('/agent add gemini gemini --acp'); this.pede(); } },
+      ...nomes.map((n) => ({ rotulo: tr`Tirar ${n}`, valor: () => this.menuAgentes(`remove ${n}`, escolhe, parado) })),
+    ], 0, (f) => f());
+  }
+
+  /** /discuss: quem não for dito é o modelo de agora com os convidados. */
+  discute(arg) {
+    const convidado = (n) => Object.hasOwn(this.convidados, n);
+    const { quem, assunto } = leDebate(arg, (n) => { try { return convidado(n) || Boolean(leModelos(n, this.lista).length); } catch { return false; } });
+    const nomes = quem.length ? quem : [this.quemResponde.replace(' ', ':'), ...Object.keys(this.convidados).slice(0, 3)];
+    if (!assunto) throw new Error(tr`Diga o assunto. Ex.: /discuss claude,gpt-6.3-astra como dividir este módulo`);
+    const participantes = nomes.map((n) => {
+      if (convidado(n)) return { nome: n, convidado: true };
+      const [{ modelo, esforco }] = leModelos(n, this.lista);
+      return { nome: modelo.slug, modelo, esforco };
+    });
+    if (new Set(participantes.map((p) => p.nome)).size < participantes.length) throw new Error(tr`Há um nome repetido.`);
+    if (participantes.length < 2) throw new Error(tr`Faltam dois para conversar. Ligue outro agente com /agent add claude, ou diga dois modelos: /discuss gpt-6.3-astra,gpt-6-luna <assunto>`);
+    if (participantes.length > 4) throw new Error(tr`No máximo 4 na mesma conversa.`);
+    return this.envia(assunto, { debate: { participantes, assunto, rodadas: RODADAS }, convidado: false });
+  }
+
   // ---------- Anthropic ----------
 
   /** A chave é digitada como uma senha: não aparece, nem entra na conversa. */
@@ -2101,6 +2155,8 @@ export class Tui {
       case '/todo': return this.menuTarefas(arg, escolhe);
       case '/account': return this.contasNaTela.comando(arg, escolhe, parado);
       case '/buddy': return this.menuBichinho(arg);
+      case '/agent': return this.menuAgentes(arg, escolhe, parado);
+      case '/discuss': return parado() && this.discute(arg);
       case '/anthropic': return parado() && this.menuAnthropic(escolhe);
       case '/openrouter': return parado() && this.menuOpenRouter(escolhe);
       case '/decisions': return this.menuDecisoes(arg, escolhe, troca);

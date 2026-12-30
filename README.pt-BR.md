@@ -105,6 +105,7 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/trim` | tira os [comentários desnecessários](#comentário-desnecessário) do último pedido |
 | `/new`, `/resume` | começa uma conversa, ou abre uma anterior |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memória](#memória) e [o que ele aprendeu](#aprende-com-o-que-deu-certo) |
+| `/agent`, `/discuss` | [conversa com o Claude Code e outros agentes](#outros-agentes), e põe modelos para discutir um assunto |
 | `/anthropic` | [Claude](#anthropic) com a sua chave de API |
 | `/mcp`, `/openrouter`, `/decisions` | servidores [MCP](#mcp), [OpenRouter](#openrouter) e quem aprova os comandos |
 | `/window` | deixa o agente [usar uma janela](#ver-e-usar-uma-janela) |
@@ -324,8 +325,25 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 `/anthropic` (ou `newcodex anthropic login`) conecta o **Claude Opus 5.6** e o **Claude Sonnet 5.6** com a sua própria chave de API, criada no [Claude Console](https://platform.claude.com/settings/keys). A chave é digitada escondida, conferida com uma chamada que não custa nada e fica só neste computador. Uma variável `ANTHROPIC_API_KEY` também serve. Os dois aparecem em `/model`, com todas as ferramentas do NewCodex, e se misturam com os outros no `/dual`, `/advisor`, `/review with` e `/best`.
 
 - **É cobrado por uso**, na sua conta do Console. O rodapé mostra uma estimativa em dólares, pelos preços de 30/12/2026, e `/budget $2` põe um limite por pedido. A sugestão do próximo pedido também custa um pouco; `/suggestions` desliga.
-- **A assinatura do Claude não funciona aqui.** A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) que outros programas a usem. Os planos Max, Ultra e Team incluem [créditos mensais de API](https://support.claude.com/en/articles/17154008), que valem com uma chave.
+- **A assinatura do Claude não funciona aqui**, mas funciona pelo [próprio Claude Code](#outros-agentes). A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) que outros programas a usem. Os planos Max, Ultra e Team incluem [créditos mensais de API](https://support.claude.com/en/articles/17154008), que valem com uma chave.
 - **Cada modelo tem o seu prompt**, com os textos que a Anthropic publicou para ele. O que entrou, o que não entrou e por quê: [docs/prompting-claude.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md).
+
+## Outros agentes
+
+O NewCodex conversa com outros agentes instalados no seu computador, cada um com a conta dele, e eles conversam entre si.
+
+- **Ligar um.** `/agent add claude` usa o Claude Code que você já tem, com a sua assinatura do Claude, pelo login dele: o NewCodex nunca o vê. `/agent add gemini gemini --acp` liga qualquer agente que fale [ACP](https://agentclientprotocol.com), como Gemini, Copilot, OpenCode ou Codex: diga o comando que o abre. `/agent` sozinho lista e tira.
+- **Falar com ele.** `@claude por que este teste falha?` vai direto a ele, sem chamar o modelo principal, que ainda lê a resposta no seu próximo pedido. Vale também em `newcodex exec "@claude ..."`.
+- **O modelo também fala com ele.** Um modelo da OpenAI ou do OpenRouter pode pedir uma segunda opinião ao Claude ou passar uma parte a ele, até 12 mensagens por pedido, e o Claude pode perguntar de volta a esse modelo, até 5 por mensagem.
+- **`/discuss claude,gpt-6.3-astra como dividir este módulo`** põe de dois a quatro deles, agentes ligados ou modelos da sua lista, para discutir só lendo o projeto. Falam um de cada vez até concordarem, ou por 4 rodadas, e o modelo principal conclui. Sem nomes, o modelo atual conversa com os agentes que você ligou.
+
+O que um agente pede para fazer passa pelo mesmo caminho de tudo: suas `/rules`, modo plano, hooks, aprovações e `/undo`. Os limites: o que ele faz sem pedir, como ler arquivos ou o que você já liberou nas configurações dele, não é conferido antes, e os segredos que ele lê por conta própria não ficam escondidos dele. Cada agente gasta a cota dele. Fontes e escolhas: [docs/acp.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/acp.md).
+
+**Dentro de um editor.** `newcodex acp` roda o NewCodex em qualquer editor que fale ACP. No Zed, em `settings.json`:
+
+```json
+{ "agent_servers": { "NewCodex": { "type": "custom", "command": "newcodex", "args": ["acp"] } } }
+```
 
 ## OpenRouter
 
@@ -527,6 +545,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm |
 | `idioma.mjs`, `idiomas/` | idioma da tela: detecção, busca e um dicionário por idioma |
 | `sintaxe.mjs` | lê a sintaxe do código, sobre o highlight.js |
+| **`acp/`** | **outros agentes**: `convidados.mjs` (quem são e o que pedem para fazer), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (como perguntam de volta), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **o que pensa e decide** |
 | `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
 | `compacta.mjs`, `pecas.mjs` | ficha exata, transcrição e estimativa de tokens; as peças que você mantém no `/compact pick` |

@@ -1,0 +1,41 @@
+# ACP e outros agentes
+
+Lido em 30/12/2026: o [Agent Client Protocol][acp] versões 1 e 2, o [registro de agentes][reg], e do Claude Code o [modo sem tela][hl], as [opções][cli], as [permissões][perm] e as [regras de uso][legal].
+
+**Nada aqui foi medido com o Claude Code, o Gemini ou o Zed reais.** Os testes usam programas de mentira que seguem o formato documentado (`testes/acp/`).
+
+## Escolhas
+
+| Escolha | Por quê |
+| --- | --- |
+| ACP versão 1 | A 2 é prévia e ainda muda. A 1 é a estável |
+| O Claude Code por `claude -p` com entrada e saída em `stream-json`, e não por ACP | Ele não fala ACP. O adaptador do registro usa o Agent SDK, e para produto de terceiros a regra da assinatura ali é menos clara. O `claude` original, sem mudança e com o login da própria pessoa, é o caso que as [regras][legal] descrevem |
+| Um processo aberto entre as mensagens | Abrir de novo a cada mensagem custaria a partida do programa e a leitura da conversa |
+| `--permission-prompt-tool` | É o jeito documentado de outro programa responder às permissões dele |
+| `--setting-sources user --strict-mcp-config` | Sem tela, os hooks e servidores MCP de um repositório rodariam sem perguntar se a pasta é de confiança |
+| `ANTHROPIC_API_KEY` sai do ambiente dele | Com ela, ele cobraria por uso em vez de usar a assinatura. `"usaChave": true` na configuração do convidado a mantém |
+
+O NewCodex não lê, não pede e não guarda o login de nenhum convidado. **Quem publica o NewCodex deve ler as [regras][legal]**, que podem mudar: elas também pedem para não usar o nome do Claude Code no nome de um produto ou recurso, e por isso o comando é `/agent`.
+
+## O caminho de uma ação
+
+O convidado pede → `traduz` (`src/acp/convidados.mjs`) acha a chamada nossa igual → `Sessao#faz` decide com `soConfere`: regras da pessoa, modo plano, hooks `PreToolUse`, aprovação → foto → a resposta volta → **quem executa é o convidado**.
+
+- O título que um agente ACP dá à ação é texto dele: a pessoa vê o caminho, o diff ou o comando, e por eles se decide.
+- Ação sem equivalente sempre pergunta à pessoa, menos no `/bypass` e, no automático, a busca e a leitura na web do Claude Code.
+- "Permitir sempre" nunca é respondido a um convidado se houver "permitir uma vez".
+
+## Limites conhecidos
+
+- **O que o convidado não pergunta, não vemos antes.** Leituras, e o que a pessoa já liberou nas configurações dele, acontecem sem passar por aqui. As mudanças em arquivos ainda aparecem no `/diff` e voltam com o `/undo`, porque a foto é tirada antes da mensagem.
+- **Ele lê os arquivos por conta própria.** O cofre de segredos esconde o que nós mandamos a ele e o que mostramos dele, e não o que ele lê.
+- `/budget` não conta o que um convidado gasta: a cota é da conta dele.
+- Hooks `PostToolUse` e os pacotes conferidos não valem para o que ele executa.
+- `newcodex acp` trabalha numa pasta por processo e não usa os servidores MCP que o editor oferece, só os do NewCodex.
+
+[acp]: https://agentclientprotocol.com/protocol/v1/overview
+[reg]: https://agentclientprotocol.com/get-started/registry
+[hl]: https://code.claude.com/docs/en/headless
+[cli]: https://code.claude.com/docs/en/cli-reference
+[perm]: https://code.claude.com/docs/en/permissions
+[legal]: https://code.claude.com/docs/en/legal-and-compliance

@@ -12,7 +12,7 @@ Read only the chapter the question needs:
 | --- | --- |
 | A command, a key, or "can it do X?" | `commands.md` |
 | To install, sign in, change settings, add an MCP server, find a file | `setup.md` |
-| Hooks, skills, `AGENTS.md`, memory, language servers, debug adapters | `extend.md` |
+| Hooks, skills, `AGENTS.md`, memory, language servers, debug adapters, other agents (Claude Code, ACP) | `extend.md` |
 | Scripts, long work, queue, schedule, team, comparing models | `automate.md` |
 | To know why something was refused, stopped, cost too much or did not work | `problems.md` |
 

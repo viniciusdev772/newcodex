@@ -69,6 +69,7 @@ const COMO = {
   search: (a) => [{ nomes: ['Grep'], input: semVazios({ pattern: a.pattern, path: a.path && cheio(a.path), glob: a.glob, '-i': a.ignore_case }) }],
   list_dir: (a) => [{ nomes: ['LS'], input: { path: cheio(a.path || '.') } }],
   spawn_agents: (a) => a.agents.map((x) => ({ nomes: ['Agent', 'Task'], input: { description: x?.name, prompt: x?.task, subagent_type: x?.role } })),
+  talk_to_agent: (a) => [{ nomes: ['Agent', 'Task'], input: { description: a.agent, prompt: a.message, subagent_type: a.agent } }],
   use_skill: (a) => [{ nomes: ['Skill'], input: { skill: a.name } }],
 };
 

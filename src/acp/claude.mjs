@@ -1,0 +1,121 @@
+// O Claude Code da pessoa, como foi publicado pela Anthropic, aberto uma vez e mantido entre as mensagens. O login é dele, e o NewCodex não o vê
+// nem o recebe: é o que os termos deixam (https://code.claude.com/docs/en/legal-and-compliance). Só opções documentadas:
+// https://code.claude.com/docs/en/headless e https://code.claude.com/docs/en/cli-reference
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { textoDe } from '../agente/compacta.mjs';
+import { limpa } from '../ferramentas/ferramentas.mjs';
+import { tr } from '../idioma.mjs';
+import { leitor } from './linhas.mjs';
+import { abrePorta } from './ponte.mjs';
+import { abre } from './processo.mjs';
+
+const APROVA = { name: 'approve', description: 'Ask the user of NewCodex for permission.', inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } }, required: ['tool_name', 'input'] } };
+
+/** O que ele herda do ambiente. A chave de API sai: com ela, ele cobraria por uso em vez de usar a assinatura. `CLAUDECODE` o impediria de abrir. */
+export function ambienteDe(env = process.env, { usaChave = false } = {}) {
+  const e = { ...env };
+  delete e.CLAUDECODE;
+  if (!usaChave) delete e.ANTHROPIC_API_KEY;
+  return e;
+}
+
+/** As opções da linha de comando. As configurações do projeto ficam de fora: em `-p`, os hooks e servidores de um repositório rodariam sem perguntar. */
+export function argumentos({ config, modelo, esforco, retoma }) {
+  return ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    '--permission-mode', 'manual', '--setting-sources', 'user', '--strict-mcp-config', '--mcp-config', config,
+    '--permission-prompt-tool', 'mcp__newcodex__approve', ...(modelo ? ['--model', modelo] : []), ...(esforco ? ['--effort', esforco] : []), ...(retoma ? ['--resume', retoma] : [])];
+}
+
+export class Claude {
+  #proc = null;
+  #porta = null;
+  #pasta = null;
+  #vez = null; // { ev, ok, nao, texto, acoes }: a mensagem que está sendo respondida
+  conversa = null; // o id dela no Claude Code: aberto de novo, ele continua de onde parou
+  modelo = null;
+
+  /** `quem` é { comando, modelo, esforco, usaChave }. `ferramentas` e `chama` são o que ele pode pedir a nós (ponte.mjs). */
+  constructor(quem, { ferramentas = [], chama = async () => '' } = {}) { Object.assign(this, { quem, ferramentas, chama }); }
+
+  /** Abre antes de precisar: a primeira mensagem não espera por isso. */
+  async liga() {
+    if (this.#proc) return;
+    this.#porta ??= await abrePorta({ ferramentas: [APROVA, ...this.ferramentas], chama: (nome, a) => (nome === 'approve' ? this.#permite(a) : this.chama(nome, a)) });
+    if (this.#proc) return;
+    // Por arquivo, e não na linha de comando: o endereço é secreto, e a lista de processos qualquer um lê.
+    this.#pasta ??= fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-convidado-'));
+    const config = path.join(this.#pasta, 'mcp.json');
+    fs.writeFileSync(config, JSON.stringify({ mcpServers: { newcodex: { type: 'http', url: this.#porta.url } } }), { mode: 0o600 });
+    const proc = this.#proc = abre(this.quem.comando ?? 'claude', [...(this.quem.args ?? []), ...argumentos({ ...this.quem, config, retoma: this.conversa })], { env: ambienteDe(process.env, this.quem) });
+    const recebe = leitor((m) => { if (this.#proc === proc) this.#chegou(m); });
+    proc.filho.stdout.on('data', recebe);
+    proc.saiu.then((motivo) => {
+      if (this.#proc !== proc) return;
+      this.#proc = null;
+      this.#acaba(new Error(tr`O Claude Code fechou (${motivo})${proc.erros() ? `: ${proc.erros().split('\n').slice(-3).join(' ')}` : ''}`));
+    });
+  }
+
+  async #permite({ tool_name: nome, input, tool_use_id: id }) {
+    const vez = this.#vez;
+    if (!vez) return JSON.stringify({ behavior: 'deny', message: 'There is no message being answered.' });
+    const { ok, motivo, args } = await vez.ev.permissao({ nome, args: input ?? {}, id: id ?? randomUUID() });
+    return JSON.stringify(ok ? { behavior: 'allow', ...(args && { updatedInput: args }) } : { behavior: 'deny', message: motivo || 'The user denied this action.' });
+  }
+
+  #acaba(erro) {
+    const vez = this.#vez;
+    this.#vez = null;
+    if (!vez) return;
+    if (erro) vez.nao(erro); else vez.ok(vez);
+  }
+
+  #chegou(m) {
+    if (m.session_id) this.conversa = m.session_id;
+    if (m.type === 'system' && m.subtype === 'init') { this.modelo = m.model; this.chave = m.apiKeySource; }
+    const vez = this.#vez;
+    if (!vez) return;
+    const { ev } = vez;
+    if (m.type === 'stream_event' && !m.parent_tool_use_id) {
+      const d = m.event?.type === 'content_block_delta' && m.event.delta;
+      if (m.event?.type === 'content_block_start' && m.event.content_block?.type === 'text' && vez.texto) { vez.texto += '\n\n'; ev.texto('\n\n'); }
+      if (d?.type === 'text_delta') { vez.texto += d.text; ev.texto(d.text); } else if (d?.type === 'thinking_delta' && d.thinking) ev.raciocinio(d.thinking);
+    } else if (m.type === 'assistant') {
+      for (const b of m.message?.content ?? []) if (b.type === 'tool_use' && !b.name.startsWith('mcp__newcodex__')) { vez.acoes.add(b.id); ev.acao({ id: b.id, nome: b.name, args: b.input ?? {} }); }
+    } else if (m.type === 'user' && Array.isArray(m.message?.content)) {
+      for (const b of m.message.content) if (b.type === 'tool_result' && vez.acoes.delete(b.tool_use_id)) ev.fimDaAcao({ id: b.tool_use_id, ok: !b.is_error, saida: typeof b.content === 'string' ? b.content : textoDe((b.content ?? []).filter((c) => c.text)) });
+    } else if (m.type === 'result') {
+      vez.uso = { dolares: m.total_cost_usd, entrada: m.usage?.input_tokens, saida: m.usage?.output_tokens };
+      if (m.is_error || (m.subtype && m.subtype !== 'success')) return this.#acaba(new Error(limpa(String(m.result || m.errors?.join('; ') || m.subtype)).slice(0, 600)));
+      if (!vez.texto.trim() && m.result) { vez.texto = m.result; ev.texto(m.result); }
+      this.#acaba();
+    }
+  }
+
+  /** Manda uma mensagem e espera a resposta inteira: { texto, uso }. Esc encerra o programa; a conversa continua na próxima. */
+  async fala(texto, { ev, sinal }) {
+    if (this.#vez) throw new Error(tr`Ele ainda está respondendo a mensagem anterior.`);
+    sinal?.throwIfAborted();
+    const vez = Promise.withResolvers();
+    this.#vez = { ev, ok: vez.resolve, nao: vez.reject, texto: '', acoes: new Set() };
+    const para = () => { this.desliga(); this.#acaba(sinal.reason); };
+    sinal?.addEventListener('abort', para, { once: true });
+    try {
+      await this.liga();
+      this.#proc.filho.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: texto }, parent_tool_use_id: null })}\n`);
+      const { texto: dito, uso } = await vez.promise;
+      return { texto: dito, uso };
+    } catch (e) { this.#vez = null; throw e; } finally { sinal?.removeEventListener('abort', para); }
+  }
+
+  desliga() { const p = this.#proc; this.#proc = null; p?.fecha(); }
+  fecha() {
+    this.desliga();
+    this.#porta?.fecha();
+    if (this.#pasta) fs.rmSync(this.#pasta, { recursive: true, force: true, maxRetries: 3 });
+    this.#porta = this.#pasta = null;
+  }
+}

@@ -69,3 +69,11 @@ They give you `code` and `rename_symbol`. NewCodex uses what is installed on the
 ## Debugger
 
 `debug` works with no installation for Node and Python. Go uses `dlv`, C, C++ and Rust `lldb-dap`, C# `netcoredbg`, when installed. In `config.json`, `"debug": { "python": "debugpy" }` uses the user's debugpy, and `"debug": { "adapters": { "<name>": { "command": [...], "extensions": [...], "launch": {...}, "port": false } } }` adds another adapter.
+
+## Other agents
+
+- `/agent add claude [model:effort]` uses the user's installed Claude Code and its own sign-in. Any agent that speaks ACP: `/agent add <name> <command that starts it>`, such as `/agent add gemini gemini --acp`. `/agent remove <name>`.
+- The user talks to one with `@name <message>`. You talk to it with `talk_to_agent`, which exists only when one is connected.
+- What it asks to do goes through the rules, hooks, approvals and `/undo`. What it does without asking, by its own settings, does not.
+- If it asks for a sign-in, the user opens that program once by itself and signs in there.
+- `newcodex acp` is NewCodex for an editor that speaks ACP. In Zed: `"agent_servers": {"NewCodex": {"type": "custom", "command": "newcodex", "args": ["acp"]}}`.
