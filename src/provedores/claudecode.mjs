@@ -35,8 +35,9 @@ export async function confere() {
   if (await p.saiu !== '0') throw new Error(tr`O Claude Code não está conectado: rode "claude" num terminal, entre na sua conta e tente de novo.`);
 }
 
-// ponytail: 200 mil é o que toda assinatura tem; a janela de 1 milhão depende do plano, e o Claude Code não diz qual vale.
-export const TODOS = ['claude-opus-5-6@plan', 'claude-sonnet-5-6@plan'].map((slug) => ({ slug, contexto: 200_000, esforcos: ESFORCOS, padrao: 'medium', imagens: true }));
+// 1 milhão é o padrão destes modelos em todo plano (https://code.claude.com/docs/en/model-config#extended-context). Quem o desligou no Claude Code
+// fica com 200 mil, e depois da primeira resposta vale o que ele informar.
+export const TODOS = ['claude-opus-5-6@plan', 'claude-sonnet-5-6@plan'].map((slug) => ({ slug, contexto: /^(1|true)$/i.test(process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT ?? '') ? 200_000 : 1_000_000, esforcos: ESFORCOS, padrao: 'medium', imagens: true }));
 export const modelosDaAssinatura = () => (instalado() ? TODOS : []);
 
 /** O ambiente dele. Sem a chave de API, que cobraria por uso; e sem o que o NewCodex já faz: compactar, lembrar, ler o CLAUDE.md. */
@@ -165,7 +166,8 @@ export class ClaudeCode {
   }
 
   /** Uma resposta, com os eventos da OpenAI. Como no Fio, quem chama acrescenta ao histórico exatamente os itens recebidos. */
-  async* pede({ tools, tool_choice: escolha, reasoning }, historico, extra, sinal, { slug, padrao }) {
+  async* pede({ tools, tool_choice: escolha, reasoning }, historico, extra, sinal, modelo) {
+    const { slug, padrao } = modelo;
     const { planas, volta } = achata(tools);
     const web = planas.some((t) => !t.name);
     const adiadas = new Set((tools ?? []).flatMap((e) => (e.tools ?? []).filter((t) => t.defer_loading).map((t) => nomePlano(e.name, t.name))));
@@ -283,6 +285,8 @@ export class ClaudeCode {
           }
         } else if (m.type === 'result') {
           if (m.is_error || (m.subtype && m.subtype !== 'success')) throw erroDe(m, volta_);
+          const janela = Object.entries(m.modelUsage ?? {}).find(([nome]) => nome.startsWith(slug.split('@')[0]))?.[1].contextWindow;
+          if (janela > 0) modelo.contexto = janela;
           for (const u of m.user_message_uuids ?? [m.user_message_uuid]) recados.delete(u);
           if (!recados.size) { yield acabou(); return; }
           recados.clear(); // ele acabou antes de ler o recado: a resposta a ele vem em seguida

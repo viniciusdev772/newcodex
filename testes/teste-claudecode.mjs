@@ -87,6 +87,13 @@ test('servidor MCP grande não vai inteiro: só o nome, até o modelo precisar',
   assert.ok(!s.historico.some((i) => i.type === 'web_search_call'));
 });
 
+test('contexto: 1 milhão, ou a janela que o Claude Code informar', async () => {
+  assert.equal(opus.contexto, 1_000_000);
+  const modelo = { ...opus };
+  await nova().turno('janela', opcoes(vistos(), { modelo }));
+  assert.equal(modelo.contexto, 200_000);
+});
+
 test('o time: o Claude lidera subagentes que também são Claude', async () => {
   const v = vistos();
   await nova().turno(faz([c('spawn_agents', { agents: [

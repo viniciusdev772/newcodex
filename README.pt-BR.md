@@ -337,7 +337,7 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 
 - **Como funciona.** O NewCodex abre o Claude Code do seu computador, sem modificação, só como motor: as ferramentas dele ficam desligadas, as do NewCodex entram por um servidor MCP local, e quem as roda é o NewCodex, com as suas regras e aprovações. O login fica no Claude Code; o NewCodex nunca o vê. A `ANTHROPIC_API_KEY` fica de fora, e por isso ele não cobra por uso.
 - **Usa os limites do seu plano.** Cada subagente é outra conversa no mesmo plano. Um aviso aparece perto do limite, e o `/goal` espera ele voltar.
-- **Limites.** Contexto de 200 mil tokens. PDF vai como texto. Depois de compactar, ou vindo de outro provedor, ele parte do registro escrito. Leia os [termos](https://code.claude.com/docs/en/legal-and-compliance) da Anthropic, que podem mudar. `NEWCODEX_CLAUDE` aponta para outro programa `claude`.
+- **Limites.** Contexto de 1 milhão de tokens; `/context max` usa tudo, e um número menor compacta antes. PDF vai como texto. Depois de compactar, ou vindo de outro provedor, ele parte do registro escrito. Leia os [termos](https://code.claude.com/docs/en/legal-and-compliance) da Anthropic, que podem mudar. `NEWCODEX_CLAUDE` aponta para outro programa `claude`.
 
 ## Outros agentes
 
