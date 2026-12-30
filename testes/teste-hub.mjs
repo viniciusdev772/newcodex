@@ -55,6 +55,81 @@ test(`depois de ${LIMITE} entradas seguidas sem a pessoa, a mensagem espera e el
   assert.equal(l.pega(), null);
 });
 
+test('quem pediu recebe a resposta final sozinho, uma vez, e só quando ela não depende de mais ninguém', async () => {
+  const { hub, chamadas } = comHub();
+  const enviadas = () => chamadas.splice(0).filter(([r]) => r === 'envia').map(([, c]) => [c.para, c.texto, c.resposta]);
+  const time = (...vivos) => hub.chega({ time: { autonomia: 'livre', limite: 30, ligados: vivos.map((nome) => ({ nome, pasta: 'p', vivo: true })) } });
+  time('A', 'B', 'C');
+  await hub.terminou('ninguém pediu nada');
+  assert.deepEqual(enviadas(), []);
+
+  hub.chega({ de: 'A', texto: 'faça X' });
+  assert.match(hub.pega()[0].text, /final answer goes back to "A" by itself/);
+  await hub.terminou('X feito');
+  await hub.terminou('outra coisa');
+  assert.deepEqual(enviadas(), [['A', 'X feito', true]]);
+
+  // Uma resposta não pede resposta: dois agentes não ficam se agradecendo.
+  hub.chega({ de: 'A', texto: 'obrigado', resposta: true });
+  assert.match(hub.pega()[0].text, /It answers what you sent/);
+  await hub.terminou('de nada');
+  assert.deepEqual(enviadas(), []);
+
+  // A pede, e para responder preciso de B: a resposta espera a volta dele.
+  hub.chega({ de: 'A', texto: 'faça Y' });
+  hub.pega();
+  await hub.envia('B', 'preciso de Z');
+  await hub.terminou('pedi ao B');
+  assert.deepEqual(enviadas(), [['B', 'preciso de Z', false]]);
+  // Em círculo não trava: C pergunta no meio, e a dívida com ele é nova.
+  hub.chega({ de: 'C', texto: 'e aí?' });
+  hub.pega();
+  await hub.terminou('para o C');
+  assert.deepEqual(enviadas(), [['C', 'para o C', true]]);
+  hub.chega({ de: 'B', texto: 'Z', resposta: true });
+  hub.pega();
+  await hub.terminou('Y feito');
+  assert.deepEqual(enviadas(), [['A', 'Y feito', true]]);
+
+  // Escrever a quem esperava já é a resposta; e quem fecha sem responder não deixa ninguém esperando.
+  hub.chega({ de: 'A', texto: 'faça W' });
+  hub.pega();
+  await hub.envia('A', 'W feito');
+  await hub.terminou('fim');
+  assert.deepEqual(enviadas(), [['A', 'W feito', true]]);
+  await hub.envia('B', 'mais uma');
+  time('A', 'C');
+  assert.match(hub.pega()[0].text, /From "B"[\s\S]*closed or unlinked before answering/);
+});
+
+test('o modelo sabe quem está ligado e quanto pode agir, sem perguntar, e de novo só quando muda', async () => {
+  const { hub } = comHub();
+  const time = (autonomia, ...nomes) => hub.chega({ time: { autonomia, limite: 30, ligados: nomes.map((nome) => ({ nome, pasta: 'p', vivo: true })) } });
+  const pedidos = api([fala('1')], [fala('2')], [fala('3')]);
+  const s = new Sessao({ extras: { hub } });
+  const ditos = (i) => pedidos[i].input.filter((x) => x.role === 'developer' && JSON.stringify(x.content).includes('[hub] You run in a hub'));
+  time('livre', 'B');
+  await s.turno('um', opcoes());
+  await s.turno('dois', opcoes());
+  assert.deepEqual([ditos(0).length, ditos(1).length], [1, 1]);
+  assert.match(JSON.stringify(ditos(0)), /\\"B\\" in p[\s\S]*autonomous mode/);
+  time('pedido', 'B', 'C');
+  await s.turno('três', opcoes());
+  assert.equal(ditos(2).length, 2);
+  assert.match(JSON.stringify(ditos(2)[1]), /\\"C\\" in p[\s\S]*when the user asks/);
+  s.fecha();
+});
+
+test('no modo plano, o agente não abre outro que estaria fora dele', async () => {
+  const { hub, chamadas } = comHub();
+  const pedidos = api([usa('hub', { action: 'open', to: 'api', message: 'faça' })]);
+  const s = new Sessao({ extras: { hub } });
+  await s.turno('planeje', opcoes({ planejando: true }));
+  s.fecha();
+  assert.match(pedidos[1].input.at(-1).output, /plan mode is on/);
+  assert.ok(!chamadas.some(([r]) => r === 'abre'));
+});
+
 test('com a tela parada a mensagem vira um pedido; ocupada, com menu ou com fila, espera', () => {
   const enviados = [];
   const avisos = [];
@@ -130,7 +205,7 @@ test('a ferramenta roda sem perguntar, pelo mesmo caminho das outras, e o segred
   fs.rmSync('.env');
   cofre.zera();
   assert.deepEqual(chamadas.map(([r]) => r), ['ligados', 'envia']);
-  assert.deepEqual(chamadas[1][1], { para: 'B', texto: 'a chave é <SECRET:CHAVE>' });
+  assert.deepEqual(chamadas[1][1], { para: 'B', texto: 'a chave é <SECRET:CHAVE>', resposta: false });
   assert.match(pedidos[1].input.at(-1).output, /"B" in p/);
   assert.match(pedidos[2].input.at(-1).output, /Sent to "B"/);
 });
@@ -175,6 +250,22 @@ test('/undo de um turno que outro agente começou: o seu pedido fica na tela, e 
   await t.comando('/undo');
   assert.ok(!t.blocos.some((b) => b.tipo === 'usuario'));
   assert.equal(t.editor.texto, 'meu pedido');
+  t.sessao.fecha();
+});
+
+test('na tela: a mensagem começa um turno, e a resposta final dele volta a quem pediu; se deu erro, ele também fica sabendo', async () => {
+  const { hub, chamadas } = comHub();
+  api([fala('frete corrigido')]);
+  const t = new Tui({ lista: [{ slug: 'm', esforcos: [] }], modelo: { slug: 'm', esforcos: [] }, salva() {}, extras: { hub } });
+  t.pede = () => {};
+  t.sessao = new Sessao({ extras: { hub } });
+  const respostas = () => chamadas.splice(0).filter(([r]) => r === 'envia').map(([, c]) => c);
+  const recebe = async () => { hub.chega({ de: 'B', texto: 'corrija o frete' }); await t.hubAnda(); };
+  await recebe();
+  assert.deepEqual(respostas(), [{ para: 'B', texto: 'frete corrigido', resposta: true }]);
+  t.sessao.turno = async () => { throw new Error('caiu'); };
+  await recebe();
+  assert.match(respostas()[0].texto, /stopped on an error/);
   t.sessao.fecha();
 });
 
@@ -307,6 +398,37 @@ describe('com um programa de mentira', { skip: semTerminal }, () => {
     await daPagina(hub, 'fio', { a: A, b: B, liga: false });
     await digita(A, `enviar ${nomeDe(B)} | depois de cortado`);
     await fluxo.espera(() => fluxo.tela(A).split('erro: no agent').length === 3, 'recusa de novo');
+  });
+
+  test('um agente abre outro, já ligado e com a tarefa, e a resposta final volta sozinha', async () => {
+    fs.mkdirSync(path.join(projeto, 'api'), { recursive: true });
+    await digita(A, 'abrir servidor | api');
+    await fluxo.espera(() => fluxo.tela(A).includes('abriu servidor'), 'abertura por um agente');
+    const j = [...hub.janelas.values()].find((x) => x.nome === 'servidor');
+    assert.deepEqual([j.por, j.pasta], ['Agente 1', path.join(projeto, 'api')]);
+    await fluxo.espera(() => /chegou:.*From "Agente 1".*faça os testes/.test(fluxo.tela(j.id).replace(/\s+/g, ' ')), 'tarefa');
+    await digita(j.id, 'terminar passou tudo');
+    await fluxo.espera(() => /chegou:.*From "servidor".*It answers what you sent.*passou tudo/.test(fluxo.tela(A).replace(/\s+/g, ' ')), 'resposta');
+    assert.ok(fluxo.eventos.some((e) => e.t === 'recado' && e.de === j.id && e.para === A && e.resposta && e.texto === 'passou tudo'));
+    assert.ok(fluxo.eventos.some((e) => e.t === 'situacao' && e.id === A && e.situacao === 'aguarda'), 'A mostrou que esperava');
+
+    await digita(A, `abrir fora | ${raiz}`);
+    await fluxo.espera(() => /erro: .*outside the folder/.test(fluxo.tela(A).replace(/\s+/g, ' ')), 'pasta de fora');
+    await daPagina(hub, 'autonomia', { modo: 'pedido' });
+    await digita(A, 'abrir mais | .');
+    await fluxo.espera(() => /erro: the user did not turn on autonomous/.test(fluxo.tela(A).replace(/\s+/g, ' ')), 'sem autonomia');
+    assert.equal(hub.janelas.size, 3);
+    assert.equal((await daPagina(hub, 'autonomia', { modo: 'toString' })).status, 400);
+
+    // Pausadas, as mensagens esperam; soltas, chegam.
+    await daPagina(hub, 'autonomia', { modo: 'pausa' });
+    await digita(A, 'enviar servidor | guardada');
+    await fluxo.espera(() => fluxo.eventos.some((e) => e.t === 'recado' && e.texto === 'guardada'), 'envio');
+    await dorme(400);
+    assert.doesNotMatch(fluxo.tela(j.id), /guardada/);
+    await daPagina(hub, 'autonomia', { modo: 'livre' });
+    await fluxo.espera(() => fluxo.tela(j.id).includes('guardada'), 'entrega depois da pausa');
+    await daPagina(hub, 'fecha', { id: j.id });
   });
 
   test('recarregar volta às janelas; fechar o hub as encerra e a disposição volta no próximo', async () => {
