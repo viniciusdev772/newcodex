@@ -1,4 +1,5 @@
 // Times de subagentes: quem roda, quem espera, quem pergunta. A conversa de cada um é do integrador (`roda`).
+import { daAnthropic, daAssinatura, deLa, porUso } from '../provedores/qual.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dentro, limpa } from '../ferramentas/ferramentas.mjs';
@@ -396,16 +397,55 @@ export class Equipe {
 const P = { type: 'string' };
 const LISTA = { type: 'array', items: P };
 
+// ---------- com que modelo cada agente trabalha ----------
+
+const provedorDe = (slug) => (deLa(slug) ? 'OpenRouter' : daAnthropic(slug) ? 'Anthropic API' : daAssinatura(slug) ? 'Claude subscription' : 'ChatGPT plan');
+const disponiveis = (sessao) => sessao?.opcoes?.lista ?? sessao?.opcoes?.escolher?.lista ?? [];
+const MOSTRA = 40; // modelos por consulta: só o OpenRouter tem uns 300
+
+/** O que o modelo lê para escolher: os que as contas da pessoa alcançam agora, com o que se sabe de cada um. */
+export function listaModelos(lista, busca = '', meu) {
+  const palavras = busca.toLowerCase().split(/\s+/).filter(Boolean);
+  const texto = (m) => `${m.slug} ${provedorDe(m.slug)} ${m.descricao ?? ''}`.toLowerCase();
+  const achados = palavras.length ? lista.filter((m) => palavras.every((p) => texto(m).includes(p))) : lista.filter((m) => !deLa(m.slug));
+  const linhas = achados.slice(0, MOSTRA).map((m) => `- ${m.slug}${m.slug === meu ? ' (yours)' : ''}: ${[provedorDe(m.slug), m.preco ? `pay per use, ${m.preco}` : 'included in the plan', m.contexto && `${Math.round(m.contexto / 1000)}k context`, m.esforcos?.length && `effort ${m.esforcos.join('/')}`, m.descricao].filter(Boolean).join('; ')}`);
+  const fora = lista.filter((m) => deLa(m.slug)).length;
+  return [linhas.join('\n') || 'No model matches.', achados.length > MOSTRA && `${achados.length - MOSTRA} more: search with more words.`,
+    !palavras.length && fora && `OpenRouter has ${fora} more, all pay per use or free with daily limits: search by name, such as "gemini" or "qwen coder".`].filter(Boolean).join('\n');
+}
+
+/** Os modelos por uso que este pedido traria e a pessoa ainda não aceitou. Quem já trabalha com um escolheu pagar por ele. */
+const pagosNovos = (agents, sessao) => [...new Set(agents.map((x) => x?.model).filter((s) => typeof s === 'string' && porUso(s) && s !== sessao?.opcoes?.modelo?.slug && !sessao?.pagosAceitos?.has(s)))];
+
+/** O modelo que o líder pediu para um agente. undefined: o mesmo do líder. */
+function modeloDe({ name, model, effort }, sessao) {
+  if (!model || model === sessao?.opcoes?.modelo?.slug) return undefined;
+  const m = disponiveis(sessao).find((x) => x.slug === model);
+  if (!m) throw new Error(`${name}: model "${model}" is not available. Call list_models and use an exact name, or null for yours.`);
+  if (effort && !m.esforcos?.includes(effort)) throw new Error(`${name}: ${model} accepts effort ${m.esforcos?.join(', ') || 'null only'}`);
+  return model;
+}
+
 export const FERRAMENTAS_LIDER = {
+  list_models: {
+    executa: ({ query }, { sessao }) => listaModelos(disponiveis(sessao), query ?? '', sessao.opcoes.modelo.slug),
+    le: true, caminhos: () => [],
+    mostra: (a) => limpa(a.query ? tr`ver modelos disponíveis: ${a.query}` : tr`ver modelos disponíveis`),
+    descricao: 'The models the user can reach now, through every provider they connected, with price, context and efforts. Call it before giving a sub-agent a model other than yours.',
+    parametros: { query: { type: 'string', description: 'Words of the name, provider or description. Leave out for the main ones; OpenRouter models only come up in a search' } },
+    obrigatorios: [],
+  },
   spawn_agents: {
     executa: ({ agents }, ctx) => {
       const lista = ctx.turno?.plano ?? [];
-      const novos = ctx.equipe.cria(agents.map((x) => x && { ...x, model: undefined, item: lista[x.step - 1]?.step })); // o modelo não escolhe o modelo do agente
+      const novos = ctx.equipe.cria(agents.map((x) => x && { ...x, model: modeloDe(x, ctx.sessao), item: lista[x.step - 1]?.step }));
+      if (ctx.sessao) for (const m of pagosNovos(agents, ctx.sessao)) (ctx.sessao.pagosAceitos ??= new Set()).add(m); // passou pela sua aprovação: não pergunta de novo nesta conversa
       return `Started: ${novos.map((a) => `${a.nome} (${a.estado === 'na fila' ? 'queued' : 'working'})`).join(', ')}. Use wait_agents to get results.`;
     },
     caminhos: () => [],
+    perigo: ({ agents }, sessao) => Array.isArray(agents) && pagosNovos(agents, sessao).length > 0, // gasta em dólares: pergunta uma vez por modelo, também no automático
     mostra: (a) => limpa(tr`delegar ${a.agents.length} agente(s)\n${a.agents.map((x) => [
-      `· ${x?.name} (${x?.role}${x?.files?.length ? `: ${[x.files].flat().join(', ')}` : ''})${x?.context === 'full' ? tr` com cópia da conversa` : ''} ${x?.task}`,
+      `· ${x?.name}${x?.model ? ` [${[x.model, x.effort].filter(Boolean).join(' ')}]` : ''} (${x?.role}${x?.files?.length ? `: ${[x.files].flat().join(', ')}` : ''})${x?.context === 'full' ? tr` com cópia da conversa` : ''} ${x?.task}`,
       ...[x?.plan ?? []].flat().map((p, i) => `    ${i + 1}. ${p}`)].join('\n')).join('\n')}`),
     descricao: "Start subagents that work in parallel, each in its own conversation. Returns at once. Unless the user asked for a team, do the work yourself and delegate only a large independent part, or heavy reading where only the conclusion matters. Use as few agents as possible, or as many as the user said. Each one already gets the user's requests, the approved plan, your notes and a transcript it can search: do not repeat them. Write its fields in the user's language.",
     estrita: true, // a API garante o formato; em troca, todo campo é obrigatório e o opcional aceita null
@@ -419,9 +459,10 @@ export const FERRAMENTAS_LIDER = {
       check: { type: 'string', description: 'How it proves the result: command and expected outcome; for explore, what the report must answer' },
       files: { ...LISTA, description: 'Paths, folders or globs it may edit; [] for explore' },
       context: { type: 'string', enum: ['brief', 'full'], description: 'brief (default), or full: also copy this conversation, paid again for each agent; only when the task depends on many details that would not fit in "known"' },
-      effort: { type: ['string', 'null'], enum: ['low', 'medium', 'high', 'xhigh', null], description: 'null: same as yours' },
+      effort: { type: ['string', 'null'], enum: ['low', 'medium', 'high', 'xhigh', 'max', null], description: 'null: same as yours, or the default of the model you chose' },
+      model: { type: ['string', 'null'], description: 'Exact name from list_models; null: same as yours. What the user said about models comes first, for all agents or for one. Otherwise choose another only when it fits the task better: a lighter one for simple reading or repetitive edits, a stronger one for the hard part. Prefer models included in a plan over pay per use' },
       step: { type: ['integer', 'null'], description: 'Number of the task list step this agent does, from 1; null if none. It is marked for the user when the agent starts and finishes' },
-    }, required: ['name', 'role', 'task', 'known', 'plan', 'limits', 'check', 'files', 'context', 'effort', 'step'], additionalProperties: false } } },
+    }, required: ['name', 'role', 'task', 'known', 'plan', 'limits', 'check', 'files', 'context', 'effort', 'model', 'step'], additionalProperties: false } } },
     obrigatorios: ['agents'],
   },
   message_agent: {
@@ -456,6 +497,7 @@ export const FERRAMENTAS_AGENTE = {
 export const LIDER = `# Subagents
 - The user asked for a team. Delegate the large, independent parts (to implement: in separate files) and heavy reading where only the conclusion matters, with as few agents as that takes; if they said how many or which, follow that. Keep small or sequential work to yourself. If nothing can be split, do it alone and say why in one line.
 - Each agent already gets the user's requests, the approved plan, your notes, what the others do and a transcript it can search. Do not repeat them: give what you already found, its own plan, the limits and the check, in the user's language (they can read each conversation).
+- Each agent can run on another model from any provider the user connected: list_models shows them. If the user said which models to use, follow that exactly.
 - After spawning, do not repeat their work: wait_agents, and answer questions with message_agent. An agent that asks is blocked until you do.
 - Check what they changed and run the verification yourself before reporting it done.`;
 

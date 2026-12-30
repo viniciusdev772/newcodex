@@ -17,7 +17,7 @@ const VERBO = porIdioma(() => ({
   code: [tr`Consultando`, tr`Consultou`], debug: [tr`Depurando`, tr`Depurou`], rename_symbol: [tr`Renomeando`, tr`Renomeou`],
   ask_advisor: [tr`Consultando`, tr`Consultou`], report_findings: [tr`Entregando`, tr`Entregou`],
   use_skill: [tr`Abrindo`, tr`Usou`], remember: [tr`Guardando na memória`, tr`Guardou na memória`], recall: [tr`Consultando`, tr`Consultou`], forget: [tr`Esquecendo`, tr`Esqueceu`],
-  spawn_agents: [tr`Delegando a`, tr`Delegou a`], wait_agents: [tr`Esperando`, tr`Esperou`], message_agent: [tr`Escrevendo`, tr`Mandou mensagem`], stop_agent: [tr`Parando`, tr`Parou`],
+  list_models: [tr`Vendo os modelos`, tr`Viu os modelos`], spawn_agents: [tr`Delegando a`, tr`Delegou a`], wait_agents: [tr`Esperando`, tr`Esperou`], message_agent: [tr`Escrevendo`, tr`Mandou mensagem`], stop_agent: [tr`Parando`, tr`Parou`],
   ask_lead: [tr`Perguntando`, tr`Perguntou`], ask_user: [tr`Perguntando`, tr`Perguntou`], list_mcp_resources: [tr`Listando`, tr`Listou`], read_mcp_resource: [tr`Lendo`, tr`Leu`],
 }));
 const LEITURAS = ['read_file', 'list_dir', 'find_files', 'search'];

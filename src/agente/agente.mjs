@@ -1060,8 +1060,11 @@ export class Sessao {
       if (agente.arquivos.length) pedido += `\n\nYour files, which you may create if they do not exist yet, with their folders: ${agente.arquivos.join(', ')}`;
     }
     const uiDele = this.#uiDoAgente(agente, pedido, avisa);
-    const niveis = this.opcoes.modelo.esforcos ?? [];
-    await filha.turno(pedido, { ...this.opcoes, objetivo: undefined, time: false, ui: uiDele, sinal, recados, esforco: niveis.includes(agente.esforco) ? agente.esforco : esforco, planejando: false });
+    const outro = agente.modelo && (this.opcoes.lista ?? this.opcoes.escolher?.lista ?? []).find((m) => m.slug === agente.modelo);
+    const modelo = outro || this.opcoes.modelo;
+    if (outro) this.#avisaDestinos([outro], this.opcoes);
+    const niveis = modelo.esforcos ?? [];
+    await filha.turno(pedido, { ...this.opcoes, modelo, objetivo: undefined, time: false, ui: uiDele, sinal, recados, esforco: niveis.includes(agente.esforco) ? agente.esforco : outro ? undefined : esforco, planejando: false });
     // Só o que veio depois do último pedido dele: na cópia da conversa, uma resposta vazia devolveria a narração do líder.
     const dela = filha.historico.slice(filha.historico.findLastIndex((i) => i.role === 'user') + 1);
     return textoDe(dela.findLast((i) => i.type === 'message' && i.role === 'assistant')?.content);

@@ -498,7 +498,7 @@ export class Tui {
 
   opcoes() {
     return {
-      modelo: this.modelo, esforco: this.esforcoAgora, esforcoFixo: this.esforco, especial: this.especial, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
+      lista: this.lista, modelo: this.modelo, esforco: this.esforcoAgora, esforcoFixo: this.esforco, especial: this.especial, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
       planejando: this.planejando, planejar: this.planoAgora, agentes: this.agentes, escolher: { ...this.escolher, lista: this.lista }, decidir: juizDe(this.decidir), piloto: this.piloto(),
       auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
       aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
