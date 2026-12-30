@@ -63,5 +63,5 @@ for (;;) {
   for (const t of [dito.slice(0, 3), dito.slice(3)]) ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } });
   ev({ type: 'content_block_stop', index: 0 });
   acaba();
-  diz({ type: 'result', subtype: 'success', is_error: false, result: dito, user_message_uuids: ids });
+  diz({ type: 'result', subtype: 'success', is_error: false, result: dito, user_message_uuids: ids, modelUsage: { [de('--model')]: { contextWindow: fim === 'janela' ? 200_000 : 1_000_000 } } });
 }

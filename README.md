@@ -338,7 +338,7 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 - **How it works.** NewCodex opens the Claude Code on your computer, unmodified, only as the engine: its own tools are off, NewCodex's come in over a local MCP server, and NewCodex runs them, with your rules and approvals. The sign-in stays in Claude Code; NewCodex never sees it. `ANTHROPIC_API_KEY` is left out, so it does not bill per use.
 - **It uses your plan's limits.** Each sub-agent is another conversation on the same plan. A notice comes near the limit, and `/goal` waits for it to come back.
-- **Limits.** Context of 200 thousand tokens. A PDF goes as text. After a compaction, or coming from another provider, it starts from the written record. Read Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance), which can change. `NEWCODEX_CLAUDE` points to another `claude` program.
+- **Limits.** Context of 1 million tokens; `/context max` uses all of it, and a smaller number compacts earlier. A PDF goes as text. After a compaction, or coming from another provider, it starts from the written record. Read Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance), which can change. `NEWCODEX_CLAUDE` points to another `claude` program.
 
 ## Other agents
 
