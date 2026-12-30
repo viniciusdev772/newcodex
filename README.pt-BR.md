@@ -408,8 +408,8 @@ Cada agente recebe do principal um plano próprio: o objetivo, o que já se sabe
 
 O principal também pode copiar a conversa para um agente (mensagens inteiras, saídas longas de ferramentas cortadas). Isso custa a conversa de novo para cada agente que a recebe: na rota do ChatGPT, uma conexão nova quase não reaproveita o cache do prompt.
 
-- Quem implementa só edita os arquivos que recebeu, e dois agentes não recebem o mesmo arquivo. O freio vale para as ferramentas de edição; um comando de shell passa por fora dele.
-- Quem explora só lê.
+- **Todo agente tem as mesmas ferramentas do principal**: edita, roda comandos, pergunta a você, consulta o conselheiro, usa os seus servidores MCP e o `/window`, e pode criar os próprios agentes (até 40 numa conversa, todos juntos na aba Time).
+- Enquanto um agente trabalha nos arquivos dele, nenhum outro os muda com as ferramentas de edição; um comando de shell passa por fora disso. No modo plano os agentes só leem, e as suas `/rules`, hooks e aprovações valem para todos.
 - **Cada um pode trabalhar com um modelo**, de qualquer provedor que você conectou: ChatGPT, OpenRouter, Anthropic ou a sua assinatura do Claude. Diga no pedido (`/team refazer o login, Luna para ler e Opus para a parte difícil`) e o agente principal segue; se você não disser nada, ele usa o próprio modelo ou escolhe outro que sirva melhor à tarefa, vendo o que está disponível com `list_models`. Um modelo pago por uso pergunta a você uma vez por conversa, até no automático. A aba Time, o painel lateral e a conversa do agente mostram o modelo e o esforço.
 - A aba Time mostra o que cada um faz, quanto gastou, quantos passos tem o plano dele e se recebeu uma cópia da conversa. Clique num agente para ver a conversa dele, que começa com o pedido e o plano que ele recebeu; o que você escrever ali vai para ele, e Esc volta.
 - `/undo` reverte também o que o time fez. Esc na conversa principal para todos.

@@ -409,8 +409,8 @@ Each agent gets its own plan from the main one: the goal, what is already known,
 
 The main agent can also copy the conversation to a given agent (messages whole, long tool output cut). That costs the conversation again for each such agent: on the ChatGPT route, a new connection reuses almost nothing of the prompt cache.
 
-- An agent that implements only edits the files it was given, and two agents never get the same file. This applies to the editing tools; a shell command gets around it.
-- An agent that explores only reads.
+- **Every agent has all the tools of the main one**: it edits, runs commands, asks you, consults the advisor, uses your MCP servers and `/window`, and can start its own agents (up to 40 in a conversation, shown together in the Time tab).
+- While an agent works on its files, no other agent edits them with the editing tools; a shell command gets around it. In plan mode agents only read, and your `/rules`, hooks and approvals hold for all of them.
 - **Each one can run on its own model**, from any provider you connected: ChatGPT, OpenRouter, Anthropic or your Claude subscription. Say it in the request (`/team refactor the login, Luna for the reading and Opus for the hard part`) and the main agent follows; if you say nothing, it uses its own model or picks another that fits the task, looking at what is available with `list_models`. A pay-per-use model asks you once per conversation, even in automatic mode. The Time tab, the side panel and the agent's own conversation show the model and effort.
 - The Time tab shows what each one is doing, how much it used, how many steps its plan has and whether it got a copy of the conversation. Click an agent to see its conversation, which starts with the request and plan it received; what you write there goes to it, and Esc goes back.
 - `/undo` also reverts what the team did. Esc in the main conversation stops everyone.

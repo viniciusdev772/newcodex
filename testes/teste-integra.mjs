@@ -281,7 +281,7 @@ test('plano: o último item em andamento é riscado pela resposta final, sem out
   assert.match(doHarness(pedidos[2].corpo), /open steps: p0; p1/);
 });
 
-test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, e /undo volta tudo', async () => {
+test('time: agentes em paralelo, sem mexer no que outro está escrevendo, pergunta ao líder, e /undo volta tudo', async () => {
   fs.mkdirSync('a'); fs.mkdirSync('b');
   fs.writeFileSync('a/x.txt', 'velho a'); fs.writeFileSync('b/y.txt', 'velho b');
   const pedidos = api((corpo, conversa, vez) => {
@@ -294,19 +294,19 @@ test('time: agentes em paralelo, cada um nos seus arquivos, pergunta ao líder, 
     }
     if (conversa === 'tarefa um') return [[usa('write_file', { path: 'b/y.txt', content: 'invadiu' }), usa('read_file', { path: 'a/x.txt' }), usa('write_file', { path: 'a/x.txt', content: 'novo a' })], [usa('shell', { command: 'echo ok' })], [fala('um terminou')]][vez - 1];
     if (conversa === 'tarefa dois') return [[usa('ask_lead', { question: 'qual cor?' })], [usa('edit_file', { path: 'b/y.txt', old_text: 'velho b', new_text: 'azul' })], [usa('shell', { command: 'echo ok' })], [fala('dois terminou')]][vez - 1];
-    return [[usa('write_file', { path: 'c.txt', content: 'x' }), usa('spawn_agents', { agents: [] })], [fala('só olhei')]][vez - 1];
+    return [[usa('write_file', { path: 'c.txt', content: 'x' }), usa('list_dir', { path: '.' })], [fala('só olhei')]][vez - 1];
   });
   const s = new Sessao();
   await s.turno('grande', opcoes({ time: true }));
   assert.equal(fs.readFileSync('a/x.txt', 'utf8'), 'novo a');
   assert.equal(fs.readFileSync('b/y.txt', 'utf8'), 'azul');
-  assert.ok(!fs.existsSync('c.txt'));
+  assert.ok(fs.existsSync('c.txt'), 'quem pesquisa também pode editar');
   const de = (c) => pedidos.filter((p) => p.conversa === c).map((p) => p.corpo);
-  assert.match(saidas(de('tarefa um')[1])[0], /not in the files you were given/);
+  assert.match(saidas(de('tarefa um')[1])[0], /belongs to agent "dois", who is working on it now/);
   assert.equal(saidas(de('tarefa dois')[1])[0], 'use azul');
-  assert.deepEqual(saidas(de('tarefa olho')[1]).map((t) => /unknown tool/.test(t)), [true, true]);
   assert.equal(de('tarefa dois')[0].reasoning.effort, 'high');
-  assert.ok(!de('tarefa um')[0].tools.some((t) => t.name === 'team'));
+  const ferramentas = (c) => c.tools.flatMap((t) => (t.tools ? t.tools.map((x) => x.name) : [t.type])).filter((n) => n !== 'ask_lead').sort();
+  for (const c of ['tarefa um', 'tarefa olho']) assert.deepEqual(ferramentas(de(c)[0]), ferramentas(de('grande')[0]), 'as mesmas do principal');
   assert.match(doHarness(de('tarefa um')[0]), /You are a subagent/);
   assert.match(textoDe(de('tarefa um')[0].input.find((i) => i.role === 'user').content), /may create if they do not exist yet, with their folders: a$/);
   assert.match(doHarness(de('grande')[0]), /# Subagents/);
@@ -490,7 +490,7 @@ async function comTime(extras, chamadas, citacao = '') {
 }
 const doProjeto = (corpo) => corpo.tools.find((t) => t.name === 'workspace').tools.map((t) => t.name);
 
-test('time: os dois papéis leem memórias e usam skills, o uso conta, e o texto só manda usar o que cada um tem', async () => {
+test('time: os dois papéis leem memórias e usam skills, o uso conta, e o texto só manda usar o que cada um tem', async () => { // todos têm tudo
   const guia = skill('publicar', 'Publique com cuidado. !`git log`');
   const segredo = skill('so-sua', 'Segredo.', 'disable-model-invocation: true\n');
   const a = aprendidas();
@@ -505,29 +505,30 @@ test('time: os dois papéis leem memórias e usam skills, o uso conta, e o texto
     const texto = doHarness(primeiro);
     assert.match(texto, /- publicar: Serve para publicar/);
     assert.match(texto, /- rodar-testes: Como rodar os testes/);
-    assert.match(texto, /recall reads one\.[\s\S]*say it in your report[\s\S]*- estilo \(feedback\): Indentar com espaços/);
+    assert.match(texto, /remember saves or updates one[\s\S]*- estilo \(feedback\): Indentar com espaços/);
     // O pedido é do líder: a skill citada nele não entra como se você a tivesse chamado.
-    assert.doesNotMatch(texto, /\b(remember|forget|update_plan)\b|- so-sua|The user asked for this skill|Publique com cuidado/);
+    assert.doesNotMatch(texto, /- so-sua|The user asked for this skill|Publique com cuidado/);
     const nomes = doProjeto(primeiro);
     assert.ok(nomes.includes('recall') && nomes.includes('use_skill'));
-    assert.ok(!['remember', 'forget', 'update_plan'].some((x) => nomes.includes(x)));
+    assert.ok(['remember', 'forget', 'update_plan', 'ask_user'].every((x) => nomes.includes(x)));
     const [aprendida, sua, negada, lembranca, ...resto] = saidas(segundo);
     assert.match(aprendida, /<skill name="rodar-testes">\nRode npm test\./);
     assert.match(sua, /Publique com cuidado[\s\S]*were NOT run/);
-    assert.equal(/run them with the shell tool/.test(sua), primeiro === r.mao[0]); // o explorador não tem shell
+    assert.match(sua, /run them with the shell tool/);
     assert.equal(negada, 'Error: unknown skill: so-sua');
     assert.match(lembranca, /Nada de tabs/);
-    assert.deepEqual(resto, ['conteúdo do guia', 'The user denied this action.', 'Error: unknown tool: remember', 'Error: unknown tool: forget']);
+    assert.deepEqual(resto.slice(0, 2), ['conteúdo do guia', 'The user denied this action.']);
+    assert.doesNotMatch(resto.slice(2).join(), /unknown tool/);
     assert.equal(segundo.input.filter((i) => textoDe(i.content).startsWith(NUCLEO.slice(0, 40))).length, 1); // sem linhas, ainda é reconhecido
     const tem = primeiro.tools.flatMap((t) => t.tools ?? []).map((t) => t.name);
     for (const f of Object.keys(FERRAMENTAS)) if (f.includes('_') && !tem.includes(f)) assert.ok(!texto.includes(f), f);
   }
   // O que sai do NUCLEO, linha por linha: quem o editar e fizer sumir outra instrução descobre aqui.
   const saiu = ([corpo]) => NUCLEO.split('\n').filter((l) => !doHarness(corpo).split('\n').includes(l)).map((l) => l.slice(0, 32));
-  assert.deepEqual([r.olho, r.mao, r.lider].map(saiu), [['- Prefer the file tools to shell', '- Use update_plan only for long '], ['- Use update_plan only for long '], []]);
+  assert.deepEqual([r.olho, r.mao, r.lider].map(saiu), [[], [], []]);
   assert.match(doHarness(r.lider[0]), /remember saves or updates one, forget drops/); // o do líder não muda
   assert.equal(a.lista().find((s) => s.nome === 'rodar-testes').usos, 2);
-  assert.deepEqual(m.lista().filter((x) => x.escopo === 'project').map((x) => x.nome), ['estilo']);
+  assert.deepEqual(m.lista().filter((x) => x.escopo === 'project').map((x) => x.nome), ['x'], 'o que o agente guardou e esqueceu valeu');
 });
 
 test('time: sem skill que o modelo possa abrir e com a memória desligada, o agente não ouve falar delas', async () => {

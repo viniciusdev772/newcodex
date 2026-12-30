@@ -28,7 +28,7 @@ export function contador(t, aba) {
     return rodando ? [`●${rodando}`, COR.acento] : todos.length ? [`${todos.length}`, COR.borda] : null;
   }
   if (aba === 'time' && t.equipe?.agentes.length) {
-    const agentes = t.equipe.todos;
+    const agentes = t.equipe.todos ?? t.equipe.agentes;
     const espera = agentes.some((a) => a.estado === 'perguntou');
     return [`${agentes.filter((a) => a.estado === 'pronto').length}/${agentes.length}`, espera ? COR.aviso : agentes.some((a) => a.estado === 'trabalhando') ? COR.acento : COR.borda];
   }
@@ -81,7 +81,7 @@ export const nomeDoEstado = (estado) => ESTADO()[estado]?.[0] ?? estado;
 const SINAL = { pronto: '✓', falhou: '✗', perguntou: '?', parado: '■' };
 
 function abaTime(t, max) {
-  const agentes = t.equipe?.todos ?? [];
+  const agentes = t.equipe?.todos ?? t.equipe?.agentes ?? [];
   if (!agentes.length) return vazia(tr`Nenhum subagente nesta conversa. /team e o trabalho divide entre eles; no fim de um plano, há a opção de implementar com um time.`, max);
   return [linha([[tr`Clique num agente para ver a conversa dele e escrever para ele`, COR.borda]]), linha([]), ...agentes.flatMap((a) => {
     const [estado, cor] = ESTADO()[a.estado] ?? [a.estado, COR.fraco];

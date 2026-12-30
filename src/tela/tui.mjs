@@ -2831,7 +2831,7 @@ export class Tui {
     const w = largo - 3;
     const linhas = [];
     if (this.equipe?.agentes.length) {
-      const agentes = this.equipe.todos;
+      const agentes = this.equipe.todos ?? this.equipe.agentes;
       linhas.push({ l: [[tr`Time`, COR.forte], [tr`  ${agentes.filter((a) => a.estado === 'pronto').length}/${agentes.length} prontos`, COR.borda]] });
       for (const a of agentes) {
         const [s, cor] = { trabalhando: [GIRO[Math.floor(Date.now() / 100) % GIRO.length], COR.acento], pronto: ['✓', COR.ok], falhou: ['✗', COR.erro], perguntou: ['?', COR.aviso], parado: ['■', COR.fraco] }[a.estado] ?? ['·', COR.fraco];

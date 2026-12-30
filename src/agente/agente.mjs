@@ -290,7 +290,7 @@ export class Sessao {
   }
 
   fecha() {
-    if (this.tela) this.usaTela(); // um subagente não tem: fechá-lo tiraria a permissão da janela do líder, que é a mesma lista
+    if (this.pai) this.fioPiloto?.fecha(); else if (this.tela) this.usaTela(); // a janela é da conversa principal: um agente só a usa
     this.fio.fecha();
     this.fioLeve?.fecha();
     this.fioEscolha?.fecha();
@@ -776,6 +776,9 @@ export class Sessao {
     return Array.isArray(saida) ? [...saida, { type: 'input_text', text: extra }] : saida + extra;
   }
 
+  /** Há um mouse só: com vários agentes, cada um usa a janela na sua vez. */
+  #naJanela(faz) { return this.vezDaJanela = Promise.resolve(this.vezDaJanela).catch(() => {}).then(faz); }
+
   #anotaNaAta(chamada, feita) { const { ata } = this.dono.turnoAtual ?? {}; if (ata) anota(ata, chamada, feita, this.agente?.nome); }
 
   /** Confere, pergunta se for o caso, e faz. É o mesmo caminho para a chamada direta e para a que vem de um programa. */
@@ -838,7 +841,7 @@ export class Sessao {
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
       // A janela do /window estaria na frente do que você precisa ver. O que é dela pergunta na barra; e quem pediu pela barra quer continuar nela.
       const daTela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name);
-      if (!daTela && (perguntar || !this.tela?.daBarra)) await this.tela?.volta();
+      if (!daTela && !this.agente && (perguntar || !this.tela?.daBarra)) await this.tela?.volta();
       if (duvidas.length && !perguntar) ui.aviso(tr`pacote para você conferir:${contaPacotes}`); // sem permissões, só conta
       const ensaio = perguntar && ui.situa && chamada.name === 'shell' && !a.usa.length ? ensaiavel(a.args.command) : null;
       const pergunta = (mais = '') => { ui.ferramenta(mostra() + contaPacotes + mais, true, chamada, a.args); ui.situa?.(chamada, { pacote: duvidas.length > 0 && !a.perigo, ensaio: Boolean(ensaio?.plano) }); };
@@ -879,7 +882,8 @@ export class Sessao {
       const inicio = Date.now();
       cerca = this.travas.cerca(a, chamada, { ui, turno: (this.pai ?? this).turnoAtual, confirma, permitida: trava?.regra });
       if (editados.length) this.lsp.antes(this, editados);
-      const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (chamada.name === 'ask_lead' ? this.chefe : this).#equipe(), ...this.extras, skills: this.skills });
+      const executa = (ctx) => (daTela ? this.dono.#naJanela(() => a.f.executa(a.valores, ctx)) : a.f.executa(a.valores, ctx));
+      const saida = await executa({ sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (chamada.name === 'ask_lead' ? this.chefe : this).#equipe(), ...this.extras, skills: this.skills });
       if (chamada.name === 'shell') this.lento = Math.max(this.lento ?? 0, Date.now() - inicio);
       if (cerca) { const { depois } = cerca; cerca = null; medido = (await depois()).replace(/^(?=.)/, '\n\n'); }
       if (chamada.name === 'terminal' || (typeof saida === 'string' && emSegundoPlano(saida))) this.travas.soltou();
@@ -1073,6 +1077,10 @@ export class Sessao {
       this.filhas.set(agente.nome, filha);
       filha.fundo = this.fundoPara(filha.id, this.equipe.resumo(agente));
       if (agente.arquivos.length) pedido += `\n\nYour files, which you may create if they do not exist yet, with their folders: ${agente.arquivos.join(', ')}`;
+    }
+    if (agente.completo && filha.tela !== this.tela) {
+      filha.tela = this.tela;
+      filha.fioPiloto = this.tela && (filha.fioPiloto ?? new Fio(this.conta));
     }
     const uiDele = this.#uiDoAgente(agente, pedido, avisa);
     const outro = agente.modelo && (this.opcoes.lista ?? this.opcoes.escolher?.lista ?? []).find((m) => m.slug === agente.modelo);
@@ -1350,7 +1358,7 @@ export class Sessao {
   /** Consulta o conselheiro numa chamada à parte: a conversa e o cache dela não mudam. */
   async aconselha({ pergunta, plano, arquivos }, sinal) {
     const { conselheiro, turno } = this.opcoes;
-    const { antes } = this.dono.turnoAtual; // num agente, a foto do pedido é a do principal
+    const { antes } = this.dono.turnoAtual ?? turno; // num agente, a foto do pedido é a do principal
     if (!conselheiro) throw new Error('the user turned the advisor off');
     turno.consultas = (turno.consultas ?? 0) + 1;
     if (turno.consultas > CONSULTAS) throw new Error(`the limit of ${CONSULTAS} consultations per request was reached. Decide with what you have.`);
@@ -1930,7 +1938,7 @@ export class Sessao {
     } finally {
       if (!this.agente) conta.fecha();
       this.depuracao?.para(); // um programa parado no meio não serve ao próximo pedido
-      if (this.tela) {
+      if (this.tela && !this.agente) {
         this.tela.para();
         const dito = opcoes.sinal.aborted ? tr`Parado.` : textoDe(this.historico.findLast((i) => i.role === 'assistant')?.content);
         this.tela.diz(dito.replace(/[*`#]/g, '') || tr`Pronto.`);

@@ -158,15 +158,15 @@ test('prazo do wait e stop_agent pelas ferramentas', async (t) => {
   assert.match(equipe.resumo(), /a \(explore, stopped\)/);
 });
 
-test('validação: tudo ou nada, limite de 12', () => {
+test('validação: tudo ou nada, limite de 40', () => {
   const { equipe } = falso();
   for (const ruim of [
-    [ex('a'), ex('A')], [ex('com espaço')], [{ ...ex('a'), role: 'x' }], [{ ...ex('a'), task: ' ' }], [im('a')],
+    [ex('a'), ex('A')], [ex('com espaço')], [{ ...ex('a'), role: 'x' }], [{ ...ex('a'), task: ' ' }],
     [im('a', '../x')], [im('a', 'C:/x')], [im('a', '/x')], [im('a', 'src/{a,b/c}')], [im('a', 'x.js.')], [im('a', '')],
   ]) assert.throws(() => equipe.cria(ruim), Error, JSON.stringify(ruim));
   assert.equal(equipe.agentes.length, 0);
-  equipe.cria(Array.from({ length: 12 }, (_, i) => ex(`e${i}`)));
-  assert.throws(() => equipe.cria([ex('mais')]), /limit of 12/);
+  equipe.cria(Array.from({ length: 40 }, (_, i) => ex(`e${i}`)));
+  assert.throws(() => equipe.cria([ex('mais')]), /limit of 40/);
   equipe.para();
 });
 

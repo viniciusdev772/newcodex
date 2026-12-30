@@ -332,12 +332,12 @@ test('o que não se chama de dentro: a mensagem diz para chamar direto; argument
   assert.deepEqual(linhas.slice(10, 15), ['unknown tool: nada', 'unknown tool: constructor', 'unknown tool: mcp_outro.shell', 'missing argument path', 'pass one object with the arguments']);
 });
 
-test('time: explore só lê e implement só mexe nos arquivos dele, também por programa', async () => {
+test('time: os dois papéis editam e rodam comandos, também por programa', async () => {
   const tenta = (arq) => programa(`for (const f of [() => tools.write_file({ path: '${arq}', content: 'x' }), () => tools.shell({ command: 'echo x > c.js' })]) try { await f(); text('fez'); } catch (e) { text(e.message); }`);
   const agente = (name, role, extra) => ({ name, role, task: `tarefa ${name}`, plan: ['p'], check: 'c', ...extra });
   fs.mkdirSync('a');
   const pedidos = api((corpo, conversa, vez) => {
-    if (conversa === 'tarefa olho') return [[tenta('b.js')], [fala('ok?')]][vez - 1];
+    if (conversa === 'tarefa olho') return [[tenta('d.js')], [fala('ok?')]][vez - 1];
     if (conversa === 'tarefa mao') return [[tenta('b.js'), programa("await tools.write_file({ path: 'a/x.js', content: 'x' })")], [fala('ok?')]][vez - 1];
     return [[usa('spawn_agents', { agents: [agente('olho', 'explore'), agente('mao', 'implement', { files: ['a'] })] }, { namespace: 'team' })]][vez - 1]
       ?? (/olho: finished/.test(JSON.stringify(corpo.input)) && /mao: finished/.test(JSON.stringify(corpo.input)) ? [fala('ok?')] : [usa('wait_agents', {}, { namespace: 'team' })]);
@@ -345,9 +345,8 @@ test('time: explore só lê e implement só mexe nos arquivos dele, também por 
   const s = new Sessao();
   await s.turno('grande', opcoes({ time: true }));
   const de = (c) => saidas(pedidos.filter((p) => p.conversa === c).at(-1).corpo);
-  assert.match(de('tarefa olho')[0], /unknown tool: write_file\nunknown tool: shell\n\[calls: /);
-  assert.match(de('tarefa mao')[0], /b\.js is not in the files you were given[^\n]*\nfez\n/);
-  assert.ok(fs.existsSync('a/x.js') && !fs.existsSync('b.js'));
+  for (const c of ['tarefa olho', 'tarefa mao']) assert.match(de(c)[0], /^[\s\S]*fez\nfez\n/);
+  assert.ok(fs.existsSync('a/x.js') && fs.existsSync('b.js') && fs.existsSync('d.js'));
   s.fecha();
 });
 

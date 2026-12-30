@@ -245,7 +245,7 @@ export function carrega(skill, argumentos = '', { aprendidas, agente } = {}) {
   if (inteiro && !recebeu) texto += `\n\nARGUMENTS: ${inteiro}`;
   const notas = [`Skill directory: ${skill.pasta}`, 'Relative paths in this skill are relative to that directory.'];
   // Rodar na hora de carregar pularia a aprovação do usuário.
-  if (/(^|\s)!`[^`\n]+`|^\s*```!/m.test(texto)) notas.push('Commands written as !`command` or in ```! blocks were NOT run.' + (agente?.papel === 'explore' ? '' : ' If you need their output, run them with the shell tool.')); // o explorador não tem shell
+  if (/(^|\s)!`[^`\n]+`|^\s*```!/m.test(texto)) notas.push('Commands written as !`command` or in ```! blocks were NOT run.' + (agente?.papel === 'explore' && !agente.completo ? '' : ' If you need their output, run them with the shell tool.')); // o explorador não tem shell
   const arquivos = acompanhantes(skill.pasta);
   if (arquivos.length) notas.push(`Files in it:\n${arquivos.slice(0, ARQUIVOS).map((a) => `- ${a}`).join('\n')}${arquivos.length > ARQUIVOS ? '\n(more files not listed)' : ''}`);
   return `<skill name="${skill.nome}">\n${texto}\n\n${notas.join('\n')}\n</skill>`;
