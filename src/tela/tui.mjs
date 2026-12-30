@@ -51,6 +51,7 @@ import { daAnthropic, daAssinatura, doPlano, porUso } from '../provedores/qual.m
 import * as openrouter from '../provedores/openrouter.mjs';
 import { AgendaNaTela } from './agenda-tela.mjs';
 import { comandoRegras, ofereceVolta } from './regras-tela.mjs';
+import { achaSkills } from './skills-tela.mjs';
 import { ABAS, contador, conteudo, nomeDoEstado } from './abas.mjs';
 import { CABE_HORA, GIRO, agrupa, comHora, contagem, marca, monta, parcial, rodape, separador, tempo, titulo } from './blocos.mjs';
 import { linguaDe, prepara, realcaDiff } from './cores.mjs';
@@ -1948,6 +1949,8 @@ export class Tui {
       }
       case '/best': return parado() && this.melhor(arg);
       case '/skills': {
+        const acha = arg.match(/^find(?:\s+([\s\S]*))?$/);
+        if (acha) return achaSkills(this, acha[1]?.trim(), escolhe, parado);
         const skills = this.extras.skills ?? [];
         const [, acao, qual] = arg.match(/^(on|off)\s+\$?(\S+)$/) ?? [];
         if (acao) {

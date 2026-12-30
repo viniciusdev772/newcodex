@@ -461,6 +461,8 @@ Folders with a `SKILL.md`, in the [open format](https://agentskills.io) that Cod
 
 The model gets the list and opens the one that fits. You call one with `/name arguments` or by writing `$name` in a request. `/skills` lists them, `/skills text` filters and `/skills off name` takes one off the list. Commands embedded in a `SKILL.md` (`` !`command` ``) do not run by themselves: they go through approval.
 
+**Finding more on the internet.** `/skills find pdf forms` searches [skills.sh](https://skills.sh); without words it suggests by the project's stack, read from dependency names and file extensions, and asks before sending those technology names (project, folder and private package names are never sent). Choosing one only downloads it to show you: where it comes from, the files and sizes, the scripts, any text that does not show on screen and the whole `SKILL.md`. Nothing is written until you say yes, to this project (`.agents/skills`) or to all folders (`~/.agents/skills`), and what is written is exactly what was shown, from one fixed commit, recorded in `.origem.json`. Nothing runs during installation, and the agent cannot search or install by itself. These are strangers' instructions: read before you say yes. Without a key, GitHub allows 60 requests an hour.
+
 **It knows itself.** NewCodex comes with a guide to its own commands, settings, hooks and MCP, which the agent opens when you ask "how do I add this MCP server?" or "write me a hook that blocks `git push`". It costs one line per conversation; the chapters are read only when needed. `/skills off newcodex` removes it.
 
 ## Memory
@@ -608,6 +610,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |
 | `skills.mjs`, `memoria.mjs` | skills and memory across conversations |
+| `acha-skills.mjs` | `/skills find`: search, download from a fixed commit and install skills from the internet |
 | **`guia/`** | **the guide to NewCodex itself, for the agent** |
 | **`hooks/`** | **your commands at fixed points** |
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | running them; where they are and trust; what each event does; tool names |
@@ -626,7 +629,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
 | `jogo-tela.mjs`, `pixels.mjs` | the Game Dev switch and animations, drawn with half blocks |
 | `contas-tela.mjs`, `bichinho.mjs` | the `/account` menus; `/buddy` |
-| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs` | the menus of the commands above, and the drawing of the map |
+| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | the menus of the commands above, and the drawing of the map |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
 

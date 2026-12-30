@@ -335,6 +335,13 @@ export class Sessao {
 
   // ---------- instruções ----------
 
+  /** A pessoa instalou uma skill no meio da conversa: o começo não muda, então ela é anunciada numa mensagem nova. Antes do começo, entra com ele. */
+  instalou(skill) {
+    const { texto } = catalogo([skill]);
+    if (!texto || !this.historico.length) return;
+    this.guarda(aviso(`The user installed a skill during this conversation.${this.nomes.includes('use_skill') ? '' : ` There is no use_skill tool here: read ${skill.arquivo} instead.`}\n\n${texto}`));
+  }
+
   /**
    * Instruções vão como mensagens no começo, e nunca são reescritas: só assim entram no cache e o modelo
    * não perde o raciocínio anterior. No campo `instructions`, os modelos 6.2+ as cobram inteiras a cada chamada.

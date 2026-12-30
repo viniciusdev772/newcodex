@@ -460,6 +460,8 @@ Pastas com um `SKILL.md`, no [formato aberto](https://agentskills.io) que o Code
 
 O modelo recebe a lista e abre a que servir. Você chama com `/nome argumentos` ou citando `$nome` no pedido. `/skills` lista, `/skills texto` filtra e `/skills off nome` tira da lista. Comandos embutidos no `SKILL.md` (`` !`comando` ``) não rodam sozinhos: passam pela aprovação.
 
+**Achar mais na internet.** `/skills find formulários pdf` procura no [skills.sh](https://skills.sh); sem palavras, sugere pela pilha do projeto, lida dos nomes de dependências e das extensões de arquivo, e pergunta antes de enviar esses nomes de tecnologia (nome do projeto, de pastas e de pacotes privados nunca saem). Escolher uma só baixa para mostrar: de onde vem, os arquivos e tamanhos, os scripts, o texto que não aparece na tela e o `SKILL.md` inteiro. Nada é gravado sem o seu sim, neste projeto (`.agents/skills`) ou para todas as pastas (`~/.agents/skills`), e o que se grava é exatamente o que foi mostrado, de um commit fixo, anotado em `.origem.json`. Nada roda na instalação, e o agente não procura nem instala sozinho. São instruções de estranhos: leia antes de dizer sim. Sem chave, o GitHub aceita 60 pedidos por hora.
+
 **Ele conhece a si mesmo.** O NewCodex traz um guia dos próprios comandos, configurações, hooks e MCP, que o agente abre quando você pergunta "como adiciono este servidor MCP?" ou pede "escreva um hook que barre `git push`". Custa uma linha por conversa; os capítulos só são lidos quando precisa. `/skills off newcodex` tira.
 
 ## Memória
@@ -607,6 +609,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
+| `acha-skills.mjs` | `/skills find`: procurar, baixar de um commit fixo e instalar skills da internet |
 | **`guia/`** | **o guia do próprio NewCodex, para o agente** |
 | **`hooks/`** | **seus comandos em pontos fixos** |
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | rodar; onde estão e confiança; o que cada evento faz; nomes das ferramentas |
@@ -625,7 +628,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
 | `jogo-tela.mjs`, `pixels.mjs` | a chave e as animações do Game Dev, desenhadas em meios blocos |
 | `contas-tela.mjs`, `bichinho.mjs` | os menus do `/account`; o `/buddy` |
-| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs` | os menus dos comandos acima, e o desenho do mapa |
+| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | os menus dos comandos acima, e o desenho do mapa |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 
