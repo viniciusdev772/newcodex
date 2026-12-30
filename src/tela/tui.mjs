@@ -42,7 +42,6 @@ import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
 import { ehDeAgente, semCabecalho } from '../hooks/nomes.mjs';
-import { LIMITE } from '../hub/ligacao.mjs';
 import { contaEmUso } from '../provedores/auth.mjs';
 import { descreve, leNovo, mensagemPara, paraQuem } from '../acp/convidados.mjs';
 import * as claudecode from '../provedores/claudecode.mjs';
@@ -181,11 +180,12 @@ export class Tui {
   /** `newcodex hub`: com a tela parada, a mensagem de um agente ligado começa um pedido. No meio do trabalho, ela entra pelos recados. */
   hubAnda() {
     const { hub } = this.extras;
+    hub.conta({ trabalhando: Boolean(this.controle), menu: Boolean(this.menu) });
     if (this.controle || this.enviando || this.saindo || this.menu || this.fila.length) return;
     const m = hub.pega();
     if (m) return this.envia(m);
     if (!hub.presa()) return;
-    this.poe('aviso', tr`Mensagem de outro agente à espera: já foram ${LIMITE} seguidas sem você. Ela segue quando você escrever.`);
+    this.poe('aviso', tr`Mensagem de outro agente à espera, porque você interrompeu. Ela segue quando você escrever.`);
     this.pede();
   }
 
@@ -572,9 +572,10 @@ export class Tui {
     this.atualizaEdicoes();
     this.listaArquivos();
     this.enviando = false;
+    if (seguiu || !sinal.aborted) this.extras.hub?.terminou(seguiu ? this.sessao.turnos.at(-1)?.resposta : '[harness] The agent stopped on an error before finishing.');
     this.agendaNaTela.terminou(daAgenda, !seguiu ? (sinal.aborted ? 'parado' : 'falhou') : this.sessao.turnos.at(-1)?.conta?.encerrou ? 'gasto' : v && v.estado !== 'done' ? 'objetivo' : 'feito');
     if (seguiu && this.fila.length) return this.#soltaFila(true);
-    if (seguiu && !daAgenda && !ehDeAgente(pedido) && !this.agendaNaTela.agenda.temAlgo) ofereceVolta(this); // um menu aberto pararia a fila, os agendados e as mensagens do hub; o resumo já disse, e /rules restore continua valendo
+    if (seguiu && !daAgenda && !this.extras.hub && !this.agendaNaTela.agenda.temAlgo) ofereceVolta(this); // um menu aberto pararia a fila, os agendados e as mensagens do hub; o resumo já disse, e /rules restore continua valendo
     if (!seguiu) this.#soltaFila(false); else if (!this.controle && !convidado && !ehDeAgente(pedido) && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
     if (seguiu && !convidado) this.aprende(); // o modelo principal não viu este pedido: não há o que ele aprender
     this.pede();

@@ -8,22 +8,71 @@
 <link rel="stylesheet" href="/pagina.css">
 </head>
 <body>
-<nav id="barra">
-  <strong>NewCodex hub</strong>
-  <button id="nova" type="button"></button>
-  <span id="zoom"><button id="afasta" type="button">−</button><button id="centraliza" type="button">100%</button><button id="aproxima" type="button">+</button></span>
-</nav>
+<svg id="icones" aria-hidden="true">
+  <symbol id="i-mais" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-menos" viewBox="0 0 16 16"><path d="M3 8h10"/></symbol>
+  <symbol id="i-painel" viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11zM6.5 3.5v9"/></symbol>
+  <symbol id="i-fio" viewBox="0 0 16 16"><path d="M5.5 11.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM14.5 4.500a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM5.500 11.500c5 0 0-7 5-7"/></symbol>
+  <symbol id="i-amplia" viewBox="0 0 16 16"><path d="M9.500 3h3.500v3.500M6.500 13H3V9.500M13 3 9 7M3 13l4-4"/></symbol>
+  <symbol id="i-reduz" viewBox="0 0 16 16"><path d="M13 7H9V3M3 9h4v4M9 7l4.500-4.500M7 9l-4.500 4.500"/></symbol>
+  <symbol id="i-reabre" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.500-3.500M13 2.500v3h-3"/></symbol>
+  <symbol id="i-fecha" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-grade" viewBox="0 0 16 16"><path d="M2.500 2.500h4.500v4.500H2.500zM9 2.500h4.500v4.500H9zM2.500 9h4.500v4.500H2.500zM9 9h4.500v4.500H9z"/></symbol>
+  <symbol id="i-tudo" viewBox="0 0 16 16"><path d="M2.500 5.500v-3h3M10.500 2.500h3v3M13.500 10.500v3h-3M5.500 13.500h-3v-3M5.500 6h5v4h-5z"/></symbol>
+  <symbol id="i-teclas" viewBox="0 0 16 16"><path d="M1.500 4h13v8h-13zM4 6.700h.01M6.700 6.700h.01M9.300 6.700h.01M12 6.700h.01M5 9.500h6"/></symbol>
+</svg>
+
+<aside id="painel">
+  <header>
+    <h1>NewCodex hub</h1>
+    <button id="esconde" class="icone" type="button"><svg><use href="#i-painel"/></svg></button>
+  </header>
+  <button id="nova" class="principal" type="button"><svg><use href="#i-mais"/></svg><span></span></button>
+  <section id="secao-agentes">
+    <h2 id="rotulo-agentes"></h2>
+    <ul id="agentes" aria-labelledby="rotulo-agentes"></ul>
+  </section>
+  <section id="secao-conversas">
+    <h2 id="rotulo-conversas"></h2>
+    <p id="sem-conversas"></p>
+    <ol id="conversas" aria-labelledby="rotulo-conversas"></ol>
+  </section>
+  <fieldset id="autonomia">
+    <legend></legend>
+    <div class="opcoes"></div>
+    <p id="porque"></p>
+  </fieldset>
+</aside>
+
 <main id="quadro" tabindex="0">
-  <svg id="fios" aria-hidden="false"></svg>
+  <svg id="fios"></svg>
+  <p id="vazio" hidden></p>
 </main>
-<p id="dica"></p>
+
+<div id="flutua" class="grupo" hidden>
+  <button id="mostra" class="icone" type="button"><svg><use href="#i-painel"/></svg></button>
+  <button id="nova-2" class="icone" type="button"><svg><use href="#i-mais"/></svg></button>
+</div>
+<nav id="vista" class="grupo">
+  <button id="organiza" class="icone" type="button"><svg><use href="#i-grade"/></svg></button>
+  <button id="tudo" class="icone" type="button"><svg><use href="#i-tudo"/></svg></button>
+  <i></i>
+  <button id="afasta" class="icone" type="button"><svg><use href="#i-menos"/></svg></button>
+  <button id="centraliza" type="button">100%</button>
+  <button id="aproxima" class="icone" type="button"><svg><use href="#i-mais"/></svg></button>
+  <i></i>
+  <button id="ajuda" class="icone" type="button" popovertarget="atalhos"><svg><use href="#i-teclas"/></svg></button>
+</nav>
+<div id="atalhos" popover><h2></h2><dl></dl></div>
 <div id="aviso" role="status" aria-live="polite" hidden></div>
+
 <dialog id="dialogo">
   <form method="dialog">
     <h2 id="titulo-dialogo"></h2>
     <label><span id="rotulo-nome"></span><input id="campo-nome" maxlength="40" autocomplete="off"></label>
     <label><span id="rotulo-pasta"></span><input id="campo-pasta" autocomplete="off" spellcheck="false"></label>
-    <menu><button id="cancela" value="nao" type="submit"></button><button id="cria" value="sim" type="submit"></button></menu>
+    <label class="marca"><input id="campo-ligar" type="checkbox"><span><span id="rotulo-ligar"></span><small id="porque-ligar"></small></span></label>
+    <menu><button id="cancela" value="nao" type="submit"></button><button id="cria" class="principal" value="sim" type="submit"></button></menu>
   </form>
 </dialog>
 <script src="/xterm.js"></script>

@@ -33,7 +33,7 @@ import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { comandoDe } from '../hooks/hooks-config.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
 import { ehDeAgente, ehDeHook } from '../hooks/nomes.mjs';
-import { FERRAMENTAS_HUB } from '../hub/ligacao.mjs';
+import { FERRAMENTAS_HUB, HUB } from '../hub/ligacao.mjs';
 import { FERRAMENTAS_DEPURA } from '../depura/depurador.mjs';
 import { doFim } from '../estrutura/fim.mjs';
 import { ESTRUTURA } from '../estrutura/indice.mjs';
@@ -365,6 +365,8 @@ export class Sessao {
     const regras = cofre.esconde(this.travas.paraModelo()) || SEM_REGRAS;
     const ditas = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(REGRAS))?.content);
     if (regras !== (ditas || SEM_REGRAS)) this.guarda(aviso(regras));
+    const doHub = this.comHub && cofre.esconde(this.extras.hub.paraModelo()); // quem está ligado agora, e quanto a pessoa deixa agir
+    if (doHub && doHub !== textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(HUB))?.content)) this.guarda(aviso(doHub));
     // O que o subagente sabe do líder: uma vez só, antes do primeiro pedido, e de novo quando a compactação o leva embora.
     if (this.fundo && !this.historico.some((i) => i.role === 'developer' && textoDe(i.content) === this.fundo)) this.guarda(aviso(this.fundo = cofre.esconde(this.fundo)));
   }
@@ -698,8 +700,7 @@ export class Sessao {
     }
     if (!planejando) return;
     if (a.f.edita) throw new Error('plan mode is on: nothing changes until the user approves a plan. Use present_plan.');
-    if (nome === 'spawn_agents' && a.args.agents.some((x) => x?.role !== 'explore')) throw new Error('plan mode is on: only explore agents are allowed until the user approves a plan.');
-  }
+    if (nome === 'spawn_agents' && a.args.agents.some((x) => x?.role !== 'explore')) throw new Error('plan mode is on: only explore agents are allowed until the user approves a plan.');  }
 
   /** Foto antes da primeira mudança do turno; turno que só lê não paga por ela. */
   async #fotografa(ui) {

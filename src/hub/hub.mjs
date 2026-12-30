@@ -1,7 +1,7 @@
 // `newcodex hub`: um quadro no navegador com vários NewCodex, cada um no seu terminal, e fios que os deixam trocar mensagens.
 // Este servidor abre terminais, então só atende esta máquina e confere tudo: Host, Origin e um código em cabeçalho (nunca no endereço,
 // salvo no fragmento, que o navegador não manda). A página tem o código que manda em tudo; cada NewCodex, um só dele, que só lista
-// quem está ligado a ele e manda mensagem.
+// quem está ligado a ele, manda mensagem e, se a pessoa deixou os agentes autônomos, abre outro NewCodex.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -11,6 +11,7 @@ import { idioma, tr } from '../idioma.mjs';
 import { abre, meio } from '../ferramentas/pty.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
+import { MODOS, TEXTO } from './ligacao.mjs';
 
 const CABECAS = {
   // 'unsafe-inline' só no estilo: o xterm monta o dele na hora. Script, só os arquivos daqui.
@@ -26,17 +27,30 @@ const ARQUIVOS = {
 };
 const CORPO = 1e6; // bytes de um pedido
 const GUARDADO = 200_000; // caracteres de cada terminal que voltam ao recarregar a página
-const MAXIMO = 16; // janelas
-const TEXTO = 20_000; // caracteres de uma mensagem entre agentes
-const CAIXA = 50; // mensagens esperando um NewCodex que ainda não veio buscar
+const MAXIMO = 64; // janelas: cada uma é um processo, e sem nenhum teto um erro travaria a máquina
+const PERMISSOES = { plan: '--plan', auto: '--auto', bypass: '--bypass' }; // a janela que um agente abre herda a dele
+const CONVERSAS = 100; // mensagens entre agentes que a página ainda mostra ao recarregar
+const SITUACOES = ['trabalhando', 'espera', 'aguarda', 'parado'];
 
 const textos = () => ({
   novaJanela: tr`Nova janela`, nome: tr`Nome`, pasta: tr`Pasta`, criar: tr`Criar`, cancelar: tr`Cancelar`, fechar: tr`Fechar a janela`, reabrir: tr`Abrir de novo`,
   confirma: tr`Fechar esta janela? O NewCodex dela é encerrado.`, ligar: tr`Ligar a outra janela (arraste, ou Enter nas duas)`, desligar: tr`Desligar de`,
-  escolha: tr`Escolha a outra janela: clique ou Enter no botão de ligar. Esc cancela.`, encerrado: tr`encerrado`, caiu: tr`O hub fechou. Rode "newcodex hub" de novo e abra o endereço que ele mostrar.`,
-  semCodigo: tr`Abra o endereço inteiro que o "newcodex hub" mostrou no terminal.`, aproxima: tr`Aproximar`, afasta: tr`Afastar`, centraliza: tr`Centralizar`,
-  dica: tr`Alt+N nova janela · Ctrl+Shift+Espaço sai do terminal · setas movem, Shift+setas redimensionam · arraste o fundo para andar, Ctrl+roda para o zoom`,
+  escolha: tr`Escolha a outra janela: clique ou Enter no botão de ligar. Esc cancela.`, caiu: tr`O hub fechou. Rode "newcodex hub" de novo e abra o endereço que ele mostrar.`,
+  semCodigo: tr`Abra o endereço inteiro que o "newcodex hub" mostrou no terminal.`, aproxima: tr`Aproximar`, afasta: tr`Afastar`, centraliza: tr`Voltar a 100%`,
   tamanho: tr`Redimensionar (arraste, ou use as setas)`, quadro: tr`Quadro de terminais`,
+  agentes: tr`Agentes`, conversas: tr`Conversas`, painel: tr`Mostrar ou esconder o painel`, verTudo: tr`Ver tudo`, organizar: tr`Organizar lado a lado`, atalhos: tr`Atalhos`,
+  ampliar: tr`Ampliar`, restaurar: tr`Voltar ao tamanho`, ligarTodos: tr`Ligar aos outros agentes`, ligarTodosPorque: tr`Eles podem se chamar sem você pedir.`, abertaPor: tr`aberto por`,
+  vazio: tr`Nenhum agente aberto. Crie uma janela para começar.`, semConversas: tr`Quando um agente chamar outro, a mensagem aparece aqui.`, respondeu: tr`resposta`, autonomia: tr`Autonomia`,
+  modos: {
+    livre: [tr`Autônomos`, tr`Os agentes ligados se chamam e abrem outros por conta própria, sem limite de turnos.`],
+    pedido: [tr`Sob pedido`, tr`Só se chamam quando você pede, ou para responder.`],
+    pausa: [tr`Pausados`, tr`As mensagens entre eles ficam guardadas até você soltar.`],
+  },
+  situacoes: { abrindo: tr`abrindo`, trabalhando: tr`trabalhando`, espera: tr`precisa de você`, aguarda: tr`esperando outro agente`, parado: tr`livre`, encerrado: tr`encerrado` },
+  teclas: [
+    ['Alt+N', tr`nova janela`], [tr`Ctrl+Shift+Espaço`, tr`sair do terminal para a barra da janela`], [tr`Setas`, tr`mover a janela, ou o quadro`], [tr`Shift+setas`, tr`redimensionar a janela`],
+    ['Enter', tr`voltar ao terminal`], ['Delete', tr`fechar a janela`], [tr`Ctrl+roda`, tr`zoom`], [tr`Duplo clique na barra`, tr`ampliar a janela`],
+  ],
 });
 
 const igual = (dado, certo) => { const a = Buffer.from(String(dado ?? '')); const b = Buffer.from(certo); return a.length === b.length && timingSafeEqual(a, b); };
@@ -77,15 +91,20 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
   const fios = new Set(); // "a b", com a < b
   const quadro = { x: 0, y: 0, zoom: 1, ...salvo.quadro };
   const paginas = new Set();
+  const conversas = [];
+  let autonomia = MODOS.includes(salvo.autonomia) ? salvo.autonomia : 'livre';
   let [origem, fechando] = ['', false];
 
   const par = (a, b) => [a, b].sort().join(' ');
   const listaDeFios = () => [...fios].map((f) => f.split(' '));
   const ligadas = (j) => [...janelas.values()].filter((o) => o !== j && fios.has(par(j.id, o.id)));
-  const publica = ({ id, nome, pasta, x, y, l, a, colunas, linhas, vivo, erro }) => ({ id, nome, pasta, x, y, l, a, colunas, linhas, vivo, erro });
+  const publica = ({ id, nome, pasta, x, y, l, a, colunas, linhas, vivo, erro, situacao, por, cor }) => ({ id, nome, pasta, x, y, l, a, colunas, linhas, vivo, erro, situacao, por, cor });
   const avisa = (ev) => { for (const r of paginas) r.write(`data: ${JSON.stringify(ev)}\n\n`); };
+  /** Cada NewCodex fica sabendo quem está ligado a ele e quanto pode agir: o modelo não precisa perguntar. */
+  const doTime = (j) => ({ time: { autonomia, ligados: ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo })) } });
+  const contaTime = () => { for (const j of janelas.values()) j.ouvinte?.write(`${JSON.stringify(doTime(j))}\n`); };
   // ponytail: dois hubs ao mesmo tempo gravam um por cima do outro; um arquivo por pasta, se isso incomodar.
-  const guarda = () => gravaJson(arquivo, { quadro, janelas: [...janelas.values()].map(({ id, nome, pasta, x, y, l, a }) => ({ id, nome, pasta, x, y, l, a })), fios: listaDeFios() });
+  const guarda = () => gravaJson(arquivo, { quadro, autonomia, janelas: [...janelas.values()].map(({ id, nome, pasta, x, y, l, a }) => ({ id, nome, pasta, x, y, l, a })), fios: listaDeFios() });
 
   function conferePasta(base, dada) {
     const alvo = path.resolve(base, String(dada || '.'));
@@ -102,17 +121,20 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
   };
 
   async function liga(j) {
-    Object.assign(j, { vivo: true, erro: undefined, saida: '', modos: new Map(), codigo: novoCodigo(), ouvinte: null, fila: [], pty: null });
+    Object.assign(j, { vivo: true, erro: undefined, situacao: undefined, saida: '', modos: new Map(), codigo: novoCodigo(), ouvinte: null, fila: [], pty: null });
+    contaTime();
     const meu = j.codigo; // de uma vida anterior da janela, nada mais entra
     const saiu = () => {
       if (j.codigo !== meu) return;
       j.vivo = false;
       j.ouvinte?.end();
-      if (!fechando && janelas.has(j.id)) avisa({ t: 'janela', j: publica(j) });
+      if (fechando || !janelas.has(j.id)) return;
+      avisa({ t: 'janela', j: publica(j) });
+      contaTime();
     };
     try {
       const pty = await abre({
-        comando: linhaDeComando(programa), pasta: j.pasta, colunas: j.colunas ?? 80, linhas: j.linhas ?? 24,
+        comando: linhaDeComando([...programa, ...(j.permissao ? [j.permissao] : [])]), pasta: j.pasta, colunas: j.colunas ?? 80, linhas: j.linhas ?? 24,
         env: { NEWCODEX_HUB: origem, NEWCODEX_HUB_CODIGO: meu, COLORTERM: 'truecolor' },
         aoDado: (d) => { if (j.codigo !== meu) return; j.saida = apara(j.saida + d, j.modos); avisa({ t: 'dados', id: j.id, d }); },
         aoModo() {}, aoRecusar() {}, aoSair: saiu,
@@ -128,20 +150,64 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
     if (janelas.size >= MAXIMO) throw falha(409, tr`São no máximo ${MAXIMO} janelas.`);
     const n = janelas.size;
     const j = { id, nome: nomeLivre(nome), pasta: conferePasta(pastaDoHub, onde || pastaDoHub), x: numero(x, -1e5, 1e5, 40 + (n % 4) * 60), y: numero(y, -1e5, 1e5, 70 + (n % 4) * 50), l: numero(l, 320, 3000, 640), a: numero(a, 200, 2000, 420), vivo: true };
+    const usadas = new Set([...janelas.values()].map((o) => o.cor));
+    for (j.cor = 0; usadas.has(j.cor);) j.cor++; // a página tem 8 cores e recomeça
     janelas.set(id, j);
     return j;
   }
 
   const janela = (id) => { const j = janelas.get(id); if (!j) throw falha(404, 'no such window'); return j; };
 
+  /** Abre uma janela já ligada a `outras`. Ela aparece logo na página: o terminal leva um ou dois segundos para abrir. */
+  function nova(dados, outras, por, permissao) {
+    const j = Object.assign(cria(dados), { por, permissao });
+    for (const o of outras) fios.add(par(j.id, o.id));
+    guarda();
+    liga(j);
+    avisa({ t: 'janela', j: publica(j) });
+    avisa({ t: 'fios', fios: listaDeFios() });
+    return j;
+  }
+
+  /** O primeiro lugar vago à direita de `j`, ou nas linhas de baixo. */
+  function vagoPerto(j) {
+    const [l, a] = [640, 420];
+    const cabe = (x, y) => [...janelas.values()].every((o) => x + l + 40 <= o.x || o.x + o.l + 40 <= x || y + a + 40 <= o.y || o.y + o.a + 40 <= y);
+    for (let linha = 0; ; linha++) for (let coluna = linha ? 0 : 1; coluna < 4; coluna++) {
+      const [x, y] = [j.x + coluna * (l + 60), j.y + linha * (a + 60)];
+      if (cabe(x, y)) return { x, y, l, a };
+    }
+  }
+
+  /** Entrega já, ou guarda: ele ainda está abrindo, ou a pessoa pausou as conversas. */
+  function entrega(j, m) {
+    if (j.ouvinte && autonomia !== 'pausa') j.ouvinte.write(`${JSON.stringify(m)}\n`);
+    else j.fila.push(m);
+  }
+  const solta = (j) => { if (j.ouvinte && autonomia !== 'pausa') for (const m of j.fila.splice(0)) j.ouvinte.write(`${JSON.stringify(m)}\n`); };
+
+  function conversa(de, para, texto, resposta) {
+    const c = { de: de.id, para: para.id, deNome: de.nome, paraNome: para.nome, texto, resposta, em: Date.now() };
+    conversas.push(c);
+    conversas.splice(0, conversas.length - CONVERSAS);
+    avisa({ t: 'recado', ...c });
+  }
+
+  const textoDe = (t) => { if (typeof t !== 'string' || !t.trim() || t.length > TEXTO) throw falha(400, `the message must have from 1 to ${TEXTO} characters`); return t; };
+
   // O que a página pede.
   const API = {
     janela(c) {
-      const j = cria(c);
+      const outras = [...janelas.values()];
+      return publica(nova({ ...(outras.length && vagoPerto(outras.at(-1))), ...c, id: undefined }, c.ligar ? outras : []));
+    },
+    autonomia(c) {
+      if (!MODOS.includes(c.modo)) throw falha(400, 'no such mode');
+      autonomia = c.modo;
       guarda();
-      liga(j);
-      avisa({ t: 'janela', j: publica(j) }); // já aparece na página: o terminal leva um ou dois segundos para abrir
-      return publica(j);
+      contaTime();
+      for (const j of janelas.values()) solta(j);
+      avisa({ t: 'autonomia', modo: autonomia });
     },
     teclas(c) { const j = janela(c.id); if (j.vivo && typeof c.dados === 'string' && c.dados) j.pty?.tecla(c.dados); },
     tamanho(c) {
@@ -164,6 +230,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
       if (c.liga) fios.add(par(a.id, b.id)); else fios.delete(par(a.id, b.id));
       guarda();
       avisa({ t: 'fios', fios: listaDeFios() });
+      contaTime();
     },
     fecha(c) {
       const j = janela(c.id);
@@ -174,13 +241,14 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
       guarda();
       avisa({ t: 'fecha', id: j.id });
       avisa({ t: 'fios', fios: listaDeFios() });
+      contaTime();
     },
     async reabre(c) { const j = janela(c.id); if (!j.vivo) await liga(j); return publica(j); },
   };
 
   function fluxo(res) {
     res.writeHead(200, { ...CABECAS, 'Content-Type': 'text/event-stream; charset=utf-8' });
-    res.write(`data: ${JSON.stringify({ t: 'estado', pasta: pastaDoHub, quadro, fios: listaDeFios(), janelas: [...janelas.values()].map((j) => ({ ...publica(j), saida: [...j.modos].map(([m, c]) => `\x1b[?${m}${c}`).join('') + j.saida })) })}\n\n`);
+    res.write(`data: ${JSON.stringify({ t: 'estado', pasta: pastaDoHub, quadro, autonomia, conversas, fios: listaDeFios(), janelas: [...janelas.values()].map((j) => ({ ...publica(j), saida: [...j.modos].map(([m, c]) => `\x1b[?${m}${c}`).join('') + j.saida })) })}\n\n`);
     paginas.add(res);
     res.on('close', () => paginas.delete(res));
     // O que foi guardado é um pedaço: a tela cheia do NewCodex só se redesenha inteira quando o tamanho muda.
@@ -199,20 +267,33 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
       j.ouvinte = res;
       res.writeHead(200, { ...CABECAS, 'Content-Type': 'application/x-ndjson; charset=utf-8' });
       res.flushHeaders();
-      for (const m of j.fila.splice(0)) res.write(`${JSON.stringify(m)}\n`);
+      res.write(`${JSON.stringify(doTime(j))}\n`);
+      solta(j);
       return res.on('close', () => { if (j.ouvinte === res) j.ouvinte = null; });
     }
-    if (rota === 'ligados') return responde(200, ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo })));
+    if (rota === 'ligados') return responde(200, ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo, situacao: o.situacao })));
+    if (rota === 'situacao') {
+      if (!SITUACOES.includes(corpo.situacao)) throw falha(400, 'no such state');
+      j.situacao = corpo.situacao;
+      avisa({ t: 'situacao', id: j.id, situacao: j.situacao });
+      return responde(200, {});
+    }
+    if (rota === 'abre') {
+      if (autonomia !== 'livre') throw falha(403, 'the user did not turn on autonomous mode in the hub page, so agents cannot open others. Ask the user to open it.');
+      const tarefa = textoDe(corpo.tarefa);
+      const pasta = conferePasta(j.pasta, corpo.pasta); // fora do projeto dele, a pessoa já aprovou lá (`perigo`, em ligacao.mjs)
+      const o = nova({ nome: corpo.nome, pasta, ...vagoPerto(j) }, [j, ...ligadas(j)], j.nome, Object.hasOwn(PERMISSOES, String(corpo.permissao)) ? PERMISSOES[corpo.permissao] : undefined);
+      entrega(o, { de: j.nome, texto: tarefa, resposta: false });
+      conversa(j, o, tarefa, false);
+      return responde(200, { nome: o.nome, pasta: o.pasta });
+    }
     if (rota !== 'envia') throw falha(404, 'no such route');
     const alvo = ligadas(j).find((o) => o.nome === corpo.para);
     if (!alvo) throw falha(403, `no agent called "${String(corpo.para).slice(0, 40)}" is linked to you; use action "list"`);
     if (!alvo.vivo) throw falha(409, `"${alvo.nome}" is closed`);
-    if (typeof corpo.texto !== 'string' || !corpo.texto.trim() || corpo.texto.length > TEXTO) throw falha(400, `the message must have from 1 to ${TEXTO} characters`);
-    const m = { de: j.nome, texto: corpo.texto };
-    if (alvo.ouvinte) alvo.ouvinte.write(`${JSON.stringify(m)}\n`);
-    else if (alvo.fila.length < CAIXA) alvo.fila.push(m);
-    else throw falha(409, `"${alvo.nome}" has too many messages waiting`);
-    avisa({ t: 'recado', de: j.id, para: alvo.id });
+    const [texto, resposta] = [textoDe(corpo.texto), corpo.resposta === true];
+    entrega(alvo, { de: j.nome, texto, resposta });
+    conversa(j, alvo, texto, resposta);
     return responde(200, {});
   }
 
