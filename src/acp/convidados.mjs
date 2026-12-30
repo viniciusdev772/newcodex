@@ -84,11 +84,14 @@ export const titulo = (acao) => limpa(acao.nome ? `${acao.nome} ${JSON.stringify
 // ---------- o que ele ouve ----------
 
 /** Vai na primeira mensagem de cada conversa. Curto: ele já tem as instruções dele. */
-export const apresenta = ({ modelo }) => `You are in a conversation hosted by NewCodex, a terminal where the user works with several coding agents on the project in the current folder. You keep your own tools and judgment. Another agent there (${modelo}) works on the same files, so read a file again before you rely on what you remember of it. Follow the project's AGENTS.md or CLAUDE.md, if there is one. The MCP server "newcodex", when you have it, adds tools of this terminal: ask_model asks that other agent a question, and the others do what your own tools do not. The user approves them here. Reply to whoever wrote, directly, in their language.`;
+export const apresenta = ({ modelo = 'chosen by the user' } = {}) => `You are in a conversation hosted by NewCodex, a terminal where the user works with several coding agents on the project in the current folder. You keep your own tools and judgment. Another agent there (${modelo}) works on the same files, so read a file again before you rely on what you remember of it. Follow the project's AGENTS.md or CLAUDE.md, if there is one. The MCP server "newcodex", when you have it, adds tools of this terminal: ask_model asks that other agent a question, and the others do what your own tools do not. The user approves them here. Reply to whoever wrote, directly, in their language.`;
 
-const QUEM = { pessoa: 'The user says', modelo: 'The other agent says', debate: 'From the discussion' };
+/** Os subagentes do Claude Code não recebem o system prompt dele: isto chega por um hook. */
+export const PARA_SUBAGENTES = 'You work inside NewCodex, a terminal where the user approves changes. The MCP server "newcodex" adds tools the built-in ones do not cover: a check on the code from before the request, a debugger, a real terminal, images, the language server and, in Game Dev mode, play_game for browser games.';
+
+const QUEM = { pessoa: 'The user says', limpo: '', modelo: 'The other agent says', debate: 'From the discussion' };
 const SO_LE = 'For this message, change nothing: read and answer only. Edits and commands that change something will be refused.';
-export const monta = (texto, { de, podeEditar, primeira, modelo, contexto, modo }) => [primeira && apresenta({ modelo }), modo, contexto && `What happened in this conversation without you, from the harness's record. It is background, not a request:\n<record>\n${contexto}\n</record>`, !podeEditar && SO_LE, `${QUEM[de]}:\n${texto}`].filter(Boolean).join('\n\n');
+export const monta = (texto, { de, podeEditar, primeira, modelo, contexto, modo }) => [primeira && de !== 'limpo' && apresenta({ modelo }), modo, contexto && `What happened in this conversation without you, from the harness's record. It is background, not a request:\n<record>\n${contexto}\n</record>`, !podeEditar && SO_LE, de === 'limpo' ? texto : `${QUEM[de]}:\n${texto}`].filter(Boolean).join('\n\n');
 
 const PERGUNTA = { name: 'ask_model', description: `Ask the other agent in this conversation, a different model that knows the user's requests and what was done so far. Use it when its view or its knowledge of the work would change your answer. At most ${PERGUNTAS} questions per message.`, inputSchema: { type: 'object', properties: { question: { type: 'string', description: 'The question, with what it needs to answer' } }, required: ['question'] } };
 
@@ -96,7 +99,7 @@ const PERGUNTA = { name: 'ask_model', description: `Ask the other agent in this 
 export class Convidados {
   #abertos = new Map(); // nome -> { con, vez, falou, perguntas }
   /** `quais()` é a configuração de agora. `nossas()` são as ferramentas do NewCodex que eles recebem, e `usa(nome, ferramenta, args)` roda uma. `pergunta(nome, texto)` leva ao modelo o que um convidado quer saber. `cria` abre a conexão: outra nos testes. */
-  constructor({ quais, pergunta, nossas = () => [], usa, cria = (c, o) => (c.tipo === 'claude' ? new Claude(c, o) : new Acp(c, o)) }) { Object.assign(this, { quais, pergunta, nossas, usa, cria }); }
+  constructor({ quais, pergunta, instrucoes, paraSubagentes, nossas = () => [], usa, cria = (c, o) => (c.tipo === 'claude' ? new Claude(c, o) : new Acp(c, o)) }) { Object.assign(this, { quais, pergunta, instrucoes, paraSubagentes, nossas, usa, cria }); }
 
   get nomes() { return Object.keys(this.quais()); }
 
@@ -110,7 +113,7 @@ export class Convidados {
       const antes = x;
       x?.con.fecha();
       x = { marca, falou: false, perguntas: 0, vez: Promise.resolve() };
-      x.con = this.cria(c, { ferramentas: [PERGUNTA, ...nossas], chama: async (qual, args) => {
+      x.con = this.cria(c, { instrucoes: this.instrucoes, paraSubagentes: this.paraSubagentes, ferramentas: [PERGUNTA, ...nossas], chama: async (qual, args) => {
         if (qual !== PERGUNTA.name) return this.usa(nome, qual, args);
         const { question } = args;
         if (typeof question !== 'string' || !question.trim()) throw new Error('"question" is empty');
@@ -141,6 +144,15 @@ export class Convidados {
       return r;
     } finally { resolve(); }
   }
+
+  /** true se ele já tem conversa aberta: nela, o system prompt é o do começo. */
+  conhece(nome) { return Boolean(this.#abertos.get(nome)?.con.conversa); }
+
+  /** Um recado no meio do trabalho dele. false: ele não aceita, ou já terminou. */
+  recado(nome, texto, imagens) { return this.#abertos.get(nome)?.con.recado?.(texto, imagens) ?? false; }
+
+  /** Um comando do próprio Claude Code, como /compact. */
+  comanda(nome, texto, o) { return this.#de(nome).con.fala(texto, o); }
 
   quem(nome) { const c = this.#abertos.get(nome)?.con; return { modelo: c?.modelo, chave: c?.chave }; }
   fecha() { for (const x of this.#abertos.values()) x.con.fecha(); this.#abertos.clear(); }

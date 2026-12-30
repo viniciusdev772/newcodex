@@ -2121,5 +2121,13 @@
  "Este pedido foi do {0}: o que é do NewCodex (/goal, /team, /review with) não passa pelo Claude Code.": "Esta petición la hizo {0}: lo que es de NewCodex (/goal, /team, /review with) no pasa por Claude Code.",
  "{0} pela sua assinatura do Claude. Quem responde é o Claude Code deste computador, com as ferramentas, a conta e os limites dele; o que ele quiser mudar pergunta aqui. /model volta para os outros.": "{0} con tu suscripción de Claude. Responde el Claude Code de este ordenador, con sus herramientas, su cuenta y sus límites; pregunta aquí lo que quiera cambiar. /model vuelve a los otros.",
  "assinatura do Claude, pelo Claude Code": "suscripción de Claude, con Claude Code",
- "assinatura do Claude: precisa do Claude Code instalado": "suscripción de Claude: necesita Claude Code instalado"
+ "assinatura do Claude: precisa do Claude Code instalado": "suscripción de Claude: necesita Claude Code instalado",
+ "O Claude Code não compactou a conversa.": "Claude Code no compactó la conversación.",
+ "{0} resumiu a conversa dele para liberar contexto": "{0} resumió su conversación para liberar contexto",
+ "; volta em {0}": "; vuelve el {0}",
+ "o limite da assinatura do Claude acabou{0}": "se agotó el límite de la suscripción de Claude{0}",
+ "perto do limite da assinatura do Claude{0}{1}": "cerca del límite de la suscripción de Claude{0}{1}",
+ "Compactando a conversa do Claude": "Compactando la conversación de Claude",
+ "O Claude Code resumiu a conversa dele{0}.": "Claude Code resumió su conversación{0}.",
+ ", que tinha {0} tokens": ", que tenía {0} tokens"
 }

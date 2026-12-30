@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as espera } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Convidados, FALAS, FERRAMENTAS_CONVIDADOS, deVolta, lista as listaDeConvidados, resposta as respostaDeConvidado, titulo as tituloDaAcao, traduz } from '../acp/convidados.mjs';
+import { Convidados, apresenta, PARA_SUBAGENTES, FALAS, FERRAMENTAS_CONVIDADOS, deVolta, lista as listaDeConvidados, resposta as respostaDeConvidado, titulo as tituloDaAcao, traduz } from '../acp/convidados.mjs';
 import { CONCLUIR, debate, paraConcluir } from '../acp/debate.mjs';
 import { FERRAMENTAS_ANTES, varreAntigas } from '../ferramentas/antes.mjs';
 import { barraCopia } from '../ferramentas/copias.mjs';
@@ -1137,7 +1137,8 @@ export class Sessao {
 
   #convidados() {
     return this.convidados ??= new Convidados({ quais: () => listaDeConvidados((this.preparo ?? this.opcoes)?.convidados), pergunta: (nome, texto) => this.#respondeConvidado(nome, texto),
-      nossas: () => this.#ofertas(this.preparo ?? this.opcoes), usa: (nome, ferramenta, args) => this.#usaDoConvidado(nome, ferramenta, args) });
+      nossas: () => this.#ofertas(this.preparo ?? this.opcoes), usa: (nome, ferramenta, args) => this.#usaDoConvidado(nome, ferramenta, args),
+      instrucoes: () => cofre.esconde([apresenta(), this.#modoPara(true)].filter(Boolean).join('\n\n')), paraSubagentes: () => cofre.esconde([PARA_SUBAGENTES, (this.preparo ?? this.opcoes)?.especial === 'game' && textoDo({ papel: 'explore' })].filter(Boolean).join('\n\n')) });
   }
 
   /** Abre o programa do convidado antes de alguém falar com ele. */
@@ -1145,6 +1146,29 @@ export class Sessao {
     const agora = this.preparo = { ...preparo, mcp: await preparo.mcp };
     this.comLsp ??= this.lsp.serve();
     if (this.preparo === agora) this.#convidados().adianta(nome);
+  }
+
+  /** O texto do Game Dev para um convidado, com o que o projeto usa. */
+  #modoPara(claude) { return (this.preparo ?? this.opcoes)?.especial === 'game' ? `${textoDo(null, claude ? 'claude-' : '')}\n\n${fatoDoProjeto()}` : ''; }
+
+  /** O que você escreveu com um convidado trabalhando para você. false: ele não lê no meio, e o recado espera a vez. */
+  async recadoAoConvidado({ texto, imagens }) {
+    const nome = this.turnoAtual?.direto && this.opcoes.convidado?.nome;
+    if (!nome || !this.falando?.has(nome)) return false;
+    const { recusa } = await this.hooks?.pedido(texto, this.opcoes) ?? {};
+    if (recusa !== undefined) { this.opcoes.ui.aviso(tr`Um hook seu recusou este recado, que não foi enviado: ${recusa}`); return true; }
+    if (!this.convidados.recado(nome, cofre.atualiza().esconde(texto), imagens)) return false;
+    (this.turnoAtual.recadosDele ??= []).push(texto);
+    return true;
+  }
+
+  /** /compact com um Claude da assinatura: quem resume é o Claude Code, a conversa dele. Devolve os tokens de antes, ou null. */
+  async compactaConvidado(nome, foco, { sinal }) {
+    if (!this.convidados?.conhece(nome)) return null;
+    const nada = () => {};
+    const { compactou } = await this.convidados.comanda(nome, `/compact ${foco}`.trim(), { sinal, ev: { texto: nada, raciocinio: nada, acao: nada, fimDaAcao: nada, aviso: nada, permissao: async () => ({ ok: false }) } });
+    if (!compactou) throw new Error(tr`O Claude Code não compactou a conversa.`);
+    return compactou.pre_tokens ?? 0;
   }
 
   /** As ferramentas do NewCodex que um convidado recebe: as que ele não tem. Ler, editar e rodar comandos ele faz com as dele. */
@@ -1193,7 +1217,11 @@ export class Sessao {
       texto: (t) => { if (daPessoa) ui.texto(t); else ui.saida?.(chamada, t); },
       raciocinio: (t) => { if (daPessoa) ui.raciocinio(t); },
       aviso: (t) => ui.aviso(`${nome}: ${t}`),
-      acao: (acao) => { const { nossas, cs, novas } = mostra(acao); if (novas) for (const c of cs) ui.ferramenta(tituloDe(c, acao, nossas), false, c, c.args); },
+      plano: (passos) => { if (daPessoa) ui.plano?.(passos); },
+      compactou: () => ui.aviso(tr`${nome} resumiu a conversa dele para liberar contexto`),
+      limite: (l) => this.#limiteDoConvidado(nome, l, ui),
+      acao: (acao) => {
+        if (acao.nome === 'TodoWrite') return ev.plano((acao.args.todos ?? []).map((x) => ({ step: String(x.content), status: x.status }))); const { nossas, cs, novas } = mostra(acao); if (novas) for (const c of cs) ui.ferramenta(tituloDe(c, acao, nossas), false, c, c.args); },
       fimDaAcao: ({ id, ok, saida }) => { for (const c of abertas.get(id) ?? []) ui.resultado(ok ? c.name : 'erro', cofre.atualiza().esconde(String(saida ?? '')), c); abertas.delete(id); },
       permissao: async (acao) => {
         const { nossas, cs } = mostra(acao);
@@ -1221,12 +1249,15 @@ export class Sessao {
     this.#avisaConvidado(nome, ui);
     (this.falando ??= new Map()).set(nome, { podeEditar, ui, sinal });
     const jaDito = (this.modoDito ??= {})[nome] ?? ''; // o Game Dev vai uma vez, e um aviso quando você o desliga
-    const modo = this.especial ? cofre.esconde(`${textoDo(null, listaDeConvidados(opcoes.convidados)[nome]?.tipo === 'claude' ? 'claude-' : '')}\n\n${fatoDoProjeto()}`) : jaDito && DESLIGADO;
+    const ehClaude = listaDeConvidados(opcoes.convidados)[nome]?.tipo === 'claude';
+    const modo = this.especial ? cofre.esconde(this.#modoPara(ehClaude)) : jaDito && DESLIGADO;
+    const noPrompt = ehClaude && !this.convidados?.conhece(nome); // conversa nova: o system prompt dele já leva
     try {
-      const { texto: dito } = await this.#convidados().fala(nome, cofre.esconde(texto), { de, podeEditar, modelo: opcoes.modelo.slug, ev, sinal, modo: modo !== jaDito && modo, antes: cofre.esconde(this.#perdeu(nome, daPessoa && de !== 'debate')), imagens: daPessoa && de !== 'debate' ? opcoes.convidado?.imagens : undefined });
+      const { texto: dito } = await this.#convidados().fala(nome, cofre.esconde(texto), { de: ehClaude && de === 'pessoa' ? 'limpo' : de, podeEditar, modelo: opcoes.modelo.slug, ev, sinal, modo: !noPrompt && modo !== jaDito && modo, antes: cofre.esconde(this.#perdeu(nome, daPessoa && de !== 'debate')), imagens: daPessoa && de !== 'debate' ? opcoes.convidado?.imagens : undefined });
       (this.ouviu ??= {})[nome] = this.historico.length;
       this.modoDito[nome] = this.especial ? modo : '';
-      return respostaDeConvidado(nome, cofre.atualiza().esconde(dito), { modelo: this.convidados.quem(nome).modelo, daPessoa });
+      const juntos = daPessoa && turno.recadosDele?.length ? `(While it worked, the user also told it: ${turno.recadosDele.join(' / ')})\n\n` : '';
+      return respostaDeConvidado(nome, cofre.atualiza().esconde(juntos + dito), { modelo: this.convidados.quem(nome).modelo, daPessoa });
     } finally {
       this.falando.delete(nome);
       for (const cs of abertas.values()) for (const c of cs) ui.resultado('erro', INTERROMPIDO, c); // ele acabou sem contar como estas terminaram
@@ -1239,6 +1270,17 @@ export class Sessao {
     const desde = this.ouviu?.[nome] ?? 0;
     if (!daPessoa || !this.historico.slice(desde).some((i) => i.type === 'message' && i.role === 'assistant')) return '';
     return this.registro.ficha(null, this.historico);
+  }
+
+  /** O limite da assinatura, como o Claude Code o informa: um aviso perto do fim e outro quando acaba, com a hora de voltar. */
+  #limiteDoConvidado(nome, { status, resetsAt, utilization }, ui) {
+    if (status !== 'allowed_warning' && status !== 'rejected') return;
+    const chave = `${nome} ${status} ${resetsAt}`;
+    if (this.limitesDitos?.has(chave)) return;
+    (this.limitesDitos ??= new Set()).add(chave);
+    const volta = resetsAt ? tr`; volta em ${new Date(resetsAt * 1000).toLocaleString(local(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+    const usado = utilization > 0 ? ` (${Math.round(utilization <= 1 ? utilization * 100 : utilization)}%)` : '';
+    ui.aviso(status === 'rejected' ? tr`o limite da assinatura do Claude acabou${volta}` : tr`perto do limite da assinatura do Claude${usado}${volta}`);
   }
 
   #mudaAlgo(c) { try { return this.#analisa(c, null).muda; } catch { return true; } }

@@ -16,6 +16,8 @@ import { abre } from './processo.mjs';
 // https://code.claude.com/docs/en/mcp#time-limits-on-mcp-tool-calls
 const ESPERA = 24 * 3.6e6;
 
+const SEM_SINAL = 20_000; // ms esperando a resposta a um recado que ele ainda não disse ter lido
+
 const APROVA = { name: 'approve', description: 'Ask the user of NewCodex for permission.', inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } }, required: ['tool_name', 'input'] } };
 
 /** O que ele herda do ambiente. A chave de API sai: com ela, ele cobraria por uso em vez de usar a assinatura. `CLAUDECODE` o impediria de abrir. */
@@ -23,13 +25,16 @@ export function ambienteDe(env = process.env, { usaChave = false } = {}) {
   const e = { ...env };
   delete e.CLAUDECODE;
   if (!usaChave) delete e.ANTHROPIC_API_KEY;
+  // A lista de tarefas, que os modelos novos não têm por padrão, na forma que traz a lista inteira a cada vez: é a que a aba Tarefas mostra.
+  e.CLAUDE_CODE_ENABLE_TODO_TOOLS ??= '1';
+  e.CLAUDE_CODE_ENABLE_TASKS ??= '0';
   return e;
 }
 
 /** As opções da linha de comando. As configurações do projeto ficam de fora: em `-p`, os hooks e servidores de um repositório rodariam sem perguntar. */
-export function argumentos({ config, modelo, esforco, retoma }) {
+export function argumentos({ config, ajustes, regras, modelo, esforco, retoma }) {
   return ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-    '--permission-mode', 'manual', '--setting-sources', 'user', '--strict-mcp-config', '--mcp-config', config,
+    '--permission-mode', 'manual', '--setting-sources', 'user', '--strict-mcp-config', '--mcp-config', config, '--settings', ajustes, '--append-system-prompt-file', regras,
     '--permission-prompt-tool', 'mcp__newcodex__approve', ...(modelo ? ['--model', modelo] : []), ...(esforco ? ['--effort', esforco] : []), ...(retoma ? ['--resume', retoma] : [])];
 }
 
@@ -42,18 +47,22 @@ export class Claude {
   modelo = null;
 
   /** `quem` é { comando, modelo, esforco, usaChave }. `ferramentas` e `chama` são o que ele pode pedir a nós (ponte.mjs). */
-  constructor(quem, { ferramentas = [], chama = async () => '' } = {}) { Object.assign(this, { quem, ferramentas, chama }); }
+  constructor(quem, { ferramentas = [], chama = async () => '', instrucoes = () => '', paraSubagentes = () => '' } = {}) { Object.assign(this, { quem, ferramentas, chama, instrucoes, paraSubagentes }); }
 
   /** Abre antes de precisar: a primeira mensagem não espera por isso. */
   async liga() {
     if (this.#proc) return;
-    this.#porta ??= await abrePorta({ ferramentas: [APROVA, ...this.ferramentas], chama: (nome, a) => (nome === 'approve' ? this.#permite(a) : this.chama(nome, a)) });
+    this.#porta ??= await abrePorta({ ferramentas: [APROVA, ...this.ferramentas], chama: (nome, a) => (nome === 'approve' ? this.#permite(a) : this.chama(nome, a)),
+      evento: (m) => (m.hook_event_name === 'SubagentStart' ? { hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: this.paraSubagentes() } } : {}) });
     if (this.#proc) return;
     // Por arquivo, e não na linha de comando: o endereço é secreto, e a lista de processos qualquer um lê.
     this.#pasta ??= fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-convidado-'));
-    const config = path.join(this.#pasta, 'mcp.json');
-    fs.writeFileSync(config, JSON.stringify({ mcpServers: { newcodex: { type: 'http', url: this.#porta.url, timeout: ESPERA } } }), { mode: 0o600 });
-    const proc = this.#proc = abre(this.quem.comando ?? 'claude', [...(this.quem.args ?? []), ...argumentos({ ...this.quem, config, retoma: this.conversa })], { env: ambienteDe(process.env, this.quem) });
+    const grava = (nome, texto) => { const arq = path.join(this.#pasta, nome); fs.writeFileSync(arq, texto, { mode: 0o600 }); return arq; };
+    const { url } = this.#porta;
+    const config = grava('mcp.json', JSON.stringify({ mcpServers: { newcodex: { type: 'http', url, timeout: ESPERA } } }));
+    const ajustes = grava('ajustes.json', JSON.stringify({ hooks: { SubagentStart: [{ hooks: [{ type: 'http', url, timeout: 10 }] }] } })); // os subagentes dele não recebem o system prompt
+    const regras = grava('regras.md', this.instrucoes());
+    const proc = this.#proc = abre(this.quem.comando ?? 'claude', [...(this.quem.args ?? []), ...argumentos({ ...this.quem, config, ajustes, regras, retoma: this.conversa })], { env: ambienteDe(process.env, this.quem) });
     const recebe = leitor((m) => { if (this.#proc === proc) this.#chegou(m); });
     proc.filho.stdout.on('data', (d) => { try { recebe(d); } catch (e) { if (this.#proc === proc) this.desliga(); else proc.fecha(); this.#acaba(e); } }); // um erro aqui derrubaria o NewCodex inteiro
     proc.saiu.then((motivo) => {
@@ -75,6 +84,7 @@ export class Claude {
     const vez = this.#vez;
     this.#vez = null;
     if (!vez) return;
+    clearTimeout(vez.relogio);
     if (erro) vez.nao(erro); else vez.ok(vez);
   }
 
@@ -83,7 +93,10 @@ export class Claude {
     if (m.type === 'system' && m.subtype === 'init') { this.modelo = m.model; this.chave = m.apiKeySource; }
     const vez = this.#vez;
     if (!vez) return;
+    clearTimeout(vez.relogio);
     const { ev } = vez;
+    if (m.type === 'rate_limit_event') return ev.limite?.(m.rate_limit_info ?? {});
+    if (m.type === 'system' && m.subtype === 'compact_boundary') { vez.compactou = m.compact_metadata ?? {}; return ev.compactou?.(vez.compactou); }
     if (m.type === 'stream_event' && !m.parent_tool_use_id) {
       const d = m.event?.type === 'content_block_delta' && m.event.delta;
       if (m.event?.type === 'content_block_start' && m.event.content_block?.type === 'text' && vez.texto) { vez.texto += '\n\n'; ev.texto('\n\n'); }
@@ -96,8 +109,27 @@ export class Claude {
       vez.uso = { dolares: m.total_cost_usd, entrada: m.usage?.input_tokens, saida: m.usage?.output_tokens };
       if (m.is_error || (m.subtype && m.subtype !== 'success')) return this.#acaba(new Error(limpa(String(m.result || m.errors?.join('; ') || m.subtype)).slice(0, 600)));
       if (!vez.texto.trim() && m.result) { vez.texto = m.result; ev.texto(m.result); }
-      this.#acaba();
+      // Um recado que ele só viu depois do fim começa outra resposta: ela ainda é desta mensagem. Quem barrou o recado foi um hook, se nada vier.
+      for (const id of m.user_message_uuids ?? [m.user_message_uuid]) vez.recados.delete(id);
+      if (!vez.recados.size) return this.#acaba();
+      vez.recados.clear();
+      vez.relogio = setTimeout(() => this.#acaba(), SEM_SINAL);
     }
+  }
+
+  #escreve(texto, imagens = [], mais = {}) {
+    const blocos = imagens.map((u) => /^data:([^;]+);base64,(.+)$/s.exec(u)).filter(Boolean).map(([, media_type, data]) => ({ type: 'image', source: { type: 'base64', media_type, data } }));
+    const content = blocos.length ? [{ type: 'text', text: texto }, ...blocos] : texto;
+    this.#proc.filho.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, ...mais })}\n`);
+  }
+
+  /** Um recado com ele trabalhando: ele o lê assim que a ferramenta que está rodando terminar. false se não há nada em andamento. */
+  recado(texto, imagens) {
+    if (!this.#vez || !this.#proc) return false;
+    const uuid = randomUUID();
+    this.#vez.recados.add(uuid);
+    this.#escreve(texto, imagens, { uuid, priority: 'next' });
+    return true;
   }
 
   /** Manda uma mensagem e espera a resposta inteira: { texto, uso }. Esc encerra o programa; a conversa continua na próxima. */
@@ -106,17 +138,15 @@ export class Claude {
     sinal?.throwIfAborted();
     const vez = Promise.withResolvers();
     vez.promise.catch(() => {}); // Esc enquanto ele abre: ninguém está esperando por ela ainda
-    this.#vez = { ev, ok: vez.resolve, nao: vez.reject, texto: '', acoes: new Set() };
+    this.#vez = { ev, ok: vez.resolve, nao: vez.reject, texto: '', acoes: new Set(), recados: new Set() };
     const para = () => { this.desliga(); this.#acaba(sinal.reason); };
     sinal?.addEventListener('abort', para, { once: true });
-    const blocos = imagens.map((u) => /^data:([^;]+);base64,(.+)$/s.exec(u)).filter(Boolean).map(([, media_type, data]) => ({ type: 'image', source: { type: 'base64', media_type, data } }));
-    const content = blocos.length ? [{ type: 'text', text: texto }, ...blocos] : texto;
     try {
       await this.liga();
       sinal?.throwIfAborted();
-      this.#proc.filho.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null })}\n`);
-      const { texto: dito, uso } = await vez.promise;
-      return { texto: dito, uso };
+      this.#escreve(texto, imagens);
+      const { texto: dito, uso, compactou } = await vez.promise;
+      return { texto: dito, uso, compactou };
     } catch (e) { this.#vez = null; throw e; } finally { sinal?.removeEventListener('abort', para); }
   }
 

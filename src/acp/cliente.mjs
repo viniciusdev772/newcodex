@@ -97,6 +97,7 @@ export class Acp {
         }
         break;
       }
+      case 'plan': vez.ev.plano?.((u.entries ?? []).map((e) => ({ step: String(e.content), status: e.status }))); break;
       case 'usage_update': if (u.cost?.currency === 'USD') vez.uso = { dolares: u.cost.amount }; break;
       default:
     }

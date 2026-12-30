@@ -46,6 +46,7 @@ async function atende(req, res) {
   if (req.method !== 'POST') return fim(405);
   let m;
   try { m = await le(req); } catch { return fim(400); }
+  if (m.hook_event_name) return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(dono.evento?.(m) ?? {})); // um hook do Claude Code, e não o MCP
   if (m.id === undefined) return fim(202); // aviso: não tem resposta
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
   res.write(': ok\n\n');
@@ -56,7 +57,7 @@ async function atende(req, res) {
   res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: m.id, ...r })}\n\n`);
 }
 
-/** Abre um endereço para um convidado. `ferramentas` no formato do MCP; `chama(nome, args)` devolve texto, ou as partes de um resultado com imagem. */
+/** Abre um endereço para um convidado. `ferramentas` no formato do MCP; `chama(nome, args)` devolve texto, ou as partes de um resultado com imagem. `evento(m)` responde aos hooks do Claude Code. */
 export async function abrePorta(dono) {
   if (!servidor) {
     const s = http.createServer((q, r) => { atende(q, r).catch(() => r.destroy()); });
