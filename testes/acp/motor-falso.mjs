@@ -35,7 +35,7 @@ for (;;) {
   if (fim === 'limite') { diz({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1798700000 } }); diz({ type: 'result', subtype: 'success', is_error: true, api_error_status: 429, result: 'limit reached' }); continue; }
   if (fim === 'sem conta') { diz({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login' }); continue; }
   let dito = `ouvi: ${fim}`;
-  if (fim === 'tudo') dito = JSON.stringify({ pedido, args, sistema, ferramentas: ferramentas.map((f) => f.name) });
+  if (fim === 'tudo') dito = JSON.stringify({ pedido, args, sistema, ferramentas: ferramentas.map((f) => f.name), inteiras: ferramentas.filter((f) => f._meta['anthropic/alwaysLoad']).map((f) => f.name) });
   if (fim === 'trava') { comeca(); ev({ type: 'content_block_start', index: 0, content_block: { type: 'text' } }); ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'comecei' } }); await new Promise(() => {}); }
   const faz = pedido.match(/^FAZ (.+)$/m);
   const saidas = [];
@@ -58,6 +58,7 @@ for (;;) {
   }
   if (saidas.length) dito = `fim: ${saidas.join(' | ')}`;
   comeca();
+  if (fim === 'procura') { ev({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'ts', name: 'ToolSearch' } }); ev({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"query":"x"}' } }); ev({ type: 'content_block_stop', index: 0 }); }
   ev({ type: 'content_block_start', index: 0, content_block: { type: 'text' } });
   for (const t of [dito.slice(0, 3), dito.slice(3)]) ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } });
   ev({ type: 'content_block_stop', index: 0 });

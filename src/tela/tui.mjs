@@ -2975,9 +2975,9 @@ export class Tui {
     const auto = !duplo && (this.escolher.modelo || this.escolher.esforco) ? [[' (auto)', COR.fraco]] : [];
     const rapido = this.rapido && modelo.rapido ? [[tr` rápido`, COR.aviso]] : [];
     const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...auto, ...rapido], [[porUso(modelo.slug) ? `${daAnthropic(modelo.slug) ? 'Anthropic' : 'OpenRouter'} ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : daAssinatura(modelo.slug) ? tr`assinatura do Claude` : tr`plano ChatGPT`, COR.fraco], ...(contaEmUso().nome ? [[tr` conta ${contaEmUso().nome}`, COR.acento]] : [])]];
-    const limite = this.limite ?? this.modelo.contexto;
+    const limite = Math.min(this.limite ?? Infinity, this.modelo.contexto ?? Infinity);
     const { contexto = 0, gasto } = this.sessao;
-    if (contexto && limite) {
+    if (contexto && Number.isFinite(limite)) {
       const f = Math.min(1, contexto / limite);
       const cheios = Math.round(f * 8);
       partes.push([[tr`contexto `, COR.fraco], ['━'.repeat(cheios), f > 0.7 ? COR.aviso : COR.acento], ['━'.repeat(8 - cheios), COR.borda], [tr` ${mil(contexto)} de ${mil(limite)}`, COR.fraco]]);

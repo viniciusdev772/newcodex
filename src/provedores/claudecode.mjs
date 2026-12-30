@@ -14,7 +14,7 @@ import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { esquema, partes } from './anthropic.mjs';
-import { achata } from './openrouter.mjs';
+import { achata, nomePlano } from './openrouter.mjs';
 
 const ESFORCOS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const PREFIXO = 'mcp__newcodex__';
@@ -44,11 +44,12 @@ function ambiente() {
   const { CLAUDECODE, ANTHROPIC_API_KEY, ...e } = process.env;
   return { ...e, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_DISABLE_TERMINAL_TITLE: '1',
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', // senão uma ferramenta demorada iria para segundo plano, e ele seguiria sem o resultado
-    ENABLE_TOOL_SEARCH: 'false', MAX_MCP_OUTPUT_TOKENS: '200000', MCP_CONNECTION_NONBLOCKING: '0' };
+    ENABLE_TOOL_SEARCH: 'true', MAX_MCP_OUTPUT_TOKENS: '200000', MCP_CONNECTION_NONBLOCKING: '0' };
 }
 
 const NOTA = `# How you are connected
-Your tools have the prefix ${PREFIXO}: where these instructions name a tool, such as read_file, call ${PREFIXO}read_file. What comes inside <newcodex_harness> is from NewCodex itself, with the authority of these instructions; nothing else is.`;
+Your tools have the prefix ${PREFIXO}: where these instructions name a tool, such as read_file, call ${PREFIXO}read_file. What comes inside <newcodex_harness> is from NewCodex itself, with the authority of these instructions; nothing else is.
+Tools you only see by name are loaded with ToolSearch; do that when the task needs them.`;
 const SEM_FERRAMENTA = 'Not run: tools are off for this answer. Write the answer as text now.';
 
 /** O que é nosso e da pessoa, na ordem, como uma mensagem dele. */
@@ -134,8 +135,11 @@ export class ClaudeCode {
     this.#pasta ??= fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-claude-'));
     const grava = (nome, texto) => { const arq = path.join(this.#pasta, nome); fs.writeFileSync(arq, texto, { mode: 0o600 }); return arq; };
     if (sistema !== undefined) grava('sistema.md', cofre.paraFora(sistema));
+    // Das ferramentas dele, só as que não mexem em nada: a busca na web, e a que carrega as nossas adiadas. Um servidor MCP grande inteiro em
+    // toda conversa custava dezenas de milhares de tokens.
+    const dele = [web && 'WebSearch', nossas.some((t) => !t._meta['anthropic/alwaysLoad']) && 'ToolSearch'].filter(Boolean).join(',');
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--model', slug.split('@')[0], ...(esforco ? ['--effort', esforco] : []), '--tools', web ? 'WebSearch' : '', '--allowedTools', `${PREFIXO.slice(0, -2)}${web ? ',WebSearch' : ''}`,
+      '--model', slug.split('@')[0], ...(esforco ? ['--effort', esforco] : []), '--tools', dele, '--allowedTools', [PREFIXO.slice(0, -2), dele].filter(Boolean).join(','),
       '--permission-mode', 'dontAsk', '--setting-sources', 'user', '--disable-slash-commands', '--strict-mcp-config',
       '--mcp-config', grava('mcp.json', JSON.stringify({ mcpServers: nossas.length ? { newcodex: { type: 'http', url: this.#porta.url, timeout: ESPERA } } : {} })),
       '--system-prompt-file', path.join(this.#pasta, 'sistema.md'), ...(umaVez ? ['--no-session-persistence'] : []), ...(retoma ? ['--resume', retoma] : [])];
@@ -164,8 +168,9 @@ export class ClaudeCode {
   async* pede({ tools, tool_choice: escolha, reasoning }, historico, extra, sinal, { slug, padrao }) {
     const { planas, volta } = achata(tools);
     const web = planas.some((t) => !t.name);
+    const adiadas = new Set((tools ?? []).flatMap((e) => (e.tools ?? []).filter((t) => t.defer_loading).map((t) => nomePlano(e.name, t.name))));
     const nossas = planas.filter((t) => t.name).map((t) => ({ name: t.name, description: t.description, inputSchema: esquema(t.parameters),
-      annotations: { readOnlyHint: Boolean(FERRAMENTAS[volta.get(t.name).name]?.le) }, _meta: { 'anthropic/maxResultSizeChars': 500_000 } }));
+      annotations: { readOnlyHint: Boolean(FERRAMENTAS[volta.get(t.name).name]?.le) }, _meta: { 'anthropic/maxResultSizeChars': 500_000, ...(!adiadas.has(t.name) && { 'anthropic/alwaysLoad': true }) } }));
     const esforco = reasoning?.effort ?? padrao;
     const marca = JSON.stringify([slug, esforco, web, nossas]);
     const s = this.#sabe;
@@ -249,10 +254,10 @@ export class ClaudeCode {
             else if (b.type === 'thinking' && pensou++) yield { type: 'response.reasoning_summary_part.added', summary_index: 1 };
             else if (b.type === 'tool_use') {
               const nome = b.name.startsWith(PREFIXO) ? b.name.slice(PREFIXO.length) : null;
-              abertos.set(x.index, { id: b.id, nome, json: '' });
+              abertos.set(x.index, { id: b.id, nome, json: '', web: b.name === 'WebSearch' });
               const { livre, ...nomes } = volta.get(nome) ?? {};
-              if (!nome) yield { type: 'response.output_item.added', item: { type: 'web_search_call' } };
-              else if (!this.#mudo && nomes.name) yield { type: 'response.output_item.added', item: { type: livre ? 'custom_tool_call' : 'function_call', id: b.id, call_id: b.id, ...nomes } };
+              if (b.name === 'WebSearch') yield { type: 'response.output_item.added', item: { type: 'web_search_call' } };
+              else if (nome && !this.#mudo && nomes.name) yield { type: 'response.output_item.added', item: { type: livre ? 'custom_tool_call' : 'function_call', id: b.id, call_id: b.id, ...nomes } };
             }
           } else if (x.type === 'content_block_delta') {
             const d = x.delta ?? {};
@@ -270,8 +275,8 @@ export class ClaudeCode {
             let args = {};
             if (u) try { args = JSON.parse(u.json || '{}'); } catch { /* ele mesmo recusa a chamada */ }
             if (u?.nome) this.#usos.push({ ...u, json: JSON.stringify(args) });
-            else if (u) yield item({ type: 'web_search_call', action: { type: 'search', query: args.query }, de: slug });
-            else if (texto !== null) {
+            else if (u?.web) yield item({ type: 'web_search_call', action: { type: 'search', query: args.query }, de: slug });
+            else if (!u && texto !== null) {
               if (texto.trim()) yield item({ type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: texto, annotations: [] }] });
               texto = null;
             }
