@@ -84,6 +84,7 @@ Type `/` for the list. The names are in English in every language.
 | `/explain`, `/why` | [explains the changes](#review-and-understand); which request wrote a line |
 | `/review`, `/advisor` | reviews your uncommitted changes, also [with other models](#review-and-understand); a second model to consult |
 | `/rules`, `/hidden` | [your rules as locks](#rules-that-hold), and [text you cannot see](#hidden-text) |
+| `/game` | [Game Dev mode](#game-dev-mode): turns it on and off |
 | `/choices`, `/verify` | [what it decided alone](#check-the-agent), and whether its answer matches what it did |
 | `/dedupe`, `/api`, `/map` | [repeated code, what changed for users](#what-the-change-did), and a map of it |
 | `/prune`, `/merge` | [what the tests do not need](#did-it-break-something), and a merge rehearsal |
@@ -375,6 +376,23 @@ The main agent can also copy the conversation to a given agent (messages whole, 
 
 Each agent uses your quota. For a small task, or one in a single file, one agent is cheaper.
 
+## Game Dev mode
+
+For making games. In `/model` (or `/models`), pick the model and press **Tab** to flip the **Game Dev** switch; Enter applies both. `/game` turns it on and off directly, and `--game` does it for one run. It works with any model and is tuned for `gpt-6.3-astra`.
+
+What changes while it is on:
+
+- **What the agent aims for.** A game that can be won, lost and restarted with real input; playable from start to end with plain shapes before any art; judged by its state and by images, not by the agent's opinion. A tweak to an existing game stays a tweak.
+- **It plays what it made.** `play_game` opens a browser game in your Chrome or Edge, with no window, and plays with real keyboard and mouse events. It returns images, the game's state, page errors and frame times. If the game changed after it was last played, the agent is told so once, and you see it at the end.
+- **A fresh critic.** For a new game, it is told to have a sub-agent that did not build it play it as a demanding player.
+- **Guides per engine**, read only when needed: Unreal 5.9, Godot 4.8, Unity 6.7, three.js, Phaser, Bevy, pygame-ce, and Blender 5.3 from code, with no window. The engine and its version come from the project's files.
+- **Effort `xhigh`**, which is OpenAI's pick for quality in interactive 3D. An effort you fixed still wins. It uses more quota.
+- **A small runner while it works.** It reacts only to facts: a file edited, a command that passed or failed, sub-agents running. Nothing moves while idle, and `NO_MOTION=1` turns the animations off.
+
+A page opened by `play_game` cannot reach other sites unless the agent asks for them by name, which you see when approving. That is not a sandbox. `newcodex bench --game` compares results with and without the mode.
+
+Limits: `play_game` is for browser games; in Unreal, Unity and Godot the agent uses the engine's own commands. How a game feels is still for a person to judge. Whether the mode makes better games has not been measured: the research behind it, with links, is in [docs/game-dev.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/game-dev.md) (Portuguese).
+
 ## Images
 
 **Paste.** Ctrl+V with a screenshot copied (Win+Shift+S) puts `[Image 1]` at the cursor: "make the button look like the one in [Image 1]". Dragging files into the window, copying them in Explorer or pasting their path does the same, several at a time.
@@ -518,6 +536,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `harness.mjs`, `prova.mjs` | initial context, `AGENTS.md`, repeats and the check before finishing; weakened tests and what was really checked |
 | `objetivo.mjs` | work that takes hours: check, reminders, deadline and keeping the computer awake |
 | `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | plan mode and questions, task list, teams of sub-agents |
+| `especial.mjs`, `jogo.mjs` | specialized modes and the Game Dev text; which engine the project uses, and whether the game was played |
 | `prompts.mjs`, `sugere.mjs` | system prompt per model and the suggested next request |
 | **`provedores/`** | **where the models come from** |
 | `contas.mjs` | the saved accounts and which one a folder uses |
@@ -539,6 +558,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `codigo.mjs` | the tools that use language servers |
 | `terminal.mjs`, `emulador.mjs`, `pty.mjs`, `pty.cs`, `pty.py` | interactive programs: the tool, the screen and opening a real terminal |
 | `vizinhos.mjs` | what each conversation has seen of each file, and the other NewCodex open |
+| `joga.mjs`, `navegador.mjs`, `servidor-local.mjs` | `play_game`: the steps of a match, the browser through DevTools and the local file server |
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |
 | `skills.mjs`, `memoria.mjs` | skills and memory across conversations |
@@ -558,6 +578,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | **`tela/`** | **the terminal** |
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversation, viewer, menus, mouse; the content of each tab; the queue and schedule menus |
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
+| `jogo-tela.mjs`, `pixels.mjs` | the Game Dev switch and animations, drawn with half blocks |
 | `contas-tela.mjs`, `bichinho.mjs` | the `/account` menus; `/buddy` |
 | `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs` | the menus of the commands above, and the drawing of the map |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |

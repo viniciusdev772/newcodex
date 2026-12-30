@@ -1172,6 +1172,7 @@
  "  --timeout <min>       limite de tempo de cada execução ({0})": "  --timeout <min>       límite de tiempo de cada ejecución ({0})",
  "  --budget <valor>      limite de gasto de cada execução ({0}): 300k, 1usd ou off": "  --budget <valor>      límite de gasto de cada ejecución ({0}): 300k, 1usd u off",
  "  --out <arquivo>       onde salvar o JSON": "  --out <archivo>       dónde guardar el JSON",
+ "  --game                com o modo Game Dev; rode sem ele para comparar": "  --game                con el modo Game Dev; ejecuta sin él para comparar",
  "  -y, --yes             não pergunta antes de gastar": "  -y, --yes             no pregunta antes de gastar",
  "O agente não alcança o projeto de verdade pelos caminhos, não usa MCP, memória, hooks nem busca na web. Não é um sandbox: um programa que ele rode ainda tem a sua rede e o seu usuário.": "El agente no alcanza el proyecto real por las rutas, y no usa MCP, memoria, hooks ni búsqueda web. No es un sandbox: un programa que ejecute sigue teniendo tu red y tu usuario.",
  "--{0} tem de ser um número de 1 a {1}": "--{0} tiene que ser un número de 1 a {1}",

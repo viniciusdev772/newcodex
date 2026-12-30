@@ -482,7 +482,7 @@ export class Tui {
 
   opcoes() {
     return {
-      modelo: this.modelo, esforco: this.esforcoAgora, especial: this.especial, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
+      modelo: this.modelo, esforco: this.esforcoAgora, esforcoFixo: this.esforco, especial: this.especial, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
       planejando: this.planejando, planejar: this.planoAgora, agentes: this.agentes, escolher: { ...this.escolher, lista: this.lista }, decidir: juizDe(this.decidir), piloto: this.piloto(),
       auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
       aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
@@ -941,7 +941,7 @@ export class Tui {
     if (this.sessao.pastas?.length) this.poe('aviso', tr`O /best trabalha em cópias só do projeto: as pastas acrescentadas ficam de fora das tentativas.`);
     const hooks = this.sessao.hooks?.hooks.lista ?? [];
     if (temDeChamada(hooks)) this.poe('info', tr`Os seus hooks de PreToolUse e PostToolUse rodam em cada cópia, com a pasta dela, e os de PreToolUse conferem cada arquivo de novo, com o caminho de verdade, antes de a escolhida entrar no projeto. Um que decide pelo caminho inteiro do projeto só vale nessa segunda vez.`);
-    const candidatos = melhor.candidatosDe(n, models && leModelos(models, this.lista), { modelo: this.modelo, esforco: this.esforcoAgora });
+    const candidatos = melhor.candidatosDe(n, models && leModelos(models, this.lista).map((c) => ({ ...c, esforco: esforcoDe(this.especial, c.modelo, c.esforco) })), { modelo: this.modelo, esforco: this.esforcoAgora });
     const pedido = this.comColados(texto);
     const { sessao } = this;
     await this.trabalha(async (sinal) => {
@@ -958,7 +958,7 @@ export class Tui {
       const blocos = candidatos.map((c, i) => this.novaAcao(tr`Tentativa ${i + 1} · ${melhor.nomeDe(c)}`, { name: 'best', call_id: `best-${this.blocos.length}-${i}` }));
       const contado = candidatos.map(() => ({}));
       const { tentativas, fecha } = await melhor.corre({
-        candidatos, pedido, comando, antes, orcamento, sinal, fotos: sessao.fotos, rapido: this.rapido, desativadas: this.desativadas, agentes: this.agentes, hooks,
+        candidatos, pedido, comando, antes, orcamento, sinal, fotos: sessao.fotos, rapido: this.rapido, especial: this.especial, desativadas: this.desativadas, agentes: this.agentes, hooks,
         fundoPara: sessao.registro.pedidos.length ? (id) => sessao.fundoPara(id, '') : undefined,
         avisa: (i, m) => {
           const gasto = m.gasto ?? m.fim?.gasto;

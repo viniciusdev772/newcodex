@@ -230,8 +230,9 @@ class Partida {
   async abre(url, primeira) {
     const carrega = new Promise((ok) => { this.carregou = ok; });
     const inicio = Date.now();
-    const { errorText } = await this.page('Page.navigate', { url }, 30_000);
+    const { errorText, loaderId } = await this.page('Page.navigate', { url }, 30_000);
     if (errorText) { if (primeira) throw new Error(`could not open ${url}: ${errorText}${errorText.includes('REFUSED') ? '. Is the dev server running?' : ''}`); throw new Error(errorText); }
+    if (!loaderId) await this.page('Page.reload'); // com um #trecho, ir ao mesmo endereço não sai da página nem avisa que carregou
     await Promise.race([carrega, espera(20_000, undefined, { signal: this.sinal, ref: false })]);
     this.carga = Date.now() - inicio;
     if (await this.#pagina("'__ready' in window")) {
@@ -444,7 +445,7 @@ async function executa(args, { sinal, ui, chamada, sessao }) {
   let servidor, navegador, partida;
   const texto = [];
   try {
-    if (alvo.raiz) servidor = await serve(alvo.raiz, { isola: args.isolate, ligacoes: sessao?.isolada?.ligacoes });
+    if (alvo.raiz) servidor = await serve(alvo.raiz, { isola: args.isolate, ligacoes: sessao?.isolada?.ligacoes, nega: sessao?.travas?.naoLe });
     navegador = await abre({ janela, hosts, largura, altura, sinal });
     partida = new Partida(navegador.cdp, sinal);
     Object.assign(partida, { hosts, fotos: [], origem: servidor?.origem ?? new URL(alvo.url).origin, url: alvo.url ?? servidor.origem + alvo.pagina });
@@ -481,7 +482,8 @@ async function executa(args, { sinal, ui, chamada, sessao }) {
       const fatos = fatosDaImagem({ quadros, desenho: d }, f, { janela });
       return [`Image ${i + 1}${nome ? ` (${corta(String(nome), 60)})` : ''}, ${quadros.length > 1 ? `${quadros.length} frames, ` : ''}${f.w}x${f.h}, saved in ${arq}${fatos.map((x) => `\n- ${x}`).join('')}`, { type: 'input_image', image_url: `data:${f.tipo};base64,${f.dados}` }];
     });
-    if (dono?.turnoAtual) dono.turnoAtual.jogada = { foto, erros: excecoes.total + erros.total, parou: Boolean(parou) };
+    // Um script que não carregou deixa a página vazia sem exceção nenhuma: também é erro, tenha faltado o arquivo ou a rede.
+    if (dono?.turnoAtual) dono.turnoAtual.jogada = { foto, erros: [excecoes.total, erros.total, pedidos.total, ...bloqueados.values()].reduce((s, v) => s + v, 0), parou: Boolean(parou) };
     const cabeca = [
       `Played ${args.path ?? alvo.url} at ${largura}x${altura}${janela ? ' in a window' : ', headless'}. Loaded in ${partida.carga} ms: ${rede.n} requests, ${Math.round(rede.bytes / 1000)} KB.${partida.pronto === false ? ' window.__ready never became true in 15s.' : ''}`,
       `Steps done: ${feitos} of ${passos.length}, in ${(duracao / 1000).toFixed(1)}s.${parou ? ` Not finished: ${parou}.` : ''}`,
@@ -505,7 +507,8 @@ const N = { type: 'number' };
 export const FERRAMENTAS_JOGO = {
   play_game: {
     // Nada no projeto muda: o servidor só lê e o perfil é temporário. Mas roda o código dele, e por isso pergunta como um comando.
-    executa, soRoda: true, caminhos: (a) => (a.path ? [a.path.split(/[?#]/)[0]] : []),
+    // Um "sempre" vale para os mesmos endereços de fora: o dado a um jogo sem rede não abre a rede depois.
+    executa, soRoda: true, chave: (a) => ['play_game', ...(a.hosts ?? []).map(String).toSorted()].join(' '), caminhos: (a) => (a.path ? [a.path.split(/[?#]/)[0]] : []),
     mostra: (a) => limpa(`${tr`jogar ${a.path ?? a.url ?? ''}`}${a.window ? tr` numa janela` : ''}${a.hosts?.length ? tr` com acesso a ${a.hosts.join(', ')}` : ''}\n${(a.steps ?? []).map((p) => descreve(p ?? {})).join('\n')}`),
     descricao: `Open a browser game in Chrome or Edge and play it with real keyboard and mouse events, then read what happened: the images you asked for, game state, console errors, uncaught exceptions, failed requests and frame times. Each call starts from a fresh page. Steps run in order:
 - wait, press (hold "keys" together for ms), down and up (keys stay held across steps), move, click, drag, mouse_down, mouse_up, wheel, tap: input. Points are x and y in page pixels, or a CSS selector.

@@ -110,9 +110,11 @@ test('quem trabalha recebe o modo; quem revisa a mudança, não', async () => {
   for (const agente of [{ nome: 'a', papel: 'implement', arquivos: ['.'] }, { nome: 'b', papel: 'explore', arquivos: [] }, { nome: 'c', papel: 'explore', arquivos: [], mudanca: { arquivos: [] } }]) {
     const f = new Sessao({ pai, agente });
     await f.turno('x', opcoes({ especial: 'game' }));
+    if (agente.mudanca) { await f.compacta(opcoes({ especial: 'game' })); assert.ok(!f.historico.some((i) => i.role === 'developer' && txt(i.content).startsWith(TITULO))); }
     f.fecha();
   }
   pai.fecha();
+  pedidos.splice(3); // o resumo da compactação
   assert.deepEqual(pedidos.map((p) => [doModo(p).length, p.tools.some((t) => t.name === 'game')]), [[1, true], [1, true], [0, false]]);
 });
 
@@ -365,4 +367,36 @@ test('vigia e linha da pessoa: o fato do jogo toma o lugar da cobrança de teste
   assert.equal(outro.falta(m, null), null, 'jogar também é conferir');
   assert.deepEqual([[undefined, ['a']], [{ erros: 0 }, []], [{ erros: 2 }, []], [{ erros: 0, parou: true }, []], [{ erros: 0 }, ['a']]].map(([j, x]) => linhaDoJogo(j, x).tom), ['aviso', 'ok', 'aviso', 'aviso', 'aviso']);
   assert.equal(ESPECIAIS.game.guia, 'game-dev');
+});
+
+test('play_game: uma regra de não ler vale para o que a página pede, e recarregar com #trecho recomeça', { skip: semNavegador }, async () => {
+  poe('index.html', '<!doctype html><script>window.n = 0</script>');
+  poe('privado.json', '{"k":1}');
+  const { executa } = (await import('../src/ferramentas/joga.mjs')).FERRAMENTAS_JOGO.play_game;
+  const sessao = { travas: { naoLe: (p) => p.endsWith('privado.json') } };
+  const inicio = Date.now();
+  const r = await executa({ path: 'index.html#fase', steps: [{ do: 'eval', code: "(await fetch('/privado.json')).status" }, { do: 'eval', code: 'window.n = 5' }, { do: 'reload' }, { do: 'eval', code: 'window.n' }] }, { sinal: new AbortController().signal, sessao });
+  assert.match(r, /1 eval: 403[\s\S]*4 eval: 0/);
+  assert.ok(Date.now() - inicio < 15_000);
+});
+
+test('play_game: um script que não carregou conta como erro na página, falte o arquivo ou a rede', { skip: semNavegador }, async () => {
+  const { executa } = (await import('../src/ferramentas/joga.mjs')).FERRAMENTAS_JOGO.play_game;
+  for (const [src, erros] of [['jogo.js', 0], ['falta.js', 1], ['https://cdn.example.test/three.js', 1]]) {
+    poe('jogo.js', '');
+    poe('index.html', `<!doctype html><script type="module" src="${src}"></script>`);
+    const turnoAtual = {};
+    await executa({ path: 'index.html', steps: [{ do: 'wait', ms: 300 }] }, { sinal: new AbortController().signal, sessao: { dono: { turnoAtual, fotos: { tira: async () => 'f' } } } });
+    assert.equal(turnoAtual.jogada.erros, erros, src);
+  }
+});
+
+test('play_game: o "sempre" dado a um jogo sem rede não vale quando ele pede outros endereços', async () => {
+  let perguntas = 0;
+  const joga = (hosts) => usa('play_game', { path: 'nada.html', ...(hosts && { hosts }) });
+  api([joga()], [joga()], [joga(['b.test', 'a.test'])], [joga(['a.test', 'b.test'])], [fala('ok')]);
+  const s = new Sessao();
+  await s.turno('x', opcoes({ especial: 'game', auto: () => false, ui: { ...mudo, aprova: async () => { perguntas++; return 'sempre'; } } }));
+  s.fecha();
+  assert.equal(perguntas, 2);
 });

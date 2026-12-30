@@ -84,6 +84,7 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/explain`, `/why` | [explica as mudanças](#revisar-e-entender); que pedido escreveu uma linha |
 | `/review`, `/advisor` | revisa suas mudanças ainda sem commit, também [com outros modelos](#revisar-e-entender); um segundo modelo para consultar |
 | `/rules`, `/hidden` | [suas regras viram travas](#regras-que-seguram), e o [texto que você não vê](#texto-escondido) |
+| `/game` | [modo Game Dev](#modo-game-dev): liga e desliga |
 | `/choices`, `/verify` | [o que ele decidiu sozinho](#conferir-o-agente), e se a resposta bate com o que foi feito |
 | `/dedupe`, `/api`, `/map` | [código repetido, o que mudou para quem usa](#o-que-a-mudança-fez), e um mapa dela |
 | `/prune`, `/merge` | [o que os testes não precisam](#quebrou-alguma-coisa), e um ensaio de merge |
@@ -375,6 +376,23 @@ O principal também pode copiar a conversa para um agente (mensagens inteiras, s
 
 Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente só sai mais barato.
 
+## Modo Game Dev
+
+Para fazer jogos. Em `/model` (ou `/models`), escolha o modelo e aperte **Tab** para virar a chave **Game Dev**; Enter aplica os dois. `/game` liga e desliga direto, e `--game` vale para uma execução. Funciona com qualquer modelo e é afinado para o `gpt-6.3-astra`.
+
+O que muda com ele ligado:
+
+- **O que o agente busca.** Um jogo que dá para ganhar, perder e recomeçar com controles de verdade; jogável do começo ao fim com formas simples antes da arte; julgado pelo estado e por imagens, e não pela opinião do agente. Um ajuste num jogo que já existe continua sendo só um ajuste.
+- **Ele joga o que fez.** `play_game` abre um jogo de navegador no seu Chrome ou Edge, sem janela, e joga com eventos reais de teclado e mouse. Volta com imagens, o estado do jogo, erros da página e tempo de quadro. Se o jogo mudou depois da última partida, o agente é avisado uma vez, e você vê isso no fim.
+- **Um crítico de fora.** Em jogo novo, ele é orientado a pôr um subagente que não o fez para jogar como um jogador exigente.
+- **Guias por engine**, lidos só quando precisar: Unreal 5.9, Godot 4.8, Unity 6.7, three.js, Phaser, Bevy, pygame-ce e Blender 5.3 por código, sem janela. A engine e a versão saem dos arquivos do projeto.
+- **Esforço `xhigh`**, o que a OpenAI indica para qualidade em 3D interativo. O esforço que você fixou continua valendo. Gasta mais cota.
+- **Um corredor enquanto ele trabalha.** Só reage a fatos: arquivo editado, comando que passou ou falhou, subagentes trabalhando. Parado, nada se mexe, e `NO_MOTION=1` desliga as animações.
+
+A página aberta por `play_game` não alcança outros sites, a menos que o agente os peça pelo nome, o que você vê ao aprovar. Isso não é um isolamento de verdade. `newcodex bench --game` compara resultados com e sem o modo.
+
+Limites: `play_game` é para jogos de navegador; em Unreal, Unity e Godot o agente usa os comandos da própria engine. Se o jogo é gostoso de jogar, quem julga é uma pessoa. Não foi medido se o modo faz jogos melhores: a pesquisa por trás dele, com links, está em [docs/game-dev.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/game-dev.md).
+
 ## Imagens
 
 **Colar.** Ctrl+V com um recorte de tela (Win+Shift+S) copiado põe `[Imagem 1]` no lugar do cursor: "deixe o botão igual ao da [Imagem 1]". Arrastar arquivos para a janela, copiá-los no Explorer ou colar o caminho faz o mesmo, com várias de uma vez.
@@ -518,6 +536,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `harness.mjs`, `prova.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar; teste afrouxado e o que foi conferido de fato |
 | `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
 | `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | modo plano e perguntas, lista de tarefas, time de subagentes |
+| `especial.mjs`, `jogo.mjs` | modos especializados e o texto do Game Dev; que engine o projeto usa, e se o jogo foi jogado |
 | `prompts.mjs`, `sugere.mjs` | system prompt por modelo e sugestão do próximo pedido |
 | **`provedores/`** | **de onde vêm os modelos** |
 | `contas.mjs` | as contas guardadas e qual delas uma pasta usa |
@@ -539,6 +558,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `codigo.mjs` | as ferramentas que usam servidores de linguagem |
 | `terminal.mjs`, `emulador.mjs`, `pty.mjs`, `pty.cs`, `pty.py` | programas interativos: a ferramenta, a tela e abrir um terminal de verdade |
 | `vizinhos.mjs` | o que cada conversa viu de cada arquivo, e os outros NewCodex abertos |
+| `joga.mjs`, `navegador.mjs`, `servidor-local.mjs` | `play_game`: os passos de uma partida, o navegador pelo DevTools e o servidor local de arquivos |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
@@ -558,6 +578,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`tela/`** | **o terminal** |
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba; os menus da fila e da agenda |
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
+| `jogo-tela.mjs`, `pixels.mjs` | a chave e as animações do Game Dev, desenhadas em meios blocos |
 | `contas-tela.mjs`, `bichinho.mjs` | os menus do `/account`; o `/buddy` |
 | `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs` | os menus dos comandos acima, e o desenho do mapa |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |

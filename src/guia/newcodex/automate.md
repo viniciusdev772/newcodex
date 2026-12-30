@@ -25,7 +25,7 @@ You do the work yourself by default. `/team` or a number of agents said by the u
 
 ## Game Dev mode
 
-For making games, tuned for `gpt-6.3-astra`: a short set of rules for the agent, more effort, a guide per engine and `play_game`, which plays a browser game in Chrome or Edge with real keys and returns images, state, errors and frame times. It asks like a command does. `newcodex exec --game "..."` uses it for one run. If the game changed and was not played, the agent is told once, and the end of the request says whether it was. Off, it costs nothing.
+For making games, tuned for `gpt-6.3-astra`: a short set of rules for the agent, more effort, a guide per engine and `play_game`, which plays a browser game in Chrome or Edge with real keys and returns images, state, errors and frame times. It asks like a command does. `newcodex exec --game "..."` uses it for one run, and `newcodex bench --game` compares with it. If the game changed and was not played, the agent is told once, and the end of the request says whether it was. Off, it costs nothing.
 
 ## Comparing models
 

@@ -65,6 +65,8 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 **Estrutura do código.** `src/estrutura/` lê funções, imports e exports com um leitor próprio (o highlight.js é lento e não marca nomes) e guarda um índice em `~/.newcodex/estrutura`. Arquivo que não dá para ler com segurança é ignorado, nunca adivinhado. O que roda no fim de todo pedido tem orçamento de tempo e não pode derrubar o pedido.
 
+**Modos especializados.** `src/agente/especial.mjs` tem a tabela `ESPECIAIS`; o primeiro é o Game Dev (`especial: 'game'`). O texto do modo entra como mensagem `developer` própria, a ferramenta `play_game` e o guia `src/guia/game-dev/` só existem com ele ligado e, desligado, o que vai ao modelo é idêntico ao de sempre (há teste). As versões das engines no guia envelhecem: a fonte de cada afirmação está em `docs/game-dev.md`.
+
 **Primeira vez.** `src/tela/boasvindas.mjs` cuida de idioma e conta antes da conversa (`newcodex setup` abre de novo). O idioma vem de `--lang`, da configuração ou do sistema, nessa ordem.
 
 **Tela.** Uma linha é uma lista de trechos `[texto, estilo SGR]`. `texto.mjs` tem as funções puras, `blocos.mjs` e `abas.mjs` transformam conteúdo em linhas, `tela.mjs` redesenha só o que mudou e `tui.mjs` junta tudo com teclado e mouse.

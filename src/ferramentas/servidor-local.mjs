@@ -31,8 +31,8 @@ const tipoDe = (arquivo) => {
   return COMPRIMIDO[ext] && antes ? { 'Content-Type': TIPOS[antes] ?? 'application/octet-stream', 'Content-Encoding': COMPRIMIDO[ext] } : { 'Content-Type': TIPOS[ext] ?? 'application/octet-stream' };
 };
 
-/** `isola`: os cabeçalhos que uma página precisa para usar threads (SharedArrayBuffer). Devolve { origem, fecha }. */
-export async function serve(raiz, { isola = false, ligacoes } = {}) {
+/** `nega(arquivo)`: o que uma regra da pessoa (/rules) proíbe ler. `isola`: os cabeçalhos que uma página precisa para usar threads (SharedArrayBuffer). Devolve { origem, fecha }. */
+export async function serve(raiz, { isola = false, ligacoes, nega } = {}) {
   let porta;
   const s = http.createServer((req, res) => {
     const fim = (codigo, cabecas = {}) => res.writeHead(codigo, cabecas).end();
@@ -42,6 +42,7 @@ export async function serve(raiz, { isola = false, ligacoes } = {}) {
     try { achado = arquivoDe(raiz, req.url, ligacoes); } catch { /* sem permissão de leitura */ }
     if (!achado) return fim(req.url === '/favicon.ico' ? 204 : 404); // o navegador pede o ícone sozinho
     const { arquivo, tamanho } = achado;
+    if (nega?.(arquivo)) return fim(403);
     const cabecas = { ...tipoDe(arquivo), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', ...(isola && { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }) };
     const faixa = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
     let [de, ate] = [0, tamanho - 1];

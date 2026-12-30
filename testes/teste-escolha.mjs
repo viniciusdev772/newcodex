@@ -289,3 +289,15 @@ test('--effort de uma execução não vira o de sempre ao mudar outra coisa', ()
   t.guardaConfig();
   assert.deepEqual([salvos[1].modelo, salvos[1].escolher], ['gpt-6.3-astra', { esforco: true }]);
 });
+
+test('Game Dev com /model auto: o esforço do modo não limita os modelos, e é o do modelo escolhido', async () => {
+  const jogo = { especial: 'game', escolher: { lista, modelo: true } };
+  const { aParte, usados } = api({ escolhas: ['gpt-6.3-astra', 'gpt-6.3-astra'] });
+  for (const extra of [{}, { esforcoFixo: 'low', esforco: 'low' }]) {
+    const s = new Sessao();
+    await s.turno('um jogo', { ...opcoes({}, { modelo: luna, esforco: 'xhigh', ...jogo }), ...extra });
+    s.fecha();
+  }
+  assert.match(JSON.stringify(aParte[0]), /gpt-6\.3-astra/); // ele não tem xhigh, e mesmo assim concorre
+  assert.deepEqual(usados(), ['gpt-6.3-astra high', 'gpt-6.3-astra low']);
+});

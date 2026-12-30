@@ -225,7 +225,7 @@ function registro({ tarefa, vez, ...c }, r) {
  * Roda tudo. `confirma(texto)` mostra o plano e devolve se pode gastar; `andamento({ feitas, total, ultima, fazendo })` acompanha.
  * Devolve { runs, parou, motivo, mudou, arquivo }, ou null se a pessoa desistiu.
  */
-export async function corre({ tarefas, candidatos, vezes = 1, paralelo = 1, ms, orcamento, rapido, desativadas, agentes, sinal, confirma, andamento = () => {}, saida, tentativa = tenta }) {
+export async function corre({ tarefas, candidatos, vezes = 1, paralelo = 1, ms, orcamento, rapido, especial, desativadas, agentes, sinal, confirma, andamento = () => {}, saida, tentativa = tenta }) {
   const execucoesDe = (l) => plano(l, candidatos, vezes);
   if (execucoesDe(tarefas).length > MAXIMO) throw new Error(tr`São ${execucoesDe(tarefas).length} execuções; o máximo de uma vez é ${MAXIMO}.`);
   cofre.atualiza({ anda: true });
@@ -247,14 +247,14 @@ export async function corre({ tarefas, candidatos, vezes = 1, paralelo = 1, ms, 
     const arquivo = saida ?? path.join(RESULTADOS, `${inicio.toISOString().replace(/[:.]/g, '-')}.json`);
     const runs = [];
     let motivo = '';
-    const grava = () => { fs.mkdirSync(path.dirname(path.resolve(arquivo)), { recursive: true }); gravaJson(arquivo, { project: process.cwd(), started: inicio.toISOString(), limits: { ms, budget: orcamento }, baseline: Object.fromEntries([...partidas].map(([t, c]) => [t.name, c.passou ? 'pass' : 'fail'])), runs }); };
+    const grava = () => { fs.mkdirSync(path.dirname(path.resolve(arquivo)), { recursive: true }); gravaJson(arquivo, { project: process.cwd(), started: inicio.toISOString(), limits: { ms, budget: orcamento }, ...(especial && { mode: especial }), baseline: Object.fromEntries([...partidas].map(([t, c]) => [t.name, c.passou ? 'pass' : 'fail'])), runs }); };
     await emParalelo(execucoes, paralelo, async (x) => {
       let copia;
       let r;
       try {
         copia = await copiaDaTarefa(x.tarefa, projeto);
         r = await tentativa({
-          copia, pedido: x.tarefa.request, modelo: x.modelo, esforco: x.esforco, rapido, orcamento, comando: x.tarefa.check, ms, desativadas, agentes, sinal,
+          copia, pedido: x.tarefa.request, modelo: x.modelo, esforco: x.esforco, rapido, especial, orcamento, comando: x.tarefa.check, ms, desativadas, agentes, sinal,
           web: false, // a resposta de um repositório público está a uma busca de distância
           antesDeConferir: () => poeEscondidos(copia, x.tarefa.escondidos), avisa: (m) => { if (m.fazendo) andamento({ feitas: runs.length, total: execucoes.length, fazendo: `${x.tarefa.name} · ${nomeDe(x)}: ${m.fazendo}` }); },
         });

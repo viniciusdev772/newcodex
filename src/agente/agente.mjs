@@ -39,7 +39,7 @@ import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import * as escolhas from './escolhas.mjs';
-import { DESLIGADO, TITULO as ESPECIAL, especialDe, fatoDoProjeto, guiaDe, textoDo } from './especial.mjs';
+import { DESLIGADO, TITULO as ESPECIAL, esforcoDe, especialDe, fatoDoProjeto, guiaDe, textoDo } from './especial.mjs';
 import { deNavegador, doJogo, linhaDoJogo, pedeJogar } from './jogo.mjs';
 import * as relatos from './relato.mjs';
 import { anota, anotaFim, medeMudancas, registro as numeraAta } from './ata.mjs';
@@ -176,7 +176,8 @@ export class Sessao {
   get dono() { return this.pai ?? this; }
 
   /** O modo especializado ligado neste pedido, ou null. Um revisor do /review não o recebe: ele julga a mudança, e não o jogo. */
-  get especial() { return this.agente?.mudanca ? null : especialDe(this.opcoes?.especial); }
+  get especial() { return this.#especialEm(this.opcoes); }
+  #especialEm(opcoes) { return this.agente?.mudanca ? null : especialDe(opcoes?.especial); }
 
   /** As skills desta conversa, com a do modo especializado enquanto ele estiver ligado. */
   get skills() { return [...this.extras.skills ?? [], ...(this.especial ? [guiaDe(this.especial)] : [])]; }
@@ -557,7 +558,7 @@ export class Sessao {
     this.registroBase = structuredClone(this.registro);
     this.#regrava();
     this.prepara(opcoes.modelo);
-    this.#dizEspecial(especialDe(opcoes.especial));
+    this.#dizEspecial(this.#especialEm(opcoes));
     this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '') + (this.processos.rodando.length ? `\n\n## Background commands\n${this.processos.resumo()}` : '')));
     this.guarda(...ficam);
     if (this.hooks) { await this.hooks.recomeca(opcoes); this.guarda(...this.hooks.abertura); }
@@ -639,7 +640,7 @@ export class Sessao {
     const soOlha = Boolean(f.interna || f.olha?.(args));
     const muda = noShell ? !soLe(comando) : !(f.le || f.soRoda || soOlha); // soRoda: roda código do projeto, sem mudar nada nele
     const liga = f.liga?.(args, this) ?? null; // vai ligar um programa que lê o projeto: pergunta como um comando
-    return { f, bruto, args, valores, usa, novos, caminhos, fora: longe, perigo, liga, livre: (Boolean(f.le && !fora) || soOlha) && !liga, muda, comando, noShell, chave: noShell ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
+    return { f, bruto, args, valores, usa, novos, caminhos, fora: longe, perigo, liga, livre: (Boolean(f.le && !fora) || soOlha) && !liga, muda, comando, noShell, chave: noShell ? 'shell' : f.chave?.(args) ?? chamada.name }; // o "sempre" do shell vale para os dois
   }
 
   /** O que esta conversa não pode fazer, com ou sem aprovação. */
@@ -1188,7 +1189,8 @@ export class Sessao {
     const { escolher, ui, sinal, planejando, planejar, objetivo, time, normal } = opcoes;
     if (!(escolher?.modelo || escolher?.esforco) || this.agente || (planejando && planejar)) return;
     const primeiro = !this.registro.vezes && !comecou(this.historico);
-    const possiveis = opcoesDe({ escolher, ...normal, primeiro });
+    // O esforço do modo especializado depende do modelo, que ainda vai ser escolhido: só o que você fixou limita a escolha.
+    const possiveis = opcoesDe({ escolher, ...normal, ...(this.especial && { esforco: opcoes.esforcoFixo }), primeiro });
     let r;
     // Modelo grátis tem limite de chamadas por dia: fica no padrão.
     if (possiveis.length > 1 && !normal.modelo.slug.endsWith(':free') && this.falhasDaEscolha < DESISTE) {
@@ -1212,7 +1214,7 @@ export class Sessao {
     if (!r && !possiveis.some((o) => o.modelo.slug === normal.modelo.slug)) r = possiveis[0];
     // Sem resposta no meio da conversa, fica o esforço de antes: voltar ao padrão faria o servidor ler tudo de novo.
     const antes = !primeiro && this.modeloUsado === normal.modelo.slug ? this.esforcoUsado : undefined;
-    opcoes.normal = { modelo: r?.modelo ?? normal.modelo, esforco: r ? r.esforco : escolher.esforco ? antes : normal.esforco };
+    opcoes.normal = { modelo: r?.modelo ?? normal.modelo, esforco: r ? (escolher.esforco ? r.esforco : esforcoDe(this.especial, r.modelo, r.esforco)) : escolher.esforco ? antes : normal.esforco };
     if (!(opcoes.planejando && opcoes.planejar)) Object.assign(opcoes, opcoes.normal); // você pode ter ligado o plano no meio
     if (escolher.modelo && primeiro) {
       this.modeloAuto = opcoes.normal.modelo.slug; // no arquivo: a conversa retomada continua com ele
@@ -1469,7 +1471,7 @@ export class Sessao {
    * `opcoes.revisao` { revisores, alvo, foco } põe outros modelos para revisar antes, e o pedido vira conferir o que eles acharam.
    * `opcoes.conselheiro` { modelo, esforco, plano } é o do /advisor, e `opcoes.destinos`, as empresas que a pessoa sabe que recebem o código.
    * `opcoes.escolhas` e `opcoes.relato` ligam as leituras do fim (/choices e /verify). `opcoes.escolha` { qual, para } é a que a pessoa trocou, e o pedido nasceu dela.
-   * `opcoes.especial` é o modo especializado ligado, como 'game' (especial.mjs), já com o esforço dele resolvido em `esforco`.
+   * `opcoes.especial` é o modo especializado ligado, como 'game' (especial.mjs), já com o esforço dele resolvido em `esforco`; `opcoes.esforcoFixo` é só o que a pessoa fixou.
    * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
    * `opcoes.daAgenda`: veio do /queue ou do /schedule; espera a cota do plano voltar, se o servidor disser quando.
    */
