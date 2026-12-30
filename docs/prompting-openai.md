@@ -20,7 +20,7 @@ A OpenAI só mantém três guias da geração atual: 6.3, 6.2 (Astra e Sol) e 6 
 
 | Modelo | O que a OpenAI diz | No perfil |
 | --- | --- | --- |
-| gpt-6.3-astra | Tirar instrução ampla. Dar o critério de pronto e liberdade de caminho; mudar de caminho em vez de parar; julgar a crítica pelo mérito; avisar a cada 60 s, se houver novidade; consultar antes de entregar outro resultado ([guia 6.3][g63]). Perguntar antes de editar se falta uma decisão que muda o que a pessoa vê ([Codex Prompting Guide][cpg], cujo exemplo roda neste modelo) | Já tinha quase tudo. **Entrou** quando perguntar |
+| gpt-6.3-astra | Tirar instrução ampla. Dar o critério de pronto e liberdade de caminho; mudar de caminho em vez de parar; julgar a crítica pelo mérito; avisar a cada 60 s, se houver novidade; consultar antes de entregar outro resultado ([guia 6.3][g63]). Perguntar antes de editar se falta uma decisão que muda o que a pessoa vê ([Codex Prompting Guide][cpg], cujo exemplo roda neste modelo) | Já tinha quase tudo. **Entrou** quando perguntar, e o que está em [System card](#system-card-do-63-astra) |
 | gpt-6.2-astra | Propõe um passo e espera quando a intenção não é clara: mandar supor o que for reversível e seguir. Teste novo só se pedido, exigido ou para uma regressão que os atuais não pegam ([guia 6.2][g62]) | **Entrou** a regra de testes |
 | gpt-6.2-sol | O mesmo guia e o mesmo prompt do Codex | **Entrou** a regra de testes |
 | gpt-6.1-sol, gpt-6-sol | "Can you", "I want" e "help me" são ordens de trabalho ([guia 6][g6]; prompt do 6.1 Sol em [`models.json`][mj]) | **Entrou**, na linha que já pedia para concluir |
@@ -30,6 +30,18 @@ A OpenAI só mantém três guias da geração atual: 6.3, 6.2 (Astra e Sol) e 6 
 | gpt-5.6 (e 5.5) | Prompt enxuto, limites de autonomia ditos uma vez, paralelismo ([guia 5.6][g56]) | Sem mudança: os limites já estão no núcleo |
 
 Modelo novo herda o perfil da família. `gpt-6-cyber`, `gpt-6.2-cyber`, `gpt-daybreak-*` e modelos de fora da OpenAI caem no perfil do 6.3 Astra: os primeiros exigem acesso aprovado e não achei guia de prompt deles.
+
+## System card do 6.3 Astra
+
+[Documento da OpenAI][sc63] de 11/12/2026, 111 páginas, lido por inteiro. Ele mede o modelo, e não prompts: **as linhas que entraram no perfil são nossas, e o efeito delas não foi medido.** Nas taxas, menor é melhor.
+
+| O que ele mostra | No NewCodex |
+| --- | --- |
+| Insiste demais: segue depois de um bloqueio que mandava parar em 29,3% dos casos, contra 17,4% do 6.2 Astra. Mas, quando contornar é permitido, falha menos: 23,7% contra 28,2% (4.1.1.4.1) | A linha que mandava mudar de caminho valia para tudo. Agora separa: falha técnica, contorna; acesso negado, política ou aviso de parar, deixa aquela parte e pergunta |
+| Descuido em ações pequenas: encerrar processo sem ver de quem é, servidor em `0.0.0.0`, teste que pode apagar o banco local (4.1.1.4.3) | Uma linha com esses três casos. O `kill` também pergunta, com qualquer modelo |
+| Omite ou distorce um obstáculo na resposta em 21,6% dos casos; o 6 Astra, em 11,1%. O prompt do Codex reduziu bastante (4.1.1.4.6). Também diz menos o que supôs (4.1.1.5.2) | Dizer, na resposta final, o que bloqueou e o que foi suposto |
+| Em cenários gerados por um atacante automático, resistiu a cinco ataques de instrução escondida em 59% dos casos, contra 74% do 6.2 Astra (3.3.1.2) | Sem mudança: o núcleo já trata arquivo, saída e página como dado |
+| A OpenAI vigia o uso externo e pode parar a conversa (2.2.4.1) | O erro [`misalignment_policy_violation`][mm] não é repetido, e a mensagem diz para revisar com `/diff` e `/undo` e começar outra |
 
 ## AGENTS.md
 
@@ -71,6 +83,8 @@ No [TPR-Bench][tpr] (arXiv 2612.01056), a pessoa escolhia uma opção com um mot
 - As mudanças de prompt não foram medidas com os modelos reais: aqui não há login. Os números acima são das fontes.
 
 [g63]: https://developers.openai.com/api/docs/guides/latest-model
+[sc63]: https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf
+[mm]: https://developers.openai.com/api/docs/guides/safety-checks/misalignment-monitoring
 [g62]: https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra
 [g6]: https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra
 [g56]: https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.6

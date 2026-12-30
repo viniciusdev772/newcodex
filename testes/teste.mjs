@@ -69,6 +69,15 @@ test('limite do plano não é repetido', async () => {
   assert.equal(pedidos.length, 1);
 });
 
+test('conversa parada pelo monitor da OpenAI: não insiste, nem antes nem no meio da resposta, e diz o que fazer', async () => {
+  const error = { type: 'invalid_request_error', code: 'misalignment_policy_violation', message: 'stopped' };
+  for (const passo of [() => Response.json({ error }, { status: 403 }), () => sse({ type: 'response.failed', response: { error } }), () => sse({ type: 'error', error })]) {
+    const pedidos = api(passo());
+    await assert.rejects(new Sessao().turno('oi', opcoes()), (e) => e.code === error.code && !e.temporario && /\/diff mostra, \/undo volta.*\/new.*\(stopped\)/.test(e.message));
+    assert.equal(pedidos.length, 1);
+  }
+});
+
 test('conta sem busca na web segue sem ela', async () => {
   const erro = { error: { code: 'subscription_sharing_unsupported_capability', param: 'tools[1]', message: 'x' } };
   const pedidos = api(Response.json(erro, { status: 400 }), sse(feito(fala), completo));
