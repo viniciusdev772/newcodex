@@ -123,6 +123,23 @@ test('nomes, comandos e ações: o que a pessoa digita e o que o convidado quer 
   assert.equal(acha('programa-que-nao-existe-mesmo'), null);
 });
 
+test('PATH com pasta proibida, como no Android: a busca pula a pasta e continua, em vez de derrubar o programa', async (t) => {
+  const { acha: achaServidor } = await import('../src/lsp/servidores.mjs');
+  const [proibida, boa] = ['proibida', 'boa'].map((n) => path.resolve('path-android', n));
+  fs.mkdirSync(boa, { recursive: true });
+  const programa = path.join(boa, process.platform === 'win32' ? 'claude.exe' : 'claude');
+  fs.writeFileSync(programa, '', { mode: 0o755 });
+  const { statSync } = fs;
+  t.mock.method(fs, 'statSync', (p, o) => {
+    if (String(p).startsWith(proibida)) throw Object.assign(new Error(`EACCES: permission denied, stat '${p}'`), { code: 'EACCES' });
+    return statSync(p, o);
+  });
+  const env = (...p) => ({ PATH: p.join(path.delimiter), PATHEXT: '.EXE' });
+  assert.equal(acha('claude', env(proibida)), null);
+  assert.equal(acha('claude', env(proibida, boa)), programa);
+  assert.deepEqual([achaServidor('claude', [proibida]), achaServidor('claude', [proibida, boa])], [null, programa]);
+});
+
 test('debate: cada um ouve só o novo, quem discorda reabre, e acaba no acordo ou nas rodadas', async () => {
   assert.deepEqual(leFala('acho\n\n**STATUS: agree**'), { dito: 'acho', concorda: true });
   assert.deepEqual(leFala('agree'), { dito: 'agree', concorda: false });

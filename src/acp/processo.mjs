@@ -1,8 +1,7 @@
 // O programa de um convidado: abrir sem janela, achar no Windows, guardar o fim dos erros e encerrar com os filhos.
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
-import { limpa, mata } from '../ferramentas/ferramentas.mjs';
+import { arquivoEm, limpa, mata } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -15,8 +14,8 @@ export function acha(comando, env = process.env) {
   const pastas = /[\\/]/.test(comando) ? [''] : (env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean);
   for (const p of pastas) for (const n of nomes) {
     const alvo = p ? path.join(p, n) : path.resolve(n);
-    const st = fs.statSync(alvo, { throwIfNoEntry: false });
-    if (st?.isFile() && (WINDOWS || st.mode & 0o111)) return alvo;
+    const st = arquivoEm(alvo);
+    if (st && (WINDOWS || st.mode & 0o111)) return alvo;
   }
   return null;
 }

@@ -94,6 +94,9 @@ export function catastrofe(comando) {
   });
 }
 
+/** O stat de um arquivo, ou undefined se não há ou não dá para ver. Para procurar no PATH: no Android ele tem pastas proibidas, que o shell só pula. */
+export const arquivoEm = (p) => { try { const st = fs.statSync(p); return st.isFile() ? st : undefined; } catch { return undefined; } };
+
 export function mata(filho) {
   if (WINDOWS) spawn('taskkill', ['/pid', String(filho.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => {});
   else try { process.kill(-filho.pid, 'SIGKILL'); } catch { /* já saiu */ }

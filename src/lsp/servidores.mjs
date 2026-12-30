@@ -2,14 +2,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { dentro, ignoradas } from '../ferramentas/ferramentas.mjs';
+import { arquivoEm, dentro, ignoradas } from '../ferramentas/ferramentas.mjs';
 import { pastas, raizDoCaminho } from '../ferramentas/pastas.mjs';
 import { tr } from '../idioma.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const JVM = { JAVA_TOOL_OPTIONS: '-Xmx2g' }; // sem isto, um servidor em Java chega a dezenas de GB num projeto grande
 
-const existe = (p) => Boolean(fs.statSync(p, { throwIfNoEntry: false })?.isFile());
+const existe = (p) => Boolean(arquivoEm(p));
 const versaoDoTs = (pasta) => { try { return parseInt(JSON.parse(fs.readFileSync(path.join(pasta, 'node_modules/typescript/package.json'), 'utf8')).version, 10); } catch { return undefined; } };
 const python = (raiz) => ['.venv', 'venv'].map((v) => path.join(raiz, v, ...(WINDOWS ? ['Scripts', 'python.exe'] : ['bin', 'python']))).find(existe);
 
