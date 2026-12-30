@@ -2129,5 +2129,9 @@
  "Limite de uso da assinatura do Claude atingido: {0}": "Límite de uso de la suscripción de Claude alcanzado: {0}",
  "O Claude Code fechou ({0})": "Claude Code se cerró ({0})",
  "modelo de {0}": "modelo de {0}",
- "{0} · Esc volta": "{0} · Esc vuelve"
+ "{0} · Esc volta": "{0} · Esc vuelve",
+ "ver modelos disponíveis: {0}": "ver modelos disponibles: {0}",
+ "ver modelos disponíveis": "ver modelos disponibles",
+ "Vendo os modelos": "Viendo los modelos",
+ "Viu os modelos": "Vio los modelos"
 }

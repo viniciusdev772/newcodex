@@ -84,6 +84,30 @@ test('o time: o Claude lidera subagentes que também são Claude', async () => {
   assert.equal(aberturas().length, 3);
 });
 
+test('cada agente com o seu modelo: o líder vê o que há, o que não existe é recusado, e o pago por uso pergunta uma vez', async () => {
+  const pago = { slug: 'lab/pago', esforcos: [], preco: 'US$ 1 / 2', contexto: 1e5 };
+  const lista = [...TODOS, { slug: 'gpt-6-luna', esforcos: ['low', 'high'], padrao: 'low', contexto: 4e5, descricao: 'Fast and light' }, pago];
+  const agente = (name, model, effort = null) => ({ name, role: 'explore', task: 'oi', known: null, plan: ['ler'], limits: null, check: 'lido', files: [], context: 'brief', effort, model, step: null });
+  const v = vistos();
+  const s = nova();
+  await s.turno(faz([c('list_models', {})], [c('list_models', { query: 'PAGO openrouter' })], [c('spawn_agents', { agents: [agente('leve', sonnet.slug, 'low'), agente('igual', null)] })], [c('wait_agents', {})], [c('wait_agents', {})],
+    [c('spawn_agents', { agents: [agente('x', 'nao-existe')] })], [c('spawn_agents', { agents: [agente('y', 'gpt-6-luna', 'max')] })]), opcoes(v, { lista, esforco: 'high' }));
+  assert.match(v.texto, /claude-opus-5-6@plan \(yours\): Claude subscription; included in the plan[\s\S]*gpt-6-luna: ChatGPT plan[\s\S]*Fast and light[\s\S]*OpenRouter has 1 more/);
+  assert.match(v.texto, /- lab\/pago: OpenRouter; pay per use/);
+  assert.deepEqual(s.equipe.agentes.map((a) => [a.nome, a.quem]), [['leve', 'claude-sonnet-5-6@plan low'], ['igual', 'claude-opus-5-6@plan high']]);
+  assert.match(v.texto, /"nao-existe" is not available/);
+  assert.match(v.texto, /gpt-6-luna accepts effort low, high/);
+  const usados = aberturas().map(({ args }) => args[args.indexOf('--model') + 1]);
+  assert.ok(usados.includes('claude-sonnet-5-6'));
+  const { perigo } = (await import('../src/agente/equipe.mjs')).FERRAMENTAS_LIDER.spawn_agents;
+  const pede = { agents: [agente('z', pago.slug)] };
+  const lider = { opcoes: { modelo: opus } };
+  assert.equal(perigo(pede, lider), true);
+  assert.equal(perigo(pede, { ...lider, pagosAceitos: new Set([pago.slug]) }), false);
+  assert.equal(perigo(pede, { opcoes: { modelo: pago } }), false, 'quem já trabalha com ele já escolheu pagar');
+  assert.equal(perigo({ agents: [agente('w', sonnet.slug)] }, lider), false);
+});
+
 test('na tela, a conversa de um subagente diz o modelo e o esforço dele', async () => {
   const { Tui } = await import('../src/tela/tui.mjs');
   const { Tela } = await import('../src/tela/tela.mjs');
