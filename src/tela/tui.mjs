@@ -168,6 +168,7 @@ export class Tui {
     }
     this.usaMcp(this.mcp);
     if (this.extras.hub) {
+      this.extras.hub.aoParar = (quem) => this.paraPor(quem);
       this.extras.hub.escuta();
       setInterval(() => this.hubAnda(), 300).unref();
     }
@@ -187,6 +188,13 @@ export class Tui {
     if (!hub.presa()) return;
     this.poe('aviso', tr`Mensagem de outro agente à espera, porque você interrompeu. Ela segue quando você escrever.`);
     this.pede();
+  }
+
+  /** Outro agente do hub interrompeu este. Não é o Esc da pessoa: as próximas mensagens continuam chegando. */
+  paraPor(quem) {
+    if (!this.controle) return;
+    this.paradoPor = quem;
+    this.controle.abort();
   }
 
   /** Passa a usar o conjunto de servidores que esta promessa trouxer. */
@@ -572,7 +580,8 @@ export class Tui {
     this.atualizaEdicoes();
     this.listaArquivos();
     this.enviando = false;
-    if (seguiu || !sinal.aborted) this.extras.hub?.terminou(seguiu ? this.sessao.turnos.at(-1)?.resposta : '[harness] The agent stopped on an error before finishing.');
+    if (this.paradoPor && sinal.aborted) this.extras.hub.terminou(`[harness] "${this.paradoPor}" interrupted this agent before it finished.`);
+    else if (seguiu || !sinal.aborted) this.extras.hub?.terminou(seguiu ? this.sessao.turnos.at(-1)?.resposta : '[harness] The agent stopped on an error before finishing.');
     this.agendaNaTela.terminou(daAgenda, !seguiu ? (sinal.aborted ? 'parado' : 'falhou') : this.sessao.turnos.at(-1)?.conta?.encerrou ? 'gasto' : v && v.estado !== 'done' ? 'objetivo' : 'feito');
     if (seguiu && this.fila.length) return this.#soltaFila(true);
     if (seguiu && !daAgenda && !this.extras.hub && !this.agendaNaTela.agenda.temAlgo) ofereceVolta(this); // um menu aberto pararia a fila, os agendados e as mensagens do hub; o resumo já disse, e /rules restore continua valendo
@@ -714,7 +723,7 @@ export class Tui {
   async #ocupa(fn) {
     this.esqueceProposta();
     if (this.jogo.estado?.fim) this.jogo.para(); // o final do pedido anterior
-    this.topo = null;
+    this.topo = this.paradoPor = null;
     this.controle = new AbortController();
     this.inicio = Date.now();
     this.fase = tr`Pensando`;
@@ -724,8 +733,8 @@ export class Tui {
       await fn(this.controle.signal);
       seguiu = true;
     } catch (e) {
-      if (this.controle.signal.aborted) this.extras.hub?.segura();
-      if (this.controle.signal.aborted) this.poe('aviso', tr`Interrompido. Diga como continuar.`);
+      if (this.controle.signal.aborted && this.paradoPor) this.poe('aviso', tr`Interrompido por ${this.paradoPor}.`);
+      else if (this.controle.signal.aborted) { this.extras.hub?.segura(); this.poe('aviso', tr`Interrompido. Diga como continuar.`); }
       else this.poe('erro', e.message);
     }
     clearInterval(giro);

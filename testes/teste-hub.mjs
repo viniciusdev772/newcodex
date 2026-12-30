@@ -136,6 +136,69 @@ test('o agente aberto herda a permissão que a pessoa deu a quem o abriu; fora d
   assert.deepEqual(await abre({ bypass: () => true }, raiz), [0, ['bypass']]);
 });
 
+test('open: o modelo é o meu ou o que o agente escolheu, um pago pergunta uma vez, e o contexto da conversa vai junto', async () => {
+  const lista = [{ slug: 'm', esforcos: ['low', 'high'] }, { slug: 'gpt-6-luna', esforcos: ['low'] }, { slug: 'openrouter/x/y', esforcos: [] }];
+  const { hub, chamadas } = comHub();
+  const abre = (mais) => usa('hub', { action: 'open', to: 'api', message: 'faça', ...mais });
+  const pedidos = api([abre({})], [abre({ model: 'gpt-6-luna', effort: 'low' })], [abre({ model: 'não-há' })], [abre({ effort: 'max' })], [abre({ model: 'openrouter/x/y' })], [abre({ model: 'openrouter/x/y' })]);
+  let perguntas = 0;
+  const s = new Sessao({ extras: { hub } });
+  await s.turno('o frete é grátis acima de 100', opcoes({ lista, modelo: lista[0], esforco: 'high', auto: () => true, ui: { ...mudo, aprova: async () => { perguntas++; return 'sim'; } } }));
+  const abertos = chamadas.filter(([r]) => r === 'abre').map(([, c]) => c);
+  assert.deepEqual(abertos.map((c) => [c.modelo, c.esforco]), [['m', 'high'], ['gpt-6-luna', 'low'], ['openrouter/x/y', undefined], ['openrouter/x/y', undefined]]);
+  assert.equal(perguntas, 1);
+  assert.match(pedidos[3].input.at(-1).output, /"não-há" is not available\. Call list_models/);
+  assert.match(pedidos[4].input.at(-1).output, /m accepts effort low, high/);
+
+  // Do outro lado: o contexto entra antes da tarefa, uma vez, e a conversa inteira ele lê sem perguntar.
+  const { fundo } = abertos[0];
+  assert.match(fundo.texto, /frete é grátis acima de 100/);
+  const arquivo = path.join(PASTA, 'sessoes', `${fundo.id}.antes-lider.md`);
+  assert.match(fs.readFileSync(arquivo, 'utf8'), /frete é grátis/);
+  const outro = comHub().hub;
+  outro.chega({ de: 'A', texto: 'faça', fundo });
+  const dele = api([usa('read_file', { path: arquivo })]);
+  const t = new Sessao({ extras: { hub: outro } });
+  perguntas = 0;
+  await t.turno(outro.pega(), opcoes({ ui: { ...mudo, aprova: async () => { perguntas++; return 'nao'; } } }));
+  await t.turno('mais uma', opcoes());
+  assert.equal(perguntas, 0);
+  assert.match(dele[1].input.at(-1).output, /frete é grátis/);
+  assert.equal(dele.at(-1).input.filter((i) => i.role === 'developer' && JSON.stringify(i.content).includes('acima de 100')).length, 1);
+  assert.equal(outro.pegaFundo(), null);
+  for (const x of [s, t]) x.fecha();
+});
+
+test('fechar um agente que outro agente abriu não pergunta; uma janela que a pessoa abriu, sim', async () => {
+  const { hub, chamadas } = comHub();
+  hub.chega({ time: { autonomia: 'livre', ligados: [{ nome: 'meu', pasta: 'p', vivo: true, por: 'A' }, { nome: 'dela', pasta: 'p', vivo: true }] } });
+  api([usa('hub', { action: 'close', to: 'meu' })], [usa('hub', { action: 'stop', to: 'dela' })], [usa('hub', { action: 'close', to: 'dela' })]);
+  let perguntas = 0;
+  const s = new Sessao({ extras: { hub } });
+  await s.turno('arrume', opcoes({ auto: () => true, ui: { ...mudo, aprova: async () => { perguntas++; return 'nao'; } } }));
+  s.fecha();
+  assert.deepEqual([perguntas, chamadas.map(([r, c]) => [r, c.para])], [1, [['fecha', 'meu'], ['para', 'dela']]]);
+});
+
+test('na tela: outro agente interrompe o turno, quem mais esperava fica sabendo, e as próximas mensagens continuam entrando', async () => {
+  const { hub, chamadas } = comHub();
+  const t = new Tui({ lista: [{ slug: 'm', esforcos: [] }], modelo: { slug: 'm', esforcos: [] }, salva() {}, extras: { hub } });
+  t.pede = () => {};
+  hub.aoParar = (quem) => t.paraPor(quem);
+  t.sessao = { extras: { hub }, turnos: [], turno: (_, { sinal }) => new Promise((_ok, nao) => { sinal.addEventListener('abort', () => nao(sinal.reason)); }) };
+  Object.assign(t, { poeResumo: async () => {}, atualizaEdicoes() {}, listaArquivos() {} });
+  hub.chega({ de: 'B', texto: 'faça' });
+  hub.chega({ de: 'C', texto: 'e isto' });
+  const turno = t.hubAnda();
+  await dorme(20);
+  hub.chega({ de: 'B', parar: true });
+  await turno;
+  assert.match(t.blocos.at(-1).texto, /Interrompido por B/);
+  assert.deepEqual(chamadas.filter(([r]) => r === 'envia').map(([, c]) => [c.para, c.texto]), [['C', '[harness] "B" interrupted this agent before it finished.']]);
+  hub.chega({ de: 'B', texto: 'agora isto' });
+  assert.ok(hub.pega(), 'não ficou presa como no Esc');
+});
+
 test('com a tela parada a mensagem vira um pedido; ocupada, com menu ou com fila, espera', () => {
   const enviados = [];
   const avisos = [];
@@ -178,7 +241,7 @@ const opcoes = (extra) => ({ modelo: { slug: 'm' }, ui: mudo, auto: () => false,
 const comHub = () => {
   const chamadas = [];
   const hub = new Ligacao('http://127.0.0.1:1', 'x');
-  hub.pede = async (rota, corpo) => { chamadas.push([rota, corpo]); return { json: async () => [{ nome: 'B', pasta: 'p', vivo: true }] }; };
+  hub.pede = async (rota, corpo) => { chamadas.push([rota, corpo]); return { json: async () => ({ nome: 'api', pasta: 'p', abertas: 3, ligados: [{ nome: 'B', pasta: 'p', vivo: true }] }) }; };
   return { hub, chamadas };
 };
 
@@ -215,7 +278,7 @@ test('a ferramenta roda sem perguntar, pelo mesmo caminho das outras, e o segred
   cofre.zera();
   assert.deepEqual(chamadas.map(([r]) => r), ['ligados', 'envia']);
   assert.deepEqual(chamadas[1][1], { para: 'B', texto: 'a chave é <SECRET:CHAVE>', resposta: false });
-  assert.match(pedidos[1].input.at(-1).output, /"B" in p/);
+  assert.match(pedidos[1].input.at(-1).output, /"B" in p \(starting, opened by the user\)\nWindows in the hub: 3 of 64/);
   assert.match(pedidos[2].input.at(-1).output, /Sent to "B"/);
 });
 
@@ -421,8 +484,10 @@ describe('com um programa de mentira', { skip: semTerminal }, () => {
     assert.ok(fluxo.eventos.some((e) => e.t === 'recado' && e.de === j.id && e.para === A && e.resposta && e.texto === 'passou tudo'));
     assert.ok(fluxo.eventos.some((e) => e.t === 'situacao' && e.id === A && e.situacao === 'aguarda'), 'A mostrou que esperava');
 
-    // A permissão de quem abriu vai junto, e o novo entra no time inteiro, e não só ligado a quem o abriu.
-    assert.match(fluxo.tela(j.id), /opções --auto/);
+    // A permissão de quem abriu e o modelo vão junto (um esforço que não tem a forma certa, não), e o novo entra no time inteiro.
+    assert.match(fluxo.tela(j.id), /opções --auto --model=gpt-6-luna\r?\n/);
+    await digita(j.id, 'fundo');
+    await fluxo.espera(() => fluxo.tela(j.id).includes('fundo: a pessoa quer frete grátis 40'), 'contexto');
     assert.doesNotMatch(fluxo.tela(A), /opções --/);
     await digita(j.id, 'abrir telas | .');
     await fluxo.espera(() => fluxo.tela(j.id).includes('abriu telas'), 'um aberto abre outro');
@@ -430,10 +495,12 @@ describe('com um programa de mentira', { skip: semTerminal }, () => {
     await fluxo.espera(() => fluxo.tela(k.id).includes('chegou:'), 'abertura do segundo');
     await digita(k.id, 'ligados');
     await fluxo.espera(() => /ligados: (Agente 1, servidor|servidor, Agente 1)/.test(fluxo.tela(k.id)), 'time do que foi aberto');
-    await daPagina(hub, 'fecha', { id: k.id });
-    await daPagina(hub, 'autonomia', { modo: 'pedido' });
-    await digita(A, 'abrir mais | .');
-    await fluxo.espera(() => /erro: the user did not turn on autonomous/.test(fluxo.tela(A).replace(/\s+/g, ' ')), 'sem autonomia');
+    await digita(j.id, 'parar telas');
+    await fluxo.espera(() => fluxo.tela(k.id).includes('parado por servidor'), 'interrupção');
+    await digita(j.id, 'fechar telas');
+    await fluxo.espera(() => fluxo.tela(j.id).includes('fechou') && fluxo.eventos.some((e) => e.t === 'fecha' && e.id === k.id), 'fechar');
+    await digita(j.id, 'fechar B');
+    await fluxo.espera(() => /erro: no agent called "B" is linked/.test(fluxo.tela(j.id).replace(/\s+/g, ' ')), 'só um ligado');
     assert.equal(hub.janelas.size, 3);
     assert.equal((await daPagina(hub, 'autonomia', { modo: 'toString' })).status, 400);
 
