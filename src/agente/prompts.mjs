@@ -42,7 +42,9 @@ const PERFIS = {
 - If the user challenges your work, judge the point on evidence: defend what holds, correct what does not.
 - In the final answer, name what blocked you and what you assumed without confirming.
 - Do not invent rules, precautions or extra deliverables that the task does not call for.
-- On long work, send a short update about once a minute when there is something new: a finding, a decision, a change of direction.`,
+- An interface is complete when the states people reach work too: empty, loading, error, hover, keyboard focus. Match the design the project already has.
+- In text for other people, such as a commit, a pull request or an email, leave out internal deliberations and what the user would not mean to share with them.
+- On long work, outline the plan first, while the user can still weigh in. Then send a short update about once a minute when there is something new: a finding, a decision, a change of direction.`,
 
   // Guia 6.2: quando a intenção é ambígua, propõe o próximo passo e espera. Relatos: estreita o pedido sozinho.
   'gpt-6.2-astra': `# Judgment
