@@ -2,12 +2,11 @@
 // Fala 2026-07-28 (sem handshake) e cai para o `initialize` de 2025-11-25 e anteriores, por stdio, Streamable HTTP ou HTTP+SSE.
 // "mcp": { "nome": { "command": "npx", "args": [...], "env": {...}, "cwd": "..." }  ou  { "url": "https://...", "headers": {...} } }
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as espera } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { limpa, mata } from '../ferramentas/ferramentas.mjs';
+import { arquivoEm, limpa, mata } from '../ferramentas/ferramentas.mjs';
 import { VERSAO } from '../versao.mjs';
 import { tr } from '../idioma.mjs';
 
@@ -56,7 +55,7 @@ function resolve(comando, env, cwd) {
   for (const p of pastas) {
     for (const e of exts) {
       const alvo = path.resolve(cwd, p.replaceAll('"', ''), comando + e);
-      if (fs.statSync(alvo, { throwIfNoEntry: false })?.isFile()) return alvo;
+      if (arquivoEm(alvo)) return alvo;
     }
   }
   throw new Error(tr`comando não encontrado: ${comando}`);
