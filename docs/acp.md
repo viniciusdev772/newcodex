@@ -31,7 +31,7 @@ O convidado pede → `traduz` (`src/acp/convidados.mjs`) acha a chamada nossa ig
 
 | Escolha | Por quê |
 | --- | --- |
-| `--tools ""` (ou só `WebSearch`) e as nossas por MCP | Quem executa é o laço do NewCodex: por isso time, `/goal` e o resto valem |
+| `--tools` só com `WebSearch` e `ToolSearch`, e as nossas por MCP | Quem executa é o laço do NewCodex: por isso time, `/goal` e o resto valem |
 | Uma chamada MCP fica esperando enquanto o NewCodex a executa | A resposta do modelo continua de onde estava, com o raciocínio e o cache |
 | `--system-prompt-file` | Os prompts são os mesmos do Claude por chave |
 | `DISABLE_AUTO_COMPACT`, `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | O NewCodex já faz isso |
@@ -40,6 +40,8 @@ O convidado pede → `traduz` (`src/acp/convidados.mjs`) acha a chamada nossa ig
 | `--resume` depois de Esc ou de trocar modelo, esforço ou ferramentas | Continua a conversa; o histórico reescrito (compactar, `/undo`) começa outra, com a transcrição |
 
 **Os termos.** O binário não é modificado, o login é da pessoa e não passa pelo NewCodex. A Anthropic também diz que terceiros não podem rotear pedidos pelas credenciais de planos em nome dos usuários: usar o programa da própria pessoa como motor é uma leitura nossa do que ela permite. Quem publica deve ler as [regras][legal].
+
+As ferramentas raras e os servidores MCP grandes ficam adiados, com a busca do Claude Code ([documentação](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search)): as de sempre levam `anthropic/alwaysLoad`.
 
 ## As nossas ferramentas no convidado
 

@@ -67,10 +67,24 @@ test('um pedido inteiro: ler em paralelo, escrever, responder, num processo só 
   assert.match(v.texto, /ouvi: e agora\?$/);
   const [um, ...mais] = aberturas();
   assert.deepEqual([mais.length, um.chave], [0, null]);
-  assert.equal(um.args[um.args.indexOf('--tools') + 1], 'WebSearch', 'das ferramentas dele, só a busca');
+  assert.equal(um.args[um.args.indexOf('--tools') + 1], 'WebSearch,ToolSearch', 'das ferramentas dele, só as de busca');
   assert.equal(um.args[um.args.indexOf('--model') + 1], 'claude-opus-5-6');
   assert.ok(!um.args.some((a) => /skip-permissions|bypassPermissions|127\.0\.0\.1/.test(a)));
   assert.ok(s.contexto > 100);
+});
+
+test('servidor MCP grande não vai inteiro: só o nome, até o modelo precisar', async () => {
+  const v = vistos();
+  const s = nova();
+  const mcp = { esquema: [{ type: 'namespace', name: 'mcp_loja', description: 'd', tools: Array.from({ length: 40 }, (_, i) => ({ type: 'function', name: `t${i}`, description: 'x'.repeat(500), parameters: { type: 'object', properties: {} } })) }], tem: () => false };
+  await s.turno('tudo', opcoes(v, { mcp }));
+  const { ferramentas, inteiras } = JSON.parse(v.texto);
+  assert.ok(ferramentas.includes('mcp_loja__t39') && !inteiras.some((n) => n.startsWith('mcp_loja')));
+  assert.ok(inteiras.includes('shell') && inteiras.includes('read_file') && !inteiras.includes('debug'));
+  v.texto = '';
+  await s.turno('procura', opcoes(v, { mcp }));
+  assert.equal(v.texto, 'ouvi: procura');
+  assert.ok(!s.historico.some((i) => i.type === 'web_search_call'));
 });
 
 test('o time: o Claude lidera subagentes que também são Claude', async () => {
