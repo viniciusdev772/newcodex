@@ -51,7 +51,7 @@ export class Claude {
     fs.writeFileSync(config, JSON.stringify({ mcpServers: { newcodex: { type: 'http', url: this.#porta.url } } }), { mode: 0o600 });
     const proc = this.#proc = abre(this.quem.comando ?? 'claude', [...(this.quem.args ?? []), ...argumentos({ ...this.quem, config, retoma: this.conversa })], { env: ambienteDe(process.env, this.quem) });
     const recebe = leitor((m) => { if (this.#proc === proc) this.#chegou(m); });
-    proc.filho.stdout.on('data', recebe);
+    proc.filho.stdout.on('data', (d) => { try { recebe(d); } catch (e) { if (this.#proc === proc) this.desliga(); else proc.fecha(); this.#acaba(e); } }); // um erro aqui derrubaria o NewCodex inteiro
     proc.saiu.then((motivo) => {
       if (this.#proc !== proc) return;
       this.#proc = null;
@@ -62,6 +62,7 @@ export class Claude {
   async #permite({ tool_name: nome, input, tool_use_id: id }) {
     const vez = this.#vez;
     if (!vez) return JSON.stringify({ behavior: 'deny', message: 'There is no message being answered.' });
+    if (this.ferramentas.some((f) => nome === `mcp__newcodex__${f.name}`)) return JSON.stringify({ behavior: 'allow' }); // é a nossa ponte: perguntar ao modelo não muda nada
     const { ok, motivo, args } = await vez.ev.permissao({ nome, args: input ?? {}, id: id ?? randomUUID() });
     return JSON.stringify(ok ? { behavior: 'allow', ...(args && { updatedInput: args }) } : { behavior: 'deny', message: motivo || 'The user denied this action.' });
   }
@@ -100,11 +101,13 @@ export class Claude {
     if (this.#vez) throw new Error(tr`Ele ainda está respondendo a mensagem anterior.`);
     sinal?.throwIfAborted();
     const vez = Promise.withResolvers();
+    vez.promise.catch(() => {}); // Esc enquanto ele abre: ninguém está esperando por ela ainda
     this.#vez = { ev, ok: vez.resolve, nao: vez.reject, texto: '', acoes: new Set() };
     const para = () => { this.desliga(); this.#acaba(sinal.reason); };
     sinal?.addEventListener('abort', para, { once: true });
     try {
       await this.liga();
+      sinal?.throwIfAborted();
       this.#proc.filho.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: texto }, parent_tool_use_id: null })}\n`);
       const { texto: dito, uso } = await vez.promise;
       return { texto: dito, uso };

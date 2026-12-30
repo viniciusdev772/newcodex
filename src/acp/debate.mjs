@@ -29,10 +29,10 @@ const regras = (nome, outros) => `You are "${nome}" in a discussion with ${outro
 - End with one line, exactly "${FIM[0]}" if you would now sign the same conclusion as the others, or "${FIM[1]}" if something still matters to you.`;
 
 /**
- * `participantes` são [{ nome, fala(texto) }]. `ouve(nome, dito)` mostra cada fala. Devolve { falas, acordo }. Cada um recebe só o que foi dito
+ * `participantes` são [{ nome, fala(texto) }]. `ouve(nome, dito)` mostra cada fala; `segue()` lança se a pessoa parou, e `falhou(nome, erro)` conta quem não respondeu: o que já foi dito fica. Devolve { falas, acordo }. Cada um recebe só o que foi dito
  * desde a última vez dele: a conversa de cada um já guarda o resto.
  */
-export async function debate(participantes, assunto, { rodadas = RODADAS, ouve = () => {}, segue = () => true } = {}) {
+export async function debate(participantes, assunto, { rodadas = RODADAS, ouve = () => {}, segue = () => true, falhou = () => {} } = {}) {
   const falas = [];
   const vistas = new Map(participantes.map((p) => [p.nome, 0]));
   const concordam = new Set();
@@ -40,7 +40,14 @@ export async function debate(participantes, assunto, { rodadas = RODADAS, ouve =
     if (!segue()) return { falas, acordo: false };
     const novas = falas.slice(vistas.get(p.nome)).filter((f) => f.nome !== p.nome);
     const outros = participantes.filter((x) => x !== p).map((x) => `"${x.nome}"`);
-    const { dito, concorda } = leFala(await p.fala([r === 0 && `${regras(p.nome, outros)}\n\n# The subject, from the user\n${assunto}`, ...novas.map((f) => `# ${f.nome} said\n${f.dito}`)].filter(Boolean).join('\n\n') || 'Go on.'));
+    let bruto;
+    try { bruto = await p.fala([r === 0 && `${regras(p.nome, outros)}\n\n# The subject, from the user\n${assunto}`, ...novas.map((f) => `# ${f.nome} said\n${f.dito}`)].filter(Boolean).join('\n\n') || 'Go on.'); } catch (e) {
+      segue();
+      if (!falas.length) throw e;
+      falhou(p.nome, e);
+      return { falas, acordo: false };
+    }
+    const { dito, concorda } = leFala(bruto);
     falas.push({ nome: p.nome, dito, concorda });
     vistas.set(p.nome, falas.length);
     ouve(p.nome, dito);

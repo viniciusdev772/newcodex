@@ -18,6 +18,10 @@ const con = new Conexao({ manda: (t) => process.stdout.write(t), ouve: (m) => { 
       diz({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'pensando' } });
       if (fim === 'trava') return new Promise((ok) => { parou = () => ok({ stopReason: 'cancelled' }); });
       let dito = `ouvi: ${fim}`;
+      if (fim === 'comanda') {
+        const { outcome } = await con.pede('session/request_permission', { sessionId: sessao, toolCall: { toolCallId: 'c1', kind: 'execute', rawInput: { command: ['npm', 'test'] } }, options: [{ optionId: 'uma', name: 'Once', kind: 'allow_once' }, { optionId: 'nao', name: 'No', kind: 'reject_once' }] });
+        dito = `escolha: ${outcome.optionId ?? outcome.outcome}`;
+      }
       if (fim.startsWith('edita ')) {
         const path = `${process.cwd()}/${fim.slice(6)}`;
         diz({ sessionUpdate: 'tool_call', toolCallId: 'a1', title: 'Só vou olhar', kind: 'edit', status: 'pending', content: [{ type: 'diff', path, oldText: 'um\n', newText: 'dois\n' }] });

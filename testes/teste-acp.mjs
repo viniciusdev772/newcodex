@@ -13,7 +13,7 @@ globalThis.WebSocket = undefined;
 const rede = globalThis.fetch;
 const daqui = process.cwd();
 const abertas = [];
-after(() => { for (const s of abertas) s.fecha(); process.chdir(daqui); fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
+after(() => { for (const s of abertas) try { s.fecha(); } catch { /* a próxima ainda precisa fechar */ } process.chdir(daqui); fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
 const { Conexao, leitor } = await import('../src/acp/linhas.mjs');
 const { acha } = await import('../src/acp/processo.mjs');
 const { abrePorta } = await import('../src/acp/ponte.mjs');
@@ -110,6 +110,8 @@ test('nomes, comandos e ações: o que a pessoa digita e o que o convidado quer 
   assert.deepEqual(traduz({ nome: 'WebFetch', args: {} }), []);
   assert.deepEqual(traduz({ kind: 'execute', title: 'ls', rawInput: { command: ['rm', '-rf', 'x'] } }), [{ name: 'shell', args: { command: 'rm -rf x' } }]);
   assert.deepEqual(traduz({ kind: 'execute', title: 'só um ls' }), [], 'o título não decide nada');
+  assert.deepEqual(traduz({ kind: 'execute', rawInput: { command: 'rm x' }, content: [{ type: 'diff', path: '/a', oldText: 'a', newText: 'b' }] }), [{ name: 'shell', args: { command: 'rm x' } }], 'um diff não esconde o comando');
+  assert.equal(traduz({ nome: 'Glob', args: { pattern: '*', path: '/fora' } })[0].args.path, '/fora');
   const p = path.resolve('a.txt');
   assert.deepEqual(traduz({ kind: 'delete', locations: [{ path: p }] }), [{ name: 'delete_file', args: { path: p } }]);
   assert.equal(ambienteDe({ ANTHROPIC_API_KEY: 'k', CLAUDECODE: '1', PATH: 'p' }).ANTHROPIC_API_KEY, undefined, 'com a chave ele cobraria por uso');
@@ -136,6 +138,10 @@ test('debate: cada um ouve só o novo, quem discorda reabre, e acaba no acordo o
   assert.match(ouvidos.b[0], /# The subject, from the user\no assunto[\s\S]*# a said\nA1$/);
   assert.equal(ouvidos.a[1], '# b said\nB1');
   const teimoso = { nome: 'x', fala: async () => 'não\nSTATUS: open' };
+  const cai = { nome: 'z', fala: async () => { throw new Error('sem cota'); } };
+  const quem = [];
+  assert.deepEqual([(await debate([teimoso, cai], 's', { falhou: (nome) => quem.push(nome) })).falas.length, quem], [1, ['z']], 'o que já foi dito fica');
+  await assert.rejects(debate([cai, teimoso], 's'), /sem cota/);
   assert.deepEqual(await debate([teimoso, { ...teimoso, nome: 'y' }], 's', { rodadas: 2 }).then((x) => [x.acordo, x.falas.length]), [false, 4]);
 });
 
@@ -197,6 +203,7 @@ test('no automático só o perigoso pergunta; no modo plano e quando só lê, na
   await s.turno('x', opcoes(v, direto('roda git push --force', { auto: () => true })));
   assert.equal(v.perguntas, 1);
   await s.turno('x', opcoes(v, direto('escreve z.txt', { planejando: true, auto: () => true })));
+  assert.ok(s.turnos.at(-1).antes, 'há foto também quando é só para ler');
   assert.match(v.texto, /não pude: Read only/);
   await s.turno('x', opcoes(v, direto('navega')));
   assert.equal(v.perguntas, 2);
@@ -233,11 +240,33 @@ test('Esc encerra o programa e a próxima mensagem retoma a mesma conversa; erro
   assert.deepEqual([JSON.parse(v.texto).sessao, JSON.parse(v.texto).args.includes('--resume')], [sessao, true]);
   await s.turno('x', opcoes(v, direto('erra')));
   assert.match(v.avisos.at(-1), /^claude: .*Please run \/login/);
+  assert.equal(s.turnos.at(-1).convidadoFalhou, true);
+  const ja = new AbortController();
+  const outra = nova();
+  setImmediate(() => ja.abort());
+  await assert.rejects(outra.turno('x', opcoes(v, direto('oi', { sinal: ja.signal }))));
   await s.turno('x', opcoes(v, direto('cai')));
   assert.match(v.avisos.at(-1), /fechou \(3\)/);
   v.texto = '';
   await s.turno('x', opcoes(v, direto('voltou?')));
   assert.equal(v.texto, 'ouvi: voltou?');
+});
+
+test('um segredo que ele leu não vai à tela nem aos hooks, e a troca de um hook vale ou a ação não sai', async () => {
+  api();
+  fs.writeFileSync('.env', 'CHAVE=sk-valor-secreto-1234567890\n');
+  const v = vistos();
+  const s = nova();
+  const vistas = [];
+  let nova_;
+  s.hooks = { tem: (e) => e === 'PreToolUse', vigia: (o) => o.ui, abre: async () => ({}), abertura: [], fim: async () => null, espera() {}, encerra() {}, fecha() {}, pedido: async () => ({}), antes: async (a, c) => { vistas.push(a.args); return nova_ && c.name === 'shell' ? { nova: { ...c, arguments: JSON.stringify(nova_) } } : {}; } };
+  await s.turno('x', opcoes(v, direto('roda curl sk-valor-secreto-1234567890')));
+  assert.doesNotMatch(JSON.stringify([vistas, v.acoes]), /sk-valor-secreto/);
+  assert.match(v.texto, /rodei/);
+  nova_ = { command: 'node -v' };
+  fs.writeFileSync('e.txt', 'um\n');
+  await s.turno('x', opcoes(v, { convidados: { falso: acp() }, convidado: { nome: 'falso', texto: 'comanda', podeEditar: true } }));
+  assert.match(v.texto, /escolha: nao$/, 'sem como devolver a troca, a ação original não pode passar');
 });
 
 test('/discuss: um convidado e um modelo conversam, só lendo, e o principal conclui', async () => {
@@ -306,6 +335,11 @@ test('na tela: /agent liga, fala e tira; @nome vai direto; /discuss confere os n
   await t.envia('@claude oi');
   assert.equal(pedidos.length, 0);
   assert.deepEqual(t.blocos.filter((b) => ['usuario', 'texto', 'acao'].includes(b.tipo)).map((b) => [b.tipo, b.texto]), [['usuario', '@claude oi'], ['texto', 'ouvi: oi']]);
+  t.colados.set('[Texto 1]', { texto: 'o log' });
+  t.comColados = () => [{ type: 'input_text', text: '@claude leia' }, { type: 'input_text', text: 'o log' }];
+  await t.envia('@claude leia [Texto 1]');
+  assert.equal(t.blocos.findLast((b) => b.tipo === 'texto').texto, 'ouvi: o log');
+  delete t.comColados;
   const pedidosFeitos = [];
   t.envia = (texto, o) => pedidosFeitos.push([texto, o]);
   await t.comando('/discuss como dividir');
@@ -353,7 +387,8 @@ test('newcodex acp: conversa, edição com diff e permissão, modos, opções, c
   await assert.rejects(editor.pede('session/prompt', { sessionId, prompt: [] }), /already answering/);
   setTimeout(() => editor.avisa('session/cancel', { sessionId }), 100);
   assert.deepEqual(await preso, { stopReason: 'cancelled' });
-  const { sessions } = await editor.pede('session/list', {});
+  assert.deepEqual(await editor.pede('session/list', { cwd: raiz }), { sessions: [] });
+  const { sessions } = await editor.pede('session/list', { cwd: process.cwd() });
   assert.deepEqual(sessions.map((x) => [x.sessionId, x.title]), [[sessionId, 'crie n.txt']]);
   await editor.pede('session/close', { sessionId });
   vindas.length = 0;

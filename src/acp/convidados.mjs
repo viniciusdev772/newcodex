@@ -48,7 +48,7 @@ const DO_CLAUDE = {
   Edit: (a) => chamada('edit_file', { path: a.file_path, old_text: a.old_string, new_text: a.new_string, replace_all: a.replace_all }),
   NotebookEdit: (a) => chamada('write_file', { path: a.notebook_path, content: a.new_source ?? '' }),
   Read: (a) => chamada('read_file', { path: a.file_path, offset: a.offset, limit: a.limit }),
-  Glob: (a) => chamada('find_files', { glob: a.pattern }),
+  Glob: (a) => (a.path ? chamada('search', { pattern: '', path: a.path, glob: a.pattern }) : chamada('find_files', { glob: a.pattern })), // só o search diz em que pasta, e é ela que conta
   Grep: (a) => chamada('search', { pattern: a.pattern, path: a.path, glob: a.glob }),
 };
 /** Os campos que `traduz` leva de volta quando um hook seu troca a chamada. */
@@ -65,10 +65,10 @@ export function traduz(acao) {
   if (Object.hasOwn(DO_CLAUDE, acao.nome ?? '')) return [DO_CLAUDE[acao.nome](acao.args ?? {})];
   if (acao.nome) return [];
   const bruto = acao.rawInput && typeof acao.rawInput === 'object' ? acao.rawInput : {};
+  const comando = Array.isArray(bruto.command) ? bruto.command.join(' ') : bruto.command;
+  if (acao.kind === 'execute') return typeof comando === 'string' && comando ? [chamada('shell', { command: comando })] : []; // antes do diff: um comando que traz um continua sendo um comando
   const diffs = (acao.content ?? []).filter((c) => c.type === 'diff' && c.path);
   if (diffs.length) return diffs.map((d) => (typeof d.oldText === 'string' && d.oldText ? chamada('edit_file', { path: d.path, old_text: d.oldText, new_text: d.newText ?? '' }) : chamada('write_file', { path: d.path, content: d.newText ?? '' })));
-  const comando = Array.isArray(bruto.command) ? bruto.command.join(' ') : bruto.command;
-  if (acao.kind === 'execute') return typeof comando === 'string' && comando ? [chamada('shell', { command: comando })] : [];
   const onde = (acao.locations ?? []).map((l) => l.path).filter((p) => typeof p === 'string' && path.isAbsolute(p));
   if (!onde.length) return [];
   if (acao.kind === 'read') return onde.map((p) => chamada('read_file', { path: p }));

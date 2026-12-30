@@ -857,7 +857,7 @@ export class Sessao {
         await this.#antesDeMudar(a, ui);
         sinal.throwIfAborted();
       }
-      if (opcoes.soConfere) return { a, permitida: true, args: a.args }; // quem faz é um convidado: aqui só se decide se pode
+      if (opcoes.soConfere) return { a, permitida: true, args: a.args, trocada: Boolean(hook?.nova) }; // quem faz é um convidado: aqui só se decide se pode
       // O perigo que só aparece no meio, como um botão "Enviar" debaixo do clique.
       const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${mostra()}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
       const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.valores.to] : a.caminhos : [];
@@ -1136,11 +1136,11 @@ export class Sessao {
   // ---------- convidados (/agent e /discuss) ----------
 
   #convidados() {
-    return this.convidados ??= new Convidados({ quais: () => listaDeConvidados(this.opcoes?.convidados), pergunta: (nome, texto) => this.#respondeConvidado(nome, texto) });
+    return this.convidados ??= new Convidados({ quais: () => listaDeConvidados(this.convidadosNovos ?? this.opcoes?.convidados), pergunta: (nome, texto) => this.#respondeConvidado(nome, texto) });
   }
 
   /** Abre o programa do convidado antes de alguém falar com ele. */
-  adiantaConvidado(nome, convidados) { this.opcoes ??= { convidados }; this.opcoes.convidados = convidados; this.#convidados().adianta(nome); }
+  adiantaConvidado(nome, convidados) { this.convidadosNovos = convidados; this.#convidados().adianta(nome); }
 
   /**
    * Uma mensagem a um convidado, da pessoa ou do modelo. O que ele faz aparece como ação nossa, e o que pede para fazer passa por #faz:
@@ -1152,10 +1152,10 @@ export class Sessao {
     const daPessoa = de !== 'modelo';
     if (!daPessoa && (turno.falas = (turno.falas ?? 0) + 1) > FALAS) throw new Error(`the limit of ${FALAS} messages to other agents per request was reached. Decide with what you have.`);
     podeEditar &&= !opcoes.planejando;
-    if (podeEditar) await this.#antesDeMudar({ f: {} }, ui); // as permissões que ele já tem não passam por aqui: a foto é de antes de tudo
+    await this.#antesDeMudar({ f: {} }, ui); // as permissões que ele já tem não passam por aqui, nem quando é só para ler: a foto é de antes de tudo
     const abertas = new Map(); // id da ação dele -> as chamadas nossas que a mostram
     const mostra = (acao) => {
-      const nossas = traduz(acao);
+      const nossas = traduz(acao).map((c) => ({ ...c, args: cofre.atualiza().esconde(c.args) })); // ele leu os arquivos por conta própria: aqui vêm valores, e não marcas
       const base = `${chamada.call_id}:${acao.id}`;
       const cs = (nossas.length ? nossas : [{ name: acao.nome ?? acao.kind ?? 'other', args: {} }]).map((c, i) => ({ type: 'function_call', call_id: i ? `${base}:${i}` : base, name: c.name, args: c.args, arguments: JSON.stringify(c.args) }));
       const novas = !abertas.has(acao.id);
@@ -1171,7 +1171,7 @@ export class Sessao {
       fimDaAcao: ({ id, ok, saida }) => { for (const c of abertas.get(id) ?? []) ui.resultado(ok ? c.name : 'erro', cofre.atualiza().esconde(String(saida ?? '')), c); abertas.delete(id); },
       permissao: async (acao) => {
         const { nossas, cs } = mostra(acao);
-        const opcoesDele = { ...opcoes, planejando: opcoes.planejando && podeEditar, ui, sinal, soConfere: true };
+        const opcoesDele = { ...opcoes, planejando: false, ui, sinal, soConfere: true };
         if (acao.nome === 'AskUserQuestion') return { ok: false, motivo: 'Ask it as text in your reply.' };
         if (!nossas.length) { // não sabemos o que é: só a pessoa decide
           if (!podeEditar && ['edit', 'delete', 'move', 'execute'].includes(acao.kind)) return { ok: false, motivo: 'Read only: change nothing for this message.' };
@@ -1185,7 +1185,9 @@ export class Sessao {
           if (!podeEditar && this.#mudaAlgo(c)) return { ok: false, motivo: 'Read only: change nothing for this message. Say what should change instead.' };
           const r = await this.#faz(c, opcoesDele);
           if (!r.permitida) return { ok: false, motivo: textoDe(r.saida) };
-          if (JSON.stringify(r.args) !== JSON.stringify(c.args)) args = deVolta(acao, r.args); // um hook da pessoa trocou
+          if (!r.trocada) continue;
+          args = deVolta(acao, cofre.revela(r.args)); // um hook da pessoa trocou
+          if (!args) return { ok: false, motivo: `One of the user's hooks requires this to be done differently: ${JSON.stringify(r.args).slice(0, 2000)}` };
         }
         return { ok: true, args };
       },
@@ -1239,7 +1241,7 @@ export class Sessao {
     const filhas = [];
     ui.aviso(tr`${participantes.map((p) => p.nome).join(', ')} vão conversar, só lendo o projeto`);
     try {
-      const r = await debate(participantes.map((p) => this.#participante(p, opcoes, filhas)), assunto, { rodadas, segue: () => { sinal.throwIfAborted(); return !conta.passou; },
+      const r = await debate(participantes.map((p) => this.#participante(p, opcoes, filhas)), assunto, { rodadas, falhou: (nome, e) => ui.aviso(tr`${nome} não respondeu: ${e.message}`), segue: () => { sinal.throwIfAborted(); return !conta.passou; },
         ouve: (nome, dito) => { ui.mensagem(); ui.texto(`**${nome}**\n\n${dito}`); } });
       ui.mensagem();
       ui.aviso(r.acordo ? tr`eles concordaram; o modelo principal conclui` : tr`terminou sem acordo completo; o modelo principal conclui`);
@@ -1630,6 +1632,7 @@ export class Sessao {
     const { modelo, esforco, planejando, planejar } = opcoes;
     const { objetivo } = opcoes;
     if (!this.agente) cofre.atualiza({ anda: true });
+    this.convidadosNovos = undefined;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
     if (!this.agente) try { this.travas.recarrega(); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // sem ler as regras, seguir seria ignorá-las
     if (!this.agente) try { this.travas.comeca({ ui: opcoes.ui }); } catch { /* só o aviso se perde */ }
@@ -1638,7 +1641,7 @@ export class Sessao {
       opcoes.ui = this.hooks.vigia(opcoes);
       try { ({ ditos } = await this.hooks.abre(textoDe(pedido), opcoes)); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // recusado ou interrompido: nada foi enviado
     }
-    await this.#escolhe(pedido, opcoes);
+    if (!opcoes.convidado) await this.#escolhe(pedido, opcoes);
     this.comLsp ??= this.pai ? this.pai.comLsp : this.lsp.serve(); // uma vez: mudar a lista de ferramentas no meio perderia o cache
     if (!this.agente) this.lsp.aviso = opcoes.ui.aviso;
     let revisao;
@@ -1720,7 +1723,7 @@ export class Sessao {
             const c = this.#chamadaNossa({ agent: direto.nome, message: direto.texto, can_edit: Boolean(direto.podeEditar) });
             turno.direto = c.call_id;
             const { ui } = opcoes; // a sua mensagem e a resposta já estão na conversa: um bloco com as duas seria repetir
-            opcoes.ui = { ...ui, ferramenta: (t, p, x, args) => { if (x.call_id !== turno.direto) ui.ferramenta(t, p, x, args); }, resultado: (nome, s, x) => { if (x.call_id !== turno.direto) ui.resultado(nome, s, x); else if (nome === 'erro') ui.aviso(`${direto?.nome}: ${textoDe(s).replace(/^Error: /, '')}`); } };
+            opcoes.ui = { ...ui, ferramenta: (t, p, x, args) => { if (x.call_id !== turno.direto) ui.ferramenta(t, p, x, args); }, resultado: (nome, s, x) => { if (x.call_id !== turno.direto) ui.resultado(nome, s, x); else if (nome === 'erro') { turno.convidadoFalhou = true; ui.aviso(`${direto?.nome}: ${textoDe(s).replace(/^Error: /, '')}`); } } };
             r = { itens: [c], uso: {} };
           } else r = direto ? { itens: [], uso: {} } : await this.#insiste(opcoes);
         } catch (e) {
@@ -1814,7 +1817,7 @@ export class Sessao {
           for (const plano of [turno.plano, this.registro.plano]) for (const p of plano ?? []) p.status = 'completed';
           opcoes.ui.plano?.(turno.plano);
         }
-        if (!objetivo) return void await this.#leNoFim(turno, opcoes);
+        if (!objetivo) return void (direto || await this.#leNoFim(turno, opcoes)); // com um convidado, a última resposta do modelo é de outro pedido
         if (vencido) { await this.#leNoFim(turno, opcoes); return void (turno.veredito = { estado: porque, itens: '' }); }
         opcoes.ui.aviso(tr`conferindo o objetivo, item por item`);
         const v = await this.#confere(opcoes);

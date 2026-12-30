@@ -39,7 +39,10 @@ for await (const linha of createInterface({ input: process.stdin })) {
   if (fim.startsWith('escreve ')) { const r = await acao('t1', 'Write', { file_path: `${process.cwd()}/${fim.slice(8)}`, content: 'do convidado\n' }, (i) => { fs.writeFileSync(i.file_path, i.content); return 'ok'; }); dito = r.behavior === 'allow' ? 'escrevi' : `não pude: ${r.message}`; }
   if (fim.startsWith('roda ')) { const r = await acao('t2', 'Bash', { command: fim.slice(5) }, () => 'rodou'); dito = r.behavior === 'allow' ? 'rodei' : `não pude: ${r.message}`; }
   if (fim === 'navega') { const r = await acao('t3', 'WebFetch', { url: 'https://x.test' }, () => 'página'); dito = r.behavior; }
-  if (fim === 'pergunta') dito = `ele disse: ${await ferramenta('ask_model', { question: 'qual porta?' })}`;
+  if (fim === 'pergunta') {
+    const r = JSON.parse(await ferramenta('approve', { tool_name: 'mcp__newcodex__ask_model', input: { question: 'qual porta?' }, tool_use_id: 'q' })); // o de verdade também pede para as ferramentas MCP
+    dito = r.behavior === 'allow' ? `ele disse: ${await ferramenta('ask_model', { question: 'qual porta?' })}` : 'não deixaram perguntar';
+  }
   if (fim === 'ambiente') dito = JSON.stringify({ args, chave: process.env.ANTHROPIC_API_KEY ?? null, dentro: process.env.CLAUDECODE ?? null, sessao });
   if (pedido.includes('# The subject') || pedido.includes(' said\n')) dito = `penso que sim\n\nSTATUS: ${pedido.includes(' said\n') ? 'agree' : 'open'}`;
   texto(dito);

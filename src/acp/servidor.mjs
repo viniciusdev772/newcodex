@@ -58,7 +58,11 @@ export class Servidor {
       case 'authenticate': return {};
       case 'session/new': return this.#abre(p);
       case 'session/load': return this.#abre(p, p.sessionId);
-      case 'session/list': return { sessions: Sessao.lista().map((s) => ({ sessionId: s.id, cwd: process.cwd(), ...(s.titulo && { title: limpa(String(s.titulo)) }) })) };
+      case 'session/list': {
+        if (p.cwd && !this.pasta) this.#entra(p.cwd);
+        if (p.cwd && fs.realpathSync.native(p.cwd) !== this.pasta) return { sessions: [] };
+        return { sessions: Sessao.lista().map((s) => ({ sessionId: s.id, cwd: process.cwd(), ...(s.titulo && { title: limpa(String(s.titulo)) }) })) };
+      }
       case 'session/close': { const x = this.#sessoes.get(p.sessionId); x?.controle?.abort(); x?.sessao.fecha(); this.#sessoes.delete(p.sessionId); return {}; }
       case 'session/set_mode': { const x = this.#acha(p); if (!MODOS().some((m) => m.id === p.modeId)) throw new ErroRpc('unknown mode', -32602); x.modo = p.modeId; return {}; }
       case 'session/set_config_option': return this.#configura(p);
@@ -73,16 +77,21 @@ export class Servidor {
     return x;
   }
 
-  async #abre({ cwd }, id) {
+  #entra(cwd) {
     if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) throw new ErroRpc('"cwd" must be an absolute path', -32602);
     const real = fs.realpathSync.native(cwd);
     // As regras, as fotos e os caminhos são da pasta do processo: outra pasta precisa de outro.
     if (this.pasta && this.pasta !== real) throw new ErroRpc(`this process already works in ${this.pasta}; start another one for ${real}`, -32602);
     if (!this.pasta) { process.chdir(real); this.pasta = real; }
+  }
+
+  async #abre({ cwd }, id) {
+    this.#entra(cwd);
     let base;
     try { base = this.base ??= await this.prepara(); } catch (e) { throw new ErroRpc(e.message, -32000); } // auth_required: é quase sempre falta de login
     this.mcp ??= this.liga(base);
     if (id !== undefined && !Sessao.lista().some((s) => s.id === id)) throw new ErroRpc('unknown session', -32002);
+    if (id) { const antes = this.#sessoes.get(id); if (antes?.controle) throw new ErroRpc('this session is already answering', -32600); antes?.sessao.fecha(); }
     const sessao = id ? Sessao.abre(id, base.extras) : new Sessao({ extras: base.extras, pastas: [] });
     const x = { sessao, modo: 'ask', modelo: base.modelo, esforco: base.esforco };
     this.#sessoes.set(sessao.id, x);
@@ -150,13 +159,13 @@ export class Servidor {
       plano: (passos) => this.#diz(id, { sessionUpdate: 'plan', entries: passos.map((s) => ({ content: limpa(s.step), priority: 'medium', status: s.status })) }),
       aprova: async (sinal, perigo, chamada) => {
         const { outcome: r } = await this.con.pede('session/request_permission', { sessionId: id, toolCall: ultimas.get(chamada.call_id) ?? { toolCallId: chamada.call_id }, options: [
-          { optionId: 'sim', name: tr`Permitir`, kind: 'allow_once' }, ...(perigo ? [] : [{ optionId: 'sempre', name: tr`Permitir ${chamada.name} até o fim da conversa`, kind: 'allow_always' }]), { optionId: 'nao', name: tr`Negar`, kind: 'reject_once' }] });
+          { optionId: 'sim', name: tr`Permitir`, kind: 'allow_once' }, ...(perigo ? [] : [{ optionId: 'sempre', name: tr`Permitir ${chamada.name} até o fim da conversa`, kind: 'allow_always' }]), { optionId: 'nao', name: tr`Negar`, kind: 'reject_once' }] }, { sinal });
         sinal?.throwIfAborted();
         return r?.outcome === 'selected' && ['sim', 'sempre'].includes(r.optionId) ? r.optionId : '';
       },
       aprovaPlano: async (sinal, plano) => {
         const toolCallId = `plano-${Date.now()}`;
-        const { outcome: r } = await this.con.pede('session/request_permission', { sessionId: id, toolCall: { toolCallId, title: tr`Implementar este plano?`, kind: 'switch_mode', status: 'pending', content: conteudo(limpa(plano)) }, options: [{ optionId: 'sim', name: tr`Implementar`, kind: 'allow_once' }, { optionId: 'nao', name: tr`Continuar planejando`, kind: 'reject_once' }] });
+        const { outcome: r } = await this.con.pede('session/request_permission', { sessionId: id, toolCall: { toolCallId, title: tr`Implementar este plano?`, kind: 'switch_mode', status: 'pending', content: conteudo(limpa(plano)) }, options: [{ optionId: 'sim', name: tr`Implementar`, kind: 'allow_once' }, { optionId: 'nao', name: tr`Continuar planejando`, kind: 'reject_once' }] }, { sinal });
         sinal?.throwIfAborted();
         if (r?.outcome !== 'selected' || r.optionId !== 'sim') return { acao: 'nao' };
         x.modo = 'ask';

@@ -516,6 +516,10 @@ export class Tui {
   async envia(pedido, { time = false, objetivo, revisao, escolha, daAgenda = null, convidado, debate } = {}) {
     convidado ??= typeof pedido === 'string' && !this.controle && !objetivo && paraQuem(pedido, Object.keys(this.convidados));
     if (typeof pedido === 'string') pedido = this.comColados(pedido);
+    if (convidado && Array.isArray(pedido)) { // o que foi colado vai por extenso; imagem, só o modelo principal vê
+      convidado = { ...convidado, texto: [convidado.texto, ...pedido.slice(1).filter((p) => p.text).map((p) => p.text)].join('\n\n') };
+      if (pedido.some((p) => p.type === 'input_image')) this.poe('aviso', tr`${convidado.nome} não recebe imagens por aqui; a mensagem foi sem elas.`);
+    }
     if (this.controle && revisao) return this.poe('aviso', tr`Espere o agente terminar para usar ${'/review with'}, ou interrompa com Esc.`);
     if (this.controle) { this.fila.push(pedido); this.sessao.equipe?.cutuca(); return this.pede(); }
     this.poePedido(pedido);

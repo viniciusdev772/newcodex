@@ -2114,5 +2114,7 @@
  "Esforço": "Effort",
  "Permitir {0} até o fim da conversa": "Allow {0} until the end of the conversation",
  "Negar": "Deny",
- "Implementar este plano?": "Implement this plan?"
+ "Implementar este plano?": "Implement this plan?",
+ "{0} não recebe imagens por aqui; a mensagem foi sem elas.": "{0} does not get images from here; the message went without them.",
+ "{0} não respondeu: {1}": "{0} did not answer: {1}"
 }

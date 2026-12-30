@@ -59,13 +59,18 @@ export class Conexao {
 
   avisa(method, params) { this.#escreve({ method, params }); }
 
-  /** `prazo` em ms, quando a resposta não pode demorar. */
-  pede(method, params, { prazo } = {}) {
+  /** `prazo` em ms, quando a resposta não pode demorar. Com `sinal`, quem espera é solto; a resposta que vier depois é ignorada. */
+  pede(method, params, { prazo, sinal } = {}) {
     if (this.fechada) return Promise.reject(this.fechada);
     const id = ++this.#n;
     const { promise, resolve: ok, reject: nao } = Promise.withResolvers();
     this.#abertos.set(id, { ok, nao });
     this.#escreve({ id, method, params });
+    if (sinal) {
+      const solta = () => { this.#abertos.delete(id); nao(sinal.reason); };
+      if (sinal.aborted) solta(); else sinal.addEventListener('abort', solta, { once: true });
+      return promise.finally(() => sinal.removeEventListener('abort', solta));
+    }
     if (!prazo) return promise;
     const t = setTimeout(() => { this.#abertos.delete(id); nao(new Error(`${method}: no answer in ${prazo / 1000}s`)); }, prazo);
     return promise.finally(() => clearTimeout(t));

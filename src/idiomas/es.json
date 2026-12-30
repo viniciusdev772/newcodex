@@ -2114,5 +2114,7 @@
  "Esforço": "Esfuerzo",
  "Permitir {0} até o fim da conversa": "Permitir {0} hasta el final de la conversación",
  "Negar": "Denegar",
- "Implementar este plano?": "¿Implementar este plan?"
+ "Implementar este plano?": "¿Implementar este plan?",
+ "{0} não recebe imagens por aqui; a mensagem foi sem elas.": "{0} no recibe imágenes desde aquí; el mensaje fue sin ellas.",
+ "{0} não respondeu: {1}": "{0} no respondió: {1}"
 }

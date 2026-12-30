@@ -61,7 +61,7 @@ export class Acp {
     const cancelado = { outcome: { outcome: 'cancelled' } };
     if (!vez || vez.parou || p.sessionId !== this.conversa) return cancelado;
     const acao = this.#junta(p.toolCall ?? {});
-    const { ok, sempre } = await vez.ev.permissao({ ...acao, id: acao.toolCallId });
+    const { ok, sempre } = await vez.ev.permissao({ ...acao, id: acao.toolCallId }).catch(() => ({ ok: false })); // Esc com a pergunta aberta
     if (vez.parou) return cancelado;
     const tipos = ok ? (sempre ? ['allow_always', 'allow_once'] : ['allow_once', 'allow_always']) : ['reject_once', 'reject_always'];
     // "Permitir sempre" valeria para o que a pessoa não viu: só vai se ela escolheu isso, ou se não houver outra opção.
@@ -70,7 +70,7 @@ export class Acp {
   }
 
   #junta({ sessionUpdate, ...novo }) {
-    const antes = this.#acoes.get(novo.toolCallId) ?? {};
+    const antes = sessionUpdate === 'tool_call' ? {} : this.#acoes.get(novo.toolCallId) ?? {}; // uma ação nova não herda nada de outra com o mesmo id
     const acao = { ...antes, ...Object.fromEntries(Object.entries(novo).filter(([, v]) => v !== undefined && v !== null)) };
     this.#acoes.set(novo.toolCallId, acao);
     return acao;
@@ -118,6 +118,7 @@ export class Acp {
     sinal?.addEventListener('abort', para, { once: true });
     try {
       await Promise.race([this.liga(), cortou.promise]);
+      sinal?.throwIfAborted(); // Esc enquanto abria: a mensagem não sai
       const { stopReason } = await Promise.race([this.#con.pede('session/prompt', { sessionId: this.conversa, prompt: [{ type: 'text', text: texto }] }), cortou.promise]);
       sinal?.throwIfAborted();
       if (stopReason === 'refusal') throw new Error(tr`Ele se recusou a responder.`);
@@ -127,6 +128,7 @@ export class Acp {
       clearTimeout(relogio);
       sinal?.removeEventListener('abort', para);
       this.#vez = null;
+      this.#acoes.clear();
     }
   }
 

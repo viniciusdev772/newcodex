@@ -256,7 +256,7 @@ async function exec(pedido, pastas) {
   for (const p of central.pendentes()) ui.aviso(tr`o servidor MCP "${p.nome}" deste projeto não foi aprovado e ficou de fora; abra "newcodex" e use /mcp`);
   const sessao = new Sessao({ extras: escolha.extras, pastas });
   vizinhos.abreOutras(pastas.map((p) => p.real)).forEach(ui.aviso);
-  const convidado = paraQuem(pedido.trim(), Object.keys(escolha.convidados)); // "@claude ...": fala com ele, sem chamar o modelo
+  const convidado = !op.goal && paraQuem(pedido.trim(), Object.keys(escolha.convidados)); // "@claude ...": fala com ele, sem chamar o modelo; um objetivo é com o modelo
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   let comentarios;
@@ -278,6 +278,7 @@ async function exec(pedido, pastas) {
   const v = sessao.turnos.at(-1)?.veredito;
   if (v) linha(tr`\n· conferência: ${{ done: tr`objetivo cumprido`, blocked: tr`depende de você`, prazo: tr`o prazo acabou`, orcamento: tr`o limite de gasto acabou`, missing: tr`ficou faltando` }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
   if ((v && v.estado !== 'done') || sessao.turnos.at(-1)?.conta.encerrou) process.exitCode = 2; // para um script saber que não terminou
+  if (sessao.turnos.at(-1)?.convidadoFalhou) process.exitCode = 1;
   for (const p of sessao.turnos.at(-1)?.prova ?? []) linha(`${{ ok: '✓', erro: '✗' }[p.tom] ?? '!'} ${limpa(p.texto)}`, { ok: 'green', erro: 'red', aviso: 'yellow' }[p.tom]);
   // Aqui não há /choices nem /verify para abrir: sai tudo.
   const { escolhas = [], relato } = sessao.turnos.at(-1) ?? {};
