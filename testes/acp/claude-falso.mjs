@@ -38,7 +38,7 @@ for (let l; !(l = await linhas.next()).done;) {
   const pedido = typeof content === 'string' ? content : content[0].text;
   const fim = pedido.split('\n').at(-1);
   let lidos = [];
-  if (fim === 'trava') continue; // nunca responde
+  if (fim === 'trava') { texto('travei'); continue; } // diz que recebeu, e nunca termina
   if (fim === 'cai') process.exit(3);
   if (fim === 'erra') { diz({ type: 'result', subtype: 'success', is_error: true, result: 'Invalid API key · Please run /login' }); continue; }
   let dito = `ouvi: ${fim}`;
