@@ -23,6 +23,8 @@ export const COMANDOS = porIdioma(() => [
   ['/schedule', tr`faz um pedido depois: /schedule in 30m, 18:30 ou every 1h, e o pedido; --os roda com o NewCodex fechado`],
   ['/team', tr`divide um trabalho grande entre subagentes; sem pedido, mostra o time`],
   ['/best', tr`o mesmo pedido em 2 a 4 tentativas separadas, para ficar com a melhor: /best 3 corrigir o login`],
+  ['/agent', tr`conversa com outro agente deste computador, com a conta dele: /agent add claude liga o Claude Code; depois, @claude <mensagem>`],
+  ['/discuss', tr`põe modelos para conversar entre si sobre um assunto: /discuss claude,gpt-6.3-astra como dividir este módulo`],
   ['/skills', tr`lista as skills; use com /nome ou $nome`],
   ['/mcp', tr`servidores MCP: aprovar, entrar, religar, importar`],
   ['/lsp', tr`servidores de linguagem: o que há para este projeto, ligar, parar, acrescentar`],

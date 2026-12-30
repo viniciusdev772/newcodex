@@ -67,6 +67,8 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 **Modos especializados.** `src/agente/especial.mjs` tem a tabela `ESPECIAIS`; o primeiro é o Game Dev (`especial: 'game'`). O texto do modo entra como mensagem `developer` própria, a ferramenta `play_game` e o guia `src/guia/game-dev/` só existem com ele ligado e, desligado, o que vai ao modelo é idêntico ao de sempre (há teste). As versões das engines no guia envelhecem: a fonte de cada afirmação está em `docs/game-dev.md`.
 
+**Convidados e ACP.** `src/acp/` abre outros agentes (o Claude Code por `stream-json`, os demais por ACP v1) e é o agente de um editor (`newcodex acp`). O que um convidado pede para fazer vira uma chamada nossa (`traduz`) e é decidido em `#faz()` com `soConfere`, mas quem executa é ele. O que não tem equivalente pergunta à pessoa; o título que ele dá não decide nada. O Claude Code roda sem modificação e com o login dele: o NewCodex nunca lê, pede ou guarda esse login (`docs/acp.md`).
+
 **Primeira vez.** `src/tela/boasvindas.mjs` cuida de idioma e conta antes da conversa (`newcodex setup` abre de novo). O idioma vem de `--lang`, da configuração ou do sistema, nessa ordem.
 
 **Tela.** Uma linha é uma lista de trechos `[texto, estilo SGR]`. `texto.mjs` tem as funções puras, `blocos.mjs` e `abas.mjs` transformam conteúdo em linhas, `tela.mjs` redesenha só o que mudou e `tui.mjs` junta tudo com teclado e mouse.

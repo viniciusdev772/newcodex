@@ -24,6 +24,7 @@ import { cofre } from './ferramentas/cofre.mjs';
 import { examina } from './ferramentas/pastas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { guarda } from './ferramentas/registros.mjs';
+import { lista as listaDeConvidados, paraQuem } from './acp/convidados.mjs';
 import { especialDe, esforcoDe } from './agente/especial.mjs';
 import { GUIA, descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
@@ -55,6 +56,7 @@ const AJUDA = () => [
   tr`  newcodex login --account <nome>  guarda mais uma conta sua, como a do trabalho`,
   tr`  newcodex logout              sai da conta`,
   tr`  newcodex anthropic           modelos Claude com a sua chave de API; login conecta, logout sai`,
+  tr`  newcodex acp                 para editores que falam ACP (Zed, JetBrains): eles abrem este comando`,
   tr`  newcodex openrouter          gasto da chave; login [--code] conecta (--code: sem navegador aqui), logout sai`,
   '',
   tr`Opções:`,
@@ -227,7 +229,7 @@ async function escolheModelo(avisa) {
   return {
     lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
-    conselheiro, destinos: config.destinos,
+    conselheiro, destinos: config.destinos, convidados: listaDeConvidados(config.convidados),
     especial: op.game ? 'game' : especialDe(config.especial),
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {}, debug: config.debug ?? {} },
@@ -254,6 +256,7 @@ async function exec(pedido, pastas) {
   for (const p of central.pendentes()) ui.aviso(tr`o servidor MCP "${p.nome}" deste projeto não foi aprovado e ficou de fora; abra "newcodex" e use /mcp`);
   const sessao = new Sessao({ extras: escolha.extras, pastas });
   vizinhos.abreOutras(pastas.map((p) => p.real)).forEach(ui.aviso);
+  const convidado = !op.goal && paraQuem(pedido.trim(), Object.keys(escolha.convidados)); // "@claude ...": fala com ele, sem chamar o modelo; um objetivo é com o modelo
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   let comentarios;
@@ -263,7 +266,7 @@ async function exec(pedido, pastas) {
   if (novos.length) ui.aviso(tr`com o conselheiro ${nomeDe(escolha.conselheiro)}, o seu código também vai para ${novos.map(nomeDoDestino).join('; ')}`);
   destinos.aceita(novos);
   try {
-    await sessao.turno(pedido, { ...escolha, esforco: escolha.escolher.esforco ? escolha.esforco : esforcoDe(escolha.especial, escolha.modelo, escolha.esforco), esforcoFixo: escolha.esforco,
+    await sessao.turno(pedido, { ...escolha, ...(convidado && { convidado: { ...convidado, podeEditar: !op.plan } }), esforco: escolha.escolher.esforco ? escolha.esforco : esforcoDe(escolha.especial, escolha.modelo, escolha.esforco), esforcoFixo: escolha.esforco,
       planejar: escolha.planejar && { ...escolha.planejar, esforco: esforcoDe(escolha.especial, escolha.planejar.modelo, escolha.planejar.esforco) }, destinos, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
     comentarios = await sessao.comentarios(sessao.turnos.at(-1)); // antes do fecha(), que apaga as fotos
   } finally {
@@ -275,6 +278,7 @@ async function exec(pedido, pastas) {
   const v = sessao.turnos.at(-1)?.veredito;
   if (v) linha(tr`\n· conferência: ${{ done: tr`objetivo cumprido`, blocked: tr`depende de você`, prazo: tr`o prazo acabou`, orcamento: tr`o limite de gasto acabou`, missing: tr`ficou faltando` }[v.estado]}${v.itens && v.estado !== 'done' ? `\n${limpa(v.itens)}` : ''}`, v.estado === 'done' ? 'green' : 'yellow');
   if ((v && v.estado !== 'done') || sessao.turnos.at(-1)?.conta.encerrou) process.exitCode = 2; // para um script saber que não terminou
+  if (sessao.turnos.at(-1)?.convidadoFalhou) process.exitCode = 1;
   for (const p of sessao.turnos.at(-1)?.prova ?? []) linha(`${{ ok: '✓', erro: '✗' }[p.tom] ?? '!'} ${limpa(p.texto)}`, { ok: 'green', erro: 'red', aviso: 'yellow' }[p.tom]);
   // Aqui não há /choices nem /verify para abrir: sai tudo.
   const { escolhas = [], relato } = sessao.turnos.at(-1) ?? {};
@@ -308,6 +312,23 @@ async function leChave(pergunta) {
   process.stderr.write(pergunta);
   const rl = createInterface({ input: process.stdin, output: new Writable({ write(_, __, ok) { ok(); } }), terminal: true });
   try { return await rl.question(''); } finally { rl.close(); process.stderr.write('\n'); }
+}
+
+/** newcodex acp: quem fala do outro lado é um editor. Na saída padrão só pode ir o protocolo. */
+async function editor() {
+  console.log = console.error;
+  const { Servidor } = await import('./acp/servidor.mjs');
+  const servidor = new Servidor({
+    manda: (t) => process.stdout.write(t),
+    prepara: async () => {
+      if (!conta().refresh_token && !openrouter.chave() && !anthropic.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
+      const escolha = await escolheModelo((t) => console.error(limpa(t)));
+      vizinhos.abre().forEach((t) => console.error(limpa(t)));
+      return { ...escolha, esforco: escolha.escolher.esforco ? undefined : esforcoDe(escolha.especial, escolha.modelo, escolha.esforco), decidir: juizDe(escolha.decidir), destinos: new Destinos(escolha.destinos) };
+    },
+    liga: () => centralMcp({}, (t) => console.error(limpa(t))).liga(),
+  });
+  process.stdin.on('data', (d) => servidor.recebe(d)).on('end', () => { servidor.fecha(); process.exit(0); });
 }
 
 /** newcodex anthropic [login|logout] */
@@ -358,7 +379,7 @@ async function principal() {
   const [cmd, ...resto] = positionals;
   const avisos = [];
   // Só ao abrir a conversa: um script com `exec` não pode mudar de versão no meio. E antes do chdir, que a versão nova refaz.
-  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'anthropic', 'mcp', 'exec', 'bench'].includes(cmd)) {
+  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'anthropic', 'acp', 'mcp', 'exec', 'bench'].includes(cmd)) {
     const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
   }
@@ -402,6 +423,7 @@ async function principal() {
       le: () => leJson(CONFIG).mcp, grava: (mcp) => gravaJson(CONFIG, { ...leJson(CONFIG), mcp }), autoriza: autorizador({ avisa: console.log }), escreve: console.log,
     });
   }
+  if (cmd === 'acp') return editor();
   if (cmd === 'exec') return exec(resto.join(' '));
   if (!process.stdin.isTTY || !process.stdout.isTTY) return exec(positionals.join(' '));
   if (cmd === 'resume') return conversa(resto.join(' '), { retomar: true, avisos });

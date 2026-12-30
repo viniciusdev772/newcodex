@@ -4,7 +4,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 
 ## The work
 
-- `/diff` opens the changes (also Ctrl+E). N and P move between pieces, Space marks as seen, X rejects the piece, Shift+X the file, Shift+A everything not marked, U brings the last rejection back, C sends a comment to you. `/diff guide` suggests a reading order.
+- `/diff` opens the changes (also Ctrl+E). N and P move between pieces, Space marks as seen, X rejects the piece, Shift+X the file, Shift+A everything not marked, U brings the last rejection back, C sends a comment to you. `/diff guide`: a reading order.
 - `/undo` takes files and conversation back to before the last request. Only while the program is open; not for files ignored by Git, too large, or outside the project.
 - `/plan` turns plan mode on and off: only reading, until the user approves a plan. `/plan <request>` starts with it on.
 - `/todo <task>` adds to the shared task list, one per line. Alone, it shows the list and can have the open ones done.
@@ -18,9 +18,9 @@ The user types these. They are in English in every screen language. `<x>` is a v
 
 - `/check` runs the saved checks and tells whether the last request broke one. `/check add <command>`, `remove <number>`, `list`, `pick`, `auto [on|off]`. `/check tests [command]` runs, in copies, the tests as they were before the request on the new code, when it changed existing tests: where an old test fails, an expected value may have been changed to match the code, or the behavior changed on purpose. `/check` and `/check auto` do it too.
 - `/choices` lists what you decided without asking in the last request that changed files, each with its place in the code. Picking another option sends you the correction as a request. `/choices on` also lists them at the end of each request. It is a separate model call.
-- `/verify` compares your final answer with the record of what was really run and changed, and shows the claims that do not match. `/verify on` does it after every request that did something. Another model judges, so it costs quota and can be wrong.
+- `/verify` compares your final answer with the record of what was really run and changed, and shows the claims that do not match. `/verify on` does it after every request that did something. It costs quota and can be wrong.
 - `/mutate [test command]` changes one thing at a time in the last request's code, in copies, and lists what no test noticed.
-- `/prune [test command]` undoes one piece at a time of the last request's code, in copies, and lists the ones no test missed. It only suggests: the user reads them in `/diff` and removes with X. No test noticing does not mean useless.
+- `/prune [test command]` undoes one piece at a time of the last request's code, in copies, and lists the ones no test missed. It only suggests: the user reads them in `/diff` and removes with X.
 - `/merge <branch> [test command]` rehearses a merge in a copy, with uncommitted changes included and nothing changed in the project: conflicts by file, and, if there are none, whether the checks pass on the result and on each side alone. Then it can ask you to do the merge.
 - `/review [focus]` looks for problems in uncommitted changes. `/review with <model[:effort],...> [on <branch>]` asks other models. `/review fix [numbers]` fixes the confirmed ones.
 - `/explain [file or question]` explains what the last request changed. `/explain quiz` also asks questions back.
@@ -39,6 +39,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 - `/budget 200k`, `/budget $2` (dollars: pay-per-use models only), `/budget off`: a limit for each request.
 - `/context <thousands|max>` sets how much context is used before compacting. `/compact [focus]` compacts now, `/compact pick` chooses what stays whole.
 - `/status` shows model, context, cache, usage, servers and where the conversation is stored.
+- `/agent add claude` connects Claude Code; `@claude <message>`; `/discuss a,b <subject>`. See `extend.md`.
 - `/anthropic` connects Claude Opus 5.6 and Sonnet 5.6 with the user's own API key, billed per use.
 - `/openrouter` connects OpenRouter. `/decisions [on|off]` chooses the model that judges shell commands there.
 - `/account` lists and switches ChatGPT accounts: `use <name>` (this window), `use <name> here` (this folder), `use <name> default`, `here off`, `add <name>`, `rename <old> <new>`, `remove <name>`. Switching starts a new conversation. It is always the user's choice: do not suggest it to get around a usage limit, which OpenAI's terms forbid.
@@ -49,7 +50,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 - Shift+Tab cycles: ask, plan, automatic, no permissions.
 - `/secrets` lists what is hidden from the model in `.env` files. `/secrets hide <NAME>`, `show <NAME>`, `on`, `off`.
 - `/packages [on|off]` checks new packages in the public registry before installing.
-- `/rules <rule in the user's words>` turns it into a lock the harness enforces in every mode, after the user approves what it catches. Alone: list, how often each held something, turn off, delete. `/rules add <typed form>` needs no model; `/rules on|off|remove <number>`, `/rules restore`. See `extend.md`.
+- `/rules <rule in the user's words>` turns it into a lock the harness enforces in every mode, after the user approves what it catches. Alone: list, turn off, delete. `/rules add <typed form>` needs no model; `/rules on|off|remove <number>`, `/rules restore`. See `extend.md`.
 - `/hidden` shows what you read that does not appear on a screen: invisible characters and HTML comments.
 - `/hooks` approves, turns off and tests hooks, and shows their last runs.
 
