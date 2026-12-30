@@ -30,6 +30,7 @@ import { especialDe, esforcoDe } from './agente/especial.mjs';
 import { GUIA, descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
 import { Hooks } from './hooks/hooks.mjs';
+import { doAmbiente } from './hub/ligacao.mjs';
 import { aprova, comandoMcp, configMcp, importaveis } from './mcp/mcp-config.mjs';
 import { abreNavegador, autorizador } from './mcp/mcp-login.mjs';
 import { conecta } from './mcp/mcp.mjs';
@@ -52,6 +53,7 @@ const AJUDA = () => [
   tr`  newcodex resume              continua a última conversa desta pasta`,
   tr`  newcodex setup               abre de novo as boas-vindas: idioma e conta`,
   tr`  newcodex mcp                 servidores MCP: list, add, remove, login, logout, import`,
+  tr`  newcodex hub [pasta]         vários NewCodex lado a lado numa página, ligados entre eles`,
   tr`  newcodex bench               compara modelos e esforços no seu projeto; bench --help explica`,
   tr`  newcodex login [--new]       entra com o ChatGPT (--new: outra conta no lugar desta)`,
   tr`  newcodex login --account <nome>  guarda mais uma conta sua, como a do trabalho`,
@@ -95,6 +97,8 @@ const { values: op, positionals } = parseArgs({
 });
 for (const [velho, novo] of Object.entries({ plano: 'plan', objetivo: 'goal', modelo: 'model', esforco: 'effort', rapido: 'fast', pasta: 'dir', nova: 'new', codigo: 'code', ajuda: 'help', versao: 'version' })) op[novo] ??= op[velho];
 for (const n of ['auto', 'bypass', 'plan', 'goal', 'new', 'code']) op[n] ??= false;
+
+const hub = doAmbiente(); // aberto por `newcodex hub`: o código sai do ambiente antes de qualquer comando rodar
 
 const configurado = () => { try { return leJson(CONFIG); } catch { return {}; } }; // com defeito, quem reclama é quem precisa dela
 usaIdioma(op.lang ? idiomaDe(op.lang) : configurado().idioma ?? detecta());
@@ -236,7 +240,7 @@ async function escolheModelo(avisa) {
     conselheiro, destinos: config.destinos, convidados: listaDeConvidados(config.convidados),
     especial: op.game ? 'game' : especialDe(config.especial),
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
-    extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {}, debug: config.debug ?? {} },
+    extras: { ...(hub && { hub }), skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {}, debug: config.debug ?? {} },
     orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, horas: config.horas, escolhas: config.escolhas, relato: config.relato, bichinho: config.bichinho, sugerir: config.sugerir,
   };
 }
@@ -383,7 +387,7 @@ async function principal() {
   const [cmd, ...resto] = positionals;
   const avisos = [];
   // Só ao abrir a conversa: um script com `exec` não pode mudar de versão no meio. E antes do chdir, que a versão nova refaz.
-  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'anthropic', 'acp', 'mcp', 'exec', 'bench'].includes(cmd)) {
+  if (!hub && process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'anthropic', 'acp', 'mcp', 'exec', 'bench'].includes(cmd)) {
     const { atualizar } = leJson(CONFIG);
     const codigo = await atualiza(cru, { liga: atualizar !== false, main: atualizar === 'main', avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
@@ -409,6 +413,7 @@ async function principal() {
     if (nova) console.log(tr`Para usar: "newcodex --account ${op.account}" uma vez, ou, dentro do NewCodex, /account use ${op.account} here para esta pasta abrir sempre com ela.`);
     return;
   }
+  if (cmd === 'hub') return (await import('./hub/hub.mjs')).comandoHub(resto[0]);
   usaConta(qual({ pedida: op.account }));
   if (cmd === 'login') return console.log(tr`Conectado como ${await login({ nova: op.new })}. Uso do plano: https://chatgpt.com/settings/usage`);
   if (cmd === 'logout') {

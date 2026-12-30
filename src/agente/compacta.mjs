@@ -1,7 +1,7 @@
 // Memória exata para a compactação. O resumo da OpenAI é bom, mas é opaco e pode perder detalhe.
 // Aqui o harness anota os fatos, sem modelo no meio: o que foi pedido, mudado, lido, executado e negado.
 import { FERRAMENTAS } from '../ferramentas/ferramentas.mjs';
-import { ehDeHook } from '../hooks/nomes.mjs';
+import { ehDeAgente, ehDeHook } from '../hooks/nomes.mjs';
 import * as patch from '../ferramentas/patch.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
 import { objetivoEm } from './objetivo.mjs';
@@ -183,7 +183,7 @@ Write what that record cannot show: how the code involved works (path:line, name
 /** Histórico em texto corrido, para o modelo procurar detalhes depois. */
 export function transcreve(historico) {
   return historico.map((i) => {
-    if (i.type === 'message') return i.role === 'developer' ? '' : `## ${ehDeHook(i) ? 'HOOK' : i.role === 'user' ? 'USER' : 'ASSISTANT'}\n${textoDe(i.content)}`;
+    if (i.type === 'message') return i.role === 'developer' ? '' : `## ${ehDeAgente(i.content) ? 'OTHER AGENT' : ehDeHook(i) ? 'HOOK' : i.role === 'user' ? 'USER' : 'ASSISTANT'}\n${textoDe(i.content)}`;
     if (i.type === 'function_call' || i.type === 'custom_tool_call') return `## CALL ${i.name} ${i.call_id}\n${i.input ?? i.arguments}`;
     if (i.type?.endsWith('_call_output')) return `## OUTPUT ${i.call_id}\n${textoDe(i.output)}`;
     return '';

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewCodex hub</title>
+<link rel="stylesheet" href="/xterm.css">
+<link rel="stylesheet" href="/pagina.css">
+</head>
+<body>
+<nav id="barra">
+  <strong>NewCodex hub</strong>
+  <button id="nova" type="button"></button>
+  <span id="zoom"><button id="afasta" type="button">−</button><button id="centraliza" type="button">100%</button><button id="aproxima" type="button">+</button></span>
+</nav>
+<main id="quadro" tabindex="0">
+  <svg id="fios" aria-hidden="false"></svg>
+</main>
+<p id="dica"></p>
+<div id="aviso" role="status" aria-live="polite" hidden></div>
+<dialog id="dialogo">
+  <form method="dialog">
+    <h2 id="titulo-dialogo"></h2>
+    <label><span id="rotulo-nome"></span><input id="campo-nome" maxlength="40" autocomplete="off"></label>
+    <label><span id="rotulo-pasta"></span><input id="campo-pasta" autocomplete="off" spellcheck="false"></label>
+    <menu><button id="cancela" value="nao" type="submit"></button><button id="cria" value="sim" type="submit"></button></menu>
+  </form>
+</dialog>
+<script src="/xterm.js"></script>
+<script src="/pagina.js"></script>
+</body>
+</html>

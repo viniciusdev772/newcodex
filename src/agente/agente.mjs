@@ -32,7 +32,8 @@ import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/s
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { comandoDe } from '../hooks/hooks-config.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
-import { ehDeHook } from '../hooks/nomes.mjs';
+import { ehDeAgente, ehDeHook } from '../hooks/nomes.mjs';
+import { FERRAMENTAS_HUB } from '../hub/ligacao.mjs';
 import { FERRAMENTAS_DEPURA } from '../depura/depurador.mjs';
 import { doFim } from '../estrutura/fim.mjs';
 import { ESTRUTURA } from '../estrutura/indice.mjs';
@@ -88,7 +89,7 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_JOGO, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, FERRAMENTAS_CONSELHO, FERRAMENTAS_CONVIDADOS, FERRAMENTAS_REVISOR, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_JOGO, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, FERRAMENTAS_CONSELHO, FERRAMENTAS_CONVIDADOS, FERRAMENTAS_REVISOR, FERRAMENTAS_HUB, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
 const SO_O_CAMINHO = ['read_file', 'list_dir', 'search', 'code', 'rename_symbol'];
@@ -414,7 +415,8 @@ export class Sessao {
   #ferramentas(mcp) {
     const fixas = [espaco('workspace', 'Read, search, edit and run things in the user project.', this.nomes),
       ...(this.tela ? [espaco('window', `The user shared one window with you: ${JSON.stringify(this.tela.janela.titulo.slice(0, 100))} (${this.tela.janela.exe}).`, Object.keys(FERRAMENTAS_TELA))] : []),
-      ...(this.comConvidados ? [espaco('agents', `Other coding agents the user connected: ${this.comConvidados.join(', ')}.`, Object.keys(FERRAMENTAS_CONVIDADOS))] : [])];
+      ...(this.comConvidados ? [espaco('agents', `Other coding agents the user connected: ${this.comConvidados.join(', ')}.`, Object.keys(FERRAMENTAS_CONVIDADOS))] : []),
+      ...(this.comHub ? [espaco('hub', 'Other NewCodex agents the user linked to this one.', Object.keys(FERRAMENTAS_HUB))] : [])];
     const outras = [...(mcp?.esquema ?? [])];
     if (mcp?.recursos?.().length || mcp?.modelosDeRecurso?.().length) outras.push(espaco('mcp_resources', 'Resources offered by the MCP servers.', Object.keys(RECURSOS)));
     const raras = [
@@ -436,6 +438,9 @@ export class Sessao {
 
   /** Os nomes dos convidados que a pessoa ligou (/agent), ou null. */
   get comConvidados() { const nomes = this.#restrito ? [] : Object.keys(listaDeConvidados(this.opcoes?.convidados)); return nomes.length ? nomes : null; }
+
+  /** Aberta por `newcodex hub`: só a conversa principal fala com os outros. */
+  get comHub() { return !this.agente && Boolean(this.extras.hub); }
 
   get comConselho() { return Boolean(!this.#restrito && this.opcoes?.conselheiro); }
 
@@ -639,7 +644,7 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.#soLe ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...(this.especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.comConvidados ? Object.keys(FERRAMENTAS_CONVIDADOS) : []), ...(this.#restrito ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.#soLe ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...(this.especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.comConvidados ? Object.keys(FERRAMENTAS_CONVIDADOS) : []), ...(this.comHub ? Object.keys(FERRAMENTAS_HUB) : []), ...(this.#restrito ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = prontos ?? validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
@@ -740,7 +745,7 @@ export class Sessao {
   /** O piloto do /window: conversa e conexão só dele, sem levar nem trazer o contexto desta. */
   #pilota(objetivo, chamada, opcoes, confirma) {
     const modelo = opcoes.piloto ?? opcoes.modelo;
-    return pilota({ tela: this.tela, objetivo, modelo, rapido: true, sinal: opcoes.sinal, confirma, recados: opcoes.recados,
+    return pilota({ tela: this.tela, objetivo, modelo, rapido: true, sinal: opcoes.sinal, confirma, recados: () => opcoes.recados?.({ soDaPessoa: true }) ?? [], // o que outro agente manda não dirige o mouse
       conversa: (corpo, historico) => conversaCom(this.fioPiloto, modelo, corpo, historico, [], opcoes.sinal), esquece: () => this.fioPiloto.esquece(),
       soma: (uso) => this.#soma(uso), basta: () => Boolean(this.turnoAtual?.conta?.passou), andamento: (t) => opcoes.ui.andamento?.(chamada, t) });
   }
@@ -1765,7 +1770,7 @@ export class Sessao {
     }
     const recado = (content, dito) => {
       const texto = pedidoDe(content); // sem o que foi colado: um "$nome" ou "lembre" num log não é pedido
-      this.guarda({ type: 'message', role: 'user', content }, ...this.#skillsDoPedido(texto), ...(dito ? [dito] : []));
+      this.guarda({ type: 'message', role: 'user', content }, ...(ehDeAgente(content) ? [] : this.#skillsDoPedido(texto)), ...(dito ? [dito] : [])); // um "$nome" de outro agente não chama skill
     };
     this.#situa(opcoes);
     if (this.hooks) this.guarda(...this.hooks.abertura);
@@ -1880,7 +1885,7 @@ export class Sessao {
           recados.push(r);
           recado(r, dele);
         }
-        vigia.falou ||= recados.length > 0 && !this.agente; // num subagente, quem manda recado é o líder
+        vigia.falou ||= recados.some((r) => !ehDeAgente(r)) && !this.agente; // num subagente, quem manda recado é o líder
         const mudouLista = this.#contaTarefas();
         const acabaram = this.processos.novidades();
         if (acabaram) this.guarda(aviso(acabaram));
