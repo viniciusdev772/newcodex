@@ -367,7 +367,7 @@ export class Tui {
       aviso: (t) => { c.aberto = null; this.poe('aviso', t, undefined, c); },
       ferramenta: (t, perguntar, chamada, args) => {
         c.aberto = null;
-        if (chamada.name === 'update_plan') this.plano = comSeus(args.steps, this.sessao.registro?.seus).map((s) => ({ ...s, step: limpa(s.step) }));
+        if (chamada.name === 'update_plan' && c === this) this.plano = comSeus(args.steps, this.sessao.registro?.seus).map((s) => ({ ...s, step: limpa(s.step) }));
         if (semBloco.includes(chamada.name)) return this.pede();
         const b = this.novaAcao(t, chamada, { imagem: imagemDa(chamada.name, args) }, c);
         if (perguntar) this.muda(b, { estado: 'pergunta' });
@@ -384,7 +384,7 @@ export class Tui {
         if (b?.estado === 'rodando') this.muda(b, { terminal: t, solto: true, saida: limpa(t.texto()) });
       },
       pedeSenha: (sinal, onde) => this.naVez(sinal, () => this.perguntaSenha(sinal, onde, c)),
-      plano: (passos) => { this.plano = passos.map((s) => ({ ...s, step: limpa(s.step) })); this.pede(); },
+      plano: (passos) => { if (c === this) this.plano = passos.map((s) => ({ ...s, step: limpa(s.step) })); this.pede(); },
       andamento: (chamada, t) => { const b = c.blocos.findLast((x) => x.id === chamada.call_id); if (b) this.muda(b, { andamento: limpa(t).replace(/\s+/g, ' ') }); },
       // Saída de um comando enquanto ele roda: só o fim dela; a inteira chega com o resultado.
       saida: (chamada, t) => {
@@ -514,7 +514,7 @@ export class Tui {
   falaComAgente(texto) {
     const { agente } = this.vendo;
     if (!['trabalhando', 'na fila', 'perguntou'].includes(agente.estado)) return this.avisa(tr`${agente.nome} já terminou. Esc volta para a conversa principal.`);
-    this.equipe.manda(agente.nome, this.expande(texto));
+    (agente.time ?? this.equipe).manda(agente.nome, this.expande(texto));
     this.poe('usuario', texto, undefined, this.vendo);
   }
 
@@ -2831,13 +2831,13 @@ export class Tui {
     const w = largo - 3;
     const linhas = [];
     if (this.equipe?.agentes.length) {
-      const { agentes } = this.equipe;
+      const agentes = this.equipe.todos;
       linhas.push({ l: [[tr`Time`, COR.forte], [tr`  ${agentes.filter((a) => a.estado === 'pronto').length}/${agentes.length} prontos`, COR.borda]] });
       for (const a of agentes) {
         const [s, cor] = { trabalhando: [GIRO[Math.floor(Date.now() / 100) % GIRO.length], COR.acento], pronto: ['✓', COR.ok], falhou: ['✗', COR.erro], perguntou: ['?', COR.aviso], parado: ['■', COR.fraco] }[a.estado] ?? ['·', COR.fraco];
         const custo = a.gasto ? mil(a.gasto) : '';
         const faz = () => { const c = this.conversas.get(a.nome); if (c) this.abreAgente(c); };
-        const nome = encurta(limpa(a.nome), w - 4 - largura(custo));
+        const nome = encurta(limpa(a.chefe ? `${a.chefe} › ${a.nome}` : a.nome), w - 4 - largura(custo));
         linhas.push({ l: [[`${s} `, cor], [nome, this.vendo?.agente === a ? COR.forte : ''], [' '.repeat(Math.max(1, w - 2 - largura(nome) - largura(custo))), ''], [custo, COR.borda]], faz });
         if (a.quem) linhas.push({ l: [['  ', ''], [encurta(a.quem, w - 2), COR.borda]], faz });
         const fazendo = a.estado === 'trabalhando' ? a.fazendo : { perguntou: tr`perguntou ao líder`, falhou: a.erro, 'na fila': tr`na fila` }[a.estado];
