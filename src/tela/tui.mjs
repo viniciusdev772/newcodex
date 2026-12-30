@@ -492,6 +492,8 @@ export class Tui {
   get planoAgora() { return this.planejar && { ...this.planejar, esforco: esforcoDe(this.especial, this.planejar.modelo, this.planejar.esforco) }; }
   get convidadosAgora() { return comFalante(this.convidados, this.falante); }
 
+  get paraConvidado() { return { convidados: this.convidadosAgora, especial: this.especial, conselheiro: this.conselheiro, mcp: this.mcp }; }
+
   get quemResponde() { return this.falante ? `${this.falante.modelo.slug} ${this.falante.esforco ?? this.falante.modelo.padrao}` : `${this.modelo.slug} ${this.esforcoAgora ?? this.modelo.padrao ?? ''}`.trim(); }
 
   opcoes() {
@@ -1559,7 +1561,7 @@ export class Tui {
       const programa = quem.comando ?? 'claude';
       if (!acha(programa)) throw new Error(tr`Não achei o programa "${programa}" neste computador. Instale-o, entre na sua conta por ele e tente de novo.`);
       this.guardaConvidados({ ...this.convidados, [nome]: quem });
-      if (!this.controle) this.sessao.adiantaConvidado?.(nome, this.convidados);
+      if (!this.controle) this.sessao.adiantaConvidado?.(nome, this.paraConvidado);
       return this.poe('info', tr`${nome} entrou: ${descreve(quem)}. Escreva @${nome} e a mensagem; o modelo também pode falar com ele. Ele usa a conta dele, lê o projeto por conta própria, e o que quiser mudar pergunta a você aqui.`);
     }
     if (verbo === 'remove') {
@@ -2197,7 +2199,7 @@ export class Tui {
           if (!temClaudeCode(this.convidados.claude)) return this.poe('aviso', semClaudeCode());
           const primeira = !this.falante;
           troca({ falante: falanteDe({ modelo: modelo.slug, esforco: this.falante?.esforco }) });
-          if (!this.controle) this.sessao.adiantaConvidado?.('claude', this.convidadosAgora);
+          if (!this.controle) this.sessao.adiantaConvidado?.('claude', this.paraConvidado);
           if (primeira) this.poe('info', tr`${modelo.slug} pela sua assinatura do Claude. Quem responde é o Claude Code deste computador, com as ferramentas, a conta e os limites dele; o que ele quiser mudar pergunta aqui. /model volta para os outros.`);
         };
         const usa = (modelo) => (modelo?.peloClaudeCode ? doClaude(modelo) : modelo ? troca({ falante: null, modelo, escolher: { ...this.escolher, modelo: false }, esforco: modelo.esforcos.includes(this.esforco) ? this.esforco : undefined }) : auto());
@@ -2217,7 +2219,7 @@ export class Tui {
       case '/effort': {
         if (this.falante) {
           const { modelo } = this.falante;
-          const usa = (esforco) => { troca({ falante: { modelo, esforco } }); if (!this.controle) this.sessao.adiantaConvidado?.('claude', this.convidadosAgora); };
+          const usa = (esforco) => { troca({ falante: { modelo, esforco } }); if (!this.controle) this.sessao.adiantaConvidado?.('claude', this.paraConvidado); };
           if (arg) return modelo.esforcos.includes(arg) ? usa(arg) : this.poe('erro', tr`Este modelo aceita: ${modelo.esforcos.join(', ')}`);
           return escolhe(tr`Esforço de raciocínio`, modelo.esforcos.map((n) => ({ rotulo: n, valor: n })), modelo.esforcos.indexOf(this.falante.esforco ?? modelo.padrao), usa);
         }

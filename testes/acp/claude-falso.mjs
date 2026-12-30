@@ -44,6 +44,11 @@ for await (const linha of createInterface({ input: process.stdin })) {
     const r = JSON.parse(await ferramenta('approve', { tool_name: 'mcp__newcodex__ask_model', input: { question: 'qual porta?' }, tool_use_id: 'q' })); // o de verdade também pede para as ferramentas MCP
     dito = r.behavior === 'allow' ? `ele disse: ${await ferramenta('ask_model', { question: 'qual porta?' })}` : 'não deixaram perguntar';
   }
+  if (fim === 'ferramentas') dito = (await mcp('tools/list')).tools.map((f) => f.name).join(' ');
+  if (fim.startsWith('nossa ')) {
+    const [, nome, a] = /^nossa (\S+) (.+)$/.exec(fim);
+    dito = JSON.stringify(await mcp('tools/call', { name: nome, arguments: JSON.parse(a) }));
+  }
   if (fim === 'recebido') dito = JSON.stringify({ recebido: pedido, imagens: typeof content === 'string' ? 0 : content.length - 1 });
   if (fim === 'ambiente') dito = JSON.stringify({ args, chave: process.env.ANTHROPIC_API_KEY ?? null, dentro: process.env.CLAUDECODE ?? null, sessao });
   if (pedido.includes('# The subject') || pedido.includes(' said\n')) dito = `penso que sim\n\nSTATUS: ${pedido.includes(' said\n') ? 'agree' : 'open'}`;

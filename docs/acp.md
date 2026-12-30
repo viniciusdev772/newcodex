@@ -25,6 +25,10 @@ O convidado pede → `traduz` (`src/acp/convidados.mjs`) acha a chamada nossa ig
 - Ação sem equivalente sempre pergunta à pessoa, menos no `/bypass` e, no automático, a busca e a leitura na web do Claude Code.
 - "Permitir sempre" nunca é respondido a um convidado se houver "permitir uma vez".
 
+## As nossas ferramentas no convidado
+
+A mesma ponte MCP que leva o `ask_model` leva as ferramentas do NewCodex (`#ofertas`): só as que ele não tem. Cada chamada entra por `usa` e `#faz`, como as do modelo. Numa mensagem só de leitura vale o que vale no modo plano. Ele lê a lista ao abrir: quando ela muda, o programa é aberto de novo na mesma conversa. O T3 Code faz igual, com um servidor MCP HTTP local ([documento dele](https://github.com/pingdotgg/t3code/blob/80871270f9a13955a25ac5513aab8ac255065878/docs/orchestration-v2/orchestrator-mcp-server.md)); nada dele é usado aqui. O time (`spawn_agents`) fica de fora: o Claude Code tem os subagentes dele.
+
 ## Limites conhecidos
 
 - **O que o convidado não pergunta, não vemos antes.** Leituras, e o que a pessoa já liberou nas configurações dele, acontecem sem passar por aqui. As mudanças em arquivos ainda aparecem no `/diff` e voltam com o `/undo`, porque a foto é tirada antes da mensagem.

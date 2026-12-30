@@ -1136,11 +1136,37 @@ export class Sessao {
   // ---------- convidados (/agent e /discuss) ----------
 
   #convidados() {
-    return this.convidados ??= new Convidados({ quais: () => listaDeConvidados(this.convidadosNovos ?? this.opcoes?.convidados), pergunta: (nome, texto) => this.#respondeConvidado(nome, texto) });
+    return this.convidados ??= new Convidados({ quais: () => listaDeConvidados((this.preparo ?? this.opcoes)?.convidados), pergunta: (nome, texto) => this.#respondeConvidado(nome, texto),
+      nossas: () => this.#ofertas(this.preparo ?? this.opcoes), usa: (nome, ferramenta, args) => this.#usaDoConvidado(nome, ferramenta, args) });
   }
 
   /** Abre o programa do convidado antes de alguém falar com ele. */
-  adiantaConvidado(nome, convidados) { this.convidadosNovos = convidados; this.#convidados().adianta(nome); }
+  async adiantaConvidado(nome, preparo) {
+    const agora = this.preparo = { ...preparo, mcp: await preparo.mcp };
+    this.comLsp ??= this.lsp.serve();
+    if (this.preparo === agora) this.#convidados().adianta(nome);
+  }
+
+  /** As ferramentas do NewCodex que um convidado recebe: as que ele não tem. Ler, editar e rodar comandos ele faz com as dele. */
+  #ofertas({ especial, conselheiro, mcp } = {}) {
+    const nossas = [...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_DEPURA), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_IMAGEM), ...(this.comLsp ? this.#deCodigo : []),
+      ...(conselheiro ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), 'ask_user', ...(this.extras.memoria ? [...Object.keys(FERRAMENTAS_MEMORIA), ...Object.keys(FERRAMENTAS_CONVERSAS)] : [])];
+    const doMcp = ({ name, description, parameters }) => ({ name, description, inputSchema: parameters });
+    return [...espaco('', '', [...new Set(nossas)]).tools.map(doMcp), ...(mcp?.esquema ?? []).flatMap((e) => e.tools.map((t) => doMcp({ ...t, name: nomePlano(e.name, t.name) })))];
+  }
+
+  /** Um convidado usa uma ferramenta nossa: é uma chamada como as do modelo, com as mesmas regras, hooks e aprovação. Uma por vez. */
+  #usaDoConvidado(nome, ferramenta, args) {
+    const vez = this.vezDoConvidado = Promise.resolve(this.vezDoConvidado).catch(() => {}).then(async () => {
+      const fala = this.falando?.get(nome);
+      if (!fala) throw new Error('there is no message being answered');
+      const { opcoes } = this;
+      const doMcp = (opcoes.mcp?.esquema ?? []).flatMap((e) => e.tools.map((t) => [e.name, t.name])).find(([ns, t]) => nomePlano(ns, t) === ferramenta);
+      const c = { type: 'function_call', call_id: `guest-${randomUUID().slice(0, 8)}`, name: doMcp?.[1] ?? ferramenta, ...(doMcp && { namespace: doMcp[0] }), arguments: JSON.stringify(cofre.atualiza().esconde(args)) };
+      return this.usa(c, { ...opcoes, ui: fala.ui, sinal: fala.sinal, planejando: !fala.podeEditar }); // só para ler: vale o que vale no modo plano
+    });
+    return vez;
+  }
 
   /**
    * Uma mensagem a um convidado, da pessoa ou do modelo. O que ele faz aparece como ação nossa, e o que pede para fazer passa por #faz:
@@ -1172,7 +1198,7 @@ export class Sessao {
       permissao: async (acao) => {
         const { nossas, cs } = mostra(acao);
         const opcoesDele = { ...opcoes, planejando: false, ui, sinal, soConfere: true };
-        if (acao.nome === 'AskUserQuestion') return { ok: false, motivo: 'Ask it as text in your reply.' };
+        if (acao.nome === 'AskUserQuestion') return { ok: false, motivo: 'Use the ask_user tool of the MCP server "newcodex", or ask it as text in your reply.' };
         if (!nossas.length) { // não sabemos o que é: só a pessoa decide
           if (!podeEditar && ['edit', 'delete', 'move', 'execute'].includes(acao.kind)) return { ok: false, motivo: 'Read only: change nothing for this message.' };
           if (opcoes.bypass?.() || (opcoes.auto() && ['WebFetch', 'WebSearch'].includes(acao.nome))) return { ok: true };
@@ -1193,11 +1219,16 @@ export class Sessao {
       },
     };
     this.#avisaConvidado(nome, ui);
+    (this.falando ??= new Map()).set(nome, { podeEditar, ui, sinal });
+    const jaDito = (this.modoDito ??= {})[nome] ?? ''; // o Game Dev vai uma vez, e um aviso quando você o desliga
+    const modo = this.especial ? cofre.esconde(`${textoDo(null, listaDeConvidados(opcoes.convidados)[nome]?.tipo === 'claude' ? 'claude-' : '')}\n\n${fatoDoProjeto()}`) : jaDito && DESLIGADO;
     try {
-      const { texto: dito } = await this.#convidados().fala(nome, cofre.esconde(texto), { de, podeEditar, modelo: opcoes.modelo.slug, ev, sinal, antes: cofre.esconde(this.#perdeu(nome, daPessoa && de !== 'debate')), imagens: daPessoa && de !== 'debate' ? opcoes.convidado?.imagens : undefined });
+      const { texto: dito } = await this.#convidados().fala(nome, cofre.esconde(texto), { de, podeEditar, modelo: opcoes.modelo.slug, ev, sinal, modo: modo !== jaDito && modo, antes: cofre.esconde(this.#perdeu(nome, daPessoa && de !== 'debate')), imagens: daPessoa && de !== 'debate' ? opcoes.convidado?.imagens : undefined });
       (this.ouviu ??= {})[nome] = this.historico.length;
+      this.modoDito[nome] = this.especial ? modo : '';
       return respostaDeConvidado(nome, cofre.atualiza().esconde(dito), { modelo: this.convidados.quem(nome).modelo, daPessoa });
     } finally {
+      this.falando.delete(nome);
       for (const cs of abertas.values()) for (const c of cs) ui.resultado('erro', INTERROMPIDO, c); // ele acabou sem contar como estas terminaram
       this.lsp.mexeram();
     }
@@ -1640,7 +1671,7 @@ export class Sessao {
     const { modelo, esforco, planejando, planejar } = opcoes;
     const { objetivo } = opcoes;
     if (!this.agente) cofre.atualiza({ anda: true });
-    this.convidadosNovos = undefined;
+    this.preparo = undefined;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
     if (!this.agente) try { this.travas.recarrega(); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // sem ler as regras, seguir seria ignorá-las
     if (!this.agente) try { this.travas.comeca({ ui: opcoes.ui }); } catch { /* só o aviso se perde */ }

@@ -269,6 +269,31 @@ test('um segredo que ele leu não vai à tela nem aos hooks, e a troca de um hoo
   assert.match(v.texto, /escolha: nao$/, 'sem como devolver a troca, a ação original não pode passar');
 });
 
+test('as ferramentas do NewCodex chegam ao convidado e rodam pelo caminho de sempre: aprovação, só leitura, MCP da pessoa e imagem', async () => {
+  api();
+  const v = vistos();
+  const s = nova();
+  const chamadas = [];
+  const mcp = { esquema: [{ name: 'mcp_loja', tools: [{ type: 'function', name: 'preco', description: 'd', parameters: { type: 'object', properties: {} } }] }], tem: (ns) => ns === 'mcp_loja', le: () => false, chama: async (ns, nome, a) => { chamadas.push([ns, nome, a]); return [{ type: 'input_text', text: '10 reais' }, { type: 'input_image', image_url: 'data:image/png;base64,QUJD' }]; } };
+  const pede = async (texto, extra) => { v.texto = ''; await s.turno('x', opcoes(v, direto(texto, { mcp, ...extra }))); return v.texto; };
+  const nomes = (await pede('ferramentas')).split(' ');
+  for (const n of ['approve', 'ask_model', 'run_before', 'debug', 'terminal', 'render_image', 'ask_user', 'mcp_loja__preco']) assert.ok(nomes.includes(n), n);
+  for (const n of ['shell', 'write_file', 'read_file', 'play_game', 'talk_to_agent', 'spawn_agents']) assert.ok(!nomes.includes(n), n);
+  const r = JSON.parse(await pede('nossa mcp_loja__preco {"item":"x"}'));
+  assert.deepEqual(r.content, [{ type: 'text', text: '10 reais' }, { type: 'image', mimeType: 'image/png', data: 'QUJD' }]);
+  assert.deepEqual([chamadas, v.perguntas], [[['mcp_loja', 'preco', { item: 'x' }]], 1]);
+  v.resposta = '';
+  assert.match(await pede('nossa mcp_loja__preco {}'), /The user denied/);
+  assert.equal(chamadas.length, 1);
+  v.resposta = 'sim';
+  assert.match(await pede('nossa generate_image {"path":"a.png","prompt":"x"}', { planejando: true, auto: () => true }), /plan mode is on/);
+  assert.match(await pede('nossa shell {"command":"ls"}'), /unknown tool/, 'só o que foi oferecido');
+  assert.ok((await pede('ferramentas', { especial: 'game' })).split(' ').includes('play_game'));
+  assert.doesNotMatch(await pede('recebido', { especial: 'game' }), /Game Dev mode is/, 'uma vez só');
+  assert.match(await pede('recebido'), /Game Dev mode is OFF/);
+  assert.match(await pede('recebido', { especial: 'game' }), /Game Dev mode is ON[\s\S]*web\.md/);
+});
+
 test('/discuss: um convidado e um modelo conversam, só lendo, e o principal conclui', async () => {
   const pedidos = api([fala('discordo\n\nSTATUS: open')], [fala('certo\n\nSTATUS: agree')], [fala('conclusão')]);
   const v = vistos();
