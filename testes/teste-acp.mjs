@@ -155,7 +155,8 @@ test('a pessoa fala com ele: responde aos poucos, sem chamar o modelo, e o model
   assert.equal(pedidos.length, 0);
   assert.match(v.texto, /^ouvi: oi$/);
   await s.turno('ambiente', opcoes(v, direto('ambiente')));
-  const { args, dentro, sessao } = JSON.parse(v.texto.slice(v.texto.indexOf('{')));
+  const { args, dentro, sessao, timeout } = JSON.parse(v.texto.slice(v.texto.indexOf('{')));
+  assert.ok(timeout >= 3.6e6, 'uma aprovação demorada não pode falhar');
   assert.deepEqual([dentro, args.includes('--resume')], [null, false], 'o mesmo processo, ainda aberto');
   assert.ok(sessao);
   await s.turno('o que ele disse?', opcoes(v));

@@ -12,6 +12,10 @@ import { leitor } from './linhas.mjs';
 import { abrePorta } from './ponte.mjs';
 import { abre } from './processo.mjs';
 
+// Sem isto ele desiste de uma chamada depois de 5 minutos sem resposta, e você pode demorar mais que isso para aprovar.
+// https://code.claude.com/docs/en/mcp#time-limits-on-mcp-tool-calls
+const ESPERA = 24 * 3.6e6;
+
 const APROVA = { name: 'approve', description: 'Ask the user of NewCodex for permission.', inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } }, required: ['tool_name', 'input'] } };
 
 /** O que ele herda do ambiente. A chave de API sai: com ela, ele cobraria por uso em vez de usar a assinatura. `CLAUDECODE` o impediria de abrir. */
@@ -48,7 +52,7 @@ export class Claude {
     // Por arquivo, e não na linha de comando: o endereço é secreto, e a lista de processos qualquer um lê.
     this.#pasta ??= fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-convidado-'));
     const config = path.join(this.#pasta, 'mcp.json');
-    fs.writeFileSync(config, JSON.stringify({ mcpServers: { newcodex: { type: 'http', url: this.#porta.url } } }), { mode: 0o600 });
+    fs.writeFileSync(config, JSON.stringify({ mcpServers: { newcodex: { type: 'http', url: this.#porta.url, timeout: ESPERA } } }), { mode: 0o600 });
     const proc = this.#proc = abre(this.quem.comando ?? 'claude', [...(this.quem.args ?? []), ...argumentos({ ...this.quem, config, retoma: this.conversa })], { env: ambienteDe(process.env, this.quem) });
     const recebe = leitor((m) => { if (this.#proc === proc) this.#chegou(m); });
     proc.filho.stdout.on('data', (d) => { try { recebe(d); } catch (e) { if (this.#proc === proc) this.desliga(); else proc.fecha(); this.#acaba(e); } }); // um erro aqui derrubaria o NewCodex inteiro
