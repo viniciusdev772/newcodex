@@ -2208,5 +2208,6 @@
   "São no máximo {0} janelas.": "There can be at most {0} windows.",
   "Hub aberto em {0}\nQuem tem este endereço controla os terminais: não o mostre a ninguém. Ctrl+C fecha o hub e os NewCodex dele.": "Hub open at {0}\nWhoever has this address controls the terminals: show it to nobody. Ctrl+C closes the hub and its NewCodex.",
   "hub: mensagem para {0}": "hub: message to {0}",
-  "hub: ver quem está ligado a mim": "hub: see who is linked to me"
+  "hub: ver quem está ligado a mim": "hub: see who is linked to me",
+  "Trabalhando fora da lista: {0}": "Working outside the list: {0}"
 }

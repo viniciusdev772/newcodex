@@ -30,6 +30,16 @@ export function marcaPeloTime(planos, agentes) {
   return mudou;
 }
 
+/**
+ * Que agentes estão em cada item (`por`, na ordem de `passos`) e quais não estão em nenhum (`fora`): só pelo `item` de cada um, nunca por
+ * palpite. `limpo` é o mesmo tratamento que o texto dos itens recebeu.
+ */
+export function agentesPorItem(passos, agentes = [], limpo = (s) => s) {
+  const por = passos.map((p) => agentes.filter((a) => a.item && igual(limpo(a.item), p.step)));
+  const postos = new Set(por.flat());
+  return { por, fora: agentes.filter((a) => !postos.has(a)) };
+}
+
 /** O modelo manda a lista de memória: "pendente" no item de um agente que já começou ou terminou é só atraso dele. */
 export const semAtraso = (passos, agentes = []) => passos.map((p) => {
   const dele = p.status === 'pending' ? agentes.filter((a) => a.item && igual(a.item, p.step) && a.marcou) : [];
