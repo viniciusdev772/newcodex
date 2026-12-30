@@ -332,6 +332,7 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 
 O NewCodex conversa com outros agentes instalados no seu computador, cada um com a conta dele, e eles conversam entre si.
 
+- **Claude em `/model`, com a sua assinatura.** `/model` lista `claude-opus-5-6` e `claude-sonnet-5-6` pelo Claude Code instalado no seu computador. Escolha um e toda mensagem vai para ele; `/effort` diz quanto ele pensa, e `/model` volta. Ao trocar de um modelo para o outro, ele recebe o registro do que foi feito. `/goal`, `/team` e `/review with` são do NewCodex e continuam com o último modelo que você escolheu lá.
 - **Ligar um.** `/agent add claude` usa o Claude Code que você já tem, com a sua assinatura do Claude, pelo login dele: o NewCodex nunca o vê. `/agent add gemini gemini --acp` liga qualquer agente que fale [ACP](https://agentclientprotocol.com), como Gemini, Copilot, OpenCode ou Codex: diga o comando que o abre. `/agent` sozinho lista e tira.
 - **Falar com ele.** `@claude por que este teste falha?` vai direto a ele, sem chamar o modelo principal, que ainda lê a resposta no seu próximo pedido. Vale também em `newcodex exec "@claude ..."`.
 - **O modelo também fala com ele.** Um modelo da OpenAI ou do OpenRouter pode pedir uma segunda opinião ao Claude ou passar uma parte a ele, até 12 mensagens por pedido, e o Claude pode perguntar de volta a esse modelo, até 5 por mensagem.
@@ -545,7 +546,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm |
 | `idioma.mjs`, `idiomas/` | idioma da tela: detecção, busca e um dicionário por idioma |
 | `sintaxe.mjs` | lê a sintaxe do código, sobre o highlight.js |
-| **`acp/`** | **outros agentes**: `convidados.mjs` (quem são e o que pedem para fazer), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (como perguntam de volta), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
+| **`acp/`** | **outros agentes**: `modelos.mjs` (os Claude em `/model`), `convidados.mjs` (quem são e o que pedem para fazer), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (como perguntam de volta), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **o que pensa e decide** |
 | `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
 | `compacta.mjs`, `pecas.mjs` | ficha exata, transcrição e estimativa de tokens; as peças que você mantém no `/compact pick` |

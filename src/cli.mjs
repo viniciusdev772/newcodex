@@ -25,6 +25,7 @@ import { examina } from './ferramentas/pastas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { guarda } from './ferramentas/registros.mjs';
 import { lista as listaDeConvidados, paraQuem } from './acp/convidados.mjs';
+import { comFalante, falanteDe, mensagemPara } from './acp/modelos.mjs';
 import { especialDe, esforcoDe } from './agente/especial.mjs';
 import { GUIA, descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
@@ -229,7 +230,7 @@ async function escolheModelo(avisa) {
   return {
     lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
-    conselheiro, destinos: config.destinos, convidados: listaDeConvidados(config.convidados),
+    conselheiro, destinos: config.destinos, convidados: listaDeConvidados(config.convidados), falante: op.model ? null : falanteDe(config.falante),
     especial: op.game ? 'game' : especialDe(config.especial),
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {}, debug: config.debug ?? {} },
@@ -256,7 +257,8 @@ async function exec(pedido, pastas) {
   for (const p of central.pendentes()) ui.aviso(tr`o servidor MCP "${p.nome}" deste projeto não foi aprovado e ficou de fora; abra "newcodex" e use /mcp`);
   const sessao = new Sessao({ extras: escolha.extras, pastas });
   vizinhos.abreOutras(pastas.map((p) => p.real)).forEach(ui.aviso);
-  const convidado = !op.goal && paraQuem(pedido.trim(), Object.keys(escolha.convidados)); // "@claude ...": fala com ele, sem chamar o modelo; um objetivo é com o modelo
+  escolha.convidados = comFalante(escolha.convidados, escolha.falante); // com um Claude da assinatura em /model, é ele quem responde
+  const convidado = !op.goal && (paraQuem(pedido.trim(), Object.keys(escolha.convidados)) ?? (escolha.falante && mensagemPara('claude', pedido))); // "@claude ...": fala com ele, sem chamar o modelo; um objetivo é com o modelo
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   let comentarios;

@@ -1194,12 +1194,20 @@ export class Sessao {
     };
     this.#avisaConvidado(nome, ui);
     try {
-      const { texto: dito } = await this.#convidados().fala(nome, cofre.esconde(texto), { de, podeEditar, modelo: opcoes.modelo.slug, ev, sinal });
+      const { texto: dito } = await this.#convidados().fala(nome, cofre.esconde(texto), { de, podeEditar, modelo: opcoes.modelo.slug, ev, sinal, antes: cofre.esconde(this.#perdeu(nome, daPessoa && de !== 'debate')), imagens: daPessoa && de !== 'debate' ? opcoes.convidado?.imagens : undefined });
+      (this.ouviu ??= {})[nome] = this.historico.length;
       return respostaDeConvidado(nome, cofre.atualiza().esconde(dito), { modelo: this.convidados.quem(nome).modelo, daPessoa });
     } finally {
       for (const cs of abertas.values()) for (const c of cs) ui.resultado('erro', INTERROMPIDO, c); // ele acabou sem contar como estas terminaram
       this.lsp.mexeram();
     }
+  }
+
+  /** O que o modelo principal disse e fez desde a última vez que este convidado falou. Vazio se nada: a conversa dele já guarda o resto. */
+  #perdeu(nome, daPessoa) {
+    const desde = this.ouviu?.[nome] ?? 0;
+    if (!daPessoa || !this.historico.slice(desde).some((i) => i.type === 'message' && i.role === 'assistant')) return '';
+    return this.registro.ficha(null, this.historico);
   }
 
   #mudaAlgo(c) { try { return this.#analisa(c, null).muda; } catch { return true; } }
@@ -1762,7 +1770,7 @@ export class Sessao {
           if (volta) this.guarda(aviso(volta));
         }
         const recados = []; // o que você escreveu enquanto ele trabalhava
-        for (const r of opcoes.recados?.() ?? []) {
+        for (const r of (direto ? [] : opcoes.recados?.()) ?? []) { // com um convidado, o recado espera na fila: ele o recebe em seguida
           const { recusa, ditos: dele } = await this.hooks?.pedido(textoDe(r), opcoes) ?? {};
           if (recusa !== undefined) { opcoes.ui.aviso(tr`Um hook seu recusou este recado, que não foi enviado: ${recusa}`); continue; }
           recados.push(r);

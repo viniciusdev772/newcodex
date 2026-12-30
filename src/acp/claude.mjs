@@ -97,7 +97,7 @@ export class Claude {
   }
 
   /** Manda uma mensagem e espera a resposta inteira: { texto, uso }. Esc encerra o programa; a conversa continua na próxima. */
-  async fala(texto, { ev, sinal }) {
+  async fala(texto, { ev, sinal, imagens = [] }) {
     if (this.#vez) throw new Error(tr`Ele ainda está respondendo a mensagem anterior.`);
     sinal?.throwIfAborted();
     const vez = Promise.withResolvers();
@@ -105,10 +105,12 @@ export class Claude {
     this.#vez = { ev, ok: vez.resolve, nao: vez.reject, texto: '', acoes: new Set() };
     const para = () => { this.desliga(); this.#acaba(sinal.reason); };
     sinal?.addEventListener('abort', para, { once: true });
+    const blocos = imagens.map((u) => /^data:([^;]+);base64,(.+)$/s.exec(u)).filter(Boolean).map(([, media_type, data]) => ({ type: 'image', source: { type: 'base64', media_type, data } }));
+    const content = blocos.length ? [{ type: 'text', text: texto }, ...blocos] : texto;
     try {
       await this.liga();
       sinal?.throwIfAborted();
-      this.#proc.filho.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: texto }, parent_tool_use_id: null })}\n`);
+      this.#proc.filho.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null })}\n`);
       const { texto: dito, uso } = await vez.promise;
       return { texto: dito, uso };
     } catch (e) { this.#vez = null; throw e; } finally { sinal?.removeEventListener('abort', para); }

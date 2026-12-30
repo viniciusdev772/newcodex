@@ -30,7 +30,8 @@ async function acao(id, name, input, faz) {
 await mcp('initialize', { protocolVersion: '2025-06-18' });
 diz({ type: 'system', subtype: 'init', model: 'claude-falso', apiKeySource: process.env.ANTHROPIC_API_KEY ? 'user' : 'none', args });
 for await (const linha of createInterface({ input: process.stdin })) {
-  const pedido = JSON.parse(linha).message.content;
+  const { content } = JSON.parse(linha).message;
+  const pedido = typeof content === 'string' ? content : content[0].text;
   const fim = pedido.split('\n').at(-1);
   if (fim === 'trava') continue; // nunca responde
   if (fim === 'cai') process.exit(3);
@@ -43,6 +44,7 @@ for await (const linha of createInterface({ input: process.stdin })) {
     const r = JSON.parse(await ferramenta('approve', { tool_name: 'mcp__newcodex__ask_model', input: { question: 'qual porta?' }, tool_use_id: 'q' })); // o de verdade também pede para as ferramentas MCP
     dito = r.behavior === 'allow' ? `ele disse: ${await ferramenta('ask_model', { question: 'qual porta?' })}` : 'não deixaram perguntar';
   }
+  if (fim === 'recebido') dito = JSON.stringify({ recebido: pedido, imagens: typeof content === 'string' ? 0 : content.length - 1 });
   if (fim === 'ambiente') dito = JSON.stringify({ args, chave: process.env.ANTHROPIC_API_KEY ?? null, dentro: process.env.CLAUDECODE ?? null, sessao });
   if (pedido.includes('# The subject') || pedido.includes(' said\n')) dito = `penso que sim\n\nSTATUS: ${pedido.includes(' said\n') ? 'agree' : 'open'}`;
   texto(dito);
