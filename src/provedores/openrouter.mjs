@@ -11,6 +11,13 @@ import { arquivoDe, contaEmUso, gravaJson, leJson } from './auth.mjs';
 import { eventos } from './rede.mjs';
 import { local, tr } from '../idioma.mjs';
 
+/** O resultado de uma ferramenta, com o contexto que restava ali, em milhares de tokens, se foi anotado (só para os Claude). */
+export function comResta({ output, resta }) {
+  if (resta === undefined) return output;
+  const nota = `[context: about ${resta}k tokens left before this conversation is summarized]`;
+  return Array.isArray(output) ? [...output, { type: 'input_text', text: nota }] : `${output}\n${nota}`;
+}
+
 const SITE = 'https://openrouter.ai';
 const API = `${SITE}/api/v1`;
 // ponytail: arquivo só do usuário, como o login do ChatGPT; cofre do sistema (DPAPI, Keychain) se os dois mudarem juntos.
@@ -190,7 +197,7 @@ export function paraLa(itens, modelo) {
     }
     if (i.type === 'function_call') return [{ type: i.type, call_id: i.call_id, name: nomePlano(i.namespace, i.name), arguments: jsonValido(i.arguments || '{}') }];
     if (i.type === 'custom_tool_call') return [{ type: 'function_call', call_id: i.call_id, name: i.name, arguments: JSON.stringify({ [campoLivre(i.name)]: i.input }) }];
-    if (i.type?.endsWith('tool_call_output') || i.type === 'function_call_output') return [{ type: 'function_call_output', call_id: i.call_id, output: semImagem(i.output) }];
+    if (i.type?.endsWith('tool_call_output') || i.type === 'function_call_output') return [{ type: 'function_call_output', call_id: i.call_id, output: semImagem(comResta(i)) }];
     return [];
   });
 }

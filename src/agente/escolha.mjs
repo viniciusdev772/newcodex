@@ -2,7 +2,7 @@
 // modelo. Quem julga a dificuldade é ele: aqui só se monta a pergunta e se confere, por igualdade, se a resposta é uma das opções.
 import { cofre } from '../ferramentas/cofre.mjs';
 import { NOTA, pedidoDe } from '../ferramentas/colar.mjs';
-import { doPlano, porUso } from '../provedores/qual.mjs';
+import { deLa, doPlano } from '../provedores/qual.mjs';
 
 export const PRAZO = 4000; // ms: passou disto, o pedido segue no padrão
 export const DESISTE = 3; // falhas seguidas: a partir daí esta conversa não espera mais pela escolha
@@ -39,7 +39,7 @@ Judge the work it takes, not how long the message is: one line can ask for somet
 - Go higher when it has to be worked out: an unknown cause, a design, parts that must agree with each other, or a mistake that would be costly or hard to notice.
 - Between two, take the lower. When you cannot tell, take the default.`,
   troca && `The model stays for the whole conversation, so consider where this work is heading, not only the first message.`,
-  troca ? `Options:\n${modelos.map((m) => `- ${m.slug}${escolher.esforco ? `: ${niveis(m)}` : ''}${m.descricao ? `. ${String(m.descricao).slice(0, 200)}` : ''}`).join('\n')}` : `Options: ${niveis(modelos[0])}`,
+  troca ? `Options:\n${modelos.map((m) => `- ${m.slug}${escolher.esforco ? `: ${niveis(m)}` : ''}${m.descricao ? `. ${String(m.descricao).slice(0, 200)}` : ''}`).join('\n')}` : `Options: ${niveis(modelos[0])}${!doPlano(modelos[0].slug) && !deLa(modelos[0].slug) && modelos[0].descricao ? `\nAbout the model: ${modelos[0].descricao}` : ''}`,
   `Reply with only ${formato}, exactly as written in the options. No other words.`].filter(Boolean).join('\n\n');
 }
 

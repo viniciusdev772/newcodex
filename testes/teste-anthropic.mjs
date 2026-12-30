@@ -328,6 +328,20 @@ test('Game Dev com o Claude: o texto dele e a play_game vão na chamada; trocar 
   s.fecha();
 });
 
+test('contexto que resta: escrito no fim do resultado para os Claude, sempre igual, e fora do que vai à OpenAI', async () => {
+  const pedidos = api(fluxo([{ type: 'tool_use', id: 't1', name: 'shell', input: { command: 'echo oi' } }], { stop: 'tool_use' }));
+  const s = new Sessao();
+  await s.turno('rode', opcoes({ limite: 100_000 }));
+  const resultado = () => pedidos.at(-1).corpo.messages.flatMap((m) => m.content).find((b) => b.type === 'tool_result');
+  const dito = JSON.stringify(resultado().content);
+  assert.match(dito, /\[context: about [6-9]\dk tokens left before this conversation is summarized\]/);
+  await s.turno('mais', opcoes({ limite: 100_000 }));
+  assert.equal(JSON.stringify(resultado().content), dito);
+  const { comResta } = openrouter;
+  assert.deepEqual([comResta({ output: 'x' }), comResta({ output: [1], resta: 5 }).length], ['x', 2]);
+  s.fecha();
+});
+
 test('comando lento: o lembrete vai só para o Opus, sozinho, e não a cada comando', async () => {
   const lento = (id) => fluxo([{ type: 'tool_use', id, name: 'shell', input: { command: 'echo oi' } }], { stop: 'tool_use' });
   const roda = async (modelo) => {

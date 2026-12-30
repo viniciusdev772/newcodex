@@ -13,8 +13,8 @@ import { textoDe, transcreve } from '../agente/compacta.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
-import { esquema, partes } from './anthropic.mjs';
-import { achata, nomePlano } from './openrouter.mjs';
+import { SOBRE, esquema, partes } from './anthropic.mjs';
+import { achata, comResta, nomePlano } from './openrouter.mjs';
 
 const ESFORCOS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const PREFIXO = 'mcp__newcodex__';
@@ -37,7 +37,7 @@ export async function confere() {
 
 // 1 milhão é o padrão destes modelos em todo plano (https://code.claude.com/docs/en/model-config#extended-context). Quem o desligou no Claude Code
 // fica com 200 mil, e depois da primeira resposta vale o que ele informar.
-export const TODOS = ['claude-opus-5-6@plan', 'claude-sonnet-5-6@plan'].map((slug) => ({ slug, contexto: /^(1|true)$/i.test(process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT ?? '') ? 200_000 : 1_000_000, esforcos: ESFORCOS, padrao: 'medium', imagens: true }));
+export const TODOS = ['claude-opus-5-6@plan', 'claude-sonnet-5-6@plan'].map((slug) => ({ slug, contexto: /^(1|true)$/i.test(process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT ?? '') ? 200_000 : 1_000_000, esforcos: ESFORCOS, padrao: 'medium', imagens: true, descricao: SOBRE[slug.split('@')[0]] }));
 export const modelosDaAssinatura = () => (instalado() ? TODOS : []);
 
 /** O ambiente dele. Sem a chave de API, que cobraria por uso; e sem o que o NewCodex já faz: compactar, lembrar, ler o CLAUDE.md. */
@@ -190,7 +190,7 @@ export class ClaudeCode {
       if (continua && this.#proc && this.#pendentes.size && slug === this.#slug) { // no meio de uma resposta: ele espera as ferramentas
         const blocos = blocosDe([...novos, ...extra]);
         if (blocos.length) { const uuid = randomUUID(); recados.add(uuid); this.#manda(blocos, { uuid, priority: 'next' }); }
-        const saidas = new Map(novos.filter((i) => i.type?.endsWith('_call_output')).map((i) => [i.call_id, i.output]));
+        const saidas = new Map(novos.filter((i) => i.type?.endsWith('_call_output')).map((i) => [i.call_id, comResta(i)]));
         for (const [id, responde] of this.#pendentes) responde(cofre.paraFora(paraMcp(saidas.get(id) ?? 'No result was recorded.')));
         this.#pendentes.clear();
       } else {
@@ -242,6 +242,9 @@ export class ClaudeCode {
           const x = m.event;
           if (x.type === 'message_start') {
             const u = x.message?.usage ?? {};
+            // Um filtro de segurança pode passar o pedido a um Claude mais antigo, que segue até o fim da conversa. A pessoa fica sabendo, e o próximo
+            // pedido reabre com o modelo que ela escolheu.
+            if (x.message?.model && !x.message.model.startsWith(slug.split('@')[0])) { recebido = x.message.model; this.#marca = null; }
             const entrada = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
             Object.assign(uso, { entrada: uso.entrada + entrada, lido: uso.lido + (u.cache_read_input_tokens ?? 0), total: entrada });
             aberta = true;

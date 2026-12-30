@@ -8,7 +8,7 @@ import { limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { VERSAO } from '../versao.mjs';
 import { arquivoDe, contaEmUso, gravaJson, leJson } from './auth.mjs';
-import { achata, campoLivre, nomePlano } from './openrouter.mjs';
+import { achata, campoLivre, comResta, nomePlano } from './openrouter.mjs';
 import { eventos } from './rede.mjs';
 
 const API = 'https://api.anthropic.com/v1';
@@ -27,6 +27,11 @@ const LADO_COM_MUITAS = 3000; // com mais de 20 imagens no pedido
 const MODELOS = {
   'claude-opus-5-6': { entrada: 4, saida: 20, lido: 0.2 },
   'claude-sonnet-5-6': { entrada: 2, saida: 10, lido: 0.1 },
+};
+/** O que um modelo lê para escolher entre eles e o esforço: o FrontierCode 2.0, medido pela Cognition (docs/prompting-claude.md). */
+export const SOBRE = {
+  'claude-opus-5-6': 'The stronger one for code. More effort barely changes ordinary coding results (56 to 58% on FrontierCode from low to max, at 10 times the cost): save xhigh and max for the hardest problems.',
+  'claude-sonnet-5-6': 'Half the price per token. Effort matters: 42% on FrontierCode at low, 52% at xhigh, no gain at max. For code, claude-opus-5-6 at low scored higher than this one at any effort and cost less than this one at xhigh.',
 };
 const BUSCA = 0.01; // dólares por busca na web
 
@@ -57,7 +62,7 @@ export const precoDe = ({ entrada, saida }) => tr`US$ ${entrada} / ${saida} por 
 export function modelosDaAnthropic(conta) {
   if (!chave(conta)) return [];
   const pode = (!doAmbiente(conta) && leJson(arquivo(conta)).modelos) || Object.keys(MODELOS);
-  return Object.keys(MODELOS).filter((m) => pode.includes(m)).map((slug) => ({ slug, contexto: 1_000_000, esforcos: ESFORCOS, padrao: 'medium', imagens: true, preco: precoDe(MODELOS[slug]) }));
+  return Object.keys(MODELOS).filter((m) => pode.includes(m)).map((slug) => ({ slug, contexto: 1_000_000, esforcos: ESFORCOS, padrao: 'medium', imagens: true, descricao: SOBRE[slug], preco: precoDe(MODELOS[slug]) }));
 }
 
 // ---------- chamadas e erros ----------
@@ -155,7 +160,7 @@ export function paraLa(itens) {
       else nossa().sistema.push(...texto(textoDe(i.content)));
     } else if (i.type === 'function_call') dele().push({ type: 'tool_use', id: idDe(i.call_id), name: nomePlano(i.namespace, i.name), input: objeto(i.arguments), ...i.claude });
     else if (i.type === 'custom_tool_call') dele().push({ type: 'tool_use', id: idDe(i.call_id), name: i.name, input: { [campoLivre(i.name)]: i.input }, ...i.claude });
-    else if (i.type?.endsWith('_call_output')) nossa().resultados.push({ type: 'tool_result', tool_use_id: idDe(i.call_id), content: partes(i.output) });
+    else if (i.type?.endsWith('_call_output')) nossa().resultados.push({ type: 'tool_result', tool_use_id: idDe(i.call_id), content: partes(comResta(i)) });
   }
   const system = [];
   const messages = [];

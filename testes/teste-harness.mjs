@@ -91,10 +91,11 @@ test('sem permissões, ainda pergunta: a pasta pessoal ou uma acima dela, e desl
 
 test('freio: pega o destrutivo, deixa passar o comum', () => {
   for (const c of ['rm -rf x', 'rm -f a', 'Remove-Item x -Recurse -Force', 'ri x -r', 'rd /s /q x', 'git reset --hard', 'git -C x clean -fd', 'git checkout -- .',
-    'git checkout .', 'git push --force', 'git push origin +main', 'git stash drop', 'shutdown /r', 'Restart-Computer', 'taskkill /IM UnrealEditor.exe', 'psql -c "DROP TABLE a"', 'npm publish']) {
+    'git checkout .', 'git push --force', 'git push origin +main', 'git stash drop', 'shutdown /r', 'Restart-Computer', 'taskkill /IM UnrealEditor.exe', 'psql -c "DROP TABLE a"', 'npm publish',
+    'git checkout -f main', 'git switch --discard-changes main', 'kill 1234', 'kill -9 $PID', 'npm test; kill %1']) {
     assert.ok(perigoso(c), c);
   }
-  for (const c of ['npm test', 'git status', 'git checkout main', 'git push', 'git commit -m "remove x"', 'rm arquivo.txt', 'Get-ChildItem -Recurse', 'git stash', 'npm run format', 'git reset HEAD~1', 'cargo build --release']) {
+  for (const c of ['npm test', 'git status', 'git checkout main', 'git push', 'git commit -m "remove x"', 'rm arquivo.txt', 'Get-ChildItem -Recurse', 'git stash', 'npm run format', 'git reset HEAD~1', 'cargo build --release', 'git checkout feat-f', 'git commit -m "kill old code"', 'kill -0 12', 'npm run kill-port']) {
     assert.ok(!perigoso(c), c);
   }
 });

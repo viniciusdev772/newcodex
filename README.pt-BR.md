@@ -326,7 +326,8 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 
 - **É cobrado por uso**, na sua conta do Console. O rodapé mostra uma estimativa em dólares, pelos preços de 30/12/2026, e `/budget $2` põe um limite por pedido. A sugestão do próximo pedido também custa um pouco; `/suggestions` desliga.
 - **A assinatura do Claude não funciona como chave**, mas funciona [pelo Claude Code](#claude-com-a-sua-assinatura). A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) que outros programas a usem. Os planos Max, Ultra e Team incluem [créditos mensais de API](https://support.claude.com/en/articles/17154008), que valem com uma chave.
-- **Cada modelo tem o seu prompt**, com os textos que a Anthropic publicou para ele. O que entrou, o que não entrou e por quê: [docs/prompting-claude.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md).
+- **Cada modelo tem o seu prompt**, com os textos que a Anthropic publicou para ele e linhas para os defeitos que o system card dele mediu. O que entrou, o que não entrou e por quê: [docs/prompting-claude.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md).
+- **Esforço.** No [FrontierCode 2.0](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md), o Opus foi de 56% a 58% entre `low` e `max`, com 10 vezes o custo; o Sonnet, de 42% em `low` a 52% em `xhigh`. O Opus em `low` passou o Sonnet em `xhigh` e custou menos por tarefa.
 
 ## Claude com a sua assinatura
 
@@ -337,6 +338,7 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 
 - **Como funciona.** O NewCodex abre o Claude Code do seu computador, sem modificação, só como motor: as ferramentas dele ficam desligadas, as do NewCodex entram por um servidor MCP local, e quem as roda é o NewCodex, com as suas regras e aprovações. O login fica no Claude Code; o NewCodex nunca o vê. A `ANTHROPIC_API_KEY` fica de fora, e por isso ele não cobra por uso.
 - **Usa os limites do seu plano.** Cada subagente é outra conversa no mesmo plano. Um aviso aparece perto do limite, e o `/goal` espera ele voltar.
+- **Se um filtro de segurança passa o pedido a um Claude mais antigo**, o que o Claude Code faz sozinho, um aviso conta, e o seu próximo pedido volta ao modelo que você escolheu.
 - **Limites.** Contexto de 1 milhão de tokens; `/context max` usa tudo, e um número menor compacta antes. PDF vai como texto. Depois de compactar, ou vindo de outro provedor, ele parte do registro escrito. Leia os [termos](https://code.claude.com/docs/en/legal-and-compliance) da Anthropic, que podem mudar. `NEWCODEX_CLAUDE` aponta para outro programa `claude`.
 
 ## Outros agentes

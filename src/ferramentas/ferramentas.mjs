@@ -69,10 +69,10 @@ export function dentro(alvo, raiz) {
 const PERIGOS = [
   /\brm\s+(-\S+\s+)*(-\w*[rf]|--recursive|--force)/i,
   /\b(remove-item|ri|rm|del|erase|rd|rmdir)\b[^|;\n]*\s(-r\w*|\/s)\b/i,
-  /\bgit\b[^|;\n]*\s(reset\s[^|;\n]*--hard|clean\s[^|;\n]*-\w*f|checkout\s[^|;\n]*(--\s|\.(\s|$))|restore\s|branch\s[^|;\n]*-D\b|stash\s+(drop|clear))/,
+  /\bgit\b[^|;\n]*\s(reset\s[^|;\n]*--hard|clean\s[^|;\n]*-\w*f|checkout\s[^|;\n]*(--\s|\.(\s|$))|restore\s|(checkout|switch)\b[^|;\n]*(\s-f\b|--force\b|--discard-changes)|branch\s[^|;\n]*-D\b|stash\s+(drop|clear))/,
   /\bgit\b[^|;\n]*\spush\b[^|;\n]*(--force|\s-f\b|--delete|--mirror|\s\+)/,
   /\b(shutdown|reboot|poweroff|restart-computer|stop-computer|format-volume|clear-disk|diskpart|mkfs\S*|dd\s+if=)/i,
-  /\b(taskkill|stop-process|spps|pkill|killall)\b/i,
+  /\b(taskkill|stop-process|spps|pkill|killall)\b|(^|[;&|(]\s*)kill\s+(?!-[l0]\b)\S/im,
   /\b(drop\s+(table|database|schema)|truncate\s+table)\b/i,
   /\b(reg\s+delete|terraform\s+destroy|kubectl\s+delete|docker\s+(system|volume|image)\s+(prune|rm)|(npm|pnpm|yarn|cargo)\s+publish)\b/i,
 ];

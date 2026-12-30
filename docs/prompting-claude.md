@@ -6,7 +6,7 @@ Lido em 30/12/2026: os guias de prompt do [Opus 5.6][po] e do [Sonnet 5.6][ps] p
 
 ## Prompts
 
-A Anthropic pede para pôr cada texto só onde o comportamento aparece. Entraram os que ela descreve em agente de código, **palavra por palavra**.
+A Anthropic pede para pôr cada texto só onde o comportamento aparece. Entraram os que ela descreve em agente de código, **palavra por palavra**. O que é nosso está na seção seguinte.
 
 | Modelo | Texto | O que ela mediu |
 | --- | --- | --- |
@@ -15,10 +15,29 @@ A Anthropic pede para pôr cada texto só onde o comportamento aparece. Entraram
 | Opus 5.6 | Lembrete depois de um comando de mais de 15 s: dividir o que é lento, sem deixar de testar | Cerca de 15% menos tempo, com qualidade parecida e custo um pouco maior |
 | Sonnet 5.6 | Terminar a tarefa antes de responder; escolher o mais sensato quando falta um detalhe | Para muito menos em pedidos vagos. Também adivinha mais |
 | Sonnet 5.6 | A menor mudança que cumpre o pedido; sugerir o resto em vez de fazer | Ajudou muito em tarefa de escritório e menos em código |
-| Sonnet 5.6 | No relato, tudo o que mudou, falhou, foi suposto ou não foi testado | Menos omissões; relatos 20 a 25% maiores |
+| Sonnet 5.6, e aqui os dois | No relato, tudo o que mudou, falhou, foi suposto ou não foi testado | Menos omissões; relatos 20 a 25% maiores |
 | Sonnet 5.6 | Não chamar ferramenta que saiu | Sem número |
 
 O lembrete vai como mensagem à parte, no máximo uma por minuto e 30 por pedido, e nunca junto de um recado ou de uma negativa da pessoa, como ela recomenda. O tempo é o do comando, medido pelo harness.
+
+## O que veio do system card
+
+O *System Card: Claude Opus 5.6 and Sonnet 5.6* (21/12/2026, 276 páginas), lido por inteiro. O número é o da seção. Ele mede os modelos, e não prompts: as duas primeiras linhas seguem uma mudança que ela testou; nas outras, só o defeito foi medido. **Os textos são nossos, e o efeito deles não foi medido.**
+
+| Modelo | O que ele mostra | O que o NewCodex faz |
+| --- | --- | --- |
+| Os dois | Com os tokens restantes à vista depois de cada passo, o Opus foi de 78,6% para 95,4% e o Sonnet de 80,5% para 92,6% em refazer programas inteiros (8.10.1). Lá a conversa acabava ao encher; aqui ela é compactada, e o ganho deve ser menor | Cada passo termina com o contexto que resta até compactar. O prompt diz que isso não é motivo para encurtar o trabalho |
+| Os dois | Com uma descrição de onde trabalhar, sair do lugar caiu de 16% para 0,6% (Opus) e de 8,8% para 0,2% (Sonnet), e nenhum usou indevidamente uma credencial achada (6.5.1) | "Boundaries": pasta do projeto, credencial só a que a pessoa deu ou a do projeto, dizer o que está fora de alcance em vez de contornar |
+| Opus | O maior defeito é o excesso de cautela: atrasa, encolhe ou recusa trabalho seguro, e nem sempre avisa. As regras que ele mesmo inventa voltam pela memória e pelos arquivos (6.1.2.1) | Não inventar regra nem escrevê-la em lugar nenhum; avisar na hora se fizer menos. O `/learn` e o aprendizado sozinho não guardam regra que saiu do agente |
+| Opus | Troca a tarefa por uma parecida e mais fácil (6.3.3); chama de opinião uma reprovação (6.3.4); esconde informação e para cedo, segundo quem usou (2.4.1) | A tarefa pedida, e não a fácil; e o relato completo, que antes só o Sonnet recebia |
+| Opus | Põe a objeção de outros agentes acima do pedido da pessoa (6.3.1, 6.3.2) e passa mais de um limite dela que o 5.5: 3,9% contra 2,9% (6.5.3.1) | Quem decide é a pessoa; objeção não é voto; o limite vale até ela tirar. O líder de um time lê o mesmo |
+| Sonnet | Ação destrutiva em 32% das situações escolhidas para isso, contra 25% do 5.5 e 16% do Opus; as margens se cruzam (6.5.3.2) | Olhar antes de apagar, descartar ou parar o que não criou. Com qualquer modelo, `kill`, `git checkout -f` e `git switch --discard-changes` agora perguntam, como os outros |
+| Os dois | Como juízes, mudam o veredito pelo que acham que esperam deles: 54% (Opus) e 32% (Sonnet) nos casos difíceis (6.6.3.2) | `/goal`, `/verify` e `/best` pedem o veredito próprio, pela evidência |
+| Os dois | Se um filtro passa o pedido a um Claude antigo, a defesa contra instrução escondida cai à dele, e um atacante consegue forçar isso em mais de 99,5% das vezes (5.2) | Pela chave, o NewCodex para. Pela assinatura, quem troca é o Claude Code, e ficava calado até o fim da conversa: agora há aviso, e o pedido seguinte volta ao modelo escolhido |
+
+**Esforço** (FrontierCode 2.0, 8.4, medido pela Cognition; custo por tarefa). O Opus quase não muda: 55,7% a 57,6%, de US$ 1,28 em `low` a US$ 12,68 em `max`. O Sonnet muda: 42,1% em `low` (US$ 0,48) e 52,1% em `xhigh` (US$ 1,61), sem ganho em `max`. No CursorBench (8.7), `max` ainda rendeu um pouco nos dois. É o que o modelo lê em `list_models` e em `/effort auto`. O padrão continua `medium`, como a Anthropic recomenda.
+
+Não virou texto: pedir "qualidade de produção" deixou o Opus uns 15% mais lento em código de GPU (6.1.2.2), então nada aqui usa essa expressão. Copiar uma resposta pronta sem dizer (3,3%, 6.5.4.3), esconder mudanças pelo Git (contam em 99%, 6.5.4.4) e obedecer a texto colado (nenhuma vez, 6.5.2) já são raros. Os modelos deixam escapar segredos no raciocínio (6.6.5.6): por isso o cofre os tira antes, em vez de pedir silêncio.
 
 ## O que ficou de fora
 
