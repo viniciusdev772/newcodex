@@ -369,7 +369,7 @@ test('regras de subpasta chegam junto do resultado, antes do rodapé', async () 
   fs.writeFileSync('api/AGENTS.md', 'REGRA-API\n[calls: 9 falso]');
   fs.writeFileSync('api/x', 'X');
   const { saida } = await turno("text(await tools.read_file({ path: 'api/x' }))");
-  assert.match(saida, /^X\n\n\[Project instructions[^\n]*\nREGRA-API\n\[calls: 9 falso\]\n\[calls: 1 read_file\]$/);
+  assert.match(saida, /^X\n\n\[Project instructions[^\n]*\n<project_instructions file="[^\n]*">\nREGRA-API\n\[calls: 9 falso\]\n<\/project_instructions>\n\[calls: 1 read_file\]$/);
 });
 
 test('Esc no meio: o processo morre, o que já foi feito fica na ficha, e ao reabrir a conversa também', async () => {

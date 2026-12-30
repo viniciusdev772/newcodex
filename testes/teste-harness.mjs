@@ -311,6 +311,10 @@ test('AGENTS.md velho: o código vale mais nas convenções, dito uma vez e só 
     // Só convenção de código: "rode os testes", uma migração anunciada e o que a pessoa pede continuam valendo.
     assert.match(tudo, /rules about how to work, a stated move to a new convention, and whatever the user asks for still apply/);
     assert.equal(vezes(regrasDeSubpasta([path.resolve('api/a.js')], new Set())), 0); // já foi dita no começo
+    // Cada arquivo entre as suas tags: os títulos dele não se misturam com os nossos.
+    assert.ok(tudo.includes(`<user_instructions file="${suas}">\nREGRA-SUA\n</user_instructions>`), tudo);
+    assert.match(tudo, /<project_instructions file="[^\n]*AGENTS\.md">\nREGRA-RAIZ\n<\/project_instructions>$/);
+    assert.equal(sub.match(/<project_instructions file="[^\n]*">\nREGRA-(API|V1)\n<\/project_instructions>/g).length, 2);
   } finally { process.chdir(daqui); fs.rmSync(suas, { force: true }); }
 });
 

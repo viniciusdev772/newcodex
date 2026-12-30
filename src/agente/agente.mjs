@@ -276,7 +276,7 @@ export class Sessao {
     const ultimo = ditos.findLast((t) => t.startsWith(PASTAS));
     const quer = cofre.esconde(relato(Boolean(ultimo)));
     if (!quer || (ultimo && (ultimo === quer || ultimo.startsWith(`${quer}\n\n`)))) return;
-    const regras = regrasDasPastas().filter((r) => !ditos.some((t) => t.startsWith(PASTAS) && t.includes(`# Project instructions (${r.arquivo})`)));
+    const regras = regrasDasPastas().filter((r) => !ditos.some((t) => t.startsWith(PASTAS) && t.includes(`<project_instructions file="${r.arquivo}">`)));
     for (const r of regras) this.regrasVistas.add(r.arquivo);
     this.guarda(aviso([quer, ...regras.map((r) => r.texto)].join('\n\n')));
   }
