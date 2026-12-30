@@ -410,6 +410,7 @@ O principal também pode copiar a conversa para um agente (mensagens inteiras, s
 
 - Quem implementa só edita os arquivos que recebeu, e dois agentes não recebem o mesmo arquivo. O freio vale para as ferramentas de edição; um comando de shell passa por fora dele.
 - Quem explora só lê.
+- Cada um usa o modelo do agente principal, que só escolhe o esforço. A aba Time, o painel lateral e a conversa do agente mostram os dois.
 - A aba Time mostra o que cada um faz, quanto gastou, quantos passos tem o plano dele e se recebeu uma cópia da conversa. Clique num agente para ver a conversa dele, que começa com o pedido e o plano que ele recebeu; o que você escrever ali vai para ele, e Esc volta.
 - `/undo` reverte também o que o time fez. Esc na conversa principal para todos.
 

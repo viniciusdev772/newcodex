@@ -87,7 +87,7 @@ function abaTime(t, max) {
     const [estado, cor] = ESTADO()[a.estado] ?? [a.estado, COR.fraco];
     const abre = () => { const c = t.conversas.get(a.nome); if (c) t.abreAgente(c); };
     const ms = a.ms + (a.estado === 'trabalhando' ? Date.now() - a.inicio : 0);
-    const dados = [estado, ms > 0 && inteiro(ms), a.gasto && `${mil(a.gasto)} tokens`, a.papel === 'explore' ? tr`só lê` : a.arquivos?.length && `${a.arquivos.length} ${a.arquivos.length === 1 ? tr`arquivo ou pasta` : tr`arquivos ou pastas`}`, a.plano?.length && `${a.plano.length} ${a.plano.length === 1 ? tr`passo` : tr`passos`}`, a.copia && tr`com cópia da conversa`].filter(Boolean).join(' · ');
+    const dados = [estado, a.quem, ms > 0 && inteiro(ms), a.gasto && `${mil(a.gasto)} tokens`, a.papel === 'explore' ? tr`só lê` : a.arquivos?.length && `${a.arquivos.length} ${a.arquivos.length === 1 ? tr`arquivo ou pasta` : tr`arquivos ou pastas`}`, a.plano?.length && `${a.plano.length} ${a.plano.length === 1 ? tr`passo` : tr`passos`}`, a.copia && tr`com cópia da conversa`].filter(Boolean).join(' · ');
     const uma = (texto, estilo) => linha([['  ', ''], [encurta(limpa(texto).replace(/\s+/g, ' ').trim(), max - 2), estilo]], abre);
     const agora = a.estado === 'trabalhando' && a.fazendo ? [uma(a.fazendo, '')] : a.estado === 'falhou' ? [uma(a.erro ?? '', COR.erro)] : a.resultado ? [uma(a.resultado, '')] : [];
     return [linha([[`${SINAL[a.estado] ?? (a.estado === 'trabalhando' ? giro() : '·')} `, cor], [encurta(limpa(a.nome), 32), COR.forte], [`  ${dados}`, cor]], abre), uma(a.tarefa, COR.fraco), ...agora, linha([])];

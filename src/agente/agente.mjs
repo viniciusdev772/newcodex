@@ -1709,6 +1709,7 @@ export class Sessao {
     if (!this.agente) cofre.atualiza({ anda: true });
     this.preparo = undefined;
     opcoes = this.opcoes = { ...opcoes, ...(planejando && planejar), ...(objetivo && { paciente: true }), vigia, turno, normal: { modelo, esforco }, mcp: await opcoes.mcp };
+    if (this.agente) this.agente.quem = nomeDe(opcoes); // a tela mostra com que modelo ele trabalha
     if (!this.agente) try { this.travas.recarrega(); } catch (e) { conta.fecha(); this.turnos.push(turno); throw e; } // sem ler as regras, seguir seria ignorá-las
     if (!this.agente) try { this.travas.comeca({ ui: opcoes.ui }); } catch { /* só o aviso se perde */ }
     let ditos;
