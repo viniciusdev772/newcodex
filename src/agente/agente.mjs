@@ -367,6 +367,7 @@ export class Sessao {
     if (regras !== (ditas || SEM_REGRAS)) this.guarda(aviso(regras));
     const doHub = this.comHub && cofre.esconde(this.extras.hub.paraModelo()); // quem está ligado agora, e quanto a pessoa deixa agir
     if (doHub && doHub !== textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(HUB))?.content)) this.guarda(aviso(doHub));
+    if (this.comHub) this.fundo = this.extras.hub.pegaFundo() ?? this.fundo; // aberto por outro agente do hub: o que ele sabe da conversa de lá
     // O que o subagente sabe do líder: uma vez só, antes do primeiro pedido, e de novo quando a compactação o leva embora.
     if (this.fundo && !this.historico.some((i) => i.role === 'developer' && textoDe(i.content) === this.fundo)) this.guarda(aviso(this.fundo = cofre.esconde(this.fundo)));
   }
@@ -668,7 +669,8 @@ export class Sessao {
       : chamada.name === 'apply_patch' ? lePatch(args.patch).map((o) => ({ path: cofre.revela(o.destino ?? o.path), texto: [...o.conteudo, ...o.partes.flatMap((p) => p.linhas.filter(([s]) => s === '+').map(([, l]) => l))].join('\n') })) : []);
     const usa = f.edita || comando !== undefined ? cofre.citadosEm(COM_VALOR.includes(chamada.name) || chamada.name === 'apply_patch' ? args : args.command ?? args.text ?? '') : [];
     // O que é do NewCodex pode ser lido fora do projeto: saídas longas, a transcrição desta conversa e as skills.
-    const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || this.skills.some((s) => dentro(p, s.pasta));
+    const doHub = this.extras.hub?.idDoFundo; // a conversa de quem abriu este agente no hub
+    const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || (doHub && p === path.join(SESSOES, `${doHub}.antes-lider.md`)) || this.skills.some((s) => dentro(p, s.pasta));
     // Com a pasta pessoal como projeto, a nossa fica dentro dele, e com ela o login e as outras conversas: ler dali pergunta, como fora do projeto.
     const reservado = (p) => dentro(p, PASTA) && !dentro(process.cwd(), PASTA);
     const longe = caminhos.filter((p) => (!dentro(p) || reservado(path.resolve(p))) && !(f.le && nosso(path.resolve(p))));

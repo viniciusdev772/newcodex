@@ -1,6 +1,8 @@
 // O lado do NewCodex que o hub abriu (`newcodex hub`): o endereço e o código dele, o que chega dos agentes ligados e a ferramenta `hub`.
 // Sem o hub nada daqui existe, e o que vai ao modelo é o de sempre.
+import { randomUUID } from 'node:crypto';
 import { setTimeout as dorme } from 'node:timers/promises';
+import { modeloDe, pagosNovos } from '../agente/equipe.mjs';
 import { DE_AGENTE } from '../hooks/nomes.mjs';
 import { tr } from '../idioma.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
@@ -10,6 +12,7 @@ const { fetch } = globalThis; // guardado ao carregar: os testes trocam o global
 /** Quanto a pessoa deixa os agentes agirem sozinhos. Não há contagem de turnos: quem os para é ela, com Pausados ou Esc. */
 export const MODOS = ['livre', 'pedido', 'pausa'];
 export const TEXTO = 100_000; // caracteres de uma mensagem entre agentes
+export const MAXIMO = 64; // janelas: cada uma é um processo, e sem nenhum teto um erro travaria a máquina
 /** O começo da mensagem que diz ao modelo como o hub está. */
 export const HUB = '[hub]';
 
@@ -35,7 +38,7 @@ const COMO_AGIR = {
 - Tell the agents affected when something they depend on changes: an interface, a finished piece, a blocker.
 - When the work splits into independent parts and no linked agent fits, open a new agent with its own name, folder and task.
 - Agree on who edits which files, so that two agents do not overwrite each other.
-- When answers arrive, check them and put the result together for the user.`,
+- When answers arrive, check them and put the result together for the user. Close the agents you opened once you no longer need them.`,
   pedido: 'The user prefers to decide when agents talk: send a message when the user asks for it, or to answer another agent.',
   pausa: 'The user paused the messages between agents: what you send waits until they resume it. Work on your own meanwhile.',
 };
@@ -50,6 +53,9 @@ export class Ligacao {
   #deve = new Map(); // quem espera a minha resposta -> de quem eu espero algo antes de responder
   #espera = new Set(); // a quem pedi algo que ainda não voltou
   #situacao;
+  #fundo = null; // a conversa de quem abriu este agente, resumida: vai ao modelo uma vez
+  idDoFundo = null; // e o nome do arquivo com ela inteira, que este agente lê sem perguntar
+  aoParar = null; // (quem) => para o turno em curso
 
   constructor(endereco, codigo) { [this.#endereco, this.#codigo] = [endereco, codigo]; }
 
@@ -76,8 +82,14 @@ export class Ligacao {
     }
   }
 
-  /** Uma mensagem, ou `{ time }`: quem está ligado a mim e quanto a pessoa nos deixa agir. */
-  chega({ de, texto, resposta, time }) {
+  /** Uma mensagem; `{ parar }`: outro agente interrompe o que este faz; ou `{ time }`: quem está ligado a mim e quanto a pessoa nos deixa agir. */
+  chega({ de, texto, resposta, time, parar, fundo }) {
+    if (parar) { // o que ele pediu antes também não vale mais, e nada espera resposta daqui
+      this.#chegaram = this.#chegaram.filter((m) => m.de !== de);
+      this.#deve.delete(de);
+      return void this.aoParar?.(de);
+    }
+    if (fundo) [this.#fundo, this.idDoFundo] = [fundo.texto, fundo.id];
     if (!time) return void this.#chegaram.push({ de, texto, resposta: Boolean(resposta) });
     this.#time = time;
     // Quem ia responder fechou ou foi desligado: sem isto, este agente esperaria para sempre.
@@ -128,12 +140,31 @@ export class Ligacao {
     for (const falta of this.#deve.values()) falta.add(nome);
   }
 
-  /** Abre outro agente, já ligado a este e ao time dele, com a primeira tarefa e a permissão que a pessoa deu a este. Devolve o nome que ele ganhou. */
-  async abre({ nome, pasta, tarefa, permissao }, sinal) {
-    const r = await (await this.pede('abre', { nome, pasta, tarefa: cofre.esconde(tarefa), permissao }, sinal)).json();
+  /** Abre outro agente, já ligado a este e ao time dele, com a primeira tarefa, o contexto desta conversa e a permissão que a pessoa deu a este. Devolve o nome que ele ganhou. */
+  async abre({ tarefa, ...resto }, sinal) {
+    const r = await (await this.pede('abre', { ...resto, tarefa: cofre.esconde(tarefa) }, sinal)).json();
     this.#pedi(r.nome);
     return r;
   }
+
+  /** Interrompe o que ele faz. Continua aberto, e o que eu esperava dele não vem mais. */
+  async para(nome, sinal) {
+    await this.pede('para', { para: nome }, sinal);
+    this.#voltou(nome);
+  }
+
+  async fecha(nome, sinal) {
+    const esperava = this.#espera.delete(nome); // antes: senão o aviso de que ele fechou voltaria como novidade
+    try { await this.pede('fecha', { para: nome }, sinal); } catch (e) { if (esperava) this.#espera.add(nome); throw e; }
+    this.#voltou(nome);
+  }
+
+  /** A janela foi aberta pela pessoa, e não por um agente? Quem não está ligado o hub recusa. */
+  daPessoa(nome) { return this.#time?.ligados.some((l) => l.nome === nome && !l.por) ?? false; }
+
+  /** O contexto de quem abriu este agente, uma vez só: numa conversa nova (/new) ele não volta. */
+  pegaFundo() { const f = this.#fundo; this.#fundo = null; return f; }
+  get colegas() { return (this.#time?.ligados ?? []).map((l) => `- "${l.nome}" in ${l.pasta}`).join('\n'); }
 
   /** O turno acabou: a resposta final vai a quem a esperava, para ninguém ficar à espera de um modelo que esqueceu de responder. */
   async terminou(texto) {
@@ -168,29 +199,49 @@ const DIZ = { trabalhando: 'working', espera: 'waiting for the user', aguarda: '
 export const FERRAMENTAS_HUB = {
   hub: {
     interna: true, // só mexe entre NewCodex que a pessoa ligou, e a página do hub diz se abrir outro pode
-    perigo: (a) => a.action === 'open' && Boolean(a.folder) && !dentro(a.folder), // lá o outro editaria sem perguntar o que este só edita perguntando
+    // Pergunta: outra pasta (lá o outro editaria sem perguntar o que este só edita perguntando), modelo pago que você ainda não aceitou, e fechar uma janela que você abriu.
+    perigo: (a, sessao) => (a.action === 'open' && ((Boolean(a.folder) && !dentro(a.folder)) || pagosNovos([a], sessao).length > 0)) || (a.action === 'close' && Boolean(sessao.extras.hub?.daPessoa(a.to))),
     caminhos: () => [],
-    mostra: (a) => (a.action === 'send' ? limpa(`${tr`hub: mensagem para ${a.to ?? ''}`}\n${a.message ?? ''}`)
-      : a.action === 'open' ? limpa(`${tr`hub: abrir o agente ${a.to ?? ''}`}${a.folder ? ` (${a.folder})` : ''}\n${a.message ?? ''}`) : tr`hub: ver quem está ligado a mim`),
-    descricao: 'Work with the other NewCodex agents of the hub, each in its own terminal window. action "send": give a linked agent a message. It becomes its next input, and its final answer comes back to you later as a message, by itself: go on with other work, or end your turn, instead of waiting or polling. action "open": open a new agent, linked to you, and give it its first task. action "list": who is linked to you and what each is doing now. The other agent sees nothing of your conversation: say what you need, with paths, facts and what done looks like.',
+    mostra: (a) => limpa({
+      send: () => `${tr`hub: mensagem para ${a.to ?? ''}`}\n${a.message ?? ''}`,
+      open: () => `${tr`hub: abrir o agente ${a.to ?? ''}`}${a.model ? ` [${[a.model, a.effort].filter(Boolean).join(' ')}]` : ''}${a.folder ? ` (${a.folder})` : ''}\n${a.message ?? ''}`,
+      stop: () => tr`hub: interromper ${a.to ?? ''}`,
+      close: () => tr`hub: fechar o agente ${a.to ?? ''}`,
+    }[a.action]?.() ?? tr`hub: ver quem está ligado a mim`),
+    descricao: `Work with the other NewCodex agents of the hub, each in its own terminal window.
+- "send": give a linked agent a message. It becomes its next input, and its final answer comes back to you later as a message, by itself: go on with other work, or end your turn, instead of waiting or polling. It sees nothing of your conversation: say what you need, with paths, facts and what done looks like.
+- "open": open a new agent, linked to you, with its first task. It also gets, by itself, a record of your conversation (what the user asked and decided, files changed, where to read the rest). It runs on your model unless you choose another. The hub holds up to ${MAXIMO} windows.
+- "stop": interrupt what a linked agent is doing. It stays open and ready for your next message.
+- "close": close a linked agent whose work is done. Its conversation stays saved.
+- "list": who is linked to you, on which folder, and what each is doing now.`,
     parametros: {
-      action: { type: 'string', enum: ['list', 'send', 'open'] },
-      to: { type: 'string', description: 'send: the name of a linked agent. open: a short name for the new one, after its job' },
+      action: { type: 'string', enum: ['list', 'send', 'open', 'stop', 'close'] },
+      to: { type: 'string', description: 'The name of a linked agent. open: a short name for the new one, after its job' },
       message: { type: 'string', description: 'send: the text. open: its first task' },
       folder: { type: 'string', description: 'open: the folder it works in, absolute or relative to yours; default: yours' },
+      model: { type: 'string', description: 'open: exact name from list_models; default: yours. What the user said about models comes first' },
+      effort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh', 'max'], description: 'open: default: yours, or the default of the model you chose' },
     },
     obrigatorios: ['action'],
-    executa: async (a, { hub, sinal, opcoes }) => {
+    executa: async (a, { hub, sinal, opcoes, sessao }) => {
       if (a.action === 'list') {
-        const ligados = await (await hub.pede('ligados', undefined, sinal)).json();
-        return ligados.map((l) => `"${l.nome}" in ${l.pasta} (${l.vivo ? DIZ[l.situacao] ?? 'starting' : 'closed'})`).join('\n') || 'No agent is linked to you. The user links them in the hub page.';
+        const { ligados, abertas } = await (await hub.pede('ligados', undefined, sinal)).json();
+        return `${ligados.map((l) => `"${l.nome}" in ${l.pasta} (${l.vivo ? DIZ[l.situacao] ?? 'starting' : 'closed'}${l.por ? `, opened by "${l.por}"` : ', opened by the user'})`).join('\n') || 'No agent is linked to you.'}\nWindows in the hub: ${abertas} of ${MAXIMO}.`;
       }
-      if (!['send', 'open'].includes(a.action)) throw new Error('action must be "list", "send" or "open"');
-      if (!a.to?.trim() || !a.message?.trim()) throw new Error(`${a.action} needs "to" and "message"`);
+      if (!['send', 'open', 'stop', 'close'].includes(a.action)) throw new Error('action must be "list", "send", "open", "stop" or "close"');
+      if (!a.to?.trim()) throw new Error(`${a.action} needs "to"`);
+      if (a.action === 'stop') { await hub.para(a.to, sinal); return `Interrupted "${a.to}". It is open and idle; what it had already changed stays changed.`; }
+      if (a.action === 'close') { await hub.fecha(a.to, sinal); return `Closed "${a.to}".`; }
+      if (!a.message?.trim()) throw new Error(`${a.action} needs "message"`);
       if (a.action === 'open') {
         const permissao = opcoes.planejando ? 'plan' : opcoes.bypass?.() ? 'bypass' : opcoes.auto?.() ? 'auto' : undefined; // a que a pessoa deu a este, nem mais nem menos
-        const { nome, pasta } = await hub.abre({ nome: a.to, pasta: a.folder, tarefa: a.message, permissao }, sinal);
-        return `Opened "${nome}" in ${pasta}, linked to you, with that task. Its answer will arrive as a message.`;
+        const meu = opcoes.modelo;
+        const outro = modeloDe({ name: a.to, model: a.model, effort: a.effort }, sessao);
+        if (!outro && a.effort && !meu.esforcos?.includes(a.effort)) throw new Error(`${meu.slug} accepts effort ${meu.esforcos?.join(', ') || 'none'}`);
+        const id = `hub-${randomUUID()}`;
+        const { nome, pasta } = await hub.abre({ nome: a.to, pasta: a.folder, tarefa: a.message, permissao, modelo: outro ?? meu.slug, esforco: a.effort ?? (outro ? undefined : opcoes.esforco), fundo: { id, texto: sessao.fundoPara(id, hub.colegas) } }, sinal);
+        for (const m of pagosNovos([a], sessao)) (sessao.dono.pagosAceitos ??= new Set()).add(m); // passou pela sua aprovação
+        return `Opened "${nome}" in ${pasta} on ${outro ?? meu.slug}, linked to you, with that task and a record of this conversation. Its answer will arrive as a message.`;
       }
       return await hub.envia(a.to, a.message, sinal) ? `Sent to "${a.to}", as the answer it was waiting for.` : `Sent to "${a.to}". Its answer will arrive as a message.`;
     },

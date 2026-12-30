@@ -418,10 +418,10 @@ export function listaModelos(lista, busca = '', meu) {
 }
 
 /** Os modelos por uso que este pedido traria e a pessoa ainda não aceitou. Quem já trabalha com um escolheu pagar por ele. */
-const pagosNovos = (agents, sessao) => [...new Set(agents.map((x) => x?.model).filter((s) => typeof s === 'string' && porUso(s) && s !== sessao?.opcoes?.modelo?.slug && !(sessao?.dono ?? sessao)?.pagosAceitos?.has(s)))];
+export const pagosNovos = (agents, sessao) => [...new Set(agents.map((x) => x?.model).filter((s) => typeof s === 'string' && porUso(s) && s !== sessao?.opcoes?.modelo?.slug && !(sessao?.dono ?? sessao)?.pagosAceitos?.has(s)))];
 
 /** O modelo que o líder pediu para um agente. undefined: o mesmo do líder. */
-function modeloDe({ name, model, effort }, sessao) {
+export function modeloDe({ name, model, effort }, sessao) {
   if (!model || model === sessao?.opcoes?.modelo?.slug) return undefined;
   const m = disponiveis(sessao).find((x) => x.slug === model);
   if (!m) throw new Error(`${name}: model "${model}" is not available. Call list_models and use an exact name, or null for yours.`);

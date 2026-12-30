@@ -11,7 +11,7 @@ import { idioma, tr } from '../idioma.mjs';
 import { abre, meio } from '../ferramentas/pty.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
-import { MODOS, TEXTO } from './ligacao.mjs';
+import { MAXIMO, MODOS, TEXTO } from './ligacao.mjs';
 
 const CABECAS = {
   // 'unsafe-inline' só no estilo: o xterm monta o dele na hora. Script, só os arquivos daqui.
@@ -27,8 +27,12 @@ const ARQUIVOS = {
 };
 const CORPO = 1e6; // bytes de um pedido
 const GUARDADO = 200_000; // caracteres de cada terminal que voltam ao recarregar a página
-const MAXIMO = 64; // janelas: cada uma é um processo, e sem nenhum teto um erro travaria a máquina
-const PERMISSOES = { plan: '--plan', auto: '--auto', bypass: '--bypass' }; // a janela que um agente abre herda a dele
+/** As opções da janela que um agente abre: a permissão dele, e o modelo e o esforço que escolheu. Só o que tem a forma certa chega à linha de comando. */
+const opcoesDe = ({ permissao, modelo, esforco }) => [
+  ...(['plan', 'auto', 'bypass'].includes(permissao) ? [`--${permissao}`] : []),
+  ...(/^[\w~][\w.:/@~-]{0,150}$/.test(modelo ?? '') ? [`--model=${modelo}`] : []),
+  ...(/^[a-z]{1,20}$/.test(esforco ?? '') ? [`--effort=${esforco}`] : []),
+];
 const CONVERSAS = 100; // mensagens entre agentes que a página ainda mostra ao recarregar
 const SITUACOES = ['trabalhando', 'espera', 'aguarda', 'parado'];
 
@@ -101,7 +105,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
   const publica = ({ id, nome, pasta, x, y, l, a, colunas, linhas, vivo, erro, situacao, por, cor }) => ({ id, nome, pasta, x, y, l, a, colunas, linhas, vivo, erro, situacao, por, cor });
   const avisa = (ev) => { for (const r of paginas) r.write(`data: ${JSON.stringify(ev)}\n\n`); };
   /** Cada NewCodex fica sabendo quem está ligado a ele e quanto pode agir: o modelo não precisa perguntar. */
-  const doTime = (j) => ({ time: { autonomia, ligados: ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo })) } });
+  const doTime = (j) => ({ time: { autonomia, ligados: ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo, por: o.por })) } });
   const contaTime = () => { for (const j of janelas.values()) j.ouvinte?.write(`${JSON.stringify(doTime(j))}\n`); };
   // ponytail: dois hubs ao mesmo tempo gravam um por cima do outro; um arquivo por pasta, se isso incomodar.
   const guarda = () => gravaJson(arquivo, { quadro, autonomia, janelas: [...janelas.values()].map(({ id, nome, pasta, x, y, l, a }) => ({ id, nome, pasta, x, y, l, a })), fios: listaDeFios() });
@@ -134,7 +138,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
     };
     try {
       const pty = await abre({
-        comando: linhaDeComando([...programa, ...(j.permissao ? [j.permissao] : [])]), pasta: j.pasta, colunas: j.colunas ?? 80, linhas: j.linhas ?? 24,
+        comando: linhaDeComando([...programa, ...(j.opcoes ?? [])]), pasta: j.pasta, colunas: j.colunas ?? 80, linhas: j.linhas ?? 24,
         env: { NEWCODEX_HUB: origem, NEWCODEX_HUB_CODIGO: meu, COLORTERM: 'truecolor' },
         aoDado: (d) => { if (j.codigo !== meu) return; j.saida = apara(j.saida + d, j.modos); avisa({ t: 'dados', id: j.id, d }); },
         aoModo() {}, aoRecusar() {}, aoSair: saiu,
@@ -159,8 +163,8 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
   const janela = (id) => { const j = janelas.get(id); if (!j) throw falha(404, 'no such window'); return j; };
 
   /** Abre uma janela já ligada a `outras`. Ela aparece logo na página: o terminal leva um ou dois segundos para abrir. */
-  function nova(dados, outras, por, permissao) {
-    const j = Object.assign(cria(dados), { por, permissao });
+  function nova(dados, outras, por, opcoes) {
+    const j = Object.assign(cria(dados), { por, opcoes });
     for (const o of outras) fios.add(par(j.id, o.id));
     guarda();
     liga(j);
@@ -271,7 +275,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
       solta(j);
       return res.on('close', () => { if (j.ouvinte === res) j.ouvinte = null; });
     }
-    if (rota === 'ligados') return responde(200, ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo, situacao: o.situacao })));
+    if (rota === 'ligados') return responde(200, { abertas: janelas.size, ligados: ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo, situacao: o.situacao, por: o.por })) });
     if (rota === 'situacao') {
       if (!SITUACOES.includes(corpo.situacao)) throw falha(400, 'no such state');
       j.situacao = corpo.situacao;
@@ -279,18 +283,30 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
       return responde(200, {});
     }
     if (rota === 'abre') {
-      if (autonomia !== 'livre') throw falha(403, 'the user did not turn on autonomous mode in the hub page, so agents cannot open others. Ask the user to open it.');
       const tarefa = textoDe(corpo.tarefa);
       const pasta = conferePasta(j.pasta, corpo.pasta); // fora do projeto dele, a pessoa já aprovou lá (`perigo`, em ligacao.mjs)
-      const o = nova({ nome: corpo.nome, pasta, ...vagoPerto(j) }, [j, ...ligadas(j)], j.nome, Object.hasOwn(PERMISSOES, String(corpo.permissao)) ? PERMISSOES[corpo.permissao] : undefined);
-      entrega(o, { de: j.nome, texto: tarefa, resposta: false });
+      const { texto: contexto, id } = Object(corpo.fundo);
+      const fundo = typeof contexto === 'string' && /^hub-[0-9a-f-]{36}$/.test(id) ? { texto: contexto, id } : undefined;
+      const o = nova({ nome: corpo.nome, pasta, ...vagoPerto(j) }, [j, ...ligadas(j)], j.nome, opcoesDe(corpo));
+      entrega(o, { de: j.nome, texto: tarefa, resposta: false, fundo });
       conversa(j, o, tarefa, false);
       return responde(200, { nome: o.nome, pasta: o.pasta });
     }
-    if (rota !== 'envia') throw falha(404, 'no such route');
+    if (!['envia', 'para', 'fecha'].includes(rota)) throw falha(404, 'no such route');
     const alvo = ligadas(j).find((o) => o.nome === corpo.para);
     if (!alvo) throw falha(403, `no agent called "${String(corpo.para).slice(0, 40)}" is linked to you; use action "list"`);
+    if (rota === 'fecha') { // janela aberta pela pessoa, ela já aprovou fechar (`perigo`, em ligacao.mjs)
+      conversa(j, alvo, tr`fechou este agente`, false);
+      API.fecha({ id: alvo.id });
+      return responde(200, {});
+    }
     if (!alvo.vivo) throw falha(409, `"${alvo.nome}" is closed`);
+    if (rota === 'para') { // vale na hora, também com as conversas pausadas
+      alvo.fila = alvo.fila.filter((m) => m.de !== j.nome);
+      alvo.ouvinte?.write(`${JSON.stringify({ de: j.nome, parar: true })}\n`);
+      conversa(j, alvo, tr`interrompeu este agente`, false);
+      return responde(200, {});
+    }
     const [texto, resposta] = [textoDe(corpo.texto), corpo.resposta === true];
     entrega(alvo, { de: j.nome, texto, resposta });
     conversa(j, alvo, texto, resposta);

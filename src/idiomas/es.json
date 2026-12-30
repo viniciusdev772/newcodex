@@ -2247,5 +2247,10 @@
   "Hub aberto em {0}\nQuem tem este endereço controla os terminais: não o mostre a ninguém. Ctrl+C fecha o hub e os NewCodex dele.": "Hub abierto en {0}\nQuien tenga esta dirección controla las terminales: no se la muestres a nadie. Ctrl+C cierra el hub y sus NewCodex.",
   "hub: mensagem para {0}": "hub: mensaje para {0}",
   "hub: ver quem está ligado a mim": "hub: ver quién está enlazado conmigo",
+  "hub: interromper {0}": "hub: interrumpir a {0}",
+  "hub: fechar o agente {0}": "hub: cerrar el agente {0}",
+  "fechou este agente": "cerró este agente",
+  "interrompeu este agente": "interrumpió este agente",
+  "Interrompido por {0}.": "Interrumpido por {0}.",
   "Trabalhando fora da lista: {0}": "Trabajando fuera de la lista: {0}"
 }
