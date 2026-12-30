@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Ruim</title>
+<body style="margin:0"><canvas id="c" width="300" height="200" style="display:block"></canvas><button id="b">x</button>
+<script src="https://cdn.example.test/lib.js"></script>
+<script src="falta.js"></script>
+<script>
+// Tudo o que a ferramenta precisa contar sem travar: erro, exceção, arquivo que falta, rede de fora, aviso na tela e canvas de uma cor só.
+const x = document.getElementById('c').getContext('2d'); x.fillStyle = '#112233'; x.fillRect(0, 0, 300, 200);
+for (let i = 0; i < 3; i++) console.error('textura não carregou', i % 2);
+window.repetidas = 0; window.cruas = [];
+addEventListener('keydown', (e) => { cruas.push([e.key, e.code, e.isTrusted, e.shiftKey]); if (e.repeat) repetidas++; });
+addEventListener('mousemove', (e) => { window.moveu = [e.movementX, e.isTrusted]; });
+document.getElementById('b').onclick = () => { confirm('sair?'); window.open('about:blank#novo'); };
+setTimeout(() => { throw new Error('quebrei no meio'); }, 10);
+</script>

@@ -352,3 +352,23 @@ test('adota: recusa se o arquivo mudou aqui no meio, mesmo um que o Git ignora, 
   assert.deepEqual([fs.existsSync('novo.js'), fs.existsSync('soma.test.js'), fs.readFileSync('soma.js', 'utf8')], [false, true, '// seu\n']); // o seu continua
   s.fecha();
 });
+
+test('/best e bench com o Game Dev: as tentativas o recebem, com o esforço do modo onde você não disse outro', async () => {
+  fs.writeFileSync('soma.test.js', TESTE);
+  const vistos = () => {
+    const p = pedidos();
+    assert.ok(p.every((x) => x.ferramentas.includes('play_game')));
+    fs.rmSync(LOG);
+    return [...new Set(p.map((x) => `${x.modelo} ${x.esforco}`))].sort();
+  };
+  const tui = tela({ especial: 'game' }, 'Começar', 'Descartar');
+  await tui.comando('/best 2 --models bom,ruim:low --check "npm test" conserte');
+  assert.deepEqual(vistos(), ['bom high', 'ruim low'], tui.dito());
+  tui.sessao.fecha();
+  fs.mkdirSync('.newcodex', { recursive: true });
+  fs.writeFileSync(bench.TAREFAS, JSON.stringify({ tasks: [{ name: 't', request: 'conserte', check: 'npm test' }] }));
+  const out = path.join(raiz, 'jogo.json');
+  await comandoBench([], { game: true, runs: '1', yes: true, out }, { prepara: async () => ({ lista: [m('bom')], modelo: m('bom') }), escreve() {}, mostra() {} });
+  assert.deepEqual(vistos(), ['bom high']);
+  assert.equal(JSON.parse(fs.readFileSync(out, 'utf8')).mode, 'game');
+});

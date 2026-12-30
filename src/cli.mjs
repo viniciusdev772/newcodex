@@ -23,6 +23,7 @@ import { cofre } from './ferramentas/cofre.mjs';
 import { examina } from './ferramentas/pastas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { guarda } from './ferramentas/registros.mjs';
+import { especialDe, esforcoDe } from './agente/especial.mjs';
 import { GUIA, descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
 import { Hooks } from './hooks/hooks.mjs';
@@ -60,6 +61,7 @@ const AJUDA = () => [
   tr`  -m, --model <nome>    modelo desta execução, ou auto (pelo 1º pedido)`,
   tr`  -e, --effort <nível>  esforço desta execução, ou auto (a cada pedido)`,
   tr`  -f, --fast            respostas ~2x mais velozes, com mais gasto de cota`,
+  tr`      --game            modo Game Dev nesta execução: para criar jogos, afinado para o gpt-6.3-astra`,
   tr`      --advisor <nome>  modelo que opina nas decisões que importam: modelo:esforço ou off`,
   tr`      --budget <valor>  limite por pedido: 200k (tokens), 2usd ou off`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
@@ -76,7 +78,7 @@ const { values: op, positionals } = parseArgs({
   args: cru[0] === 'mcp' ? ['mcp'] : cru,
   allowPositionals: true,
   options: {
-    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), dir: texto('C'), lang: texto('l'), budget: texto(), advisor: texto(), account: texto(), 'add-dir': { type: 'string', multiple: true },
+    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), game: chave(), dir: texto('C'), lang: texto('l'), budget: texto(), advisor: texto(), account: texto(), 'add-dir': { type: 'string', multiple: true },
     ...(cru[0] === 'bench' && OPCOES_BENCH),
     task: texto(), // só para o /schedule --os: a tarefa que o agendador do sistema chamou
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
@@ -215,6 +217,7 @@ async function escolheModelo(avisa) {
     lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
     conselheiro, destinos: config.destinos,
+    especial: op.game ? 'game' : especialDe(config.especial),
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {}, debug: config.debug ?? {} },
     orcamento, rapido: op.fast ?? config.rapido, limite: config.limite, compactar: config.compactar, tema: config.tema, imagens: config.imagens, painel: config.painel, detalhes: config.detalhes, horas: config.horas, escolhas: config.escolhas, relato: config.relato, bichinho: config.bichinho, sugerir: config.sugerir,
@@ -249,7 +252,8 @@ async function exec(pedido, pastas) {
   if (novos.length) ui.aviso(tr`com o conselheiro ${nomeDe(escolha.conselheiro)}, o seu código também vai para ${novos.map(nomeDoDestino).join('; ')}`);
   destinos.aceita(novos);
   try {
-    await sessao.turno(pedido, { ...escolha, destinos, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
+    await sessao.turno(pedido, { ...escolha, esforco: escolha.escolher.esforco ? escolha.esforco : esforcoDe(escolha.especial, escolha.modelo, escolha.esforco), esforcoFixo: escolha.esforco,
+      planejar: escolha.planejar && { ...escolha.planejar, esforco: esforcoDe(escolha.especial, escolha.planejar.modelo, escolha.planejar.esforco) }, destinos, escolher: { ...escolha.escolher, lista: escolha.lista }, decidir: juizDe(escolha.decidir), objetivo, mcp, ui, orcamento: () => escolha.orcamento, auto: () => op.auto, bypass: () => op.bypass, sinal: controle.signal });
     comentarios = await sessao.comentarios(sessao.turnos.at(-1)); // antes do fecha(), que apaga as fotos
   } finally {
     try { const originais = sessao.travas.guardaOriginais(); if (originais) ui.aviso(tr`os arquivos protegidos pelas suas regras, como estavam antes, ficaram em ${originais} por 7 dias`); } catch (e) { ui.aviso(e.message); }

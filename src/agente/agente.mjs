@@ -17,6 +17,8 @@ import { Fotos, oca, olha } from '../ferramentas/fotos.mjs';
 import { TITULO as PASTAS, confereSalvas, contem, examina, pastas as asPastas, relato, usaPastas } from '../ferramentas/pastas.mjs';
 import { VariasFotos } from '../ferramentas/varias-fotos.mjs';
 import { FERRAMENTAS_IMAGEM } from '../ferramentas/imagem.mjs';
+import { FERRAMENTAS_JOGO } from '../ferramentas/joga.mjs';
+import { temNavegador } from '../ferramentas/navegador.mjs';
 import { FERRAMENTAS_TELA } from '../ferramentas/janela.mjs';
 import { FERRAMENTAS_MEMORIA } from '../ferramentas/memoria.mjs';
 import { le as lePatch } from '../ferramentas/patch.mjs';
@@ -37,6 +39,8 @@ import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
 import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import * as escolhas from './escolhas.mjs';
+import { DESLIGADO, TITULO as ESPECIAL, esforcoDe, especialDe, fatoDoProjeto, guiaDe, textoDo } from './especial.mjs';
+import { deNavegador, doJogo, linhaDoJogo, pedeJogar } from './jogo.mjs';
 import * as relatos from './relato.mjs';
 import { anota, anotaFim, medeMudancas, registro as numeraAta } from './ata.mjs';
 import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
@@ -79,7 +83,7 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, FERRAMENTAS_CONSELHO, FERRAMENTAS_REVISOR, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_JOGO, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, FERRAMENTAS_CONSELHO, FERRAMENTAS_REVISOR, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
 const SO_O_CAMINHO = ['read_file', 'list_dir', 'search', 'code', 'rename_symbol'];
@@ -170,6 +174,13 @@ export class Sessao {
 
   /** Quem fala com a pessoa: esta conversa ou, num subagente, a do líder. */
   get dono() { return this.pai ?? this; }
+
+  /** O modo especializado ligado neste pedido, ou null. Um revisor do /review não o recebe: ele julga a mudança, e não o jogo. */
+  get especial() { return this.#especialEm(this.opcoes); }
+  #especialEm(opcoes) { return this.agente?.mudanca ? null : especialDe(opcoes?.especial); }
+
+  /** As skills desta conversa, com a do modo especializado enquanto ele estiver ligado. */
+  get skills() { return [...this.extras.skills ?? [], ...(this.especial ? [guiaDe(this.especial)] : [])]; }
 
   /** A pessoa mexeu na lista. Com o agente trabalhando, ele fica sabendo no próximo passo: um aviso não pode cair entre uma chamada e a resposta dela. */
   mudaTarefas(mudancas, trabalhando) {
@@ -339,6 +350,7 @@ export class Sessao {
   /** Modelo e modo podem mudar no meio do pedido, quando você aprova um plano. */
   #situa({ modelo, planejando, ui }) {
     this.prepara(modelo);
+    this.#dizEspecial(this.especial);
     const dito = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(MODO))?.content);
     const quer = cofre.esconde(planejando ? PLANEJAR : IMPLEMENTAR);
     if (dito !== quer && (planejando || dito)) this.guarda(aviso(quer));
@@ -348,6 +360,14 @@ export class Sessao {
       this.avisouSegredos = true;
     }
     this.#olhaInstrucoes(ui);
+  }
+
+  /** O texto do modo especializado: uma vez, de novo quando a compactação o leva, e um aviso curto quando você desliga. Sem o modo, nada. */
+  #dizEspecial(especial) {
+    const dito = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(ESPECIAL))?.content);
+    if (!especial) { if (dito && dito !== DESLIGADO) this.guarda(aviso(DESLIGADO)); return; }
+    const texto = cofre.esconde(textoDo(this.agente));
+    if (!dito.startsWith(texto)) this.guarda(aviso(`${texto}\n\n${fatoDoProjeto()}`));
   }
 
   /** Um AGENTS.md, uma skill ou a nota de um servidor MCP com texto invisível: entra na conversa com peso de instrução, então é onde ele mais engana. */
@@ -365,7 +385,7 @@ export class Sessao {
    */
   #skillsDoPedido(texto) {
     if (this.agente) return [];
-    const skills = this.extras.skills ?? [];
+    const { skills } = this;
     const [, nome, args] = texto.match(/^\/([\w:.-]+)(?:\s+([\s\S]*))?$/) ?? [];
     const direta = skills.find((s) => s.nome === nome && s.usuario);
     return [...(direta ? [carrega(direta, args, this.extras)] : []), ...citadas(texto, skills).filter((s) => s !== direta).map((s) => carrega(s, '', this.extras))]
@@ -389,6 +409,7 @@ export class Sessao {
       ...(this.agente?.papel === 'explore' ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
       ...(this.comLsp ? [espaco('code', 'Language server: go to a definition, find every use, types, outline and errors of a file, and rename a symbol everywhere.', this.#deCodigo)] : []),
       ...(this.comConselho ? [espaco('advisor', 'A second model the user chose, to consult on a decision that is expensive to get wrong: the approach before big work, a failure two attempts did not fix, a risky change before finishing.', Object.keys(FERRAMENTAS_CONSELHO))] : []),
+      ...(this.especial === 'game' ? [espaco('game', 'Play a browser game with real input and see it: images, state, errors, frame times.', Object.keys(FERRAMENTAS_JOGO))] : []),
       ...(this.agente ? [] : [espaco('team', 'Parallel sub-agents, for large independent parts of a job, or when the user asks for them or approved a team.', Object.keys(FERRAMENTAS_LIDER))]),
     ];
     const web = this.web && !this.travas.semWeb ? [{ type: 'web_search' }] : [];
@@ -537,6 +558,7 @@ export class Sessao {
     this.registroBase = structuredClone(this.registro);
     this.#regrava();
     this.prepara(opcoes.modelo);
+    this.#dizEspecial(this.#especialEm(opcoes));
     this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '') + (this.processos.rodando.length ? `\n\n## Background commands\n${this.processos.resumo()}` : '')));
     this.guarda(...ficam);
     if (this.hooks) { await this.hooks.recomeca(opcoes); this.guarda(...this.hooks.abertura); }
@@ -591,7 +613,7 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.agente?.papel === 'explore' ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...(this.especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.agente ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = prontos ?? validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
@@ -606,7 +628,7 @@ export class Sessao {
       : chamada.name === 'apply_patch' ? lePatch(args.patch).map((o) => ({ path: cofre.revela(o.destino ?? o.path), texto: [...o.conteudo, ...o.partes.flatMap((p) => p.linhas.filter(([s]) => s === '+').map(([, l]) => l))].join('\n') })) : []);
     const usa = f.edita || comando !== undefined ? cofre.citadosEm(COM_VALOR.includes(chamada.name) || chamada.name === 'apply_patch' ? args : args.command ?? args.text ?? '') : [];
     // O que é do NewCodex pode ser lido fora do projeto: saídas longas, a transcrição desta conversa e as skills.
-    const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || (this.extras.skills ?? []).some((s) => dentro(p, s.pasta));
+    const nosso = (p) => dentro(p, SAIDAS) || p.startsWith(path.join(SESSOES, `${this.id}.antes-`)) || this.skills.some((s) => dentro(p, s.pasta));
     // Com a pasta pessoal como projeto, a nossa fica dentro dele, e com ela o login e as outras conversas: ler dali pergunta, como fora do projeto.
     const reservado = (p) => dentro(p, PASTA) && !dentro(process.cwd(), PASTA);
     const longe = caminhos.filter((p) => (!dentro(p) || reservado(path.resolve(p))) && !(f.le && nosso(path.resolve(p))));
@@ -616,9 +638,9 @@ export class Sessao {
     // Um segredo que iria parar num arquivo que não é um .env também: dali ele vai para o Git.
     const perigo = Boolean(f.perigo?.(args, this) || (usa.length && f.perigo?.(cofre.revela(args), this)) || (f.edita && (fora || caminhos.some((p) => dentro(path.resolve(p), PASTA)))) || novos.length);
     const soOlha = Boolean(f.interna || f.olha?.(args));
-    const muda = noShell ? !soLe(comando) : !(f.le || soOlha);
+    const muda = noShell ? !soLe(comando) : !(f.le || f.soRoda || soOlha); // soRoda: roda código do projeto, sem mudar nada nele
     const liga = f.liga?.(args, this) ?? null; // vai ligar um programa que lê o projeto: pergunta como um comando
-    return { f, bruto, args, valores, usa, novos, caminhos, fora: longe, perigo, liga, livre: (Boolean(f.le && !fora) || soOlha) && !liga, muda, comando, noShell, chave: noShell ? 'shell' : chamada.name }; // o "sempre" do shell vale para os dois
+    return { f, bruto, args, valores, usa, novos, caminhos, fora: longe, perigo, liga, livre: (Boolean(f.le && !fora) || soOlha) && !liga, muda, comando, noShell, chave: noShell ? 'shell' : f.chave?.(args) ?? chamada.name }; // o "sempre" do shell vale para os dois
   }
 
   /** O que esta conversa não pode fazer, com ou sem aprovação. */
@@ -736,7 +758,7 @@ export class Sessao {
     const conclui = (saida, falhou) => {
       saida = cofre.atualiza().esconde(saida); // o comando pode ter acabado de criar o .env
       if (!(a?.f === FERRAMENTAS.shell && emSegundoPlano(saida)) && !this.processos.segue(chamada.call_id)) ui.resultado(falhou ? 'erro' : chamada.name, a?.rodape ? saida + a.rodape : saida, chamada); // o que segue rodando conta à tela quando acabar
-      if (a?.f && !a.f.le && !a.f.interna) this.#anotaPassou(chamada, a, saida);
+      if (a?.f && !a.f.le && !a.f.interna && !a.f.soRoda) this.#anotaPassou(chamada, a, saida);
       return { a, saida, falhou, avisos: vigia.registra(chamada.name, a?.bruto, a?.caminhos ?? [], saida, falhou, Boolean(programa)) + (a?.ditos ?? '') + junta(hook?.dito) + junta(medido) + junta(olhaEscondido(saida, falhou)) };
     };
     /** Texto que não aparece na tela no que veio de fora. O que um programa leu também conta: ele pode imprimir. */
@@ -828,7 +850,7 @@ export class Sessao {
       const inicio = Date.now();
       cerca = this.travas.cerca(a, chamada, { ui, turno: (this.pai ?? this).turnoAtual, confirma, permitida: trava?.regra });
       if (editados.length) this.lsp.antes(this, editados);
-      const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras });
+      const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras, skills: this.skills });
       if (cerca) { const { depois } = cerca; cerca = null; medido = (await depois()).replace(/^(?=.)/, '\n\n'); }
       if (chamada.name === 'terminal' || (typeof saida === 'string' && emSegundoPlano(saida))) this.travas.soltou();
       if (editados.length) { editou(editados); this.lsp.mudou(this, editados); } else if (!a.livre) this.lsp.mexeram();
@@ -1167,7 +1189,8 @@ export class Sessao {
     const { escolher, ui, sinal, planejando, planejar, objetivo, time, normal } = opcoes;
     if (!(escolher?.modelo || escolher?.esforco) || this.agente || (planejando && planejar)) return;
     const primeiro = !this.registro.vezes && !comecou(this.historico);
-    const possiveis = opcoesDe({ escolher, ...normal, primeiro });
+    // O esforço do modo especializado depende do modelo, que ainda vai ser escolhido: só o que você fixou limita a escolha.
+    const possiveis = opcoesDe({ escolher, ...normal, ...(this.especial && { esforco: opcoes.esforcoFixo }), primeiro });
     let r;
     // Modelo grátis tem limite de chamadas por dia: fica no padrão.
     if (possiveis.length > 1 && !normal.modelo.slug.endsWith(':free') && this.falhasDaEscolha < DESISTE) {
@@ -1191,7 +1214,7 @@ export class Sessao {
     if (!r && !possiveis.some((o) => o.modelo.slug === normal.modelo.slug)) r = possiveis[0];
     // Sem resposta no meio da conversa, fica o esforço de antes: voltar ao padrão faria o servidor ler tudo de novo.
     const antes = !primeiro && this.modeloUsado === normal.modelo.slug ? this.esforcoUsado : undefined;
-    opcoes.normal = { modelo: r?.modelo ?? normal.modelo, esforco: r ? r.esforco : escolher.esforco ? antes : normal.esforco };
+    opcoes.normal = { modelo: r?.modelo ?? normal.modelo, esforco: r ? (escolher.esforco ? r.esforco : esforcoDe(this.especial, r.modelo, r.esforco)) : escolher.esforco ? antes : normal.esforco };
     if (!(opcoes.planejando && opcoes.planejar)) Object.assign(opcoes, opcoes.normal); // você pode ter ligado o plano no meio
     if (escolher.modelo && primeiro) {
       this.modeloAuto = opcoes.normal.modelo.slug; // no arquivo: a conversa retomada continua com ele
@@ -1367,8 +1390,18 @@ export class Sessao {
 
   // ---------- turno ----------
 
+  /** No modo Game Dev: os arquivos do jogo que mudaram depois da última vez que ele foi jogado ou, se ninguém o jogou, neste pedido. null: não se aplica, ou não deu para medir. */
+  async #faltaJogar(turno, { planejando }, agora) {
+    const desde = turno.jogada ? turno.jogada.foto : turno.antes;
+    if (this.agente || this.especial !== 'game' || planejando || !desde || !temNavegador()) return null;
+    try {
+      const mudou = doJogo(await this.fotos.mudancas(desde, agora ?? await this.fotos.tira()));
+      return turno.jogada || (mudou.length && deNavegador()) ? mudou : null;
+    } catch { return null; }
+  }
+
   /** O que dá para provar deste pedido, medido e não perguntado: os testes que ficaram mais fracos e a última conferência. Vazio num subagente: quem fecha é o líder. */
-  async #prova(turno, vigia, conferiu = [], { sinal, ui } = {}) {
+  async #prova(turno, vigia, conferiu = [], { sinal, ui, planejando } = {}) {
     if (this.agente || !turno.antes) return [];
     try {
       const agora = await this.fotos.tira();
@@ -1379,8 +1412,9 @@ export class Sessao {
       const ultima = conferiu.some((r) => r.comando === vigia.ultima?.comando) ? null : vigia.ultima;
       turno.testou = vigia.ultima?.comando; // o /check tests o usa se não houver outro guardado
       const velhos = await testesVelhosNoFim({ fotos: this.fotos, antes: turno.antes, agora, mudancas: mudou, conferiu, sinal, ui }).catch(() => []);
+      const jogo = await this.#faltaJogar(turno, { planejando }, agora);
       sinal?.throwIfAborted();
-      return [...laudo({ codigo, ultima, antes: vigia.noAntigo, achados }), ...linhasDaConferencia(conferiu), ...velhos, ...await doFim(this.fotos, turno.antes, agora, mudou)];
+      return [...jogo ? [linhaDoJogo(turno.jogada, jogo)] : [], ...laudo({ codigo, ultima, antes: vigia.noAntigo, achados }), ...linhasDaConferencia(conferiu), ...velhos, ...await doFim(this.fotos, turno.antes, agora, mudou)];
     } catch { sinal?.throwIfAborted(); return linhasDaConferencia(conferiu); } // sem foto não há prova; o aviso já apareceu
   }
 
@@ -1437,6 +1471,7 @@ export class Sessao {
    * `opcoes.revisao` { revisores, alvo, foco } põe outros modelos para revisar antes, e o pedido vira conferir o que eles acharam.
    * `opcoes.conselheiro` { modelo, esforco, plano } é o do /advisor, e `opcoes.destinos`, as empresas que a pessoa sabe que recebem o código.
    * `opcoes.escolhas` e `opcoes.relato` ligam as leituras do fim (/choices e /verify). `opcoes.escolha` { qual, para } é a que a pessoa trocou, e o pedido nasceu dela.
+   * `opcoes.especial` é o modo especializado ligado, como 'game' (especial.mjs), já com o esforço dele resolvido em `esforco`; `opcoes.esforcoFixo` é só o que a pessoa fixou.
    * `opcoes.orcamento()` é o limite de gasto do pedido, ou null (orcamento.mjs).
    * `opcoes.daAgenda`: veio do /queue ou do /schedule; espera a cota do plano voltar, se o servidor disser quando.
    */
@@ -1586,7 +1621,8 @@ export class Sessao {
         // Depois da resposta final ninguém mais lê o resultado de um comando que ficou rodando: pergunta uma vez se era para ficar.
         const soltos = turno.soltos || vigia.falou ? [] : this.processos.rodando.filter((p) => p.turno === turno);
         turno.soltos ||= soltos.length > 0;
-        const falta = [vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano), soltos.length && `Still running in the background: ${soltos.map((p) => `${p.id} (${p.command.slice(0, 200)})`).join('; ')}. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer. Then write the complete final answer again; it replaces the previous one.`].filter(Boolean).join('\n\n');
+        const jogo = vigia.podeJogar && !vencido ? await this.#faltaJogar(turno, opcoes) : null;
+        const falta = [vigia.falta(r.itens.filter((i) => i.type === 'message'), turno.plano, jogo?.length && pedeJogar(jogo, turno.jogada)), soltos.length && `Still running in the background: ${soltos.map((p) => `${p.id} (${p.command.slice(0, 200)})`).join('; ')}. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer. Then write the complete final answer again; it replaces the previous one.`].filter(Boolean).join('\n\n');
         if (falta && !vencido) {
           opcoes.ui.aviso(tr`o NewCodex pediu ao agente para conferir antes de encerrar: ${[...vigia.motivos, ...(soltos.length ? [tr`comando ainda rodando`] : [])].join(' · ')}`);
           this.guarda(aviso(falta));

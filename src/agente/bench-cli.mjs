@@ -5,6 +5,7 @@ import { temDeChamada } from '../hooks/hooks-config.mjs';
 import { tr } from '../idioma.mjs';
 import { conclusao, corre, guardaTarefa, leModelos, leTarefas, mostraTempo, provaTarefa, resume, tabela, tarefaDoCommit, TAREFAS } from './bench.mjs';
 import { deLa } from '../provedores/openrouter.mjs';
+import { esforcoDe } from './especial.mjs';
 import { leOrcamento, semDolar } from './orcamento.mjs';
 import { nomeDe } from './tentativa.mjs';
 
@@ -27,6 +28,7 @@ export const AJUDA_BENCH = () => [
   tr`  --timeout <min>       limite de tempo de cada execução (${MINUTOS})`,
   tr`  --budget <valor>      limite de gasto de cada execução (${GASTO}): 300k, 1usd ou off`,
   tr`  --out <arquivo>       onde salvar o JSON`,
+  tr`  --game                com o modo Game Dev; rode sem ele para comparar`,
   tr`  -y, --yes             não pergunta antes de gastar`,
   '',
   tr`O agente não alcança o projeto de verdade pelos caminhos, não usa MCP, memória, hooks nem busca na web. Não é um sandbox: um programa que ele rode ainda tem a sua rede e o seu usuário.`,
@@ -81,11 +83,13 @@ export async function comandoBench([acao, ...resto], op, { prepara, escreve = co
     const orcamento = leOrcamento(op.budget ?? GASTO);
     const escolha = await prepara();
     const candidatos = op.models ? leModelos(op.models, escolha.lista) : [{ modelo: escolha.modelo, esforco: escolha.esforco }];
+    const especial = op.game ? 'game' : undefined; // só quando pedido: o ligado em /model não pode mudar uma comparação sem ela dizer
+    for (const c of candidatos) c.esforco = esforcoDe(especial, c.modelo, c.esforco);
     if (new Set(candidatos.map(nomeDe)).size < candidatos.length) throw new Error(tr`Há um modelo repetido em --models.`);
     if (orcamento?.tipo === 'dolares' && candidatos.some((c) => !deLa(c.modelo.slug))) mostra(semDolar(orcamento));
     let ultimo = '';
     const r = await corre({
-      tarefas, candidatos, vezes, paralelo, ms: minutos * 60_000, orcamento, rapido: escolha.rapido, desativadas: escolha.desativadas, agentes: escolha.agentes, sinal, saida: op.out,
+      tarefas, candidatos, vezes, paralelo, ms: minutos * 60_000, orcamento, rapido: escolha.rapido, especial, desativadas: escolha.desativadas, agentes: escolha.agentes, sinal, saida: op.out,
       confirma: async (plano) => {
         mostra(limpa(plano));
         if (temDeChamada(escolha.extras?.hooks?.lista ?? [])) mostra(tr`Os seus hooks não rodam nas cópias do bench, nem os que barram ações.`);

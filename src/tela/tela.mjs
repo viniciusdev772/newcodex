@@ -9,6 +9,7 @@ export class Tela {
   #quadro = [];
   #figuras = [];
   #ativa = false;
+  #cursor = null;
 
   constructor(saida = process.stdout) { this.saida = saida; }
   get colunas() { return this.saida.columns || 80; }
@@ -32,7 +33,27 @@ export class Tela {
     }
     this.#figuras = figuras.map((f) => f.chave);
     this.#quadro = linhas;
-    s += cursor ? `\x1b[${cursor.y + 1};${cursor.x + 1}H\x1b[?25h` : '\x1b[?25l';
-    this.saida.write(`\x1b[?2026h\x1b[?25l${s}\x1b[?2026l`);
+    this.#cursor = cursor;
+    this.#escreve(s);
+  }
+
+  #escreve(s) {
+    const c = this.#cursor;
+    this.saida.write(`\x1b[?2026h\x1b[?25l${s}${c ? `\x1b[${c.y + 1};${c.x + 1}H\x1b[?25h` : '\x1b[?25l'}\x1b[?2026l`);
+  }
+
+  /**
+   * Entre dois quadros, muda só pedaços de linhas: [{ y, linha, pedacos: [[coluna, texto]] }], em que `linha` é ela inteira, como fica.
+   * false: não escreveu, porque a tela vai ser refeita ou porque o terminal ainda não engoliu o que já foi (SSH lento).
+   */
+  remenda(mudancas) {
+    if (!this.#ativa || this.saida.writableNeedDrain || mudancas.some(({ y }) => this.#quadro[y] === undefined)) return false;
+    let s = '';
+    for (const { y, linha, pedacos } of mudancas) {
+      for (const [x, texto] of pedacos) s += `\x1b[${y + 1};${x + 1}H${texto}`;
+      this.#quadro = this.#quadro.with(y, linha);
+    }
+    if (s) this.#escreve(s);
+    return true;
   }
 }
