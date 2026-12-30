@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT ou em modelos do OpenRouter. É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com uma única dependência (`highlight.js`).
+NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT, em modelos do OpenRouter ou nos Claude 5.6 pela API da Anthropic. É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com uma única dependência (`highlight.js`).
 
 ## Comandos
 
@@ -55,7 +55,7 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 **Subagentes** são outras `Sessao`, com `pai` e `agente`, que dividem com a do líder as fotos, o gasto e as permissões. `equipe.mjs` cuida de quem roda, espera e pergunta, e de não dar o mesmo arquivo a dois.
 
-**Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` traduz a conversa para lá. A escolha é pelo slug do modelo (`deLa`).
+**Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` e `anthropic.mjs` traduzem a conversa para lá. A escolha é pelo slug do modelo (`qual.mjs`). A Anthropic recusa ou descarta o raciocínio se algo já enviado mudar: `paraLa` precisa dar sempre o mesmo resultado para o mesmo começo de conversa. Os prompts dos Claude são textos publicados por ela (`docs/prompting-claude.md`): não os reescreva sem motivo.
 
 **Segredos e hooks.** Tudo o que vai a um modelo passa por `cofre.esconde` (`src/ferramentas/cofre.mjs`) **antes** de ser cortado, e a ferramenta executa com `a.valores` (reais) enquanto a tela e os hooks veem `a.args` (marcas). Os hooks da pessoa (`src/hooks/`) rodam dentro de `#faz()`: ferramenta nova não pode escapar deles, e um hook nunca afrouxa as regras.
 

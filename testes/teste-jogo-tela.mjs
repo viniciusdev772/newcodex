@@ -160,7 +160,7 @@ test('/models: Tab vira a chave sem sair do menu, Enter aplica os dois, Esc não
   t.evento({ mouse: 'aperta', x: 5, y }); t.evento({ mouse: 'solta', x: 5, y }); // o clique também vira
   assert.match(t.ve(), /Game Dev ligado/);
   t.evento({ tecla: 'baixo' });
-  assert.match(t.ve(), /esforço high · funciona com este, afinado para o gpt-6\.3-astra/);
+  assert.match(t.ve(), /esforço high · funciona com este, afinado para GPT-6\.3 Astra, Claude 5\.6/);
   t.evento({ tecla: 'enter' }); await pisca();
   assert.deepEqual([t.modelo.slug, t.especial, t.esforcoAgora, t.esforco, t.salvos.at(-1)], ['gpt-6-luna', 'game', 'high', undefined, { especial: 'game' }]);
   assert.match(t.blocos.at(-1).texto, /^Game Dev ligado: gpt-6-luna, esforço high\. Gasta mais cota, e o agente joga o jogo para testar\. Funciona com este modelo, mas foi afinado/);

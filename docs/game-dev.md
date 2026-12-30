@@ -1,5 +1,7 @@
 # O modo Game Dev: o que foi pesquisado, o que entrou e o que ficou de fora
 
+> O que muda com o Claude Opus 5.6 e o Sonnet 5.6 está em [prompting-claude.md](prompting-claude.md#game-dev). O resto desta página é sobre o GPT-6.3 Astra.
+
 Lido em 29/12/2026. Dois levantamentos: a orientação oficial e a de cada engine; e o que as pessoas fizeram com o GPT-6.3 Astra, com que esforço e que dicas deixaram. As páginas foram lidas, e os jogos delas não foram jogados. Tempo e custo de quem criou são o que a pessoa disse.
 
 O texto que o modelo lê fica em `src/agente/especial.mjs`, o guia em `src/guia/game-dev/`, a ferramenta em `src/ferramentas/joga.mjs` e os fatos em `src/agente/jogo.mjs`. Com o modo desligado, nada disso vai ao modelo.

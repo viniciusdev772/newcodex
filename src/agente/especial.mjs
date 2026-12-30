@@ -1,5 +1,6 @@
 // Modos especializados: um conjunto de orientação, esforço e ferramentas para um tipo de trabalho, que a pessoa liga em /model.
-// Desligado, nada daqui vai ao modelo nem custa nada. O primeiro é o Game Dev, afinado para o gpt-6.3-astra (docs/game-dev.md).
+// Desligado, nada daqui vai ao modelo nem custa nada. O primeiro é o Game Dev, afinado para o
+// gpt-6.3-astra, o Claude Opus 5.6 e o Claude Sonnet 5.6 (docs/game-dev.md).
 import path from 'node:path';
 import { guiaDoModo } from '../ferramentas/skills.mjs';
 import { motores } from './jogo.mjs';
@@ -7,9 +8,12 @@ import { motores } from './jogo.mjs';
 export const ESPECIAIS = {
   game: {
     nome: 'Game Dev',
-    feitoPara: 'gpt-6.3-astra',
+    paraQuem: 'GPT-6.3 Astra, Claude 5.6', // como a pessoa lê
+    feitoPara: ['gpt-6.3-astra', 'claude-opus-5-6', 'claude-sonnet-5-6'],
     // A OpenAI indica "Extra high" como a escolha de qualidade para experiências 3D interativas; "High" é a equilibrada.
     esforcos: ['xhigh', 'high'],
+    // O xhigh do Opus é o que a Anthropic indica para trabalho longo de código. No Sonnet ele às vezes esgota a resposta antes de acabar.
+    porModelo: { 'claude-sonnet-5-6': ['high', 'medium'] },
     guia: 'game-dev',
   },
 };
@@ -20,8 +24,14 @@ export const especialDe = (id) => (typeof id === 'string' && Object.hasOwn(ESPEC
 /** O esforço que vale: o que a pessoa fixou; senão, o do modo, se o modelo o tiver; senão, undefined, que é o padrão do modelo. */
 export function esforcoDe(especial, modelo, esforco) {
   if (esforco || !especialDe(especial)) return esforco;
-  return ESPECIAIS[especial].esforcos.find((e) => modelo.esforcos?.includes(e));
+  const { esforcos, porModelo } = ESPECIAIS[especial];
+  return (porModelo[nomeCurto(modelo.slug)] ?? esforcos).find((e) => modelo.esforcos?.includes(e));
 }
+
+/** O nome do modelo sem o autor, e com a grafia da Anthropic: no OpenRouter, o claude-opus-5-6 é anthropic/claude-opus-5.6. */
+const nomeCurto = (slug) => { const n = slug.split('/').at(-1); return n.startsWith('claude-') ? n.replaceAll('.', '-') : n; };
+/** O modo foi afinado para este modelo? */
+export const afinadoPara = (especial, { slug }) => ESPECIAIS[especial].feitoPara.includes(nomeCurto(slug));
 
 /** A skill do modo, que só existe com ele ligado. */
 export const guiaDe = (especial) => (especialDe(especial) ? guiaDoModo(ESPECIAIS[especial].guia) : null);
@@ -57,8 +67,22 @@ ${CRITICO}- In the answer, say what you did not test and what only a person can 
 
 const JOGADOR = `${TITULO} ON for this project. If your task is to play or judge the game, be a demanding player who did not build it: use play_game with real input to win, to lose and to break it, look at it in motion, from several angles and at two screen sizes. Report what is wrong, worst first, each with the steps and the state or image that proves it. Say what you could not test.`;
 
-/** O texto do modo para esta conversa: o líder, quem constrói (que não tem como chamar outro agente) ou quem só lê. */
-export const textoDo = (agente) => (!agente ? JOGO : agente.papel === 'explore' ? JOGADOR : JOGO.replace(CRITICO, ''));
+// Para os Claude. "Make visuals look better." é da Anthropic, palavra por palavra: sem pedir mais, o Opus 5.6 deixa o visual simples. A frase da
+// animação e a da autoavaliação são achados do Astra e saem; no lugar, o que relataram com eles: o crítico deixou passar o defeito maior, e
+// medir o defeito valeu mais que perguntar se ele sumiu.
+const VISUAL_DO_ASTRA = JOGO.split('\n').find((l) => l.startsWith('- For code-driven'));
+const CRITICO_DO_CLAUDE = `- Before finishing a new game, have a fresh explore agent that did not build it try to break it at two screen sizes, and check its findings yourself: it can miss the biggest bug. For a bug you fixed, show the number or state that proves it is gone.
+`;
+const JOGO_DO_CLAUDE = JOGO.replace(VISUAL_DO_ASTRA, `- Make visuals look better. Go past the simple version: lighting, materials, composition, and movement with weight. Give each object real dimensions and pivots, and check them in the scene.`)
+  .replace(CRITICO, CRITICO_DO_CLAUDE).replace("the user's reference, or a concept image you make", "the user's reference, or a short description of the look you then hold every screen to");
+
+/** O texto do modo para esta conversa: o líder, quem constrói (que não tem como chamar outro agente) ou quem só lê; e para a família do modelo. */
+export function textoDo(agente, slug = '') {
+  if (agente?.papel === 'explore') return JOGADOR;
+  const claude = nomeCurto(slug).startsWith('claude-');
+  const inteiro = claude ? JOGO_DO_CLAUDE : JOGO;
+  return agente ? inteiro.replace(claude ? CRITICO_DO_CLAUDE : CRITICO, '') : inteiro;
+}
 
 /** Com que o projeto é feito, lido dos arquivos dele, e onde está o que ler. Dito uma vez, junto do texto do modo. */
 export function fatoDoProjeto(pasta = process.cwd()) {

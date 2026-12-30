@@ -105,6 +105,7 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/trim` | tira os [comentários desnecessários](#comentário-desnecessário) do último pedido |
 | `/new`, `/resume` | começa uma conversa, ou abre uma anterior |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memória](#memória) e [o que ele aprendeu](#aprende-com-o-que-deu-certo) |
+| `/anthropic` | [Claude](#anthropic) com a sua chave de API |
 | `/mcp`, `/openrouter`, `/decisions` | servidores [MCP](#mcp), [OpenRouter](#openrouter) e quem aprova os comandos |
 | `/window` | deixa o agente [usar uma janela](#ver-e-usar-uma-janela) |
 | `/paste`, `/view`, `/images` | [imagens](#imagens): colar, mostrar e como desenhar |
@@ -318,6 +319,14 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 
 **Tarefas.** A lista da aba Tarefas é dos dois. Em trabalho longo o agente põe os passos dele e marca à medida que faz; com um time, o item de cada agente fica em andamento quando ele começa e feito quando ele termina, sozinho. Se a lista ficar parada, o agente é avisado de como ela está. Clicar para riscar é opcional. Com `/todo corrigir o login` você põe os seus, um por linha, inclusive com ele trabalhando: ele vê no próximo passo. `/todo` sozinho mostra a lista, risca, tira e manda fazer. O que você pôs continua nela até estar feito, mesmo que o modelo esqueça, e ele é cobrado antes de encerrar. A lista volta com `newcodex resume`.
 
+## Anthropic
+
+`/anthropic` (ou `newcodex anthropic login`) conecta o **Claude Opus 5.6** e o **Claude Sonnet 5.6** com a sua própria chave de API, criada no [Claude Console](https://platform.claude.com/settings/keys). A chave é digitada escondida, conferida com uma chamada que não custa nada e fica só neste computador. Uma variável `ANTHROPIC_API_KEY` também serve. Os dois aparecem em `/model`, com todas as ferramentas do NewCodex, e se misturam com os outros no `/dual`, `/advisor`, `/review with` e `/best`.
+
+- **É cobrado por uso**, na sua conta do Console. O rodapé mostra uma estimativa em dólares, pelos preços de 30/12/2026, e `/budget $2` põe um limite por pedido. A sugestão do próximo pedido também custa um pouco; `/suggestions` desliga.
+- **A assinatura do Claude não funciona aqui.** A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) que outros programas a usem. Os planos Max, Ultra e Team incluem [créditos mensais de API](https://support.claude.com/en/articles/17154008), que valem com uma chave.
+- **Cada modelo tem o seu prompt**, com os textos que a Anthropic publicou para ele. O que entrou, o que não entrou e por quê: [docs/prompting-claude.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md).
+
 ## OpenRouter
 
 `/openrouter` (ou `newcodex openrouter login`) abre o [login oficial](https://openrouter.ai/docs/guides/overview/auth/oauth) no navegador. Você autoriza, e o NewCodex recebe uma chave da sua conta, sem ver a sua senha. Na página dá para pôr um limite de gasto e uma validade. Por SSH, `newcodex openrouter login --code` mostra o endereço e pede o código que a página der.
@@ -378,7 +387,7 @@ Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente
 
 ## Modo Game Dev
 
-Para fazer jogos. Em `/model` (ou `/models`), escolha o modelo e aperte **Tab** para virar a chave **Game Dev**; Enter aplica os dois. `/game` liga e desliga direto, e `--game` vale para uma execução. Funciona com qualquer modelo e é afinado para o `gpt-6.3-astra`.
+Para fazer jogos. Em `/model` (ou `/models`), escolha o modelo e aperte **Tab** para virar a chave **Game Dev**; Enter aplica os dois. `/game` liga e desliga direto, e `--game` vale para uma execução. Funciona com qualquer modelo e é afinado para o `gpt-6.3-astra`, o `claude-opus-5-6` e o `claude-sonnet-5-6`.
 
 O que muda com ele ligado:
 
@@ -386,7 +395,7 @@ O que muda com ele ligado:
 - **Ele joga o que fez.** `play_game` abre um jogo de navegador no seu Chrome ou Edge, sem janela, e joga com eventos reais de teclado e mouse. Volta com imagens, o estado do jogo, erros da página e tempo de quadro. Se o jogo mudou depois da última partida, o agente é avisado uma vez, e você vê isso no fim.
 - **Um crítico de fora.** Em jogo novo, ele é orientado a pôr um subagente que não o fez para jogar como um jogador exigente.
 - **Guias por engine**, lidos só quando precisar: Unreal 5.9, Godot 4.8, Unity 6.7, three.js, Phaser, Bevy, pygame-ce e Blender 5.3 por código, sem janela. A engine e a versão saem dos arquivos do projeto.
-- **Esforço `xhigh`**, o que a OpenAI indica para qualidade em 3D interativo. O esforço que você fixou continua valendo. Gasta mais cota.
+- **Esforço `xhigh`** no Astra e no Opus, `high` no Sonnet. O esforço que você fixou continua valendo. Gasta mais cota, ou mais dólares no Claude: `/budget` põe um limite.
 - **Um corredor enquanto ele trabalha.** Só reage a fatos: arquivo editado, comando que passou ou falhou, subagentes trabalhando. Parado, nada se mexe, e `NO_MOTION=1` desliga as animações.
 
 A página aberta por `play_game` não alcança outros sites, a menos que o agente os peça pelo nome, o que você vê ao aprovar. Isso não é um isolamento de verdade. `newcodex bench --game` compara resultados com e sem o modo.
@@ -541,6 +550,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`provedores/`** | **de onde vêm os modelos** |
 | `contas.mjs` | as contas guardadas e qual delas uma pasta usa |
 | `auth.mjs`, `rede.mjs` | ChatGPT: login e token; Responses API por WebSocket ou HTTP, e catálogo |
+| `anthropic.mjs`, `qual.mjs` | Anthropic: chave, chamadas, preço e a tradução da conversa; de que provedor é um modelo |
 | `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
 | **`ferramentas/`** | **o que o modelo pode usar** |
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |

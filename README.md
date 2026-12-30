@@ -22,6 +22,7 @@ newcodex resume                # continue the last conversation in this folder
 newcodex exec "request"        # do one request and exit; accepts piped text
 newcodex --auto                # ask only for destructive actions or ones outside the project
 newcodex openrouter login      # connect OpenRouter
+newcodex anthropic login       # connect Claude with an API key
 newcodex bench                 # compare models on tasks from your own project
 newcodex setup                 # the welcome screen again: language and account
 newcodex --help                # every option
@@ -105,6 +106,7 @@ Type `/` for the list. The names are in English in every language.
 | `/trim` | removes the [needless comments](#needless-comments) of the last request |
 | `/new`, `/resume` | starts a conversation, or opens an earlier one |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memory](#memory) and [what it learned](#learns-from-what-worked) |
+| `/anthropic` | [Claude](#anthropic) with your API key |
 | `/mcp`, `/openrouter`, `/decisions` | [MCP](#mcp) servers, [OpenRouter](#openrouter) and who approves commands |
 | `/window` | lets the agent [use a window](#see-and-use-a-window) |
 | `/paste`, `/view`, `/images` | [images](#images): paste, show, and how to draw them |
@@ -318,6 +320,14 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 **Tasks.** The list in the Tasks tab belongs to both of you. On long work the agent adds its own steps and marks them as it goes; with a team, each agent's step goes in progress when it starts and done when it finishes, on its own. If the list stands still, the agent is told how it looks. Clicking to check an item off is optional. With `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
 
+## Anthropic
+
+`/anthropic` (or `newcodex anthropic login`) connects **Claude Opus 5.6** and **Claude Sonnet 5.6** with your own API key, created in the [Claude Console](https://platform.claude.com/settings/keys). The key is typed hidden, checked with a free call and kept only on this computer. An `ANTHROPIC_API_KEY` variable also works. The two models show up in `/model`, with every tool of NewCodex, and mix with the others in `/dual`, `/advisor`, `/review with` and `/best`.
+
+- **It is billed per use**, to your Console account. The footer shows an estimate in dollars, from the prices listed on 2026-12-30, and `/budget $2` sets a limit per request. The next-request suggestion also costs a little; `/suggestions` turns it off.
+- **A Claude subscription does not work here.** Anthropic [does not allow](https://code.claude.com/docs/en/legal-and-compliance) other programs to use it. Max, Ultra and Team plans include [monthly API credits](https://support.claude.com/en/articles/17154008), which do count with a key.
+- **Each model has its own prompt**, with the texts Anthropic published for it. What was used, what was not and why: [docs/prompting-claude.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md) (Portuguese).
+
 ## OpenRouter
 
 `/openrouter` (or `newcodex openrouter login`) opens the [official sign-in](https://openrouter.ai/docs/guides/overview/auth/oauth) in the browser. You authorize it, and NewCodex gets a key for your account without ever seeing your password. On that page you can set a spending limit and an expiry. Over SSH, `newcodex openrouter login --code` prints the address and asks for the code the page gives you.
@@ -378,7 +388,7 @@ Each agent uses your quota. For a small task, or one in a single file, one agent
 
 ## Game Dev mode
 
-For making games. In `/model` (or `/models`), pick the model and press **Tab** to flip the **Game Dev** switch; Enter applies both. `/game` turns it on and off directly, and `--game` does it for one run. It works with any model and is tuned for `gpt-6.3-astra`.
+For making games. In `/model` (or `/models`), pick the model and press **Tab** to flip the **Game Dev** switch; Enter applies both. `/game` turns it on and off directly, and `--game` does it for one run. It works with any model and is tuned for `gpt-6.3-astra`, `claude-opus-5-6` and `claude-sonnet-5-6`.
 
 What changes while it is on:
 
@@ -386,7 +396,7 @@ What changes while it is on:
 - **It plays what it made.** `play_game` opens a browser game in your Chrome or Edge, with no window, and plays with real keyboard and mouse events. It returns images, the game's state, page errors and frame times. If the game changed after it was last played, the agent is told so once, and you see it at the end.
 - **A fresh critic.** For a new game, it is told to have a sub-agent that did not build it play it as a demanding player.
 - **Guides per engine**, read only when needed: Unreal 5.9, Godot 4.8, Unity 6.7, three.js, Phaser, Bevy, pygame-ce, and Blender 5.3 from code, with no window. The engine and its version come from the project's files.
-- **Effort `xhigh`**, which is OpenAI's pick for quality in interactive 3D. An effort you fixed still wins. It uses more quota.
+- **Effort `xhigh`** on Astra and Opus, `high` on Sonnet. An effort you fixed still wins. It uses more quota, or more dollars on Claude: `/budget` sets a limit.
 - **A small runner while it works.** It reacts only to facts: a file edited, a command that passed or failed, sub-agents running. Nothing moves while idle, and `NO_MOTION=1` turns the animations off.
 
 A page opened by `play_game` cannot reach other sites unless the agent asks for them by name, which you see when approving. That is not a sandbox. `newcodex bench --game` compares results with and without the mode.
@@ -541,6 +551,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | **`provedores/`** | **where the models come from** |
 | `contas.mjs` | the saved accounts and which one a folder uses |
 | `auth.mjs`, `rede.mjs` | ChatGPT: sign-in and token; Responses API over WebSocket or HTTP, and the catalog |
+| `anthropic.mjs`, `qual.mjs` | Anthropic: key, calls, price and translating the conversation; which provider a model belongs to |
 | `openrouter.mjs` | OpenRouter: sign-in, catalog, calls and translating the conversation between the two |
 | **`ferramentas/`** | **what the model can use** |
 | `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |

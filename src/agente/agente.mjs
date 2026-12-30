@@ -36,7 +36,9 @@ import { doFim } from '../estrutura/fim.mjs';
 import { ESTRUTURA } from '../estrutura/indice.mjs';
 import { Lsp } from '../lsp/lsp.mjs';
 import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
-import { deLa, nomePlano, pede } from '../provedores/openrouter.mjs';
+import { pede as pedeAnthropic } from '../provedores/anthropic.mjs';
+import { nomePlano, pede } from '../provedores/openrouter.mjs';
+import { daAnthropic, deLa, doPlano, porUso } from '../provedores/qual.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import * as escolhas from './escolhas.mjs';
 import { DESLIGADO, TITULO as ESPECIAL, esforcoDe, especialDe, fatoDoProjeto, guiaDe, textoDo } from './especial.mjs';
@@ -55,7 +57,7 @@ import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mj
 import { guardadas, teto } from './pecas.mjs';
 import { Conta, semDolar } from './orcamento.mjs';
 import { pilota } from './piloto.mjs';
-import { NUCLEO, PERFIL, perfil } from './prompts.mjs';
+import { COMANDO_LENTO, NUCLEO, PERFIL, perfil } from './prompts.mjs';
 import { mede } from './comentarios.mjs';
 import { carimba, lugares } from './horas.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
@@ -119,14 +121,15 @@ function guardaSaida(saida) {
   fs.writeFileSync(arq, saida, { mode: 0o600 });
   return arq;
 }
+const LENTO = 15_000; // ms de um comando, para o lembrete do Opus 5.6
 const SEM_REGRAS = `${REGRAS}\nThere are none now.`;
 const NEGADO = 'The user denied this action.';
 const INTERROMPIDO = 'Interrupted by the user before finishing.';
 /** O que a pessoa lê antes de aprovar: que segredos a ação usa, pelo nome, e se algum vai parar num arquivo que hoje não o tem. */
 const notaDeSegredo = ({ usa = [], novos = [] }) => (novos.length ? `\n${novos.map((n) => tr`! grava o valor real de ${n.nome} em ${n.path}, que hoje não o tem`).join('\n')}`
   : usa.length ? `\n${tr`* usa o valor real de ${usa.join(', ')}; o modelo só vê o nome`}` : '');
-/** Eventos de uma resposta, da OpenAI ou do OpenRouter, conforme o modelo. */
-const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (deLa(modelo.slug) ? pede(corpo, [...historico, ...extra], sinal, modelo, fio.conta) : fio.pede(corpo, historico, extra, sinal));
+/** Eventos de uma resposta, da OpenAI, do OpenRouter ou da Anthropic, conforme o modelo. */
+const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (doPlano(modelo.slug) ? fio.pede(corpo, historico, extra, sinal) : (daAnthropic(modelo.slug) ? pedeAnthropic : pede)(corpo, [...historico, ...extra], sinal, modelo, fio.conta));
 
 export class Sessao {
   /**
@@ -158,7 +161,7 @@ export class Sessao {
     this.conta = pai?.conta ?? contaEmUso(); // o raciocínio cifrado e o cache do servidor são dela
     this.fio = new Fio(this.conta);
     this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
-    this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter cobra por uso
+    this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter e a Anthropic cobram por uso
     this.juiz = pai?.juiz ?? { falhas: 0 }; // o modelo de decisão
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
     this.filhas = new Map(); // conversas dos subagentes, por nome
@@ -350,7 +353,7 @@ export class Sessao {
   /** Modelo e modo podem mudar no meio do pedido, quando você aprova um plano. */
   #situa({ modelo, planejando, ui }) {
     this.prepara(modelo);
-    this.#dizEspecial(this.especial);
+    this.#dizEspecial(this.especial, modelo);
     const dito = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(MODO))?.content);
     const quer = cofre.esconde(planejando ? PLANEJAR : IMPLEMENTAR);
     if (dito !== quer && (planejando || dito)) this.guarda(aviso(quer));
@@ -363,10 +366,10 @@ export class Sessao {
   }
 
   /** O texto do modo especializado: uma vez, de novo quando a compactação o leva, e um aviso curto quando você desliga. Sem o modo, nada. */
-  #dizEspecial(especial) {
+  #dizEspecial(especial, { slug }) {
     const dito = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(ESPECIAL))?.content);
     if (!especial) { if (dito && dito !== DESLIGADO) this.guarda(aviso(DESLIGADO)); return; }
-    const texto = cofre.esconde(textoDo(this.agente));
+    const texto = cofre.esconde(textoDo(this.agente, slug));
     if (!dito.startsWith(texto)) this.guarda(aviso(`${texto}\n\n${fatoDoProjeto()}`));
   }
 
@@ -436,9 +439,9 @@ export class Sessao {
     const corpo = {
       model: modelo.slug,
       tools: this.#ferramentas(mcp),
-      ...(soTexto && { tool_choice: 'none' }),
+      ...(soTexto && !daAnthropic(modelo.slug) && { tool_choice: 'none' }), // na Anthropic, mudar isto jogaria fora o cache da conversa inteira
       parallel_tool_calls: true,
-      ...((modelo.esforcos?.length || !deLa(modelo.slug)) && { reasoning: { effort: esforco ?? modelo.padrao ?? 'medium', summary: 'auto' } }),
+      ...((modelo.esforcos?.length || doPlano(modelo.slug)) && { reasoning: { effort: esforco ?? modelo.padrao ?? 'medium', summary: 'auto' } }),
       ...(modelo.verbosidade && { text: { verbosity: modelo.verbosidade } }),
       ...(rapido && modelo.rapido && { service_tier: 'priority' }),
       prompt_cache_key: this.id,
@@ -457,7 +460,7 @@ export class Sessao {
       else if (e.type === 'response.output_item.done') itens.push(e.item);
       else if (e.type === 'response.completed') {
         this.#confereModelo(modelo.slug, e.response.model, ui);
-        return { itens, uso: this.#soma(e.response.usage ?? undefined) };
+        return { itens, uso: this.#soma(e.response.usage ?? undefined), segurou: e.response.segurou };
       }
       if (e.type.startsWith('response.') && e.response?.usage) this.#soma(e.response.usage); // falhou ou veio pela metade, mas foi cobrada
       if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
@@ -485,7 +488,7 @@ export class Sessao {
         this.fio.esquece();
         if (e.code === 'previous_response_not_found' && n < TENTATIVAS) continue; // manda tudo de novo, sem esperar
         if (this.adiar && /tool_search|defer_loading/.test(`${e.param} ${e.message}`)) { this.adiar = false; continue; } // modelo antigo: vai tudo junto
-        if (this.web && (e.code === 'subscription_sharing_unsupported_capability' ? /tools|web_search/ : /openrouter:web_search/).test(`${e.param} ${e.message}`)) {
+        if (this.web && (e.code === 'subscription_sharing_unsupported_capability' ? /tools|web_search/ : daAnthropic(opcoes.modelo.slug) ? /web_search/ : /openrouter:web_search/).test(`${e.param} ${e.message}`)) {
           this.web = false;
           opcoes.ui.aviso(tr`busca na web indisponível nesta conta; seguindo sem ela`);
           continue;
@@ -520,7 +523,7 @@ export class Sessao {
   // ---------- compactação ----------
 
   /**
-   * Troca o histórico por três coisas: o resumo nativo da OpenAI (guarda também o raciocínio) ou, no OpenRouter, o que o
+   * Troca o histórico por três coisas: o resumo nativo da OpenAI (guarda também o raciocínio) ou, fora dela, o que o
    * modelo escrever; a ficha exata do harness; e o caminho da transcrição completa, onde o modelo procura o que faltar.
    * `escolhidas` são peças de pecas(historico) que você quis manter: voltam por inteiro, depois da ficha.
    */
@@ -539,12 +542,14 @@ export class Sessao {
     if (horas.length) fs.writeFileSync(transcricao.replace(/\.md$/, '.horas.json'), JSON.stringify(horas), { mode: 0o600 });
     let resumo;
     let escrito = '';
-    const fora = deLa(opcoes.modelo.slug);
+    const fora = porUso(opcoes.modelo.slug);
     try {
       const mudo = { ...opcoes, soTexto: fora, ui: { ...opcoes.ui, texto() {}, raciocinio() {}, mensagem() {}, rascunha() {}, rascunho() {} } };
       const extra = [...(foco ? [aviso(`When you summarize the conversation, keep every detail about: ${foco}`)] : []), ...(dosHooks ? [dosHooks] : []), fora ? aviso(RESUMIR) : { type: 'compaction_trigger' }];
-      const { itens } = await this.#insiste(mudo, extra);
+      const { itens, segurou } = await this.#insiste(mudo, extra);
+      if (segurou) throw new Error(tr`havia uma busca na web pendente`); // o pedido de resumo nem foi: o que veio é outra coisa
       if (fora) escrito = textoDe(itens.findLast((i) => i.type === 'message')?.content).trim();
+      if (fora && !escrito) throw new Error(tr`ele não escreveu nada`); // na Anthropic ele ainda pode chamar uma ferramenta em vez de escrever
       else resumo = itens.find((i) => i.type === 'compaction');
     } catch (e) {
       opcoes.sinal.throwIfAborted();
@@ -558,7 +563,7 @@ export class Sessao {
     this.registroBase = structuredClone(this.registro);
     this.#regrava();
     this.prepara(opcoes.modelo);
-    this.#dizEspecial(this.#especialEm(opcoes));
+    this.#dizEspecial(this.#especialEm(opcoes), opcoes.modelo);
     this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '') + (this.processos.rodando.length ? `\n\n## Background commands\n${this.processos.resumo()}` : '')));
     this.guarda(...ficam);
     if (this.hooks) { await this.hooks.recomeca(opcoes); this.guarda(...this.hooks.abertura); }
@@ -851,6 +856,7 @@ export class Sessao {
       cerca = this.travas.cerca(a, chamada, { ui, turno: (this.pai ?? this).turnoAtual, confirma, permitida: trava?.regra });
       if (editados.length) this.lsp.antes(this, editados);
       const saida = await a.f.executa(a.valores, { sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (this.pai ?? this).#equipe(), ...this.extras, skills: this.skills });
+      if (chamada.name === 'shell') this.lento = Math.max(this.lento ?? 0, Date.now() - inicio);
       if (cerca) { const { depois } = cerca; cerca = null; medido = (await depois()).replace(/^(?=.)/, '\n\n'); }
       if (chamada.name === 'terminal' || (typeof saida === 'string' && emSegundoPlano(saida))) this.travas.soltou();
       if (editados.length) { editou(editados); this.lsp.mudou(this, editados); } else if (!a.livre) this.lsp.mexeram();
@@ -958,6 +964,19 @@ export class Sessao {
   }
 
   /** Executa na ordem pedida; leituras vizinhas vão juntas. Toda chamada recebe resposta, mesmo interrompida. */
+  /**
+   * Um comando passou de 15 segundos: o lembrete que a Anthropic mediu para o Opus 5.6, no máximo um por minuto e 30 por pedido. Não vai junto
+   * de um recado ou de uma negativa sua, que ele enfraqueceria.
+   */
+  #lembraDoLento({ modelo }, turno, falouComEle) {
+    const ms = this.lento ?? 0;
+    this.lento = 0;
+    if (ms < LENTO || falouComEle || modelo.slug !== 'claude-opus-5-6' || (turno.lembretes ?? 0) >= 30 || Date.now() - (this.lembrouEm ?? 0) < 60_000) return;
+    turno.lembretes = (turno.lembretes ?? 0) + 1;
+    this.lembrouEm = Date.now();
+    this.guarda(aviso(COMANDO_LENTO));
+  }
+
   async #executa(chamadas, opcoes) {
     const livre = (c) => { try { const { f, livre: sim } = this.#analisa(c, opcoes.mcp); return sim && !f.sozinha; } catch { return false; } };
     const ultima = chamadas.findLastIndex((c) => c.name === 'run_program' || FERRAMENTAS[c.name]?.edita); // os erros novos saem com ela, e não a cada edição
@@ -1369,7 +1388,7 @@ export class Sessao {
     if (!ui.passouDoTeto) return false;
     const longe = paciente || daAgenda ? AbortSignal.timeout(ausente) : null; // num objetivo ou na fila, quem não responde está longe
     try {
-      const r = await ui.passouDoTeto(longe ? AbortSignal.any([sinal, longe]) : sinal, { usado: conta.texto(deLa(modelo.slug)), limite: orcamento() });
+      const r = await ui.passouDoTeto(longe ? AbortSignal.any([sinal, longe]) : sinal, { usado: conta.texto(porUso(modelo.slug)), limite: orcamento() });
       if (r === 'mais') conta.renova();
       else if (r === 'livre') conta.libera();
       else return false;
@@ -1522,7 +1541,7 @@ export class Sessao {
     if (objetivo) this.guarda(aviso(abreObjetivo(objetivo.texto)));
     else if (this.registro.objetivo) this.guarda(aviso(PAUSA_OBJETIVO)); // você interrompeu e pediu outra coisa
     const teto = this.agente ? null : opcoes.orcamento?.();
-    if (teto?.tipo === 'dolares' && !deLa(opcoes.modelo.slug) && !this.avisouDolar) {
+    if (teto?.tipo === 'dolares' && doPlano(opcoes.modelo.slug) && !this.avisouDolar) {
       this.avisouDolar = true;
       opcoes.ui.aviso(semDolar(teto));
     }
@@ -1607,7 +1626,12 @@ export class Sessao {
         const mudouLista = this.#contaTarefas();
         const acabaram = this.processos.novidades();
         if (acabaram) this.guarda(aviso(acabaram));
+        this.#lembraDoLento(opcoes, turno, recados.length > 0 || vigia.negou);
         if (chamadas.length || recados.length || mudouLista || acabaram) continue;
+        if (r.segurou) { // na Anthropic, o que chegou com uma busca na web pendente só pode ir na chamada seguinte
+          this.guarda(aviso('A web search was pending, so what came in meanwhile had to wait and your last answer did not take it into account. It is here now: act on it, then write the complete final answer again.'));
+          continue;
+        }
         if (this.equipe?.agentes.some((a) => ['na fila', 'trabalhando', 'perguntou'].includes(a.estado))) {
           // Ele parou de chamar ferramentas com gente ainda trabalhando: espera por ele, sem gastar uma chamada para mandar esperar.
           let chegou = await this.equipe.espera({ sinal: opcoes.sinal });

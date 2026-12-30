@@ -94,7 +94,7 @@ test('cabe em qualquer janela, e as opções nunca somem', () => {
       b.vai(etapa);
       const { linhas } = b.quadro(L, A);
       assert.ok(linhas.length <= A, `${id} ${etapa} ${L}x${A}: ${linhas.length}`);
-      assert.equal(linhas.filter((l) => l.opcao !== undefined).length, etapa === 'idioma' ? 3 : 2);
+      assert.equal(linhas.filter((l) => l.opcao !== undefined).length, 3);
     }
   }
 });
@@ -108,6 +108,24 @@ test('animação: o logo aparece, a saudação se escreve, e entre uma luz e out
   assert.ok(b.espera() > 3000); // parada: um quadro só, na próxima passada de luz
   assert.equal(logo(0).length, 2);
   assert.ok(logo(5, 5).every((l) => larguraLinha(l) === larguraLinha(logo(0)[0])));
+});
+
+test('Anthropic: a chave não aparece na tela; errada, a pessoa tenta de novo', async () => {
+  const recebidas = [];
+  let boa = null;
+  const { b, feito, ve, tecla } = monta({ quem: () => boa, entraAnthropic: async (k) => { recebidas.push(k); if (k !== 'boa') throw new Error('recusou'); boa = 'Anthropic'; } });
+  const escreve = async (k) => { b.evento({ cola: ` ${k}\n` }); assert.match(ve(), /›\s•+/); assert.ok(!ve().includes(k)); tecla('enter'); await dorme(5); };
+  tecla('enter', 'cima', 'enter'); await dorme();
+  assert.match(ve(), /Crie uma chave de API[\s\S]*platform\.claude\.com\/settings\/keys/);
+  tecla('tab');
+  assert.deepEqual(feito.abertos, ['https://platform.claude.com/settings/keys']);
+  await escreve('chave-ruim');
+  assert.match(ve(), /recusou[\s\S]*▸ Anthropic/);
+  tecla('enter'); await dorme();
+  await escreve('boa');
+  assert.match(ve(), /Conectado: Anthropic/);
+  assert.deepEqual(recebidas, ['chave-ruim', 'boa']);
+  b.sai(false);
 });
 
 test('mouse: clicar numa opção escolhe e confirma', () => {

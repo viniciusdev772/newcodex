@@ -36,9 +36,10 @@ The user types these. They are in English in every screen language. `<x>` is a v
 - `/model [name|auto]`, `/effort [level|auto]`, `/fast` (about twice as fast, more quota).
 - `/game [on|off]` is Game Dev mode, for making games: more effort (more quota), and you play the game to test it. Also the Tab switch in `/model`. Counts from the next request. `NO_MOTION=1` turns its animations off.
 - `/dual <plan> <implement>`, such as `/dual high low` or `/dual <model:effort> <model:effort>`. `/dual off`.
-- `/budget 200k`, `/budget $2` (dollars only count for OpenRouter models), `/budget off`: a limit for each request.
+- `/budget 200k`, `/budget $2` (dollars: pay-per-use models only), `/budget off`: a limit for each request.
 - `/context <thousands|max>` sets how much context is used before compacting. `/compact [focus]` compacts now, `/compact pick` chooses what stays whole.
 - `/status` shows model, context, cache, usage, servers and where the conversation is stored.
+- `/anthropic` connects Claude Opus 5.6 and Sonnet 5.6 with the user's own API key, billed per use.
 - `/openrouter` connects OpenRouter. `/decisions [on|off]` chooses the model that judges shell commands there.
 - `/account` lists and switches ChatGPT accounts: `use <name>` (this window), `use <name> here` (this folder), `use <name> default`, `here off`, `add <name>`, `rename <old> <new>`, `remove <name>`. Switching starts a new conversation. It is always the user's choice: do not suggest it to get around a usage limit, which OpenAI's terms forbid.
 

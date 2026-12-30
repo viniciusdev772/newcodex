@@ -4,14 +4,15 @@ import { tr } from '../idioma.mjs';
 import { Sessao } from '../agente/agente.mjs';
 import { PRINCIPAL, contaEmUso, usaConta } from '../provedores/auth.mjs';
 import { acha, apaga, contas, entra, fazPadrao, ligaPasta, qual, renomeia } from '../provedores/contas.mjs';
+import { CHAVES, modelosDaAnthropic } from '../provedores/anthropic.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { modelos } from '../provedores/rede.mjs';
 
-const detalhe = (c) => [c.email && limpa(c.email), !c.conectada && !c.openrouter && tr`desconectada`, c.openrouter && tr`com OpenRouter`, c.id === contaEmUso().id && tr`em uso`, c.padrao && tr`padrão`, ...c.pastas].filter(Boolean).join(' · ');
+const detalhe = (c) => [c.email && limpa(c.email), !c.conectada && !c.openrouter && !c.anthropic && tr`desconectada`, c.openrouter && tr`com OpenRouter`, c.anthropic && tr`com Anthropic`, c.id === contaEmUso().id && tr`em uso`, c.padrao && tr`padrão`, ...c.pastas].filter(Boolean).join(' · ');
 
 export class ContasNaTela {
   /** `t` é a Tui; `lista` busca os modelos de uma conta, trocável nos testes. */
-  constructor(t, { lista = async (c, conectada) => (await Promise.all([conectada ? modelos(c) : [], openrouter.modelosDeLa(c)])).flat() } = {}) { Object.assign(this, { t, lista }); }
+  constructor(t, { lista = async (c, conectada) => (await Promise.all([conectada ? modelos(c) : [], modelosDaAnthropic(c), openrouter.modelosDeLa(c)])).flat() } = {}) { Object.assign(this, { t, lista }); }
 
   /**
    * Passa a usar a conta. O raciocínio cifrado, o resumo da compactação e o cache só abrem na conta em que nasceram, e o que foi dito numa
@@ -19,7 +20,7 @@ export class ContasNaTela {
    */
   async usa(x, { retoma } = {}) {
     const { t } = this;
-    if (!x.conectada && !x.openrouter) throw new Error(tr`A conta "${x.nome}" está desconectada. Entre com /account add ${x.nome}`);
+    if (!x.conectada && !x.openrouter && !x.anthropic) throw new Error(tr`A conta "${x.nome}" está desconectada. Entre com /account add ${x.nome}`);
     await t.trabalha(async (sinal) => {
       t.fase = tr`Trocando para a conta ${x.nome}`;
       const nova = qual({ pedida: x.nome });
@@ -74,6 +75,7 @@ export class ContasNaTela {
     this.t.poe(r.revogado ? 'info' : 'aviso', [tr`Conta "${nome}" apagada deste computador.`,
       !r.revogado && tr`A OpenAI não confirmou a revogação. Desconecte o app nas configurações do ChatGPT.`,
       r.tinhaChave && tr`A chave do OpenRouter dela também saiu daqui; para revogar de vez, apague-a em https://openrouter.ai/keys`,
+      r.tinhaClaude && tr`A chave da Anthropic dela também saiu daqui; para revogar de vez, apague-a em ${CHAVES}`,
       r.pastas.length && tr`Estas pastas voltam a abrir com a conta padrão: ${r.pastas.join(', ')}`].filter(Boolean).join('\n'));
   }
 
@@ -118,7 +120,7 @@ export class ContasNaTela {
     const { t } = this;
     const lista = contas();
     const daConta = (c) => escolhe(c.nome, [
-      ...(c.id !== contaEmUso().id && (c.conectada || c.openrouter) ? [{ rotulo: tr`Usar nesta janela`, detalhe: tr`começa uma conversa nova`, valor: () => this.comando(`use ${c.nome}`, escolhe, parado) }] : []),
+      ...(c.id !== contaEmUso().id && (c.conectada || c.openrouter || c.anthropic) ? [{ rotulo: tr`Usar nesta janela`, detalhe: tr`começa uma conversa nova`, valor: () => this.comando(`use ${c.nome}`, escolhe, parado) }] : []),
       { rotulo: tr`Usar sempre nesta pasta`, valor: () => this.daPasta(c.nome, parado) },
       ...(c.padrao ? [] : [{ rotulo: tr`Fazer a padrão`, detalhe: tr`para as pastas sem uma conta só delas`, valor: () => this.comando(`use ${c.nome} default`, escolhe, parado) }]),
       ...(c.conectada ? [] : [{ rotulo: tr`Entrar`, valor: () => this.comando(`add ${c.nome}`, escolhe, parado) }]),

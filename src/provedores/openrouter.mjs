@@ -19,8 +19,7 @@ const arquivo = (conta = contaEmUso()) => arquivoDe(conta.id, 'openrouter');
 const CREDITOS = `${SITE}/settings/credits`;
 const PASSAGEIROS = ['rate_limit_exceeded', 'provider_overloaded', 'provider_unavailable', 'timeout', 'server'];
 
-/** Todo modelo de lá é "autor/modelo"; os do ChatGPT nunca têm barra. */
-export const deLa = (slug) => Boolean(slug?.includes('/'));
+export { deLa } from './qual.mjs';
 export const chave = (conta) => leJson(arquivo(conta)).key;
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 /** Páginas da sua chave no site. O endereço leva o hash dela, nunca a chave. */
@@ -151,10 +150,10 @@ export const nomePlano = (ns, nome) => {
 };
 
 /** Numa função comum, o parâmetro que leva o texto livre: `patch` ou `code`. */
-const campoLivre = (nome) => (Object.hasOwn(FERRAMENTAS, nome) && FERRAMENTAS[nome].livre) || 'patch';
+export const campoLivre = (nome) => (Object.hasOwn(FERRAMENTAS, nome) && FERRAMENTAS[nome].livre) || 'patch';
 
 // ponytail: tudo vai inteiro em cada chamada, sem busca de ferramentas; `openrouter:tool_search` (beta) se um MCP enorme pesar.
-function achata(tools = []) {
+export function achata(tools = []) {
   const volta = new Map();
   const planas = tools.flatMap((e) => {
     if (e.type === 'web_search') return [{ type: 'openrouter:web_search' }];
@@ -179,7 +178,7 @@ export function paraLa(itens, modelo) {
   const semImagem = (c) => (Array.isArray(c) && modelo.imagens === false ? c.map((p) => (p.type === 'input_image' ? { type: 'input_text', text: '[image omitted: this model cannot see images]' } : p)) : c);
   // Só conta o pedido que vem depois das instruções: a cópia da conversa de um subagente começa por mensagens do usuário.
   let [instruido, comecou] = [false, false];
-  return itens.flatMap(({ de, em, ...i }) => { // `em`: a hora, só para a pessoa
+  return itens.flatMap(({ de, em, claude, ...i }) => { // `em`: a hora, só para a pessoa
     if (de) return de === modelo.slug ? [i] : [];
     if (i.type === 'message') {
       if (i.role === 'assistant') { const content = textoDe(i.content); return content ? [{ type: 'message', role: 'assistant', content }] : []; }

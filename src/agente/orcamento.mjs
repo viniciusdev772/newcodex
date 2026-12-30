@@ -21,7 +21,7 @@ export function leOrcamento(texto) {
   }
   const milhar = (moeda || vezes > 1) && t.split('.')[1]?.length === 3; // "$1,000" é mil ou é um? Pergunto de novo em vez de errar por mil
   const valor = t && !milhar && [...t].every((c) => '0123456789.'.includes(c)) ? Number(t) * vezes : NaN;
-  if (!(moeda ? valor > 0 : valor >= MINIMO)) throw new Error(tr`Não entendi o limite "${texto}". Use 200k (tokens), 2usd (dólares, só no OpenRouter) ou off.`);
+  if (!(moeda ? valor > 0 : valor >= MINIMO)) throw new Error(tr`Não entendi o limite "${texto}". Use 200k (tokens), 2usd (dólares, só em modelo pago por uso) ou off.`);
   return { tipo: moeda ? 'dolares' : 'tokens', valor: moeda ? valor : Math.round(valor) };
 }
 
@@ -30,7 +30,7 @@ export const escreveOrcamento = (l) => (l ? `${l.valor}${l.tipo === 'dolares' ? 
 export const mostraOrcamento = ({ tipo, valor }) => (tipo === 'dolares' ? dolar(valor) : `${mil(valor)} tokens`);
 
 /** Limite em dólares num modelo do plano nunca dispararia: a pessoa precisa saber. */
-export const semDolar = (l) => tr`O plano ChatGPT não conta em dólares, então o limite de ${mostraOrcamento(l)} só vale com modelos do OpenRouter. No plano, use um limite em tokens, como 200k.`;
+export const semDolar = (l) => tr`O plano ChatGPT não conta em dólares, então o limite de ${mostraOrcamento(l)} só vale com modelos pagos por uso, do OpenRouter ou da Anthropic. No plano, use um limite em tokens, como 200k.`;
 
 const menos = (a, b) => ({ entrada: a.entrada - b.entrada, cache: a.cache - b.cache, saida: a.saida - b.saida, dolares: a.dolares - b.dolares });
 /**
