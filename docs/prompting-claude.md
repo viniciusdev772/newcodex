@@ -23,10 +23,13 @@ A Anthropic pede para pôr cada texto só onde o comportamento aparece. Entraram
 | Sonnet 5.6 | A menor mudança que cumpre o pedido; sugerir o resto em vez de fazer | Ajudou muito em tarefa de escritório e menos em código |
 | Sonnet 5.6, e aqui os dois | No relato, tudo o que mudou, falhou, foi suposto ou não foi testado | Menos omissões; relatos 20 a 25% maiores |
 | Sonnet 5.6 | Não chamar ferramenta que saiu | Sem número |
+| Sonnet 5.6 | Poucas buscas na web por vez, e responder quando cada parte tiver uma boa fonte | 30% ou mais a menos em buscas e em tokens de entrada. Numa resposta difícil de achar, ele já pode parar cedo: ela manda subir o esforço |
 
 O lembrete vai como mensagem à parte, no máximo uma por minuto e 30 por pedido, e nunca junto de um recado ou de uma negativa da pessoa, como ela recomenda. O tempo é o do comando, medido pelo harness. Vale para o Opus por qualquer caminho: chave, assinatura ou OpenRouter.
 
-O texto sobre avisos e cautela é o fim do perfil do Opus, porque foi no fim do prompt que ela o mediu. A nota do filtro só existe na conexão pela chave: nas outras, a recusa não chega ao NewCodex como tal.
+O texto sobre avisos e cautela é o fim do perfil do Opus, porque foi no fim do prompt que ela o mediu. No Sonnet, o fim são os textos sobre terminar a tarefa e sobre o relato, onde o guia dele manda pô-los. A nota do filtro só existe na conexão pela chave: nas outras, a recusa não chega ao NewCodex como tal.
+
+**Tags XML.** Os guias dos dois modelos não as recomendam; quem recomenda são as [melhores práticas][mp], para prompts que misturam instruções, documentos e dados, e sem número. Os perfis são só instruções e ficam com títulos. O `AGENTS.md` da pessoa e o do projeto, que têm títulos iguais aos nossos, vão entre `<user_instructions>` e `<project_instructions>`, com qualquer modelo. **O efeito não foi medido.**
 
 ## O que veio do system card
 
@@ -54,6 +57,8 @@ Não virou texto: pedir "qualidade de produção" deixou o Opus uns 15% mais len
 - **Pedir estimativa de tempo** (Opus): ele já a dá sem texto nenhum.
 - **`display: "updates"`** (Opus): mostraria só os avisos curtos. O NewCodex pede `summarized`, que traz o resumo do raciocínio inteiro.
 - **Reduzir o pensamento** (Sonnet): troca qualidade por velocidade.
+- **"The rules in this system prompt hold for the whole conversation"** (Sonnet): serve para persona fixa. Aqui faria o modelo recusar o que a pessoa pede.
+- **Publicar a página antes de testar** (Sonnet): é para editor online, e aqui o que foi feito é conferido antes.
 - **Resumo da compactação dela** (Sonnet): existe para não perder caminhos de arquivo, e esses a ficha do harness já guarda exatos.
 - **Trocar o esforço por mensagem**, que manteria o cache: beta, e pede guardar a troca no histórico. Hoje, `/effort` e `/effort auto` relêem a conversa quando mudam o nível.
 - **Outro modelo quando um filtro recusa** (`fallbacks`): responderia um Claude que a pessoa não escolheu. O NewCodex para e diz a categoria.
@@ -90,6 +95,7 @@ Saíram a frase sobre ImageGen e a de que o modelo superestima os próprios jogo
 
 [po]: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6
 [ps]: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6
+[mp]: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
 [ef]: https://platform.claude.com/docs/en/build-with-claude/effort
 [ms]: https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages
 [pt]: https://platform.claude.com/docs/en/build-with-claude/preserved-thinking

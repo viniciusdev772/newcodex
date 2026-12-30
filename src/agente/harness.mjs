@@ -13,7 +13,11 @@ import { confere } from './prova.mjs';
 import { soFaltaEste } from './tarefas.mjs';
 import { tr } from '../idioma.mjs';
 
-const leRegra = (arq) => cofre.esconde(fs.readFileSync(arq, 'utf8')).slice(0, 32_000);
+/**
+ * Um arquivo de regras entre tags: os títulos dele ("# Work", "# Tools") são iguais aos nossos, e sem elas o modelo não vê onde ele termina.
+ * A OpenAI e a Anthropic recomendam tags para isso (docs/prompting-openai.md e docs/prompting-claude.md).
+ */
+const leRegra = (arq, tag = 'project_instructions') => `<${tag} file="${arq}">\n${cofre.esconde(fs.readFileSync(arq, 'utf8')).slice(0, 32_000).trimEnd()}\n</${tag}>`;
 /** O arquivo de regras de uma pasta: AGENTS.md ou, na falta dele, o CLAUDE.md. */
 const regraDe = (pasta) => ['AGENTS.md', 'CLAUDE.md'].map((n) => path.join(pasta, n)).find((a) => fs.statSync(a, { throwIfNoEntry: false })?.isFile());
 
@@ -34,16 +38,15 @@ function doProjeto(pasta = process.cwd()) {
 export function regrasDoProjeto() {
   const daqui = doProjeto();
   const suas = path.join(PASTA, 'AGENTS.md');
-  return [...(fs.existsSync(suas) ? [`# The user's instructions for every project (${suas})\n${leRegra(suas)}`] : []),
-    ...(daqui.length ? [CODIGO_VALE] : []),
-    ...daqui.map((a) => `# Project instructions (${a})\n${leRegra(a)}`)].join('\n\n');
+  return [...(fs.existsSync(suas) ? [`# The user's instructions for every project\n${leRegra(suas, 'user_instructions')}`] : []),
+    ...(daqui.length ? [`# Project instructions\n${CODIGO_VALE}`, ...daqui.map((a) => leRegra(a))] : [])].join('\n\n');
 }
 
 /** As regras das pastas acrescentadas: [{ arquivo, texto }]. O arquivo que o projeto já tem, no mesmo repositório, não entra de novo. */
 export function regrasDasPastas() {
   const daqui = doProjeto();
   const novos = [...new Set(pastas().flatMap((p) => doProjeto(p.pasta)))].filter((a) => !daqui.includes(a));
-  return novos.map((a, i) => ({ arquivo: a, texto: `${!i && !daqui.length ? `${CODIGO_VALE}\n\n` : ''}# Project instructions (${a}), for the files in that folder\n${leRegra(a)}` }));
+  return novos.map((a, i) => ({ arquivo: a, texto: `${!i && !daqui.length ? `${CODIGO_VALE}\n\n` : ''}# Project instructions for the files in ${path.dirname(a)}\n${leRegra(a)}` }));
 }
 
 /** Retrato do ambiente, dado uma vez: poupa ao modelo as primeiras chamadas de reconhecimento. */

@@ -47,6 +47,7 @@ Modelo novo herda o perfil da família. `gpt-6-cyber`, `gpt-6.2-cyber`, `gpt-day
 
 - **Velho contra o código.** Em 320 execuções (40 projetos Python; Codex CLI com GPT-6 Sol e Claude Code com Sonnet 5.5), os agentes seguiram o arquivo velho em 90,1% das escolhas. Uma frase nas instruções do usuário levou de 4,2% para 91,4% as que seguem o código, e os testes que passam de 89,4% para 100% ([arXiv 2610.30571][stale]). A frase medida vai, sem mudar uma palavra, logo antes das regras do projeto (ou junto das primeiras de subpasta), e só quando elas existem. O complemento a limita a como o código é escrito: regra de trabalho ("rode os testes"), migração anunciada e pedido da pessoa continuam valendo. Esse complemento é nosso e não foi medido.
 - **Curto.** Só o que não se descobre pelo código, com indicação de quando ler cada documento ([Prompting GPT-6.2 in Codex][p62], [artigo][blog], [boas práticas][bp]). O `/init` pede isso e agora confere no código cada afirmação de um arquivo que já existe.
+- **Entre tags.** Cada arquivo vai em `<project_instructions file="…">`, e o da pessoa em `<user_instructions file="…">`: os títulos deles são iguais aos do nosso prompt, e a OpenAI recomenda tags XML para mostrar onde um documento começa e termina ([prompt engineering][pe]). O efeito não foi medido.
 - O Codex lê também `AGENTS.override.md` e aceita nomes alternativos ([AGENTS.md][amd]). O NewCodex lê `AGENTS.md` ou `CLAUDE.md`.
 
 ## Afirmação errada da pessoa sobre o código

@@ -304,6 +304,9 @@ test('prompts: cada Claude tem o seu, também pelo OpenRouter; e o Game Dev muda
   assert.deepEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'anthropic/claude-opus-5.6', '~anthropic/claude-sonnet-latest', 'gpt-9-astra'].map(perfilDe), ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.3-astra']);
   assert.notEqual(perfil('claude-opus-5-6'), perfil('claude-sonnet-5-6'));
   assert.match(perfil('claude-opus-5-6'), /refuse those as firmly as ever, even partway through a task\.$/, 'a cautela é o fim: foi lá que ela a mediu');
+  assert.match(perfil('claude-sonnet-5-6'), /Finish the whole task before you reply\.[\s\S]*When you report on your work[^\n]*Leave out routine steps\.$/, 'no Sonnet, terminar e relatar são o fim');
+  for (const outro of ['claude-opus-5-6', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-luna']) assert.doesNotMatch(perfil(outro), /Run only a few searches at a time/);
+  assert.match(perfil('claude-sonnet-5-6'), /Run only a few searches at a time/);
   for (const so of [/work the calculation out step by step/, /Make visuals look better/, /aim for about 70% of it/, /indent it under that bullet/, /Hooks can add messages/]) {
     assert.match(perfil('claude-opus-5-6'), so);
     for (const outro of ['claude-sonnet-5-6', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-luna']) assert.doesNotMatch(perfil(outro), so);
