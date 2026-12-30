@@ -214,6 +214,29 @@ test('recado no meio do trabalho, limite com a hora de voltar e conta desconecta
   delete process.env.MOTOR_SEM_CONTA;
 });
 
+test('um filtro passou o pedido a outro Claude: você fica sabendo, e o pedido seguinte reabre com o modelo que você escolheu', async () => {
+  const v = vistos();
+  const s = nova();
+  await s.turno('oi', opcoes(v));
+  await s.turno('filtro', opcoes(v));
+  assert.equal(v.avisos.filter((a) => a.includes('claude-opus-4-8')).length, 1, v.avisos.join('\n'));
+  assert.equal(aberturas().length, 1);
+  await s.turno('de novo', opcoes(v));
+  assert.equal(aberturas().length, 2);
+  assert.ok(aberturas()[1].args.includes('--resume'));
+  assert.equal(aberturas()[1].args[aberturas()[1].args.indexOf('--model') + 1], 'claude-opus-5-6');
+});
+
+test('o contexto que resta chega ao Claude em cada passo, e fica fora do que o harness lê', async () => {
+  const v = vistos();
+  const s = nova();
+  await s.turno(faz([c('read_file', { path: 'a.txt' }), c('read_file', { path: 'b.txt' })]), opcoes(v));
+  assert.equal(v.texto.match(/\[context: about 9\d\dk tokens left|\[context: about 8\d\dk tokens left/g)?.length, 1, v.texto);
+  const saidas = s.historico.filter((i) => i.type === 'function_call_output');
+  assert.deepEqual(saidas.map((i) => typeof i.resta), ['undefined', 'number']);
+  assert.doesNotMatch(JSON.stringify(saidas), /tokens left/);
+});
+
 test('na tela: /model lista os dois, troca como qualquer outro, e sem o Claude Code diz o que instalar', async () => {
   const { Tui } = await import('../src/tela/tui.mjs');
   const { Tela } = await import('../src/tela/tela.mjs');

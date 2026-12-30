@@ -21,7 +21,7 @@ const recebidas = [];
 let acorda = () => {};
 createInterface({ input: process.stdin }).on('line', (l) => { recebidas.push(JSON.parse(l)); acorda(); }).on('close', () => process.exit(0));
 const textoDe = (m) => m.message.content.map((b) => b.text ?? `[${b.type}]`).join('\n');
-const comeca = () => ev({ type: 'message_start', message: { usage: { input_tokens: 10, cache_read_input_tokens: 90 } } });
+const comeca = (model = de('--model')) => ev({ type: 'message_start', message: { model, usage: { input_tokens: 10, cache_read_input_tokens: 90 } } });
 const acaba = () => { ev({ type: 'message_delta', usage: { output_tokens: 5 } }); ev({ type: 'message_stop' }); };
 
 const ferramentas = url ? (await mcp('tools/list')).tools : [];
@@ -57,7 +57,7 @@ for (;;) {
     while (recebidas[0]?.priority === 'next') { const r = recebidas.shift(); ids.push(r.uuid); saidas.push(`recado: ${textoDe(r)}`); }
   }
   if (saidas.length) dito = `fim: ${saidas.join(' | ')}`;
-  comeca();
+  comeca(fim === 'filtro' ? 'claude-opus-4-8' : undefined);
   if (fim === 'procura') { ev({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'ts', name: 'ToolSearch' } }); ev({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"query":"x"}' } }); ev({ type: 'content_block_stop', index: 0 }); }
   ev({ type: 'content_block_start', index: 0, content_block: { type: 'text' } });
   for (const t of [dito.slice(0, 3), dito.slice(3)]) ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } });

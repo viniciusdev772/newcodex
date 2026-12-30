@@ -327,7 +327,8 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 - **It is billed per use**, to your Console account. The footer shows an estimate in dollars, from the prices listed on 2026-12-30, and `/budget $2` sets a limit per request. The next-request suggestion also costs a little; `/suggestions` turns it off.
 - **A Claude subscription does not work as a key**, but it does [through Claude Code](#claude-with-your-subscription). Anthropic [does not allow](https://code.claude.com/docs/en/legal-and-compliance) other programs to use it. Max, Ultra and Team plans include [monthly API credits](https://support.claude.com/en/articles/17154008), which do count with a key.
-- **Each model has its own prompt**, with the texts Anthropic published for it. What was used, what was not and why: [docs/prompting-claude.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md) (Portuguese).
+- **Each model has its own prompt**, with the texts Anthropic published for it and lines for the problems its system card measured. What was used, what was not and why: [docs/prompting-claude.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md) (Portuguese).
+- **Effort.** On [FrontierCode 2.0](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md), Opus went from 56% to 58% between `low` and `max`, at 10 times the cost; Sonnet, from 42% at `low` to 52% at `xhigh`. Opus at `low` beat Sonnet at `xhigh` and cost less per task.
 
 ## Claude with your subscription
 
@@ -338,6 +339,7 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 - **How it works.** NewCodex opens the Claude Code on your computer, unmodified, only as the engine: its own tools are off, NewCodex's come in over a local MCP server, and NewCodex runs them, with your rules and approvals. The sign-in stays in Claude Code; NewCodex never sees it. `ANTHROPIC_API_KEY` is left out, so it does not bill per use.
 - **It uses your plan's limits.** Each sub-agent is another conversation on the same plan. A notice comes near the limit, and `/goal` waits for it to come back.
+- **If a safety filter hands a request to an older Claude**, which Claude Code does on its own, a notice says so, and your next request goes back to the model you chose.
 - **Limits.** Context of 1 million tokens; `/context max` uses all of it, and a smaller number compacts earlier. A PDF goes as text. After a compaction, or coming from another provider, it starts from the written record. Read Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance), which can change. `NEWCODEX_CLAUDE` points to another `claude` program.
 
 ## Other agents

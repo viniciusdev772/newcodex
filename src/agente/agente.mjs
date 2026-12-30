@@ -60,7 +60,7 @@ import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mj
 import { guardadas, teto } from './pecas.mjs';
 import { Conta, semDolar } from './orcamento.mjs';
 import { pilota } from './piloto.mjs';
-import { COMANDO_LENTO, NUCLEO, PERFIL, perfil } from './prompts.mjs';
+import { COMANDO_LENTO, NUCLEO, PERFIL, perfil, perfilDe } from './prompts.mjs';
 import { mede } from './comentarios.mjs';
 import { carimba, lugares } from './horas.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
@@ -594,11 +594,16 @@ export class Sessao {
     return teto(opcoes, estima([...instrucoes, aviso(this.registro.ficha('', this.historico))]));
   }
 
-  async #cabe(opcoes) {
-    const maximo = opcoes.modelo.contexto ?? 250_000;
+  /** Com quantos tokens a conversa é compactada. */
+  #limiteDe({ modelo, limite, compactar }) {
+    const maximo = modelo.contexto ?? 250_000;
     // Se a última compactação já deixou a conversa perto do limite escolhido, dá espaço para trabalhar antes da
     // próxima. Sem isso ela se repetiria a cada poucos passos, só gastando cota.
-    const limite = Math.min(maximo * 0.95, Math.max((opcoes.limite ?? maximo) * (opcoes.compactar ?? 0.9), this.piso ? this.piso + 30_000 : 0));
+    return Math.min(maximo * 0.95, Math.max((limite ?? maximo) * (compactar ?? 0.9), this.piso ? this.piso + 30_000 : 0));
+  }
+
+  async #cabe(opcoes) {
+    const limite = this.#limiteDe(opcoes);
     // Sem nada novo desde a última compactação, compactar de novo giraria em falso.
     if (this.contexto < limite || this.historico.length <= (this.aposCompactar ?? 0)) return;
     opcoes.ui.aviso(tr`contexto quase cheio: compactando a conversa`);
@@ -1013,7 +1018,10 @@ export class Sessao {
       if (livre(chamadas[i])) while (fim < chamadas.length && livre(chamadas[fim])) fim++;
       const grupo = chamadas.slice(i, fim);
       const saidas = await Promise.all(grupo.map((c, k) => (opcoes.sinal.aborted ? INTERROMPIDO : this.usa(c, opcoes, i + k === ultima))));
-      this.guarda(...grupo.map((c, k) => saidaDe(c, saidas[k])));
+      const itens = grupo.map((c, k) => saidaDe(c, saidas[k]));
+      // Num campo à parte, e não no texto: muita coisa aqui lê a última linha de um resultado. Quem o escreve é a tradução (comResta).
+      if (fim === chamadas.length && perfilDe(opcoes.modelo.slug).startsWith('claude-')) itens.at(-1).resta = Math.max(0, Math.round((this.#limiteDe(opcoes) - this.contexto - estima(itens)) / 1000));
+      this.guarda(...itens);
       i = fim;
     }
   }

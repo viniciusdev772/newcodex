@@ -27,7 +27,7 @@ export function objetivoEm(t, { objetivo, pausado }) {
   return t.startsWith(`${MARCA}\n`) ? { objetivo: t.slice(t.indexOf('\n# Goal\n') + 8), pausado: null } : null;
 }
 
-export const CONFERIR = `You check whether a coding agent finished what it was asked to do. You did not do the work, and you cannot run anything: judge by the record.
+export const CONFERIR = `You check whether a coding agent finished what it was asked to do. You did not do the work, and you cannot run anything: judge by the record. Give your own verdict from the evidence. Do not guess what someone else would conclude or how your verdict will be checked.
 
 Compare the goal, item by item, with the files changed, the commands and their exit codes, and the last answer.
 - A claim without evidence in the record is not done. A failing or missing check of something that can be checked is not done.
