@@ -14,6 +14,8 @@ npm install -g newcodex
 
 Ao abrir a conversa, ele vê se há versão nova no npm e nas tags do GitHub, instala e reabre já nela. Se o npm ainda não a entrega, o código vem do GitHub. Sem internet, abre direto. `exec` nunca se atualiza, para um script não mudar de versão no meio, e um clone ligado por `npm link` também não. Para desligar, ponha `"atualizar": false` em `~/.newcodex/config.json`. Com `"atualizar": "main"`, ele segue o código do GitHub: cada commit da `main` que passou nos testes, antes de virar versão. Mais novo, e menos provado.
 
+**.exe portátil (Windows, sem precisar de Node).** Baixe `newcodex.exe` e `newcodex.exe.sha256` na [última release](https://github.com/viniciusdev772/newcodex/releases/latest) e rode de qualquer pasta, ou monte com `npm run portatil` (Windows, Node 24+; sai em `dist/`). Ele não é assinado, então o SmartScreen avisa: confira se `(Get-FileHash .\newcodex.exe).Hash` bate com o arquivo `.sha256` e escolha **Mais informações → Executar assim mesmo**. Na primeira vez ele extrai para `%LOCALAPPDATA%\newcodex-portatil\`, uma pasta por versão. Ele não se atualiza sozinho; avisa quando há um novo. O Node de dentro é só do NewCodex: Git, `npx` para servidores MCP e outras ferramentas que você use continuam precisando estar instalados. Para remover, apague o .exe e essa pasta (configurações e conversas ficam em `~/.newcodex`).
+
 Precisa do Node 24 ou mais novo e de um pacote só, o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), que colore o código. O `/undo` precisa do Git instalado, mesmo que o projeto não use Git.
 
 ```

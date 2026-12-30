@@ -34,6 +34,15 @@ test('versões: só estável e maior', () => {
   assert.match(VERSAO, /^\d+\.\d+\.\d+$/);
 });
 
+test('portátil: só avisa da release mais nova, com o endereço; desligada ou sem rede, nada', async () => {
+  const com = await abre({ portatil: true, release: async () => '1.3.0' });
+  assert.match(com.avisos.join(), /1\.3\.0.*github\.com\/viniciusdev772\/newcodex\/releases\/latest/);
+  assert.deepEqual([com.codigo, com.npm, com.reabriu], [undefined, [], null]);
+  for (const extra of [{ release: async () => '1.2.3' }, { release: async () => { throw new Error('sem rede'); } }, { release: async () => '1.3.0', liga: false }]) {
+    assert.deepEqual((await abre({ portatil: true, ...extra })).avisos, []);
+  }
+});
+
 test('o cli.mjs fica na raiz do pacote: a 0.5.0 e as seguintes reabrem por esse caminho depois de atualizar', () => {
   const pacote = path.dirname(import.meta.dirname);
   assert.equal(JSON.parse(fs.readFileSync(path.join(pacote, 'package.json'), 'utf8')).bin.newcodex, 'cli.mjs');

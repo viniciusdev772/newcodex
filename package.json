@@ -36,6 +36,7 @@
   },
   "scripts": {
     "test": "node --test \"testes/*.mjs\"",
+    "portatil": "node empacota/portatil.mjs",
     "postversion": "git push --follow-tags"
   },
   "dependencies": {

@@ -14,6 +14,8 @@ npm install -g newcodex
 
 When you open a conversation, it checks npm and the tags on GitHub for a new version, installs it and reopens on it. If npm cannot deliver it yet, the code comes from GitHub. With no internet, it just opens. `exec` never updates itself, so a script cannot change versions halfway, and neither does a clone linked with `npm link`. To turn it off, set `"atualizar": false` in `~/.newcodex/config.json`. With `"atualizar": "main"` it follows the code on GitHub instead: every commit on `main` that passed the tests, before it becomes a version. Newer, and less proven.
 
+**Portable .exe (Windows, no Node needed).** Download `newcodex.exe` and `newcodex.exe.sha256` from the [latest release](https://github.com/viniciusdev772/newcodex/releases/latest) and run it from any folder, or build it with `npm run portatil` (Windows, Node 24+; it lands in `dist/`). It is not signed, so SmartScreen warns you: check that `(Get-FileHash .\newcodex.exe).Hash` matches the `.sha256` file, then choose **More info → Run anyway**. The first run unpacks to `%LOCALAPPDATA%\newcodex-portatil\`, one folder per version. It does not update itself; it tells you when there is a new one. The Node inside is only for NewCodex: Git, `npx` for MCP servers and other tools you use must still be installed. To remove it, delete the .exe and that folder (your settings and conversations are in `~/.newcodex`).
+
 It needs Node 24 or newer and a single package, [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), which colors the code. `/undo` needs Git installed, even if your project does not use it.
 
 ```

@@ -4,6 +4,8 @@
 
 Needs Node 24 or newer. `npm i -g newcodex` installs; it updates itself when opened.
 
+Windows without Node: `newcodex.exe` (portable) from https://github.com/viniciusdev772/newcodex/releases/latest, with `newcodex.exe.sha256` to check it (`Get-FileHash`). It is unsigned, so SmartScreen warns ("More info" → "Run anyway"). It unpacks to `%LOCALAPPDATA%\newcodex-portatil\`, one folder per version; remove by deleting the .exe and that folder. It does not update itself, only says when a new one is out. Its Node is not on the PATH: `npx` and other tools must be installed separately.
+
 ```
 newcodex ["request"]            conversation
 newcodex resume                 last conversation of this folder
