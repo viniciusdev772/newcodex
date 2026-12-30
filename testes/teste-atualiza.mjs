@@ -10,7 +10,7 @@ const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-a-'
 process.env.USERPROFILE = process.env.HOME = path.join(raiz, 'casa');
 delete process.env.NEWCODEX_ATUALIZADO;
 after(() => fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }));
-const { atualiza, maisNova } = await import('../src/atualiza.mjs');
+const { atualiza, maiorTag, maisNova } = await import('../src/atualiza.mjs');
 const { VERSAO } = await import('../src/versao.mjs');
 
 const global = path.join(raiz, 'global', 'node_modules');
@@ -21,7 +21,7 @@ let n = 0;
 async function abre(extra = {}, arquivo = path.join(raiz, `f${n++}.json`)) {
   const r = { npm: [], avisos: [], reabriu: null };
   r.codigo = await atualiza(['resume', '-C', 'x'], {
-    aqui, versao: '1.2.3', arquivo, busca: async () => '1.3.0', avisa: (t) => r.avisos.push(t),
+    aqui, versao: '1.2.3', arquivo, busca: async () => '1.3.0', tag: async () => null, ponta: async () => null, avisa: (t) => r.avisos.push(t),
     roda: async (a) => { r.npm.push(a.join(' ')); return a[0] === 'root' ? global : ''; }, abre: async (a, de) => { r.reabriu = [a, de]; return 7; }, ...extra,
   });
   return r;
@@ -45,6 +45,38 @@ test('versão nova: instala exatamente ela, sem scripts, e reabre com os mesmos 
   assert.deepEqual(r.npm, ['root -g', 'install -g newcodex@1.3.0 --ignore-scripts --no-audit --no-fund --prefer-online']);
   assert.deepEqual([r.codigo, r.reabriu], [7, [['resume', '-C', 'x'], '1.2.3']]);
   assert.match(r.avisos[0], /1\.2\.3 → 1\.3\.0/);
+});
+
+const doGit = (ref) => `install -g https://codeload.github.com/viniciusdev772/newcodex/tar.gz/${ref} --ignore-scripts --no-audit --no-fund --prefer-online`;
+test('GitHub: a tag mais nova que o npm vem de lá, o npm que falha tem o GitHub de reserva, e a tag velha não conta', async () => {
+  const refs = ['0', 'refs/heads/v9.9.9', 'refs/tags/v0.9.0', 'refs/tags/v0.27.0', 'refs/tags/v0.27.0^{}', 'refs/tags/v0.3.0', 'refs/tags/v1.0.0-beta', 'refs/pull/1/head'].map((x) => `003e${'a'.repeat(40)} ${x}\n`).join('');
+  assert.deepEqual([maiorTag(refs), maiorTag('')], ['0.27.0', '0.0.0']);
+  let r = await abre({ busca: async () => '1.2.3', tag: async () => '1.3.0' });
+  assert.deepEqual([r.npm, r.codigo], [['root -g', doGit('refs/tags/v1.3.0')], 7]);
+  r = await abre({ busca: async () => { throw new TypeError('fetch failed'); }, tag: async () => '1.3.0' });
+  assert.equal(r.npm.at(-1), doGit('refs/tags/v1.3.0'));
+  const feitos = [];
+  const roda = async (a) => { feitos.push(a.join(' ')); if (a[0] === 'root') return global; if (a[2].startsWith('newcodex@')) throw new Error('ETARGET'); return ''; };
+  r = await abre({ tag: async () => '1.3.0', roda });
+  assert.deepEqual([feitos.length, feitos.at(-1), r.codigo], [3, doGit('refs/tags/v1.3.0'), 7]);
+  r = await abre({ tag: async () => '1.2.9' });
+  assert.match(r.npm.at(-1), /newcodex@1\.3\.0/);
+  assert.deepEqual((await abre({ busca: async () => '1.2.3', tag: async () => '1.0.0' })).npm, []);
+});
+
+test('"atualizar": "main": instala o commit testado, não repete o que já tem, e sem resposta fica com as versões', async () => {
+  const [um, dois] = ['a'.repeat(40), 'b'.repeat(40)];
+  let r = await abre({ main: true, ponta: async () => um });
+  assert.deepEqual([r.npm.at(-1), r.reabriu[1]], [doGit(um), '1.2.3']);
+  assert.match(r.avisos[0], /1\.2\.3 → main \(aaaaaaa\)/);
+  assert.deepEqual((await abre({ main: true, ponta: async () => um })).npm, []);
+  r = await abre({ main: true, ponta: async () => dois });
+  assert.deepEqual([r.npm.at(-1), r.reabriu[1]], [doGit(dois), '1.2.3 (aaaaaaa)']);
+  for (const ponta of [async () => null, async () => 'x; rm -rf /', async () => { throw new Error('403'); }]) assert.match((await abre({ main: true, ponta })).npm.at(-1), /newcodex@1\.3\.0/);
+  let olhou = false;
+  await abre({ ponta: async () => { olhou = true; return um; } });
+  assert.equal(olhou, false); // só quem pediu segue a main
+  fs.rmSync(path.join(aqui, '.commit'));
 });
 
 test('segue com esta versão, calado: em dia, sem internet, desligado, recém-atualizado, código-fonte ou npm link', async () => {

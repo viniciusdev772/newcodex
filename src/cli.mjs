@@ -16,7 +16,7 @@ import { JUIZ, juizDe } from './agente/decide.mjs';
 import { comPrazo } from './agente/objetivo.mjs';
 import { leOrcamento } from './agente/orcamento.mjs';
 import { executa } from './agente/sistema.mjs';
-import { atualiza } from './atualiza.mjs';
+import { atualiza, versaoDaqui } from './atualiza.mjs';
 import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
@@ -373,7 +373,7 @@ async function conversa(primeiro, { retomar = false, refazer = false, avisos }) 
   tui = new Tui({ ...escolha, pastas, central, mcp: central.liga(), auto: op.auto, bypass: op.bypass, salva });
   avisos.push(...vizinhos.abre());
   tui.abre({ primeiro, retomar });
-  if (de) tui.poe('info', tr`NewCodex atualizado: ${limpa(de)} → ${VERSAO}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
+  if (de) tui.poe('info', tr`NewCodex atualizado: ${limpa(de)} → ${versaoDaqui()}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
   for (const t of avisos) tui.poe('aviso', t);
 }
 
@@ -384,7 +384,8 @@ async function principal() {
   const avisos = [];
   // Só ao abrir a conversa: um script com `exec` não pode mudar de versão no meio. E antes do chdir, que a versão nova refaz.
   if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'anthropic', 'acp', 'mcp', 'exec', 'bench'].includes(cmd)) {
-    const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
+    const { atualizar } = leJson(CONFIG);
+    const codigo = await atualiza(cru, { liga: atualizar !== false, main: atualizar === 'main', avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
   }
   if (cmd === 'exec' && op.task) {

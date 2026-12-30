@@ -60,7 +60,7 @@ To confirm a new server, `newcodex mcp list` shows that it was saved; only `/mcp
 | `lsp` | language servers | `/lsp` |
 | `debug` | debugger, see `extend.md` | file only |
 | `agentes` | sub-agents at a time (4) | file only |
-| `atualizar` | `false` turns automatic updates off | file only |
+| `atualizar` | `false` turns automatic updates off; `"main"` follows every tested commit on GitHub instead of released versions | file only |
 | `segredos` | vault choices per project | `/secrets` |
 | `pacotes` | package check | `/packages` |
 | `skillsDesligadas` | skills turned off | `/skills` |

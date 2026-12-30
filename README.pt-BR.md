@@ -12,7 +12,7 @@ Agente de código no terminal que usa a sua assinatura do ChatGPT e, se você qu
 npm install -g newcodex
 ```
 
-Ao abrir a conversa, ele vê se há versão nova no npm, instala e reabre já nela. Sem internet, abre direto. `exec` nunca se atualiza, para um script não mudar de versão no meio, e um clone ligado por `npm link` também não. Para desligar, ponha `"atualizar": false` em `~/.newcodex/config.json`.
+Ao abrir a conversa, ele vê se há versão nova no npm e nas tags do GitHub, instala e reabre já nela. Se o npm ainda não a entrega, o código vem do GitHub. Sem internet, abre direto. `exec` nunca se atualiza, para um script não mudar de versão no meio, e um clone ligado por `npm link` também não. Para desligar, ponha `"atualizar": false` em `~/.newcodex/config.json`. Com `"atualizar": "main"`, ele segue o código do GitHub: cada commit da `main` que passou nos testes, antes de virar versão. Mais novo, e menos provado.
 
 Precisa do Node 24 ou mais novo e de um pacote só, o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), que colore o código. O `/undo` precisa do Git instalado, mesmo que o projeto não use Git.
 
@@ -557,7 +557,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | Em `src/` | Papel |
 | --- | --- |
 | `cli.mjs` | argumentos, login e modo `exec` |
-| `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm |
+| `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm e pelo GitHub |
 | `idioma.mjs`, `idiomas/` | idioma da tela: detecção, busca e um dicionário por idioma |
 | `sintaxe.mjs` | lê a sintaxe do código, sobre o highlight.js |
 | **`acp/`** | **outros agentes**: `convidados.mjs` (quem são e o que pedem para fazer), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (como perguntam de volta), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
