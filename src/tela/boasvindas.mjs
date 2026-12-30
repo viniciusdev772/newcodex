@@ -1,10 +1,13 @@
 // A primeira tela: boas-vindas no idioma da pessoa, o idioma, a conta e pronto. Só aparece sem conta conectada, ou com `newcodex setup`.
 // As animações são leves: um relógio só, que para quando nada se mexe, e a Tela reescreve apenas as linhas que mudaram.
+import path from 'node:path';
 import { copiaTexto } from '../ferramentas/colar.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import { IDIOMAS, idioma, tr, usaIdioma } from '../idioma.mjs';
-import { abreNavegador, arquivoDe, conta, contaEmUso, leJson, login } from '../provedores/auth.mjs';
+import { PASTA, abreNavegador, arquivoDe, conta, contaEmUso, leJson, login } from '../provedores/auth.mjs';
 import * as anthropic from '../provedores/anthropic.mjs';
+import * as claudecode from '../provedores/claudecode.mjs';
+import { daAssinatura } from '../provedores/qual.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { GIRO } from './blocos.mjs';
 import { Decodificador } from './entrada.mjs';
@@ -19,7 +22,7 @@ const LETRA = 22; // ms por letra da saudação
 const CORES = { escuro: [[122, 162, 247], [187, 154, 247], [255, 255, 255]], claro: [[36, 84, 200], [130, 60, 190], [20, 20, 30]] };
 
 // A chave da Anthropic que está no ambiente não conta: pode ser de outro programa, e gastaria sem a pessoa escolher.
-const conectado = () => (conta().refresh_token ? conta().email ?? 'ChatGPT' : leJson(arquivoDe(contaEmUso().id, 'anthropic')).key ? 'Anthropic' : openrouter.chave() ? 'OpenRouter' : null);
+const conectado = () => (conta().refresh_token ? conta().email ?? 'ChatGPT' : leJson(arquivoDe(contaEmUso().id, 'anthropic')).key ? 'Anthropic' : openrouter.chave() ? 'OpenRouter' : daAssinatura(leJson(path.join(PASTA, 'config.json')).modelo) && claudecode.instalado() ? 'Claude' : null);
 export const precisaDeBoasVindas = () => !conectado();
 
 /** Duas linhas do logo, com a luz na coluna `luz`. `aberto` é até onde ele já apareceu. */
@@ -42,8 +45,8 @@ export class BoasVindas {
   codigo = '';
   cliques = new Map(); // linha da tela -> opção
 
-  constructor({ salva, prepara, tela = new Tela(), agora = Date.now, env = process.env, entraChatGPT = login, entraOpenRouter = openrouter.entra, entraAnthropic = anthropic.conecta, quem = conectado, abre = abreNavegador, copia = copiaTexto }) {
-    Object.assign(this, { salva, prepara, tela, agora, entraChatGPT, entraOpenRouter, entraAnthropic, quem, abre, copia });
+  constructor({ salva, prepara, tela = new Tela(), agora = Date.now, env = process.env, entraChatGPT = login, entraOpenRouter = openrouter.entra, entraAnthropic = anthropic.conecta, entraClaude = claudecode.confere, quem = conectado, abre = abreNavegador, copia = copiaTexto }) {
+    Object.assign(this, { salva, prepara, tela, agora, entraChatGPT, entraOpenRouter, entraAnthropic, entraClaude, quem, abre, copia });
     this.parada = Boolean(env.NO_MOTION) || env.TERM === 'dumb'; // sem animação: tudo aparece pronto
     this.ssh = Boolean(env.SSH_CONNECTION || env.SSH_TTY); // o navegador está em outra máquina
     this.inicio = this.saudou = this.agora();
@@ -57,6 +60,7 @@ export class BoasVindas {
     if (this.etapa === 'conta') return [
       { nome: 'ChatGPT', dica: tr`usa a assinatura que você já tem`, faz: () => this.entra('chatgpt') },
       { nome: 'OpenRouter', dica: tr`modelos de várias empresas, pagos por uso`, faz: () => this.entra('openrouter') },
+      { nome: 'Claude', dica: tr`usa a assinatura que você já tem, pelo Claude Code instalado`, faz: () => this.entra('claude') },
       { nome: 'Anthropic', dica: tr`Claude, com uma chave de API, pago por uso`, faz: () => this.entra('anthropic') },
     ];
     return [];
@@ -174,6 +178,7 @@ export class BoasVindas {
     };
     try {
       if (servico === 'chatgpt') await this.entraChatGPT({ avisa, abre, sinal });
+      else if (servico === 'claude') { await this.entraClaude(); this.salva({ modelo: claudecode.TODOS[0].slug }); }
       else if (servico === 'anthropic') { const key = await pedeChave(); this.vai('entrando'); this.desenha(); await this.entraAnthropic(key, { sinal }); }
       else await this.entraOpenRouter({ avisa, abre, sinal, ...(this.ssh && { pedeCodigo }) });
       if (!sinal.aborted) this.termina();

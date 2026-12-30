@@ -94,7 +94,7 @@ test('cabe em qualquer janela, e as opções nunca somem', () => {
       b.vai(etapa);
       const { linhas } = b.quadro(L, A);
       assert.ok(linhas.length <= A, `${id} ${etapa} ${L}x${A}: ${linhas.length}`);
-      assert.equal(linhas.filter((l) => l.opcao !== undefined).length, 3);
+      assert.equal(linhas.filter((l) => l.opcao !== undefined).length, etapa === 'conta' ? 4 : 3);
     }
   }
 });
@@ -126,6 +126,18 @@ test('Anthropic: a chave não aparece na tela; errada, a pessoa tenta de novo', 
   assert.match(ve(), /Conectado: Anthropic/);
   assert.deepEqual(recebidas, ['chave-ruim', 'boa']);
   b.sai(false);
+});
+
+test('Claude: sem o Claude Code diz o que fazer; com ele, o modelo da assinatura fica escolhido', async () => {
+  let erro = 'instale';
+  let quem = null;
+  const { feito, ve, tecla } = monta({ quem: () => quem, entraClaude: async () => { if (erro) throw new Error(erro); quem = 'Claude'; } });
+  tecla('enter', 'baixo', 'baixo', 'enter'); await dorme();
+  assert.match(ve(), /instale[\s\S]*▸ Claude/);
+  erro = null;
+  tecla('enter'); await dorme();
+  assert.match(ve(), /Conectado: Claude/);
+  assert.equal(feito.salvos.at(-1).modelo, 'claude-opus-5-6@plan');
 });
 
 test('mouse: clicar numa opção escolhe e confirma', () => {

@@ -96,8 +96,8 @@ export class Fio {
   constructor(conta = contaEmUso()) { this.conta = conta; }
 
   /** O histórico foi reescrito: a próxima chamada manda tudo de novo. */
-  esquece() { this.#sabe = null; }
-  fecha() { this.#ws?.close(); this.#ws = null; this.#sabe = null; }
+  esquece() { this.#sabe = null; this.claude?.esquece(); }
+  fecha() { this.#ws?.close(); this.#ws = null; this.#sabe = null; this.claude?.fecha(); this.claude = null; }
 
   /**
    * Medido na rota do ChatGPT (dez/2026): o cache fica preso à conexão. Fechá-la a cada Esc fazia o pedido seguinte pagar

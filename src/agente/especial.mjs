@@ -29,7 +29,7 @@ export function esforcoDe(especial, modelo, esforco) {
 }
 
 /** O nome do modelo sem o autor, e com a grafia da Anthropic: no OpenRouter, o claude-opus-5-6 é anthropic/claude-opus-5.6. */
-const nomeCurto = (slug) => { const n = slug.split('/').at(-1); return n.startsWith('claude-') ? n.replaceAll('.', '-') : n; };
+const nomeCurto = (slug) => { const n = slug.split('/').at(-1).split('@')[0]; return n.startsWith('claude-') ? n.replaceAll('.', '-') : n; };
 /** O modo foi afinado para este modelo? */
 export const afinadoPara = (especial, { slug }) => ESPECIAIS[especial].feitoPara.includes(nomeCurto(slug));
 

@@ -18,6 +18,12 @@ export function paraQuem(texto, nomes) {
   return m && nomes.includes(m[1]) ? { nome: m[1], texto: m[2].trim() } : null;
 }
 
+/** Um pedido da pessoa vira a mensagem dele: o texto todo, com o que foi colado, e as imagens. */
+export function mensagemPara(nome, pedido) {
+  if (typeof pedido === 'string') return { nome, texto: pedido };
+  return { nome, texto: pedido.filter((p) => p.text).map((p) => p.text).join('\n\n'), imagens: pedido.filter((p) => p.type === 'input_image').map((p) => p.image_url) };
+}
+
 /** Os da configuração que servem: { nome: { tipo: 'claude' | 'acp', comando, args, env, modelo, esforco, usaChave } }. */
 export function lista(config) {
   return Object.fromEntries(Object.entries(config && typeof config === 'object' ? config : {}).filter(([n, c]) => NOME.test(n) && c && typeof c === 'object' && (c.tipo === 'claude' || typeof c.comando === 'string')));
@@ -150,9 +156,6 @@ export class Convidados {
 
   /** Um recado no meio do trabalho dele. false: ele não aceita, ou já terminou. */
   recado(nome, texto, imagens) { return this.#abertos.get(nome)?.con.recado?.(texto, imagens) ?? false; }
-
-  /** Um comando do próprio Claude Code, como /compact. */
-  comanda(nome, texto, o) { return this.#de(nome).con.fala(texto, o); }
 
   quem(nome) { const c = this.#abertos.get(nome)?.con; return { modelo: c?.modelo, chave: c?.chave }; }
   fecha() { for (const x of this.#abertos.values()) x.con.fecha(); this.#abertos.clear(); }

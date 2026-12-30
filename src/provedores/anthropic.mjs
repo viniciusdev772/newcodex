@@ -1,5 +1,5 @@
 // Anthropic: a API de mensagens, com a chave da pessoa. Só os dois modelos abaixo, e só por chave: os termos da Anthropic não deixam
-// outro programa usar a assinatura do Claude (https://code.claude.com/docs/en/legal-and-compliance).
+// outro programa usar o login da assinatura (https://code.claude.com/docs/en/legal-and-compliance). Com ela, quem fala é o Claude Code: claudecode.mjs.
 // Docs: https://platform.claude.com/docs/en/api/messages. O que cada escolha segue, com link: docs/prompting-claude.md.
 import { textoDe } from '../agente/compacta.mjs';
 import { COMANDO_LENTO } from '../agente/prompts.mjs';
@@ -132,7 +132,7 @@ function documento({ filename, file_data }) {
 }
 /** Texto em branco é recusado pela API. */
 const texto = (text) => (text?.trim() ? [{ type: 'text', text }] : []);
-const partes = (c) => (typeof c === 'string' ? texto(c) : (c ?? []).flatMap((p) => (p.type === 'input_image' ? [imagem(p.image_url)] : p.type === 'input_file' ? documento(p) : texto(p.text ?? p.refusal))));
+export const partes = (c) => (typeof c === 'string' ? texto(c) : (c ?? []).flatMap((p) => (p.type === 'input_image' ? [imagem(p.image_url)] : p.type === 'input_file' ? documento(p) : texto(p.text ?? p.refusal))));
 
 const CHEGOU = 'This app received the following while you were working.'; // sem uma frase que o apresente, o Opus 5.6 pode ignorar o aviso
 const SEGUE = 'Continue.';
@@ -196,7 +196,7 @@ function comCache({ system, messages }) {
 }
 
 /** A API recusa um esquema que não seja de objeto ou tenha oneOf, anyOf ou allOf no topo, e um servidor MCP pode mandar um assim: as opções viram campos. */
-function esquema(s = {}) {
+export function esquema(s = {}) {
   const { oneOf, anyOf, allOf, ...resto } = s;
   const opcoes = [oneOf, anyOf, allOf].flat().filter(Boolean);
   return s.type === 'object' && !opcoes.length ? s : { ...resto, type: 'object', properties: Object.assign({}, ...opcoes.map((o) => o.properties), s.properties) };

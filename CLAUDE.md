@@ -57,6 +57,8 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 **Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` e `anthropic.mjs` traduzem a conversa para lá. A escolha é pelo slug do modelo (`qual.mjs`). A Anthropic recusa ou descarta o raciocínio se algo já enviado mudar: `paraLa` precisa dar sempre o mesmo resultado para o mesmo começo de conversa. Os prompts dos Claude são textos publicados por ela (`docs/prompting-claude.md`): não os reescreva sem motivo.
 
+**Claude pela assinatura.** Os modelos `@plan` (`claudecode.mjs`) são um provedor como os outros: o Claude Code instalado é só o motor, sem as ferramentas dele, e cada ferramenta nossa que ele chama por MCP sai de `pede()` como `function_call`. O resultado volta na chamada seguinte, enquanto o processo espera. `doPlano` é só o plano ChatGPT; use `daAssinatura` para este.
+
 **Segredos e hooks.** Tudo o que vai a um modelo passa por `cofre.esconde` (`src/ferramentas/cofre.mjs`) **antes** de ser cortado, e a ferramenta executa com `a.valores` (reais) enquanto a tela e os hooks veem `a.args` (marcas). Os hooks da pessoa (`src/hooks/`) rodam dentro de `#faz()`: ferramenta nova não pode escapar deles, e um hook nunca afrouxa as regras.
 
 **Cópias do projeto.** `run_before`, `/check`, `/mutate`, `bench`, `/best` e o ensaio trabalham em cópias (`copias.mjs`), nunca no projeto. As dependências são ligações, que saem antes de a cópia ser apagada.

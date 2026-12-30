@@ -40,7 +40,8 @@ import { Lsp } from '../lsp/lsp.mjs';
 import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
 import { pede as pedeAnthropic } from '../provedores/anthropic.mjs';
 import { nomePlano, pede } from '../provedores/openrouter.mjs';
-import { daAnthropic, deLa, doPlano, porUso } from '../provedores/qual.mjs';
+import { ClaudeCode } from '../provedores/claudecode.mjs';
+import { daAnthropic, daAssinatura, deLa, doPlano, porUso } from '../provedores/qual.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import * as escolhas from './escolhas.mjs';
 import { DESLIGADO, TITULO as ESPECIAL, esforcoDe, especialDe, fatoDoProjeto, guiaDe, textoDo } from './especial.mjs';
@@ -131,7 +132,8 @@ const INTERROMPIDO = 'Interrupted by the user before finishing.';
 const notaDeSegredo = ({ usa = [], novos = [] }) => (novos.length ? `\n${novos.map((n) => tr`! grava o valor real de ${n.nome} em ${n.path}, que hoje não o tem`).join('\n')}`
   : usa.length ? `\n${tr`* usa o valor real de ${usa.join(', ')}; o modelo só vê o nome`}` : '');
 /** Eventos de uma resposta, da OpenAI, do OpenRouter ou da Anthropic, conforme o modelo. */
-const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (doPlano(modelo.slug) ? fio.pede(corpo, historico, extra, sinal) : (daAnthropic(modelo.slug) ? pedeAnthropic : pede)(corpo, [...historico, ...extra], sinal, modelo, fio.conta));
+const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (daAssinatura(modelo.slug) ? (fio.claude ??= new ClaudeCode()).pede(corpo, historico, extra, sinal, modelo)
+  : doPlano(modelo.slug) ? fio.pede(corpo, historico, extra, sinal) : (daAnthropic(modelo.slug) ? pedeAnthropic : pede)(corpo, [...historico, ...extra], sinal, modelo, fio.conta));
 
 export class Sessao {
   /**
@@ -467,6 +469,7 @@ export class Sessao {
         if (ehChamada(e.item)) ui.rascunha?.(e.item);
       } else if (e.type === 'response.function_call_arguments.delta' || e.type === 'response.custom_tool_call_input.delta') ui.rascunho?.(e.item_id, e.delta);
       else if (e.type === 'response.output_item.done') itens.push(e.item);
+      else if (e.type === 'newcodex.limite') this.dono.#avisaLimite(e.limite, ui);
       else if (e.type === 'response.completed') {
         this.#confereModelo(modelo.slug, e.response.model, ui);
         return { itens, uso: this.#soma(e.response.usage ?? undefined), segurou: e.response.segurou };
@@ -481,7 +484,7 @@ export class Sessao {
 
   #confereModelo(pedido, recebido, ui) {
     if (/^(~|openrouter\/|typesafe\/)/.test(pedido)) return; // apelido ou roteador: responder com outro é o combinado
-    if (!recebido || recebido.startsWith(pedido.split(':')[0]) || this.avisado === recebido) return;
+    if (!recebido || recebido.startsWith(pedido.split(/[:@]/)[0]) || this.avisado === recebido) return;
     this.avisado = recebido;
     ui.aviso(tr`você escolheu ${pedido}, mas o servidor informa que respondeu com ${recebido}`);
   }
@@ -551,7 +554,7 @@ export class Sessao {
     if (horas.length) fs.writeFileSync(transcricao.replace(/\.md$/, '.horas.json'), JSON.stringify(horas), { mode: 0o600 });
     let resumo;
     let escrito = '';
-    const fora = porUso(opcoes.modelo.slug);
+    const fora = !doPlano(opcoes.modelo.slug);
     try {
       const mudo = { ...opcoes, soTexto: fora, ui: { ...opcoes.ui, texto() {}, raciocinio() {}, mensagem() {}, rascunha() {}, rascunho() {} } };
       const extra = [...(foco ? [aviso(`When you summarize the conversation, keep every detail about: ${foco}`)] : []), ...(dosHooks ? [dosHooks] : []), fora ? aviso(RESUMIR) : { type: 'compaction_trigger' }];
@@ -1162,15 +1165,6 @@ export class Sessao {
     return true;
   }
 
-  /** /compact com um Claude da assinatura: quem resume é o Claude Code, a conversa dele. Devolve os tokens de antes, ou null. */
-  async compactaConvidado(nome, foco, { sinal }) {
-    if (!this.convidados?.conhece(nome)) return null;
-    const nada = () => {};
-    const { compactou } = await this.convidados.comanda(nome, `/compact ${foco}`.trim(), { sinal, ev: { texto: nada, raciocinio: nada, acao: nada, fimDaAcao: nada, aviso: nada, permissao: async () => ({ ok: false }) } });
-    if (!compactou) throw new Error(tr`O Claude Code não compactou a conversa.`);
-    return compactou.pre_tokens ?? 0;
-  }
-
   /** As ferramentas do NewCodex que um convidado recebe: as que ele não tem. Ler, editar e rodar comandos ele faz com as dele. */
   #ofertas({ especial, conselheiro, mcp } = {}) {
     const nossas = [...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_DEPURA), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_IMAGEM), ...(this.comLsp ? this.#deCodigo : []),
@@ -1219,7 +1213,7 @@ export class Sessao {
       aviso: (t) => ui.aviso(`${nome}: ${t}`),
       plano: (passos) => { if (daPessoa) ui.plano?.(passos); },
       compactou: () => ui.aviso(tr`${nome} resumiu a conversa dele para liberar contexto`),
-      limite: (l) => this.#limiteDoConvidado(nome, l, ui),
+      limite: (l) => this.#avisaLimite(l, ui),
       acao: (acao) => {
         if (acao.nome === 'TodoWrite') return ev.plano((acao.args.todos ?? []).map((x) => ({ step: String(x.content), status: x.status }))); const { nossas, cs, novas } = mostra(acao); if (novas) for (const c of cs) ui.ferramenta(tituloDe(c, acao, nossas), false, c, c.args); },
       fimDaAcao: ({ id, ok, saida }) => { for (const c of abertas.get(id) ?? []) ui.resultado(ok ? c.name : 'erro', cofre.atualiza().esconde(String(saida ?? '')), c); abertas.delete(id); },
@@ -1273,9 +1267,9 @@ export class Sessao {
   }
 
   /** O limite da assinatura, como o Claude Code o informa: um aviso perto do fim e outro quando acaba, com a hora de voltar. */
-  #limiteDoConvidado(nome, { status, resetsAt, utilization }, ui) {
+  #avisaLimite({ status, resetsAt, utilization }, ui) {
     if (status !== 'allowed_warning' && status !== 'rejected') return;
-    const chave = `${nome} ${status} ${resetsAt}`;
+    const chave = `${status} ${resetsAt}`;
     if (this.limitesDitos?.has(chave)) return;
     (this.limitesDitos ??= new Set()).add(chave);
     const volta = resetsAt ? tr`; volta em ${new Date(resetsAt * 1000).toLocaleString(local(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
@@ -1762,7 +1756,7 @@ export class Sessao {
       this.guarda(c, saidaDe(c, cofre.esconde(paraConcluir(r))), aviso(CONCLUIR));
     }
     const teto = this.agente ? null : opcoes.orcamento?.();
-    if (teto?.tipo === 'dolares' && doPlano(opcoes.modelo.slug) && !this.avisouDolar) {
+    if (teto?.tipo === 'dolares' && !porUso(opcoes.modelo.slug) && !this.avisouDolar) {
       this.avisouDolar = true;
       opcoes.ui.aviso(semDolar(teto));
     }
