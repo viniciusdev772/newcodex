@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { agentesPorItem } from '../src/agente/tarefas.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from '../src/agente/equipe.mjs';
 
 const tic = () => new Promise((ok) => setImmediate(ok));
@@ -254,4 +255,13 @@ test('ferramentas no formato da casa', () => {
     assert.ok(f.descricao && f.parametros && Array.isArray(f.obrigatorios));
   }
   assert.ok(LIDER && AGENTE);
+});
+
+test('agentes de cada tarefa: pelo texto do item, e quem não tem item fica de fora', () => {
+  const a = { item: '  Fazer   X ' };
+  const b = { item: 'fazer x', chefe: 'a' };
+  const c = { item: 'outro passo' };
+  const d = {};
+  assert.deepEqual(agentesPorItem([{ step: 'fazer x' }, { step: 'fazer y' }], [a, b, c, d]), { por: [[a, b], []], fora: [c, d] });
+  assert.deepEqual(agentesPorItem([{ step: 'x' }], undefined), { por: [[]], fora: [] });
 });

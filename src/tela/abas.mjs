@@ -1,5 +1,6 @@
 // Abas: cada assunto com a tela inteira, em vez de tudo espremido num painel. Aqui só se monta o conteúdo; quem desenha é a Tui.
 // Uma linha é uma lista de trechos, como em blocos.mjs; `faz` é o que o clique nela executa.
+import { agentesPorItem } from '../agente/tarefas.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import { mil, porIdioma, tr } from '../idioma.mjs';
 import { GIRO, monta, tempo } from './blocos.mjs';
@@ -94,15 +95,33 @@ function abaTime(t, max) {
   })];
 }
 
+const NOMES = 3; // por estado, em cada tarefa; o resto vira +N, e a aba Time tem todos
+
+/** O trecho de um item: quantos trabalham agora e quem são; os outros estados, apagados. */
+function doItem(agentes) {
+  const grupos = [['trabalhando', COR.acento], ['perguntou', COR.aviso], ['na fila', COR.fraco], ['pronto', COR.borda], ['falhou', COR.erro], ['parado', COR.borda]].flatMap(([estado, cor]) => {
+    const nomes = agentes.filter((a) => a.estado === estado).map((a) => encurta(limpa(a.nome), 24));
+    if (!nomes.length) return [];
+    const mais = nomes.length > NOMES ? ` +${nomes.length - NOMES}` : '';
+    return [[[`${estado === 'trabalhando' ? `${nomes.length} ` : ''}${nomeDoEstado(estado)}: ${nomes.slice(0, NOMES).join(', ')}${mais}`, cor]]];
+  });
+  return grupos.flatMap((g, i) => (i ? [[' · ', COR.borda], ...g] : g));
+}
+
 function abaTarefas(t, max) {
   const aprovado = t.sessao.registro?.aprovado;
   const agenda = t.agendaNaTela?.secoes().flatMap((s) => [linha([]), linha([[s.titulo, COR.forte], [tr`  ${s.comando} muda`, COR.borda]], () => t.comando(s.comando)), linha([]), ...s.itens.flatMap(([sinal, texto, detalhe]) =>
     quebra([[texto, ''], [detalhe ? `  ${detalhe}` : '', COR.fraco]], max - 2).map((l, i) => linha([[i ? '  ' : `${sinal} `, COR.fraco], ...l], () => t.comando(s.comando))))]) ?? [];
   if (!t.plano && !aprovado) return agenda.length ? agenda.slice(1) : vazia(tr`Nenhuma tarefa. /todo e o que falta fazer, uma por linha: o agente vê, faz e marca. Em trabalho longo ele também põe as dele.`, max);
-  const itens = (t.plano ?? []).flatMap((p) => {
+  const { por, fora } = agentesPorItem(t.plano ?? [], t.equipe?.todos ?? t.equipe?.agentes, limpa);
+  const noTime = () => t.abreAba('time');
+  const solta = fora.filter((a) => a.estado === 'trabalhando').length;
+  const itens = (t.plano ?? []).flatMap((p, n) => {
     const [s, cor, estilo] = { completed: ['✓', COR.ok, COR.fraco], in_progress: ['▸', COR.acento, COR.forte] }[p.status] ?? ['·', COR.fraco, ''];
-    return quebra([[p.step, estilo]], max - 2).map((l, i) => linha([[i ? '  ' : `${s} `, cor], ...l], () => t.mudaTarefas([p.status === 'completed' ? 'poe' : 'feito', p.step])));
+    return [...quebra([[p.step, estilo]], max - 2).map((l, i) => linha([[i ? '  ' : `${s} `, cor], ...l], () => t.mudaTarefas([p.status === 'completed' ? 'poe' : 'feito', p.step]))),
+      ...(por[n].length ? quebra(doItem(por[n]), max - 4).map((l) => linha([['    ', ''], ...l], noTime)) : [])];
   });
+  if (itens.length && solta) itens.push(linha([]), linha([[encurta(tr`Trabalhando fora da lista: ${solta}`, max), COR.fraco]], noTime));
   return [...(itens.length ? [linha([[tr`Clique risca ou reabre · /todo corrigir o login acrescenta · /todo tira e manda fazer`, COR.borda]]), linha([]), ...itens] : []), ...agenda,
     ...(aprovado ? [linha([]), linha([[tr`Plano aprovado`, COR.forte]]), linha([]), ...markdown(limpa(aprovado), max).map((l) => linha(l))] : [])];
 }
