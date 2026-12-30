@@ -29,6 +29,17 @@ O convidado pede → `traduz` (`src/acp/convidados.mjs`) acha a chamada nossa ig
 
 A mesma ponte MCP que leva o `ask_model` leva as ferramentas do NewCodex (`#ofertas`): só as que ele não tem. Cada chamada entra por `usa` e `#faz`, como as do modelo. Numa mensagem só de leitura vale o que vale no modo plano. Ele lê a lista ao abrir: quando ela muda, o programa é aberto de novo na mesma conversa. O T3 Code faz igual, com um servidor MCP HTTP local ([documento dele](https://github.com/pingdotgg/t3code/blob/80871270f9a13955a25ac5513aab8ac255065878/docs/orchestration-v2/orchestrator-mcp-server.md)); nada dele é usado aqui. O time (`spawn_agents`) fica de fora: o Claude Code tem os subagentes dele.
 
+## O que o Claude Code recebe de nós
+
+| O quê | Por onde |
+| --- | --- |
+| Quem somos, as ferramentas e o Game Dev | `--append-system-prompt-file`, no fim do prompt dele, que fica inteiro. Vale desde a primeira mensagem e volta depois que ele compacta. Numa conversa já aberta o prompt gravado não muda, e por isso ligar o Game Dev no meio também vai na mensagem |
+| O mesmo, para os subagentes dele | hook `SubagentStart` por HTTP, na ponte, passado em `--settings` |
+| Recado no meio do trabalho | mensagem com `priority: "next"`. O `result` diz em `user_message_uuids` quais ele leu; se falta algum, vem outra resposta |
+| Lista de tarefas | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` e `CLAUDE_CODE_ENABLE_TASKS=0`: o `TodoWrite` traz a lista inteira |
+| Limite da assinatura | evento `rate_limit_event` |
+| `/compact` | o comando dele; o evento `compact_boundary` confirma |
+
 ## Limites conhecidos
 
 - **O que o convidado não pergunta, não vemos antes.** Leituras, e o que a pessoa já liberou nas configurações dele, acontecem sem passar por aqui. As mudanças em arquivos ainda aparecem no `/diff` e voltam com o `/undo`, porque a foto é tirada antes da mensagem.

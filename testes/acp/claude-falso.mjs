@@ -29,14 +29,31 @@ async function acao(id, name, input, faz) {
 
 await mcp('initialize', { protocolVersion: '2025-06-18' });
 diz({ type: 'system', subtype: 'init', model: 'claude-falso', apiKeySource: process.env.ANTHROPIC_API_KEY ? 'user' : 'none', args });
-for await (const linha of createInterface({ input: process.stdin })) {
+const regras = fs.readFileSync(de('--append-system-prompt-file'), 'utf8');
+const gancho = JSON.parse(fs.readFileSync(de('--settings'), 'utf8')).hooks.SubagentStart[0].hooks[0];
+const linhas = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+for (let l; !(l = await linhas.next()).done;) {
+  const linha = l.value;
   const { content } = JSON.parse(linha).message;
   const pedido = typeof content === 'string' ? content : content[0].text;
   const fim = pedido.split('\n').at(-1);
+  let lidos = [];
   if (fim === 'trava') continue; // nunca responde
   if (fim === 'cai') process.exit(3);
   if (fim === 'erra') { diz({ type: 'result', subtype: 'success', is_error: true, result: 'Invalid API key · Please run /login' }); continue; }
   let dito = `ouvi: ${fim}`;
+  if (fim.startsWith('/compact')) { diz({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 90000 } }); diz({ type: 'result', subtype: 'success', is_error: false, result: '', local_command: 'compact' }); continue; }
+  if (fim === 'regras') dito = regras;
+  if (fim === 'subagente') dito = await (await fetch(gancho.url, { method: 'POST', body: JSON.stringify({ hook_event_name: 'SubagentStart', agent_type: 'Explore' }) })).text();
+  if (fim === 'limite') for (const status of ['allowed', 'allowed_warning', 'allowed_warning', 'rejected']) diz({ type: 'rate_limit_event', rate_limit_info: { status, resetsAt: 1798700000, utilization: 0.9 } });
+  if (fim === 'tarefas') diz({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'td', name: 'TodoWrite', input: { todos: [{ content: 'um', status: 'in_progress', activeForm: 'x' }] } }] } });
+  if (fim.startsWith('espera')) { // trabalha até chegar um recado
+    texto('comecei');
+    const r = JSON.parse((await linhas.next()).value);
+    if (fim === 'espera e lê') lidos = [r.uuid];
+    else { diz({ type: 'result', subtype: 'success', is_error: false, result: 'comecei', user_message_uuids: ['outro'] }); lidos = [r.uuid]; }
+    dito = ` recado: ${r.message.content} ${r.priority}`;
+  }
   if (fim.startsWith('escreve ')) { const r = await acao('t1', 'Write', { file_path: `${process.cwd()}/${fim.slice(8)}`, content: 'do convidado\n' }, (i) => { fs.writeFileSync(i.file_path, i.content); return 'ok'; }); dito = r.behavior === 'allow' ? 'escrevi' : `não pude: ${r.message}`; }
   if (fim.startsWith('roda ')) { const r = await acao('t2', 'Bash', { command: fim.slice(5) }, () => 'rodou'); dito = r.behavior === 'allow' ? 'rodei' : `não pude: ${r.message}`; }
   if (fim === 'navega') { const r = await acao('t3', 'WebFetch', { url: 'https://x.test' }, () => 'página'); dito = r.behavior; }
@@ -53,5 +70,5 @@ for await (const linha of createInterface({ input: process.stdin })) {
   if (fim === 'ambiente') dito = JSON.stringify({ args, timeout, chave: process.env.ANTHROPIC_API_KEY ?? null, dentro: process.env.CLAUDECODE ?? null, sessao });
   if (pedido.includes('# The subject') || pedido.includes(' said\n')) dito = `penso que sim\n\nSTATUS: ${pedido.includes(' said\n') ? 'agree' : 'open'}`;
   texto(dito);
-  diz({ type: 'result', subtype: 'success', is_error: false, result: dito, total_cost_usd: 0.01, usage: { input_tokens: 10, output_tokens: 5 } });
+  diz({ type: 'result', subtype: 'success', is_error: false, result: dito, user_message_uuids: lidos, total_cost_usd: 0.01, usage: { input_tokens: 10, output_tokens: 5 } });
 }

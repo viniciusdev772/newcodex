@@ -529,7 +529,13 @@ export class Tui {
     } else if (!convidado && aoClaude) convidado = mensagemPara('claude', pedido);
     if (convidado?.imagens?.length && this.convidadosAgora[convidado.nome].tipo !== 'claude') this.poe('aviso', tr`${convidado.nome} não recebe imagens por aqui; a mensagem foi sem elas.`);
     if (this.controle && revisao) return this.poe('aviso', tr`Espere o agente terminar para usar ${'/review with'}, ou interrompa com Esc.`);
-    if (this.controle) { this.fila.push(pedido); this.sessao.equipe?.cutuca(); return this.pede(); }
+    if (this.controle) {
+      if (this.sessao.turnoAtual?.direto && await this.sessao.recadoAoConvidado?.(mensagemPara('', pedido))) { this.aberto = null; this.poePedido(pedido); return this.pede(); } // ele lê no meio do trabalho
+      this.fila.push(pedido);
+      if (!this.controle) return this.#soltaFila(true); // ele acabou enquanto o recado ia
+      this.sessao.equipe?.cutuca();
+      return this.pede();
+    }
     this.poePedido(pedido);
     Object.assign(this, { objetivo, daAgenda, enviando: true, acompanhado: this.bichinho.acompanha(() => Boolean(this.sessao.turnoAtual?.conta?.perto)) });
     this.jogo.comeca();
@@ -2005,6 +2011,13 @@ export class Tui {
         return this.poe('info', this.rapido ? tr`Modo rápido ligado: respostas ~2x mais velozes, com mais gasto de cota.` : tr`Modo rápido desligado.`);
       case '/compact':
         if (!parado()) return;
+        if (this.falante) {
+          return void await this.#ocupa(async (sinal) => {
+            this.fase = tr`Compactando a conversa do Claude`;
+            const antes = await this.sessao.compactaConvidado('claude', arg, { sinal });
+            this.poe('info', antes === null ? tr`Não há conversa para compactar.` : tr`O Claude Code resumiu a conversa dele${antes ? tr`, que tinha ${mil(antes)} tokens` : ''}.`);
+          });
+        }
         if (!this.sessao.historico.some((i) => i.role === 'user')) return this.poe('info', tr`Não há conversa para compactar.`);
         return arg.toLowerCase() === 'pick' ? this.escolhePecas((ficam) => this.compacta('', ficam)) : this.compacta(arg);
       case '/context': {

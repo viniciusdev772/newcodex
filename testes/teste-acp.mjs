@@ -116,7 +116,7 @@ test('nomes, comandos e ações: o que a pessoa digita e o que o convidado quer 
   assert.deepEqual(traduz({ kind: 'delete', locations: [{ path: p }] }), [{ name: 'delete_file', args: { path: p } }]);
   assert.equal(ambienteDe({ ANTHROPIC_API_KEY: 'k', CLAUDECODE: '1', PATH: 'p' }).ANTHROPIC_API_KEY, undefined, 'com a chave ele cobraria por uso');
   assert.equal(ambienteDe({ ANTHROPIC_API_KEY: 'k' }, { usaChave: true }).ANTHROPIC_API_KEY, 'k');
-  const a = argumentos({ config: 'm.json' }).join(' ');
+  const a = argumentos({ config: 'm.json', ajustes: 'a.json', regras: 'r.md' }).join(' ');
   assert.match(a, /--permission-mode manual --setting-sources user --strict-mcp-config/);
   assert.doesNotMatch(a, /skip-permissions|bypass|--bare/);
   assert.ok(acha('node') || acha(process.execPath));
@@ -293,6 +293,43 @@ test('as ferramentas do NewCodex chegam ao convidado e rodam pelo caminho de sem
   assert.doesNotMatch(await pede('recebido', { especial: 'game' }), /Game Dev mode is/, 'uma vez só');
   assert.match(await pede('recebido'), /Game Dev mode is OFF/);
   assert.match(await pede('recebido', { especial: 'game' }), /Game Dev mode is ON[\s\S]*web\.md/);
+  assert.match(await pede('regras', { especial: 'game' }), /hosted by NewCodex[\s\S]*Game Dev mode is ON/, 'no system prompt, depois de compactar');
+  assert.match(await pede('subagente', { especial: 'game' }), /"additionalContext":"You work inside NewCodex[\s\S]*demanding player/);
+});
+
+test('conversa nova: as instruções vão no system prompt e a sua mensagem vai limpa; limite, tarefas e compactar', async () => {
+  api();
+  const v = vistos();
+  const s = nova();
+  const planos = [];
+  v.ui.plano = (p) => planos.push(p);
+  const pede = async (texto, extra) => { v.texto = ''; await s.turno('x', opcoes(v, direto(texto, extra))); return v.texto; };
+  assert.equal(await s.compactaConvidado('claude', '', { sinal: new AbortController().signal }), null);
+  assert.deepEqual(JSON.parse(await pede('recebido', { especial: 'game' })), { recebido: 'recebido', imagens: 0 });
+  assert.match(await pede('regras', { especial: 'game' }), /hosted by NewCodex[\s\S]*Game Dev mode is ON/);
+  await pede('tarefas', { especial: 'game' });
+  assert.deepEqual(planos, [[{ step: 'um', status: 'in_progress' }]]);
+  assert.ok(!v.acoes.some(([nome]) => nome === 'TodoWrite'));
+  await pede('limite', { especial: 'game' });
+  assert.deepEqual(v.avisos.filter((a) => /assinatura do Claude/.test(a)).map((a) => /^(perto do limite .*\(90%\); volta em|o limite .* acabou; volta em)/.test(a)), [true, true]);
+  assert.equal(await s.compactaConvidado('claude', 'o login', { sinal: new AbortController().signal }), 90000);
+});
+
+test('um recado com ele trabalhando chega no meio; se ele só o vê depois, a resposta ainda é desta mensagem', async () => {
+  const pedidos = api();
+  for (const texto of ['espera e lê', 'espera e acaba']) {
+    const v = vistos();
+    const s = nova();
+    assert.equal(await s.recadoAoConvidado({ texto: 'cedo' }), false);
+    const turno = s.turno('x', opcoes(v, direto(texto)));
+    while (!v.texto.includes('comecei')) await new Promise((ok) => { setTimeout(ok, 10); });
+    assert.equal(await s.recadoAoConvidado({ texto: 'mude o nome' }), true);
+    await turno;
+    assert.match(v.texto, /^comecei recado: mude o nome next$/);
+    assert.equal(await s.recadoAoConvidado({ texto: 'tarde' }), false);
+    await s.turno('e aí?', opcoes(v));
+    assert.match(JSON.stringify(pedidos.at(-1).input), /While it worked, the user also told it: mude o nome/);
+  }
 });
 
 test('/discuss: um convidado e um modelo conversam, só lendo, e o principal conclui', async () => {
