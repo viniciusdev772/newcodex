@@ -326,15 +326,24 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 `/anthropic` (or `newcodex anthropic login`) connects **Claude Opus 5.6** and **Claude Sonnet 5.6** with your own API key, created in the [Claude Console](https://platform.claude.com/settings/keys). The key is typed hidden, checked with a free call and kept only on this computer. An `ANTHROPIC_API_KEY` variable also works. The two models show up in `/model`, with every tool of NewCodex, and mix with the others in `/dual`, `/advisor`, `/review with` and `/best`.
 
 - **It is billed per use**, to your Console account. The footer shows an estimate in dollars, from the prices listed on 2026-12-30, and `/budget $2` sets a limit per request. The next-request suggestion also costs a little; `/suggestions` turns it off.
-- **A Claude subscription does not work here**, but it does through [Claude Code itself](#other-agents). Anthropic [does not allow](https://code.claude.com/docs/en/legal-and-compliance) other programs to use it. Max, Ultra and Team plans include [monthly API credits](https://support.claude.com/en/articles/17154008), which do count with a key.
+- **A Claude subscription does not work as a key**, but it does [through Claude Code](#claude-with-your-subscription). Anthropic [does not allow](https://code.claude.com/docs/en/legal-and-compliance) other programs to use it. Max, Ultra and Team plans include [monthly API credits](https://support.claude.com/en/articles/17154008), which do count with a key.
 - **Each model has its own prompt**, with the texts Anthropic published for it. What was used, what was not and why: [docs/prompting-claude.md](https://github.com/viniciusdev772/newcodex/blob/main/docs/prompting-claude.md) (Portuguese).
+
+## Claude with your subscription
+
+`claude-opus-5-6@plan` and `claude-sonnet-5-6@plan` in `/model` run on your Claude subscription. They are models like any other here: every NewCodex tool, `/team` and sub-agents, `/goal`, `/review with`, `/best`, `/dual`, `/advisor`, Game Dev, `/compact`, `/undo`.
+
+1. Install Claude Code and sign in once: `npm install -g @anthropic-ai/claude-code`, then `claude`.
+2. Pick the model in `/model`, or choose Claude in `newcodex setup`. No ChatGPT account is needed.
+
+- **How it works.** NewCodex opens the Claude Code on your computer, unmodified, only as the engine: its own tools are off, NewCodex's come in over a local MCP server, and NewCodex runs them, with your rules and approvals. The sign-in stays in Claude Code; NewCodex never sees it. `ANTHROPIC_API_KEY` is left out, so it does not bill per use.
+- **It uses your plan's limits.** Each sub-agent is another conversation on the same plan. A notice comes near the limit, and `/goal` waits for it to come back.
+- **Limits.** Context of 200 thousand tokens. A PDF goes as text. After a compaction, or coming from another provider, it starts from the written record. Read Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance), which can change. `NEWCODEX_CLAUDE` points to another `claude` program.
 
 ## Other agents
 
 NewCodex talks to other agents installed on your computer, each with its own account, and they talk to each other.
 
-- **Claude in `/model`, with your subscription.** `/model` lists `claude-opus-5-6` and `claude-sonnet-5-6` through the Claude Code installed on your computer. Pick one and every message goes to it; `/effort` sets how much it thinks, and `/model` goes back. Going from one model to another, it gets the record of what was done. `/goal`, `/team` and `/review with` belong to NewCodex and still use the last model you chose there.
-- **While Claude works:** what you write reaches it as soon as the running tool ends. Its task list shows in the Tasks tab, a notice tells you when your subscription limit is near or reached and when it comes back, and `/compact` summarizes its conversation.
 - **Connect one.** `/agent add claude` uses the Claude Code you already have, with your Claude subscription, through its own sign-in: NewCodex never sees it. `/agent add gemini gemini --acp` connects any agent that speaks [ACP](https://agentclientprotocol.com), such as Gemini, Copilot, OpenCode or Codex: give the command that starts it. `/agent` alone lists and removes them.
 - **Talk to it.** `@claude why does this test fail?` goes straight to it, without calling the main model, which still reads the answer on your next request. It also works in `newcodex exec "@claude ..."`.
 - **It gets NewCodex's tools.** Over a local MCP server, the agent also has what its own tools do not do: run a check on the code from before the request, the debugger, a real terminal, images, the language server, memory, questions with options, your MCP servers and, in Game Dev mode, the guide and `play_game`. Each call follows your rules and approvals. An ACP agent needs to support MCP over HTTP.
@@ -549,7 +558,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `atualiza.mjs`, `versao.mjs` | automatic update from npm |
 | `idioma.mjs`, `idiomas/` | language of the screen: detection, lookup and one dictionary per language |
 | `sintaxe.mjs` | reads the syntax of the code, on top of highlight.js |
-| **`acp/`** | **other agents**: `modelos.mjs` (Claude in `/model`), `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
+| **`acp/`** | **other agents**: `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **what thinks and decides** |
 | `agente.mjs` | the agent loop, retries and the conversation on disk |
 | `compacta.mjs`, `pecas.mjs` | exact record, transcript and token estimate; the pieces you keep in `/compact pick` |
@@ -573,6 +582,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | **`provedores/`** | **where the models come from** |
 | `contas.mjs` | the saved accounts and which one a folder uses |
 | `auth.mjs`, `rede.mjs` | ChatGPT: sign-in and token; Responses API over WebSocket or HTTP, and the catalog |
+| `claudecode.mjs` | Claude on the user's subscription, with the installed Claude Code as the engine |
 | `anthropic.mjs`, `qual.mjs` | Anthropic: key, calls, price and translating the conversation; which provider a model belongs to |
 | `openrouter.mjs` | OpenRouter: sign-in, catalog, calls and translating the conversation between the two |
 | **`ferramentas/`** | **what the model can use** |

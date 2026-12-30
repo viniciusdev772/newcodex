@@ -52,7 +52,6 @@ To confirm a new server, `newcodex mcp list` shows that it was saved; only `/mcp
 | `planejar` | plan with another model | `/dual` |
 | `conselheiro`, `destinos` | advisor; companies accepted to receive code | `/advisor` |
 | `convidados` | other agents, by name | `/agent` |
-| `falante` | a Claude chosen in `/model` through the Claude subscription | `/model`, `/effort` |
 | `escolhas`, `relato` | `true`: at the end of each request, list unasked choices; compare the answer with the record. Also in `exec` | `/choices`, `/verify` |
 | `orcamento` | limit per request | `/budget` |
 | `limite` | context before compacting | `/context` |

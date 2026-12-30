@@ -25,7 +25,7 @@ import { examina } from './ferramentas/pastas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { guarda } from './ferramentas/registros.mjs';
 import { lista as listaDeConvidados, paraQuem } from './acp/convidados.mjs';
-import { comFalante, falanteDe, mensagemPara } from './acp/modelos.mjs';
+import * as claudecode from './provedores/claudecode.mjs';
 import { especialDe, esforcoDe } from './agente/especial.mjs';
 import { GUIA, descobre } from './ferramentas/skills.mjs';
 import * as vizinhos from './ferramentas/vizinhos.mjs';
@@ -37,7 +37,7 @@ import { PASTA, conta, gravaJson, leJson, login, logout, usaConta } from './prov
 import { entra as entraNaConta, qual } from './provedores/contas.mjs';
 import * as anthropic from './provedores/anthropic.mjs';
 import * as openrouter from './provedores/openrouter.mjs';
-import { daAnthropic, doPlano } from './provedores/qual.mjs';
+import { daAnthropic, daAssinatura, doPlano } from './provedores/qual.mjs';
 import { modelos } from './provedores/rede.mjs';
 import { rodape } from './tela/blocos.mjs';
 import { precisaDeBoasVindas, recebe } from './tela/boasvindas.mjs';
@@ -177,13 +177,16 @@ function centralMcp(gancho, avisa) {
   };
 }
 
+/** Ter o Claude Code instalado não é ter escolhido usá-lo: a assinatura do Claude só conta com o modelo dela escolhido. */
+const semConta = () => !conta().refresh_token && !openrouter.chave() && !anthropic.chave() && !(daAssinatura(op.model ?? leJson(CONFIG).modelo) && claudecode.instalado());
+
 async function escolheModelo(avisa) {
   const config = leJson(CONFIG);
   cofre.configura(config.segredos);
   let orcamento = op.budget === undefined ? null : leOrcamento(op.budget);
   if (op.budget === undefined && config.orcamento) try { orcamento = leOrcamento(config.orcamento); } catch (e) { avisa(e.message); }
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };
-  const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], anthropic.modelosDaAnthropic(), openrouter.modelosDeLa().catch(falhou)])).flat();
+  const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], anthropic.modelosDaAnthropic(), openrouter.modelosDeLa().catch(falhou), claudecode.modelosDaAssinatura()])).flat();
   const ehAuto = (v) => v?.toLowerCase() === 'auto';
   const fixo = (v) => (ehAuto(v) ? undefined : v);
   const escolher = { modelo: op.model ? ehAuto(op.model) : Boolean(config.escolher?.modelo), esforco: op.effort ? ehAuto(op.effort) : Boolean(config.escolher?.esforco) };
@@ -195,9 +198,9 @@ async function escolheModelo(avisa) {
     throw new Error(tr`Modelo desconhecido: ${op.model}. Disponíveis: ${lista.filter((m) => daAnthropic(m.slug)).map((m) => m.slug).join(', ')}${''}`);
   }
   // A lista do provedor do seu modelo falhou: segue nele. O primeiro da lista seria de outro provedor, e cobraria em dólares sem você escolher.
-  const deQuem = [[doPlano, conta().refresh_token], [openrouter.deLa, openrouter.chave()]].find(([dele]) => slug && dele(slug));
+  const deQuem = [[daAssinatura, true], [doPlano, conta().refresh_token], [openrouter.deLa, openrouter.chave()]].find(([dele]) => slug && dele(slug));
   const listaCaiu = Boolean(deQuem?.[1]) && !lista.some((m) => deQuem[0](m.slug));
-  const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length || listaCaiu ? slug && { slug, esforcos: [] } : lista[0]);
+  const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length || listaCaiu ? slug && { slug, esforcos: [] } : lista.find((m) => !daAssinatura(m.slug)));
   if (!modelo) throw new Error(tr`Nenhum modelo disponível para esta conta.`);
   if (escolher.modelo && !doPlano(modelo.slug)) {
     escolher.modelo = false;
@@ -230,7 +233,7 @@ async function escolheModelo(avisa) {
   return {
     lista, modelo, esforco: !escolher.esforco && (nivel || modelo.esforcos.includes(esforco)) ? esforco : undefined, escolher,
     planejar: mp && { modelo: mp, esforco: mp.esforcos.includes(config.planejar.esforco) ? config.planejar.esforco : undefined },
-    conselheiro, destinos: config.destinos, convidados: listaDeConvidados(config.convidados), falante: op.model ? null : falanteDe(config.falante),
+    conselheiro, destinos: config.destinos, convidados: listaDeConvidados(config.convidados),
     especial: op.game ? 'game' : especialDe(config.especial),
     decidir: config.decidir, planejando: op.plan, agentes: config.agentes, desativadas: config.skillsDesligadas,
     extras: { skills, aprendidas: aprendido, memoria: config.memoria === false ? null : memoria(), hooks, lsp: config.lsp === false ? { enabled: false } : config.lsp ?? {}, debug: config.debug ?? {} },
@@ -245,7 +248,7 @@ const pastasPedidas = () => (op['add-dir'] ?? []).reduce((tem, p) => [...tem, ex
 async function exec(pedido, pastas) {
   if (!pedido || pedido === '-') pedido = await leTudo(process.stdin);
   if (!pedido.trim()) throw new Error(tr`Faltou o pedido. Ex.: newcodex exec "explique este projeto"`);
-  if (!conta().refresh_token && !openrouter.chave() && !anthropic.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
+  if (semConta()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
   const controle = new AbortController();
   process.on('SIGINT', () => controle.abort());
   pastas ??= pastasPedidas();
@@ -257,8 +260,7 @@ async function exec(pedido, pastas) {
   for (const p of central.pendentes()) ui.aviso(tr`o servidor MCP "${p.nome}" deste projeto não foi aprovado e ficou de fora; abra "newcodex" e use /mcp`);
   const sessao = new Sessao({ extras: escolha.extras, pastas });
   vizinhos.abreOutras(pastas.map((p) => p.real)).forEach(ui.aviso);
-  escolha.convidados = comFalante(escolha.convidados, escolha.falante); // com um Claude da assinatura em /model, é ele quem responde
-  const convidado = !op.goal && (paraQuem(pedido.trim(), Object.keys(escolha.convidados)) ?? (escolha.falante && mensagemPara('claude', pedido))); // "@claude ...": fala com ele, sem chamar o modelo; um objetivo é com o modelo
+  const convidado = !op.goal && paraQuem(pedido.trim(), Object.keys(escolha.convidados)); // "@claude ...": fala com ele, sem chamar o modelo; um objetivo é com o modelo
   const objetivo = op.goal ? comPrazo(pedido.trim()) : undefined;
   if (objetivo) pedido = objetivo.texto;
   let comentarios;
@@ -323,7 +325,7 @@ async function editor() {
   const servidor = new Servidor({
     manda: (t) => process.stdout.write(t),
     prepara: async () => {
-      if (!conta().refresh_token && !openrouter.chave() && !anthropic.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
+      if (semConta()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
       const escolha = await escolheModelo((t) => console.error(limpa(t)));
       vizinhos.abre().forEach((t) => console.error(limpa(t)));
       return { ...escolha, esforco: escolha.escolher.esforco ? undefined : esforcoDe(escolha.especial, escolha.modelo, escolha.esforco), decidir: juizDe(escolha.decidir), destinos: new Destinos(escolha.destinos) };
@@ -416,7 +418,7 @@ async function principal() {
   if (cmd === 'anthropic') return comandoAnthropic(resto[0]);
   if (cmd === 'bench') {
     return comandoBench(resto, op, { prepara: () => {
-      if (!conta().refresh_token && !openrouter.chave() && !anthropic.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
+      if (semConta()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
       return escolheModelo(ui.aviso);
     } });
   }

@@ -297,14 +297,13 @@ test('as ferramentas do NewCodex chegam ao convidado e rodam pelo caminho de sem
   assert.match(await pede('subagente', { especial: 'game' }), /"additionalContext":"You work inside NewCodex[\s\S]*demanding player/);
 });
 
-test('conversa nova: as instruções vão no system prompt e a sua mensagem vai limpa; limite, tarefas e compactar', async () => {
+test('conversa nova: as instruções vão no system prompt e a sua mensagem vai limpa; limite e tarefas', async () => {
   api();
   const v = vistos();
   const s = nova();
   const planos = [];
   v.ui.plano = (p) => planos.push(p);
   const pede = async (texto, extra) => { v.texto = ''; await s.turno('x', opcoes(v, direto(texto, extra))); return v.texto; };
-  assert.equal(await s.compactaConvidado('claude', '', { sinal: new AbortController().signal }), null);
   assert.deepEqual(JSON.parse(await pede('recebido', { especial: 'game' })), { recebido: 'recebido', imagens: 0 });
   assert.match(await pede('regras', { especial: 'game' }), /hosted by NewCodex[\s\S]*Game Dev mode is ON/);
   await pede('tarefas', { especial: 'game' });
@@ -312,7 +311,6 @@ test('conversa nova: as instruções vão no system prompt e a sua mensagem vai 
   assert.ok(!v.acoes.some(([nome]) => nome === 'TodoWrite'));
   await pede('limite', { especial: 'game' });
   assert.deepEqual(v.avisos.filter((a) => /assinatura do Claude/.test(a)).map((a) => /^(perto do limite .*\(90%\); volta em|o limite .* acabou; volta em)/.test(a)), [true, true]);
-  assert.equal(await s.compactaConvidado('claude', 'o login', { sinal: new AbortController().signal }), 90000);
 });
 
 test('um recado com ele trabalhando chega no meio; se ele só o vê depois, a resposta ainda é desta mensagem', async () => {
@@ -416,46 +414,6 @@ test('na tela: /agent liga, fala e tira; @nome vai direto; /discuss confere os n
   await erro('/discuss gpt-x,gpt-x tema', /repetido/);
   await t.comando('/agent remove claude');
   assert.deepEqual(salvos.at(-1), { convidados: {} });
-});
-
-test('/model lista os Claude da assinatura: escolhido um, toda mensagem vai a ele, com o que ele perdeu e na mesma conversa', async () => {
-  const { Tui } = await import('../src/tela/tui.mjs');
-  const { Tela } = await import('../src/tela/tela.mjs');
-  const { mensagemPara, falanteDe } = await import('../src/acp/modelos.mjs');
-  const salvos = [];
-  const astra = { slug: 'gpt-x', esforcos: ['low'], padrao: 'low', contexto: 100000 };
-  const t = new Tui({ lista: [astra], modelo: astra, auto: true, salva: (c) => salvos.push(c), convidados: { claude: CLAUDE } });
-  t.terminal = Object.assign(new (await import('node:events')).EventEmitter(), { columns: 100, rows: 30, write() { return true; } });
-  t.tela = new Tela(t.terminal);
-  t.sessao = nova();
-  t.propoe = t.aprende = t.listaArquivos = () => {};
-  const pedidos = api([fala('sou o gpt')], [fala('de volta')]);
-  await t.envia('quem é você?');
-  await t.comando('/model');
-  assert.deepEqual(t.menu.itens.map((i) => i.rotulo).slice(0, 3), ['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-x']);
-  t.menu = null;
-  await t.comando('/model claude-opus-5-6');
-  assert.deepEqual(salvos.at(-1).falante, { modelo: 'claude-opus-5-6', esforco: undefined });
-  await t.comando('/effort high');
-  const ultima = () => t.blocos.findLast((b) => b.tipo === 'texto').texto;
-  await t.envia('ambiente');
-  const um = JSON.parse(ultima());
-  assert.deepEqual([um.args[um.args.indexOf('--model') + 1], um.args[um.args.indexOf('--effort') + 1], pedidos.length], ['claude-opus-5-6', 'high', 1]);
-  await t.comando('/model claude-sonnet-5-6');
-  await t.envia('ambiente');
-  const dois = JSON.parse(ultima());
-  assert.deepEqual([dois.sessao, dois.args[dois.args.indexOf('--model') + 1]], [um.sessao, 'claude-sonnet-5-6']);
-  await t.comando('/model gpt-x');
-  assert.equal(t.falante, null);
-  await t.envia('e agora?');
-  assert.equal(pedidos.length, 2);
-  await t.comando('/model claude-opus-5-6');
-  await t.envia('recebido');
-  assert.match(JSON.parse(ultima()).recebido, /<record>[\s\S]*de volta[\s\S]*<\/record>/);
-  await t.envia([{ type: 'input_text', text: 'recebido' }, { type: 'input_image', image_url: 'data:image/png;base64,QUJD' }]);
-  assert.deepEqual([JSON.parse(ultima()).imagens, /<record>/.test(JSON.parse(ultima()).recebido)], [1, false]);
-  assert.deepEqual(mensagemPara('claude', 'x'), { nome: 'claude', texto: 'x' });
-  assert.equal(falanteDe({ modelo: 'outro' }), null);
 });
 
 // ---------- dentro de um editor ----------

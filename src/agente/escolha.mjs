@@ -12,7 +12,7 @@ export const comecou = (historico) => historico.some((i) => i.type !== 'message'
 
 /** Quem escolhe: o Luna, o leve da família, no plano ChatGPT; sem ele, ou num modelo pago por uso, o próprio modelo no menor esforço. */
 export function leve(atual, lista = []) {
-  const luna = porUso(atual.slug) ? undefined : lista.find((m) => doPlano(m.slug) && m.slug.split('-').includes('luna'));
+  const luna = !doPlano(atual.slug) ? undefined : lista.find((m) => doPlano(m.slug) && m.slug.split('-').includes('luna'));
   return luna ? { modelo: luna, esforco: 'low' } : { modelo: atual, esforco: atual.esforcos?.[0] }; // os dois provedores listam do menor para o maior
 }
 
