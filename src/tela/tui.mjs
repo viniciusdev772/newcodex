@@ -1944,7 +1944,7 @@ export class Tui {
       case '/team': {
         if (arg) return parado() && this.envia(arg, { time: true });
         if (!this.conversas.size) return this.poe('info', tr`Nenhum agente nesta conversa. Escreva /team e o trabalho a dividir.`);
-        return escolhe(tr`Time`, [...this.conversas.values()].map((c) => ({ rotulo: c.agente.nome, detalhe: `${nomeDoEstado(c.agente.estado)} · ${encurta(limpa(c.agente.tarefa).replace(/\s+/g, ' '), 80)}`, valor: c })), 0, (c) => this.abreAgente(c));
+        return escolhe(tr`Time`, [...this.conversas.values()].map((c) => ({ rotulo: c.agente.nome, detalhe: `${nomeDoEstado(c.agente.estado)} · ${c.agente.quem ? `${c.agente.quem} · ` : ''}${encurta(limpa(c.agente.tarefa).replace(/\s+/g, ' '), 80)}`, valor: c })), 0, (c) => this.abreAgente(c));
       }
       case '/best': return parado() && this.melhor(arg);
       case '/skills': {
@@ -2704,7 +2704,7 @@ export class Tui {
     const soma = (c) => this.edicoes.reduce((s, e) => s + (e[c] ?? 0), 0);
     const direita = n ? [[`${n} ${n === 1 ? tr`arquivo` : tr`arquivos`} `, COR.fraco], [`+${soma('mais')} `, COR.ok], [`−${soma('menos')} `, COR.erro]] : [];
     const mais = this.sessao.pastas?.length ? ` +${this.sessao.pastas.length}` : ''; // pastas acrescentadas
-    const esquerda = this.vendo ? [[' ← ', COR.acento], [encurta(this.vendo.agente.nome, 32), COR.forte], [encurta(tr`  ${nomeDoEstado(this.vendo.agente.estado)} · Esc volta`, Math.max(0, L - 36 - larguraLinha(direita))), COR.fraco]] : [[' ◆ NewCodex ', `${COR.forte};${COR.acento}`], [encurtaCaminho(this.pasta, Math.max(0, L - 14 - larguraLinha(direita) - largura(mais))), COR.fraco], [mais, COR.fraco]];
+    const esquerda = this.vendo ? [[' ← ', COR.acento], [encurta(this.vendo.agente.nome, 32), COR.forte], [encurta(`  ${this.vendo.agente.quem ? `${this.vendo.agente.quem} · ` : ''}${tr`${nomeDoEstado(this.vendo.agente.estado)} · Esc volta`}`, Math.max(0, L - 36 - larguraLinha(direita))), COR.fraco]] : [[' ◆ NewCodex ', `${COR.forte};${COR.acento}`], [encurtaCaminho(this.pasta, Math.max(0, L - 14 - larguraLinha(direita) - largura(mais))), COR.fraco], [mais, COR.fraco]];
     if (n) this.cliques.push({ y: 0, de: L - larguraLinha(direita), ate: L, faz: () => this.abreEdicoes() });
     return pinta(esquerda, L - larguraLinha(direita)) + pinta(direita);
   }
@@ -2839,6 +2839,7 @@ export class Tui {
         const faz = () => { const c = this.conversas.get(a.nome); if (c) this.abreAgente(c); };
         const nome = encurta(limpa(a.nome), w - 4 - largura(custo));
         linhas.push({ l: [[`${s} `, cor], [nome, this.vendo?.agente === a ? COR.forte : ''], [' '.repeat(Math.max(1, w - 2 - largura(nome) - largura(custo))), ''], [custo, COR.borda]], faz });
+        if (a.quem) linhas.push({ l: [['  ', ''], [encurta(a.quem, w - 2), COR.borda]], faz });
         const fazendo = a.estado === 'trabalhando' ? a.fazendo : { perguntou: tr`perguntou ao líder`, falhou: a.erro, 'na fila': tr`na fila` }[a.estado];
         if (fazendo) linhas.push({ l: [['  ', ''], [encurta(limpa(fazendo).replace(/\s+/g, ' '), w - 2), COR.fraco]], faz });
       }
@@ -2967,6 +2968,7 @@ export class Tui {
   }
 
   #rodape(L) {
+    if (this.vendo?.agente.quem) return pinta([[' ', ''], [this.vendo.agente.quem, ''], [' · ', COR.borda], [tr`modelo de ${this.vendo.agente.nome}`, COR.fraco]], L);
     const duplo = this.planejando && this.planejar;
     const { modelo } = duplo || this; // quem responde agora
     const esforco = duplo ? this.planoAgora.esforco : this.esforcoAgora;

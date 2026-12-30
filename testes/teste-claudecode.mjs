@@ -84,6 +84,26 @@ test('o time: o Claude lidera subagentes que também são Claude', async () => {
   assert.equal(aberturas().length, 3);
 });
 
+test('na tela, a conversa de um subagente diz o modelo e o esforço dele', async () => {
+  const { Tui } = await import('../src/tela/tui.mjs');
+  const { Tela } = await import('../src/tela/tela.mjs');
+  const { conteudo } = await import('../src/tela/abas.mjs');
+  const t = new Tui({ lista: TODOS, modelo: opus, auto: true, salva() {} });
+  t.terminal = Object.assign(new (await import('node:events')).EventEmitter(), { columns: 110, rows: 30, write() { return true; } });
+  t.tela = new Tela(t.terminal);
+  let quadro = [];
+  t.tela.desenha = (l) => { quadro = l.map((x) => x.replace(/\x1b\[[\d;]*m/g, '')); };
+  t.sessao = nova();
+  t.propoe = t.aprende = t.listaArquivos = () => {};
+  await t.envia(faz([c('spawn_agents', { agents: [{ name: 'leitor', role: 'explore', task: 'oi', known: null, plan: ['ler'], limits: null, check: 'lido', files: [], context: 'brief', effort: 'high', step: null }] })], [c('wait_agents', {})]));
+  assert.match(JSON.stringify(conteudo(t, 'time', 100)), /claude-opus-5-6@plan high/, 'na aba Time');
+  t.vendo = t.conversas.get('leitor');
+  assert.equal(t.vendo.agente.quem, 'claude-opus-5-6@plan high', 'o modelo do líder, com o esforço que ele pediu');
+  t.desenha();
+  assert.match(quadro[0], /leitor.*claude-opus-5-6@plan high/);
+  assert.match(quadro.at(-1), /claude-opus-5-6@plan high · modelo de leitor/);
+});
+
 test('mudar de modelo ou de esforço continua a conversa; compactar começa outra com a ficha', async () => {
   const v = vistos();
   const s = nova();

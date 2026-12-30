@@ -539,7 +539,6 @@
  "a imagem não existe mais": "the image no longer exists",
  "arquivo": "file",
  "arquivos": "files",
- "  {0} · Esc volta": "  {0} · Esc goes back",
  "Não achei {0}": "I did not find {0}",
  "Diga o que você quer fazer neste projeto.": "Say what you want to do in this project.",
  "comandos": "commands",
@@ -2128,5 +2127,7 @@
  "O Claude Code não está conectado: rode \"claude\" num terminal, entre na sua conta e tente de novo.": "Claude Code is not signed in: run \"claude\" in a terminal, sign in to your account and try again.",
  "O Claude Code não está conectado: rode \"claude\" num terminal, entre na sua conta e tente de novo. ({0})": "Claude Code is not signed in: run \"claude\" in a terminal, sign in to your account and try again. ({0})",
  "Limite de uso da assinatura do Claude atingido: {0}": "Claude subscription usage limit reached: {0}",
- "O Claude Code fechou ({0})": "Claude Code closed ({0})"
+ "O Claude Code fechou ({0})": "Claude Code closed ({0})",
+ "modelo de {0}": "model of {0}",
+ "{0} · Esc volta": "{0} · Esc goes back"
 }
