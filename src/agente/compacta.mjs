@@ -1,7 +1,7 @@
 // Memória exata para a compactação. O resumo da OpenAI é bom, mas é opaco e pode perder detalhe.
 // Aqui o harness anota os fatos, sem modelo no meio: o que foi pedido, mudado, lido, executado e negado.
 import { FERRAMENTAS } from '../ferramentas/ferramentas.mjs';
-import { ehDeHook } from '../hooks/nomes.mjs';
+import { ehDeAgente, ehDeHook } from '../hooks/nomes.mjs';
 import * as patch from '../ferramentas/patch.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
 import { objetivoEm } from './objetivo.mjs';
@@ -28,7 +28,7 @@ const arquivos = (mudados) => marcadores(Object.entries(mudados).map(([p, c]) =>
 
 export class Registro {
   constructor(dados = {}) {
-    Object.assign(this, { pedidos: [], mudados: {}, lidos: [], comandos: [], negados: [], respostas: [], plano: null, seus: [], aprovado: null, skills: [], notas: [], objetivo: null, pausado: null, tarefa: null, vezes: 0, abertas: {} }, dados);
+    Object.assign(this, { pedidos: [], mudados: {}, lidos: [], comandos: [], negados: [], respostas: [], plano: null, seus: [], aprovado: null, skills: [], notas: [], objetivo: null, pausado: null, tarefa: null, deAgente: null, vezes: 0, abertas: {} }, dados);
     this.mudados = Object.assign(Object.create(null), this.mudados); // um arquivo pode se chamar __proto__
   }
 
@@ -121,7 +121,9 @@ export class Registro {
 Written by the harness from the raw history. Where it differs from your summary, this record is right.`];
     const secao = secoesEm(partes);
     secao(TITULO_PEDIDOS, [this.#pedidos(tarefa)].filter(Boolean));
-    if (tarefa >= 0) {
+    if (this.deAgente) { // o turno começou pela mensagem de outro agente (hub): `tarefa` é o último pedido da pessoa, já encerrado
+      secao('Task in progress', [`The message below, from another agent${depois ? `, as adjusted by the last ${depois} of the user requests, sent while you worked on it` : ''}. The earlier user requests are finished: do not answer or redo them.`, `- ${recua(corta(this.deAgente, 16_000), 2)}`]);
+    } else if (tarefa >= 0) {
       secao('Task in progress', [`Request ${tarefa + 1}${depois ? `, as adjusted by the ${depois} sent while you worked on it. If one of those was a side question you already answered, go back to request ${tarefa + 1}` : ''}. Earlier requests are finished: do not answer or redo them.`,
         ...(this.objetivo ? ['Goal mode is still on: the user is probably away. Keep working until all of it is done and verified; do not stop to report or ask.'] : [])]);
     }
@@ -183,7 +185,7 @@ Write what that record cannot show: how the code involved works (path:line, name
 /** Histórico em texto corrido, para o modelo procurar detalhes depois. */
 export function transcreve(historico) {
   return historico.map((i) => {
-    if (i.type === 'message') return i.role === 'developer' ? '' : `## ${ehDeHook(i) ? 'HOOK' : i.role === 'user' ? 'USER' : 'ASSISTANT'}\n${textoDe(i.content)}`;
+    if (i.type === 'message') return i.role === 'developer' ? '' : `## ${ehDeAgente(i.content) ? 'OTHER AGENT' : ehDeHook(i) ? 'HOOK' : i.role === 'user' ? 'USER' : 'ASSISTANT'}\n${textoDe(i.content)}`;
     if (i.type === 'function_call' || i.type === 'custom_tool_call') return `## CALL ${i.name} ${i.call_id}\n${i.input ?? i.arguments}`;
     if (i.type?.endsWith('_call_output')) return `## OUTPUT ${i.call_id}\n${textoDe(i.output)}`;
     return '';

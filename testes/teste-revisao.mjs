@@ -358,6 +358,17 @@ test('/why: o agente de um time, o que a compactação tirou, segredo e conversa
   assert.equal((await porque(s, 'k.js:1')).edicao?.pedido, 'outro pedido');
 });
 
+test('/why: o que veio de outro agente pelo hub é dele, e não do último pedido da pessoa, também depois de compactar', async () => {
+  const { recado } = await import('../src/hub/ligacao.mjs');
+  poe('h.js', 'pelo hub\n'); poe('p.js', 'por programa\n');
+  const id = '2026-03-02T03-04-05-000Z-abcdef14';
+  poe(path.join(sessoes, `${id}.antes-1.md`), `## USER\nmeu pedido\n\n## CALL run_program p1\n1\n\n## OUTPUT p1\nok\n[calls: 1 edit_file]\n[files changed: p.js (edited)]\n\n## OTHER AGENT\n${recado('B', 'agora h.js')}\n\n## CALL edit_file h1\n{"path":"h.js","old_text":"x","new_text":"pelo hub"}\n\n## OUTPUT h1\nh.js: 1 replacement(s).`);
+  poe(path.join(sessoes, `${id}.jsonl`), linha({ cwd: process.cwd(), registro: { pedidos: ['meu pedido'], vezes: 1 } }));
+  const s = new Sessao();
+  assert.match((await porque(s, 'h.js:1')).dito, /no pedido:\n«B: agora h\.js»/);
+  assert.match((await porque(s, 'p.js:1')).dito, /Um programa do agente também mexeu neste arquivo[\s\S]*«meu pedido»/);
+});
+
 test('/why: a conversa de outra conta abre pela conta dela, e nunca na que está em uso', async () => {
   fs.mkdirSync(sessoes, { recursive: true });
   poe('t.js', 'da outra conta\n');

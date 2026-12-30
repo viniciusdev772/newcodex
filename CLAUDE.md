@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT, em modelos do OpenRouter ou nos Claude 5.6, pela API da Anthropic ou pela assinatura (com o Claude Code instalado). É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com uma única dependência (`highlight.js`).
+NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT, em modelos do OpenRouter ou nos Claude 5.6, pela API da Anthropic ou pela assinatura (com o Claude Code instalado). É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com duas dependências (`highlight.js` e, só na página do `newcodex hub`, `@xterm/xterm`).
 
 ## Comandos
 
@@ -22,7 +22,7 @@ O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é f
 
 No Windows, rode os testes pelo **PowerShell**: pelo Git Bash do Claude Code, `Windows: console sem eco e com linha é senha, e Ctrl+C chega ao programa` (`teste-terminal.mjs`) falha sempre no Ctrl+C.
 
-Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou `patch`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica e cria a tag. **Mudar a versão na `main` é publicar**: só faça isso quando pedirem. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
+Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ignore-scripts` (ou `patch`; sem o `--ignore-scripts`, o `postversion` faz `git push`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica e cria a tag. **Mudar a versão na `main` é publicar**: só faça isso quando pedirem. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
 
 ## Convenções
 

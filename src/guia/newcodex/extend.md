@@ -16,7 +16,9 @@ description: Publishes a new version. Use when the user asks to release or publi
 Steps, exact commands, how to check the result.
 ```
 
-The description decides whether it gets opened: say what it does and when to use it. Put long material in other files of the folder and name them in the text. `$ARGUMENTS`, `$0`, `$1` receive what comes after the name. `disable-model-invocation: true` leaves it only for the user. New skills count from the next start.
+The description decides whether it gets opened: say what it does and when to use it. Put long material in other files of the folder and name them in the text. `$ARGUMENTS`, `$0`, `$1` receive what comes after the name. `disable-model-invocation: true` leaves it only for the user. New skills count from the next start; one the user installs with `/skills find` counts at once.
+
+`/skills find [words]` searches skills.sh; without words it suggests by the project's stack and asks before sending. The user sees the files and the `SKILL.md` and chooses whether to install. Only the user can run it.
 
 Which one to use: a fact or a preference is memory, a rule that always holds is `AGENTS.md`, a procedure is a skill, and what must never happen is a `/rules` lock, and what must happen every time without depending on you is a hook.
 

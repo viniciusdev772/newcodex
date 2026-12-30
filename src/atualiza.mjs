@@ -27,6 +27,9 @@ const doNpm = async () => (await le(`${REGISTRO}newcodex/latest`))?.version;
  * `git ls-remote` leria: a API do GitHub só aceita 60 consultas por hora de cada endereço. */
 export const maiorTag = (refs) => [...refs.matchAll(/ refs\/tags\/v(\d+\.\d+\.\d+)$/gm)].map((m) => m[1]).reduce((a, b) => (maisNova(b, a) ? b : a), '0.0.0');
 const daTag = async () => maiorTag(await le(`https://github.com/${REPO}.git/info/refs?service=git-upload-pack`, 'text') ?? '');
+const RELEASES = `https://github.com/${REPO}/releases`;
+/** A versão da última release, onde está o .exe. Vem do redirecionamento, que não conta no limite da API. */
+const daRelease = async () => /\/tag\/v(\d+\.\d+\.\d+)$/.exec((await fetch(`${RELEASES}/latest`, { redirect: 'manual', signal: AbortSignal.timeout(1500) })).headers.get('location'))?.[1];
 /** O commit mais novo da main que passou em tudo no publica.yml. Só a API diz; sem resposta dela, valem as versões. */
 const daMain = async () => (await le(`https://api.github.com/repos/${REPO}/actions/workflows/publica.yml/runs?branch=main&event=push&status=success&per_page=1`))?.workflow_runs[0]?.head_sha;
 /** O código direto do GitHub, sem precisar do git instalado. */
@@ -72,9 +75,16 @@ function reabre(args, de) {
  * sem permissão ou com o npm fora do ar, o programa abre do mesmo jeito.
  * Vale a maior versão entre o npm e as tags do GitHub; se o npm ainda não a entrega, ela vem do GitHub. Com `main`, segue os commits testados da main.
  */
-export async function atualiza(args, { liga = true, main = false, avisa = () => {}, aqui = AQUI, versao = VERSAO, busca = doNpm, tag = daTag, ponta = daMain, roda = npm, abre = reabre, arquivo = FALHOU } = {}) {
+export async function atualiza(args, { liga = true, main = false, avisa = () => {}, aqui = AQUI, versao = VERSAO, busca = doNpm, tag = daTag, ponta = daMain, roda = npm, abre = reabre, arquivo = FALHOU, portatil = false, release = daRelease } = {}) {
+  if (!liga || process.env.NEWCODEX_ATUALIZADO) return;
+  // O .exe portátil não se troca sozinho: só conta que saiu outro.
+  if (portatil) {
+    const saiu = await release().catch(() => null);
+    if (maisNova(saiu, versao)) avisa(tr`Há a versão ${saiu}. Baixe o newcodex.exe novo em ${`${RELEASES}/latest`}`);
+    return;
+  }
   // Fora de node_modules é o código-fonte (clone ou `npm link`): instalar por cima apagaria a ligação.
-  if (!liga || process.env.NEWCODEX_ATUALIZADO || path.basename(path.dirname(real(aqui) ?? aqui)) !== 'node_modules') return;
+  if (path.basename(path.dirname(real(aqui) ?? aqui)) !== 'node_modules') return;
   const [npmTem, tagTem, commit] = await Promise.all([busca, tag, main && ponta].map(async (f) => { try { return f && await f(); } catch { return null; } }));
   const atual = commitDe(aqui);
   const segue = /^[0-9a-f]{40}$/.test(commit ?? '');

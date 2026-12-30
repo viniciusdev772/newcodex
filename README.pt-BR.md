@@ -14,12 +14,14 @@ npm install -g newcodex
 
 Ao abrir a conversa, ele vê se há versão nova no npm e nas tags do GitHub, instala e reabre já nela. Se o npm ainda não a entrega, o código vem do GitHub. Sem internet, abre direto. `exec` nunca se atualiza, para um script não mudar de versão no meio, e um clone ligado por `npm link` também não. Para desligar, ponha `"atualizar": false` em `~/.newcodex/config.json`. Com `"atualizar": "main"`, ele segue o código do GitHub: cada commit da `main` que passou nos testes, antes de virar versão. Mais novo, e menos provado.
 
-Precisa do Node 24 ou mais novo e de um pacote só, o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), que colore o código. O `/undo` precisa do Git instalado, mesmo que o projeto não use Git.
+**.exe portátil (Windows, sem precisar de Node).** Baixe `newcodex.exe` e `newcodex.exe.sha256` na [última release](https://github.com/viniciusdev772/newcodex/releases/latest) e rode de qualquer pasta, ou monte com `npm run portatil` (Windows, Node 24+; sai em `dist/`). Ele não é assinado, então o SmartScreen avisa: confira se `(Get-FileHash .\newcodex.exe).Hash` bate com o arquivo `.sha256` e escolha **Mais informações → Executar assim mesmo**. Na primeira vez ele extrai para `%LOCALAPPDATA%\newcodex-portatil\`, uma pasta por versão. Ele não se atualiza sozinho; avisa quando há um novo. O Node de dentro é só do NewCodex: Git, `npx` para servidores MCP e outras ferramentas que você use continuam precisando estar instalados. Para remover, apague o .exe e essa pasta (configurações e conversas ficam em `~/.newcodex`).
 
+Precisa do Node 24 ou mais novo e de dois pacotes: o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), que colore o código, e o [xterm.js](https://github.com/xtermjs/xterm.js) (MIT), o terminal da página do [hub](#hub). O `/undo` precisa do Git instalado, mesmo que o projeto não use Git.
 ```
 newcodex                       # conversa (no primeiro uso, dá as boas-vindas: idioma e conta)
 newcodex resume                # continua a última conversa desta pasta
 newcodex exec "pedido"         # faz um pedido e sai; aceita texto por pipe
+newcodex hub [pasta]           # vários NewCodex lado a lado no navegador, ligados entre eles
 newcodex --auto                # só pergunta em ação destrutiva ou fora do projeto
 newcodex openrouter login      # conecta o OpenRouter
 newcodex bench                 # compara modelos em tarefas do seu próprio projeto
@@ -318,7 +320,7 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 
 **Perguntas.** Quando a escolha é sua e o projeto não responde, o agente pergunta com opções: Enter ou o número escolhe, espaço marca várias, e dá para escrever outra resposta ou deixar com ele ("Decida por mim"). Vale também fora do modo plano. No `exec`, ou num objetivo sem resposta em 3 minutos, ele decide pelo mais seguro e conta no fim.
 
-**Tarefas.** A lista da aba Tarefas é dos dois. Em trabalho longo o agente põe os passos dele e marca à medida que faz; com um time, o item de cada agente fica em andamento quando ele começa e feito quando ele termina, sozinho. Se a lista ficar parada, o agente é avisado de como ela está. Clicar para riscar é opcional. Com `/todo corrigir o login` você põe os seus, um por linha, inclusive com ele trabalhando: ele vê no próximo passo. `/todo` sozinho mostra a lista, risca, tira e manda fazer. O que você pôs continua nela até estar feito, mesmo que o modelo esqueça, e ele é cobrado antes de encerrar. A lista volta com `newcodex resume`.
+**Tarefas.** A lista da aba Tarefas é dos dois. Em trabalho longo o agente põe os passos dele e marca à medida que faz; com um time, o item de cada agente fica em andamento quando ele começa e feito quando ele termina, sozinho. Embaixo de cada item a aba mostra quantos agentes trabalham nele e os nomes, e quem espera, perguntou ou terminou; clicar nesse trecho abre a aba Time. Se a lista ficar parada, o agente é avisado de como ela está. Clicar para riscar é opcional. Com `/todo corrigir o login` você põe os seus, um por linha, inclusive com ele trabalhando: ele vê no próximo passo. `/todo` sozinho mostra a lista, risca, tira e manda fazer. O que você pôs continua nela até estar feito, mesmo que o modelo esqueça, e ele é cobrado antes de encerrar. A lista volta com `newcodex resume`.
 
 ## Anthropic
 
@@ -418,6 +420,16 @@ O principal também pode copiar a conversa para um agente (mensagens inteiras, s
 
 Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente só sai mais barato.
 
+## Hub
+
+`newcodex hub [pasta]` abre uma página no navegador: um quadro com janelas de terminal, cada uma com o seu NewCodex. Mova pela barra de título, redimensione pelo canto, crie outras (nome e pasta) e use zoom e deslocamento no quadro. Arraste um fio do botão ⇄ de uma janela até outra para ligar as duas; clique no fio para desligar. Ctrl+C no terminal fecha o hub e os NewCodex dele. A disposição e os fios ficam em `~/.newcodex/hub.json`, e recarregar a página volta às janelas abertas.
+
+- **Agentes ligados conversam.** Cada um ganha a ferramenta `hub`: ver quem está ligado a ele e mandar uma mensagem. Ela chega no meio do trabalho ou, se o outro está parado, começa um turno. Vai marcada como de outro agente, e não sua: não aprova nada, e cada NewCodex segue com o próprio modo de permissão. Só passa entre janelas ligadas por um fio.
+- **Freio.** Depois de 8 turnos seguidos puxados por outros agentes sem você escrever, a próxima mensagem espera, e você é avisado. Esc também as segura até você escrever. Cada turno continua gastando cota.
+- **Teclado:** Alt+N cria uma janela; Ctrl+Shift+Espaço sai do terminal para a barra de título; lá, as setas movem, Shift+setas redimensionam, Enter volta e Delete fecha. Enter no botão ⇄ de duas janelas as liga.
+- **Segurança.** O servidor abre terminais, por isso só escuta em `127.0.0.1`, confere Host e Origin e pede um código aleatório em todo pedido. O código vai no endereço depois do `#`: quem tem o endereço inteiro controla os terminais. Em máquina dividida com outros usuários, saiba que no Linux e no macOS o comando que abre o navegador mostra esse endereço na lista de processos.
+- Precisa de um terminal de verdade: o ConPTY do Windows, ou o `python3` no Linux e no macOS.
+
 ## Modo Game Dev
 
 Para fazer jogos. Em `/model` (ou `/models`), escolha o modelo e aperte **Tab** para virar a chave **Game Dev**; Enter aplica os dois. `/game` liga e desliga direto, e `--game` vale para uma execução. Funciona com qualquer modelo e é afinado para o `gpt-6.3-astra`, o `claude-opus-5-6` e o `claude-sonnet-5-6`.
@@ -459,6 +471,8 @@ Na resposta, `![descrição](arquivo)` sozinho numa linha vira a própria figura
 Pastas com um `SKILL.md`, no [formato aberto](https://agentskills.io) que o Codex e o Claude Code usam. São lidas de `.agents/skills`, `.codex/skills` e `.claude/skills`, no projeto e na sua pasta pessoal, e de `~/.newcodex/skills`. Nome repetido aparece uma vez; a do projeto vence.
 
 O modelo recebe a lista e abre a que servir. Você chama com `/nome argumentos` ou citando `$nome` no pedido. `/skills` lista, `/skills texto` filtra e `/skills off nome` tira da lista. Comandos embutidos no `SKILL.md` (`` !`comando` ``) não rodam sozinhos: passam pela aprovação.
+
+**Achar mais na internet.** `/skills find formulários pdf` procura no [skills.sh](https://skills.sh); sem palavras, sugere pela pilha do projeto, lida dos nomes de dependências e das extensões de arquivo, e pergunta antes de enviar esses nomes de tecnologia (nome do projeto, de pastas e de pacotes privados nunca saem). Escolher uma só baixa para mostrar: de onde vem, os arquivos e tamanhos, os scripts, o texto que não aparece na tela e o `SKILL.md` inteiro. Nada é gravado sem o seu sim, neste projeto (`.agents/skills`) ou para todas as pastas (`~/.agents/skills`), e o que se grava é exatamente o que foi mostrado, de um commit fixo, anotado em `.origem.json`. Nada roda na instalação, e o agente não procura nem instala sozinho. São instruções de estranhos: leia antes de dizer sim. Sem chave, o GitHub aceita 60 pedidos por hora.
 
 **Ele conhece a si mesmo.** O NewCodex traz um guia dos próprios comandos, configurações, hooks e MCP, que o agente abre quando você pergunta "como adiciono este servidor MCP?" ou pede "escreva um hook que barre `git push`". Custa uma linha por conversa; os capítulos só são lidos quando precisa. `/skills off newcodex` tira.
 
@@ -559,6 +573,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `cli.mjs` | argumentos, login e modo `exec` |
 | `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm e pelo GitHub |
 | `idioma.mjs`, `idiomas/` | idioma da tela: detecção, busca e um dicionário por idioma |
+| `hub/` | `newcodex hub`: `hub.mjs` (o servidor local e os terminais), `ligacao.mjs` (o lado de cada NewCodex e a ferramenta `hub`), `pagina.html`, `.css` e `.js` (o quadro) |
 | `sintaxe.mjs` | lê a sintaxe do código, sobre o highlight.js |
 | **`acp/`** | **outros agentes**: `convidados.mjs` (quem são e o que pedem para fazer), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (como perguntam de volta), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **o que pensa e decide** |
@@ -607,6 +622,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
+| `acha-skills.mjs` | `/skills find`: procurar, baixar de um commit fixo e instalar skills da internet |
 | **`guia/`** | **o guia do próprio NewCodex, para o agente** |
 | **`hooks/`** | **seus comandos em pontos fixos** |
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | rodar; onde estão e confiança; o que cada evento faz; nomes das ferramentas |
@@ -625,7 +641,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
 | `jogo-tela.mjs`, `pixels.mjs` | a chave e as animações do Game Dev, desenhadas em meios blocos |
 | `contas-tela.mjs`, `bichinho.mjs` | os menus do `/account`; o `/buddy` |
-| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs` | os menus dos comandos acima, e o desenho do mapa |
+| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | os menus dos comandos acima, e o desenho do mapa |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 

@@ -1,6 +1,6 @@
 {
   "name": "newcodex",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "description": "Agente de código no terminal que usa a sua assinatura do ChatGPT ou os modelos do OpenRouter",
   "keywords": [
     "ai",
@@ -36,9 +36,11 @@
   },
   "scripts": {
     "test": "node --test \"testes/*.mjs\"",
+    "portatil": "node empacota/portatil.mjs",
     "postversion": "git push --follow-tags"
   },
   "dependencies": {
+    "@xterm/xterm": "^6.0.0",
     "highlight.js": "^11.13.0"
   }
 }

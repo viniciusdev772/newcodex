@@ -14,12 +14,14 @@ npm install -g newcodex
 
 When you open a conversation, it checks npm and the tags on GitHub for a new version, installs it and reopens on it. If npm cannot deliver it yet, the code comes from GitHub. With no internet, it just opens. `exec` never updates itself, so a script cannot change versions halfway, and neither does a clone linked with `npm link`. To turn it off, set `"atualizar": false` in `~/.newcodex/config.json`. With `"atualizar": "main"` it follows the code on GitHub instead: every commit on `main` that passed the tests, before it becomes a version. Newer, and less proven.
 
-It needs Node 24 or newer and a single package, [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), which colors the code. `/undo` needs Git installed, even if your project does not use it.
+**Portable .exe (Windows, no Node needed).** Download `newcodex.exe` and `newcodex.exe.sha256` from the [latest release](https://github.com/viniciusdev772/newcodex/releases/latest) and run it from any folder, or build it with `npm run portatil` (Windows, Node 24+; it lands in `dist/`). It is not signed, so SmartScreen warns you: check that `(Get-FileHash .\newcodex.exe).Hash` matches the `.sha256` file, then choose **More info → Run anyway**. The first run unpacks to `%LOCALAPPDATA%\newcodex-portatil\`, one folder per version. It does not update itself; it tells you when there is a new one. The Node inside is only for NewCodex: Git, `npx` for MCP servers and other tools you use must still be installed. To remove it, delete the .exe and that folder (your settings and conversations are in `~/.newcodex`).
 
+It needs Node 24 or newer and two packages: [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), which colors the code, and [xterm.js](https://github.com/xtermjs/xterm.js) (MIT), the terminal of the [hub](#hub) page. `/undo` needs Git installed, even if your project does not use it.
 ```
 newcodex                       # conversation (the first run welcomes you: language and account)
 newcodex resume                # continue the last conversation in this folder
 newcodex exec "request"        # do one request and exit; accepts piped text
+newcodex hub [folder]          # several NewCodex side by side in the browser, linked to each other
 newcodex --auto                # ask only for destructive actions or ones outside the project
 newcodex openrouter login      # connect OpenRouter
 newcodex anthropic login       # connect Claude with an API key
@@ -319,7 +321,7 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 **Questions.** When a choice is yours and the project does not answer it, the agent asks with options: Enter or the number picks, space marks several, and you can write another answer or leave it to the agent. It works outside plan mode too. In `exec`, or in a goal with no answer within 3 minutes, it takes the safest option and tells you at the end.
 
-**Tasks.** The list in the Tasks tab belongs to both of you. On long work the agent adds its own steps and marks them as it goes; with a team, each agent's step goes in progress when it starts and done when it finishes, on its own. If the list stands still, the agent is told how it looks. Clicking to check an item off is optional. With `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
+**Tasks.** The list in the Tasks tab belongs to both of you. On long work the agent adds its own steps and marks them as it goes; with a team, each agent's step goes in progress when it starts and done when it finishes, on its own. Under each step the tab shows how many agents are working on it and their names, and who is waiting, asked something or finished; clicking that line opens the Team tab. If the list stands still, the agent is told how it looks. Clicking to check an item off is optional. With `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
 
 ## Anthropic
 
@@ -419,6 +421,16 @@ The main agent can also copy the conversation to a given agent (messages whole, 
 
 Each agent uses your quota. For a small task, or one in a single file, one agent is cheaper.
 
+## Hub
+
+`newcodex hub [folder]` opens a page in your browser: a board with terminal windows, each running its own NewCodex. Move them by the title bar, resize by the corner, add more (name and folder), and zoom or pan the board. Drag a wire from a window's ⇄ button to another to link them; click the wire to unlink. Ctrl+C in the terminal closes the hub and its NewCodex. The layout and the wires are kept in `~/.newcodex/hub.json`, and reloading the page brings you back to the open windows.
+
+- **Linked agents can talk.** Each gets a `hub` tool: list who is linked to it and send one of them a message. The message arrives in the middle of the work, or starts a turn if the other is idle. It is marked as coming from another agent, not from you: it approves nothing, and each NewCodex keeps its own permission mode. Only windows joined by a wire can exchange messages.
+- **A brake.** After 8 turns in a row started by other agents without you writing, the next message waits, and you are told. Esc also holds them until you write. Every turn still costs quota.
+- **Keyboard:** Alt+N new window; Ctrl+Shift+Space leaves the terminal for its title bar; there, arrows move, Shift+arrows resize, Enter goes back and Delete closes. Press Enter on the ⇄ button of two windows to link them.
+- **Security.** The server opens terminals, so it listens only on `127.0.0.1`, checks Host and Origin, and asks for a random code on every request. The code is in the address after `#`: whoever has the whole address controls the terminals. On a machine shared with other users, note that the command that opens the browser shows that address in the process list on Linux and macOS.
+- It needs a real terminal: Windows ConPTY, or `python3` on Linux and macOS.
+
 ## Game Dev mode
 
 For making games. In `/model` (or `/models`), pick the model and press **Tab** to flip the **Game Dev** switch; Enter applies both. `/game` turns it on and off directly, and `--game` does it for one run. It works with any model and is tuned for `gpt-6.3-astra`, `claude-opus-5-6` and `claude-sonnet-5-6`.
@@ -460,6 +472,8 @@ In an answer, `![description](file)` alone on a line becomes the picture itself,
 Folders with a `SKILL.md`, in the [open format](https://agentskills.io) that Codex and Claude Code use. They are read from `.agents/skills`, `.codex/skills` and `.claude/skills`, in the project and in your home folder, and from `~/.newcodex/skills`. A repeated name shows up once; the project's wins.
 
 The model gets the list and opens the one that fits. You call one with `/name arguments` or by writing `$name` in a request. `/skills` lists them, `/skills text` filters and `/skills off name` takes one off the list. Commands embedded in a `SKILL.md` (`` !`command` ``) do not run by themselves: they go through approval.
+
+**Finding more on the internet.** `/skills find pdf forms` searches [skills.sh](https://skills.sh); without words it suggests by the project's stack, read from dependency names and file extensions, and asks before sending those technology names (project, folder and private package names are never sent). Choosing one only downloads it to show you: where it comes from, the files and sizes, the scripts, any text that does not show on screen and the whole `SKILL.md`. Nothing is written until you say yes, to this project (`.agents/skills`) or to all folders (`~/.agents/skills`), and what is written is exactly what was shown, from one fixed commit, recorded in `.origem.json`. Nothing runs during installation, and the agent cannot search or install by itself. These are strangers' instructions: read before you say yes. Without a key, GitHub allows 60 requests an hour.
 
 **It knows itself.** NewCodex comes with a guide to its own commands, settings, hooks and MCP, which the agent opens when you ask "how do I add this MCP server?" or "write me a hook that blocks `git push`". It costs one line per conversation; the chapters are read only when needed. `/skills off newcodex` removes it.
 
@@ -560,6 +574,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `cli.mjs` | arguments, sign-in and `exec` mode |
 | `atualiza.mjs`, `versao.mjs` | automatic update from npm and GitHub |
 | `idioma.mjs`, `idiomas/` | language of the screen: detection, lookup and one dictionary per language |
+| `hub/` | `newcodex hub`: `hub.mjs` (the local server and the terminals), `ligacao.mjs` (the side of each NewCodex and the `hub` tool), `pagina.html`, `.css` and `.js` (the board) |
 | `sintaxe.mjs` | reads the syntax of the code, on top of highlight.js |
 | **`acp/`** | **other agents**: `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **what thinks and decides** |
@@ -608,6 +623,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |
 | `skills.mjs`, `memoria.mjs` | skills and memory across conversations |
+| `acha-skills.mjs` | `/skills find`: search, download from a fixed commit and install skills from the internet |
 | **`guia/`** | **the guide to NewCodex itself, for the agent** |
 | **`hooks/`** | **your commands at fixed points** |
 | `hooks.mjs`, `hooks-config.mjs`, `hooks-sessao.mjs`, `nomes.mjs` | running them; where they are and trust; what each event does; tool names |
@@ -626,7 +642,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
 | `jogo-tela.mjs`, `pixels.mjs` | the Game Dev switch and animations, drawn with half blocks |
 | `contas-tela.mjs`, `bichinho.mjs` | the `/account` menus; `/buddy` |
-| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs` | the menus of the commands above, and the drawing of the map |
+| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | the menus of the commands above, and the drawing of the map |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
 

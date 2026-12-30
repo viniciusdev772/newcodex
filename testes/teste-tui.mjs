@@ -960,6 +960,26 @@ test('pergunta do agente: opções à vista, uma ou várias, resposta escrita, e
   assert.match(t.ve(), /✓ Perguntou Qual banco usar\? +SQLite +▸/);
 });
 
+test('aba Tarefas: os agentes de cada item, os de fora e o clique que leva ao Time', () => {
+  const t = monta(100, 30);
+  const agente = (nome, estado, item) => ({ nome, estado, item, papel: 'explore', tarefa: 't', arquivos: [], ms: 0, inicio: Date.now() });
+  const agentes = [agente('telas', 'trabalhando', 'fazer  X'), agente('api\x1b[31m', 'trabalhando', 'fazer x'), agente('db', 'perguntou', 'fazer x'), agente('doc', 'pronto', 'fazer x'), agente('solto', 'trabalhando'), agente('velho', 'pronto')];
+  t.plano = [{ step: 'fazer x', status: 'in_progress' }, { step: 'sem agente', status: 'pending' }];
+  t.ui.time({ agentes, manda() {} });
+  t.evento({ tecla: 'alt+4' });
+  assert.match(t.ve(), /▸ fazer x *\n +2 trabalhando: telas, api · perguntou ao líder: db · pronto: doc *\n +· sem agente *\n *\n +Trabalhando fora da lista: 1 */);
+  assert.doesNotMatch(t.ve(), /solto|velho/);
+  agentes[0].estado = 'pronto'; t.ui.time({ agentes, manda() {} });
+  assert.match(t.ve(), /1 trabalhando: api · perguntou ao líder: db · pronto: telas, doc/);
+  // Muitos agentes e nomes compridos cabem em qualquer largura.
+  agentes.push(...Array.from({ length: 9 }, (_, i) => agente(`agente_de_nome_bem_comprido_${i}`, 'trabalhando', 'fazer x')));
+  assert.match(t.ve(), /10 trabalhando: api, agente_de_nome_bem_co\S*, agente_de_nome_bem_co\S* \+7/);
+  for (const [c, r] of [[60, 14], [24, 8]]) { const j = monta(c, r); Object.assign(j, { plano: t.plano, equipe: t.equipe, aba: 'tarefas' }); j.ve(); for (const l of j.quadro) assert.ok(largura(l) <= c, l); }
+  t.sessao.mudaTarefas = () => assert.fail('o trecho dos agentes não risca o item');
+  clica(t, 8, linhaDe(t, 'trabalhando: api'));
+  assert.equal(t.aba, 'time');
+});
+
 test('/todo: acrescenta uma ou várias, aparece no painel na hora, risca, tira e manda fazer', async () => {
   const t = monta(110, 34);
   t.painel = true;

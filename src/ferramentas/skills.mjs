@@ -8,7 +8,7 @@ import { limpa } from './ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 
 const ORIGENS = ['.agents', '.codex', '.claude'];
-const NOME = /^[\p{L}\p{N}_][\p{L}\p{N}_.:-]{0,99}$/u;
+export const NOME = /^[\p{L}\p{N}_][\p{L}\p{N}_.:-]{0,99}$/u;
 /** O guia do próprio NewCodex, para o agente: uma linha na lista de skills, e os capítulos só quando a pergunta pede. */
 export const GUIA = fileURLToPath(new URL('../guia/', import.meta.url));
 const NIVEIS = 3;

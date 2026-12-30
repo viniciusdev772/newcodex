@@ -22,6 +22,7 @@ public static class Pty
     [DllImport("kernel32", SetLastError = true)] static extern bool CreatePipe(out SafeFileHandle le, out SafeFileHandle escreve, IntPtr seguranca, int tamanho);
     [DllImport("kernel32")] static extern int CreatePseudoConsole(COORD tamanho, SafeFileHandle entrada, SafeFileHandle saida, uint flags, out IntPtr console);
     [DllImport("kernel32")] static extern void ClosePseudoConsole(IntPtr console);
+    [DllImport("kernel32")] static extern int ResizePseudoConsole(IntPtr console, COORD tamanho);
     [DllImport("kernel32", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr lista, int quantos, int flags, ref IntPtr tamanho);
     [DllImport("kernel32", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr lista, uint flags, IntPtr qual, IntPtr valor, IntPtr tamanho, IntPtr r1, IntPtr r2);
     [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -139,6 +140,7 @@ public static class Pty
             for (string l; (l = le.ReadLine()) != null;)
             {
                 if (l[0] == 'm') { Mata(); continue; }
+                if (l[0] == 's') { var s = l.Split(' '); ResizePseudoConsole(console, new COORD { X = short.Parse(s[1]), Y = short.Parse(s[2]) }); continue; }
                 if (l[0] == 't' && Modo() == 1) { Diz("r"); continue; } // olhado agora: a senha pode ter acabado de ser pedida
                 var dados = De64(l.Substring(2));
                 try { entra.Write(dados, 0, dados.Length); entra.Flush(); } catch (IOException) { }

@@ -55,7 +55,7 @@ function porAjudante(qual, { comando, pasta, colunas, linhas, env, aoDado, aoMod
     for (const l of ls) {
       const dados = l.slice(2).trimEnd();
       switch (l[0]) {
-        case 'i': pronto = true; resolve({ tipo: qual, manda: (t) => manda(`t ${em64(t)}`), tecla: (t) => manda(`k ${em64(t)}`), mata: () => { manda('m'); setTimeout(() => { if (!saiu) { mata(p); fim(); } }, 4000).unref(); } }); break;
+        case 'i': pronto = true; resolve({ tipo: qual, manda: (t) => manda(`t ${em64(t)}`), tecla: (t) => manda(`k ${em64(t)}`), tamanho: (colunas, linhas) => manda(`s ${colunas} ${linhas}`), mata: () => { manda('m'); setTimeout(() => { if (!saiu) { mata(p); fim(); } }, 4000).unref(); } }); break;
         case 'd': aoDado(texto.write(de64(dados))); break;
         case 'e': aoModo(Number(dados)); break;
         case 'r': aoRecusar(); break;
@@ -80,14 +80,15 @@ function direto(qual, { comando, pasta, colunas, linhas, env, aoDado, aoSair }) 
   const manda = (t) => { if (!saiu) p.stdin.write(qual === 'pipe' ? t.replaceAll('\r', '\n') : t); };
   const fim = (codigo) => { if (saiu) return; saiu = true; aoSair(codigo); };
   p.stdin.on('error', () => {});
-  p.on('error', (e) => { saiu = true; reject(e); }).on('spawn', () => resolve({ tipo: qual, porque, manda, tecla: manda, mata: () => mata(p) }));
+  p.on('error', (e) => { saiu = true; reject(e); }).on('spawn', () => resolve({ tipo: qual, porque, manda, tecla: manda, tamanho() {}, mata: () => mata(p) }));
   for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => aoDado(qual === 'pipe' ? d.replaceAll('\n', '\r\n') : d));
   p.on('close', (c, s) => fim(c ?? (s ? 137 : undefined))).on('exit', (c) => setTimeout(fim, 500, c ?? 137)); // um filho dele pode segurar o pipe para sempre
   return promise;
 }
 
 /**
- * Abre `comando`. Devolve { tipo, manda, tecla, mata }: `manda` é recusado se o programa está lendo sem mostrar; `tecla` vai sempre.
+ * Abre `comando`. Devolve { tipo, manda, tecla, tamanho, mata }: `manda` é recusado se o programa está lendo sem mostrar; `tecla` vai sempre;
+ * `tamanho(colunas, linhas)` redimensiona (só com conpty e python).
  * `como` força um meio, para os testes.
  */
 export async function abre(opcoes, como = meio()) {

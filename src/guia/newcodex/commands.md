@@ -58,7 +58,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 
 - `/mcp` shows MCP servers: approve, sign in, reconnect, turn off, import.
 - `/lsp` shows language servers. `/lsp add .zig zls`, `errors on|off`, `restart`, `on`, `off`.
-- `/skills [filter]` lists skills. `/skills off <name>`, `on <name>`. A skill is called with `/name` or `$name`; if a command has the same name, only `$name`.
+- `/skills [filter]` lists, `off|on <name>`, `find [words]` online (`extend.md`). Call one with `/name` or `$name` (only `$name` if a command has it).
 - `/memory` shows what you remember between conversations. `/memory forget <name>`, `on`, `off`.
 - `/learned` shows what you learned to do. `/learned on`, `off`. `/learn <what>` keeps something now.
 - `/add-dir <folder>` adds another folder or repository to the conversation. Alone, it lists and removes.
