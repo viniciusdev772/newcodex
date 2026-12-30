@@ -317,6 +317,7 @@ test('AGENTS.md velho: o código vale mais nas convenções, dito uma vez e só 
 test('prompt por modelo: o que os guias recomendam para um não vai para os outros', () => {
   const com = (trecho) => ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6'].filter((m) => perfil(m).includes(trecho));
   assert.deepEqual(com('Ask first when a missing decision'), ['gpt-6.3-astra']); // o 6 astra já pergunta demais
+  assert.deepEqual(com('or a warning that says to stop is not'), ['gpt-6.3-astra']); // o que insiste demais
   assert.deepEqual(com('Add a test when the user asks'), ['gpt-6.2-astra', 'gpt-6.2-sol']);
   assert.deepEqual(com('short, plain paragraphs'), ['gpt-6-astra']);
   assert.deepEqual(com('"help me"'), ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra']);

@@ -17,6 +17,7 @@ Look before you explain: `newcodex --version`, `newcodex mcp list`, the error te
 | An action asks even in automatic mode | It is destructive, outside the project, or in `~/.newcodex`. That is intended |
 | `/undo` did not bring a file back | It was ignored by Git, too large, outside the project, or changed afterwards by someone else. `/undo` says which |
 | Usage limit reached | A goal and the queue wait for it to reset. Otherwise: a lighter model or effort, `/budget`, `/context` lower, a new conversation for a new subject |
+| OpenAI stopped the conversation (`misalignment_policy_violation`) | Its monitor flagged the agent's actions, which does not prove a mistake. Nothing is undone: review with `/diff`, revert with `/undo`. That conversation cannot be resumed; `/new` starts another |
 | It spends too much | `/status` shows usage and cache. What weighs: long conversations, high effort, teams, `/best`, and models without cache. `/compact` or `/new` between subjects helps most |
 | Answers got worse in a long conversation | `/compact <focus>`, or `/new` with a summary of what matters |
 | Sixel images do not appear | `/images blocks` |

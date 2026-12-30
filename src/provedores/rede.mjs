@@ -33,6 +33,8 @@ export function erroDaResposta(erro, status, requisicao) {
   const { code, message, param } = erro ?? {};
   if (code === 'subscription_sharing_usage_limit_exceeded') return erroApi(tr`Limite de uso do seu plano (ou deste app) atingido. Veja em ${USO}`, { code, limite: true, volta: quandoVolta(erro) });
   if (code === 'subscription_sharing_user_not_eligible') return erroApi(tr`Seu plano ou workspace do ChatGPT não permite uso em outros apps.`, { code });
+  // https://developers.openai.com/api/docs/guides/safety-checks/misalignment-monitoring: não repetir, e a pessoa confere o que foi feito.
+  if (code === 'misalignment_policy_violation') return erroApi([tr`A OpenAI parou esta conversa: o monitor dela achou que o agente pode ter saído do que você pediu. Isso não prova um erro, e o que ele já fez continua feito: /diff mostra, /undo volta. Esta conversa não pode seguir; para continuar o trabalho, revise o que mudou e use /new.`, message && `(${message})`, requisicao && `[${requisicao}]`].filter(Boolean).join(' '), { code, status });
   const temporario = TEMPORARIOS.includes(code) || status >= 500 || (status === 429 && !code);
   return erroApi([status && `HTTP ${status}`, code, message, param && `(${param})`, requisicao && `[${requisicao}]`].filter(Boolean).join(' ')
     || tr`erro desconhecido da API`, { code, param, status, temporario });
