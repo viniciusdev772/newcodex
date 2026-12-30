@@ -16,7 +16,7 @@ const projeto = path.join(raiz, "pro jeto d'a");
 fs.mkdirSync(projeto, { recursive: true });
 process.chdir(projeto);
 
-const { LIMITE, Ligacao, doAmbiente, recado } = await import('../src/hub/ligacao.mjs'); // antes dos fetch de mentira: ele guarda o de verdade
+const { Ligacao, doAmbiente, recado } = await import('../src/hub/ligacao.mjs'); // antes dos fetch de mentira: ele guarda o de verdade
 const { abreHub, apara } = await import('../src/hub/hub.mjs');
 const { meio } = await import('../src/ferramentas/pty.mjs');
 const deVerdade = globalThis.fetch;
@@ -40,25 +40,23 @@ test('o código sai do ambiente logo que é lido, e sem as duas variáveis não 
   assert.deepEqual(meio, {});
 });
 
-test(`depois de ${LIMITE} entradas seguidas sem a pessoa, a mensagem espera e ela é avisada uma vez`, () => {
+test('sem limite de turnos: só o Esc da pessoa segura as mensagens, e ela é avisada uma vez', () => {
   const l = new Ligacao('http://127.0.0.1:1', 'x');
   assert.equal(l.pega(), null);
-  for (let i = 0; i < LIMITE; i++) { l.chega({ de: 'a', texto: `${i}` }); assert.ok(l.pega()); assert.equal(l.presa(), false); }
+  for (let i = 0; i < 500; i++) { l.chega({ de: 'a', texto: `${i}` }); assert.ok(l.pega()); assert.equal(l.presa(), false); }
+  l.segura(); // Esc
   l.chega({ de: 'a', texto: 'mais uma' });
   l.chega({ de: 'b', texto: 'e outra' });
   assert.deepEqual([l.pega(), l.presa(), l.presa()], [null, true, false]);
   l.escreveu();
   const [{ text }] = l.pega();
   assert.match(text, /From "a"[\s\S]*mais uma[\s\S]*From "b"[\s\S]*e outra/);
-  l.segura(); // Esc
-  l.chega({ de: 'a', texto: 'x' });
-  assert.equal(l.pega(), null);
 });
 
 test('quem pediu recebe a resposta final sozinho, uma vez, e só quando ela não depende de mais ninguém', async () => {
   const { hub, chamadas } = comHub();
   const enviadas = () => chamadas.splice(0).filter(([r]) => r === 'envia').map(([, c]) => [c.para, c.texto, c.resposta]);
-  const time = (...vivos) => hub.chega({ time: { autonomia: 'livre', limite: 30, ligados: vivos.map((nome) => ({ nome, pasta: 'p', vivo: true })) } });
+  const time = (...vivos) => hub.chega({ time: { autonomia: 'livre', ligados: vivos.map((nome) => ({ nome, pasta: 'p', vivo: true })) } });
   time('A', 'B', 'C');
   await hub.terminou('ninguém pediu nada');
   assert.deepEqual(enviadas(), []);
@@ -104,7 +102,7 @@ test('quem pediu recebe a resposta final sozinho, uma vez, e só quando ela não
 
 test('o modelo sabe quem está ligado e quanto pode agir, sem perguntar, e de novo só quando muda', async () => {
   const { hub } = comHub();
-  const time = (autonomia, ...nomes) => hub.chega({ time: { autonomia, limite: 30, ligados: nomes.map((nome) => ({ nome, pasta: 'p', vivo: true })) } });
+  const time = (autonomia, ...nomes) => hub.chega({ time: { autonomia, ligados: nomes.map((nome) => ({ nome, pasta: 'p', vivo: true })) } });
   const pedidos = api([fala('1')], [fala('2')], [fala('3')]);
   const s = new Sessao({ extras: { hub } });
   const ditos = (i) => pedidos[i].input.filter((x) => x.role === 'developer' && JSON.stringify(x.content).includes('[hub] You run in a hub'));
@@ -120,14 +118,22 @@ test('o modelo sabe quem está ligado e quanto pode agir, sem perguntar, e de no
   s.fecha();
 });
 
-test('no modo plano, o agente não abre outro que estaria fora dele', async () => {
-  const { hub, chamadas } = comHub();
-  const pedidos = api([usa('hub', { action: 'open', to: 'api', message: 'faça' })]);
-  const s = new Sessao({ extras: { hub } });
-  await s.turno('planeje', opcoes({ planejando: true }));
-  s.fecha();
-  assert.match(pedidos[1].input.at(-1).output, /plan mode is on/);
-  assert.ok(!chamadas.some(([r]) => r === 'abre'));
+test('o agente aberto herda a permissão que a pessoa deu a quem o abriu; fora do projeto, abrir pergunta como tudo lá fora', async () => {
+  const abre = async (extra, folder) => {
+    const { hub, chamadas } = comHub();
+    api([usa('hub', { action: 'open', to: 'api', message: 'faça', ...(folder && { folder }) })]);
+    let perguntas = 0;
+    const s = new Sessao({ extras: { hub } });
+    await s.turno('vai', opcoes({ ui: { ...mudo, aprova: async () => { perguntas++; return 'nao'; } }, ...extra }));
+    s.fecha();
+    return [perguntas, chamadas.filter(([r]) => r === 'abre').map(([, c]) => c.permissao)];
+  };
+  assert.deepEqual(await abre({}), [0, [undefined]]);
+  assert.deepEqual(await abre({ auto: () => true }), [0, ['auto']]);
+  assert.deepEqual(await abre({ auto: () => true, bypass: () => true }), [0, ['bypass']]);
+  assert.deepEqual(await abre({ bypass: () => true, planejando: true }), [0, ['plan']]);
+  assert.deepEqual(await abre({ auto: () => true }, raiz), [1, []]); // negada: nada abre
+  assert.deepEqual(await abre({ bypass: () => true }, raiz), [0, ['bypass']]);
 });
 
 test('com a tela parada a mensagem vira um pedido; ocupada, com menu ou com fila, espera', () => {
@@ -145,8 +151,11 @@ test('com a tela parada a mensagem vira um pedido; ocupada, com menu ou com fila
   assert.equal(enviados.length, 0);
   anda();
   assert.ok(ehDeAgente(enviados[0]));
-  for (let i = 0; i < LIMITE; i++) { hub.chega({ de: 'a', texto: `${i}` }); anda(); }
-  assert.deepEqual([enviados.length, avisos.length], [LIMITE, 1]);
+  hub.segura();
+  hub.chega({ de: 'a', texto: 'depois do Esc' });
+  anda();
+  anda();
+  assert.deepEqual([enviados.length, avisos.length], [1, 1]);
 });
 
 // ---------- o que vai ao modelo ----------
@@ -412,8 +421,16 @@ describe('com um programa de mentira', { skip: semTerminal }, () => {
     assert.ok(fluxo.eventos.some((e) => e.t === 'recado' && e.de === j.id && e.para === A && e.resposta && e.texto === 'passou tudo'));
     assert.ok(fluxo.eventos.some((e) => e.t === 'situacao' && e.id === A && e.situacao === 'aguarda'), 'A mostrou que esperava');
 
-    await digita(A, `abrir fora | ${raiz}`);
-    await fluxo.espera(() => /erro: .*outside the folder/.test(fluxo.tela(A).replace(/\s+/g, ' ')), 'pasta de fora');
+    // A permissão de quem abriu vai junto, e o novo entra no time inteiro, e não só ligado a quem o abriu.
+    assert.match(fluxo.tela(j.id), /opções --auto/);
+    assert.doesNotMatch(fluxo.tela(A), /opções --/);
+    await digita(j.id, 'abrir telas | .');
+    await fluxo.espera(() => fluxo.tela(j.id).includes('abriu telas'), 'um aberto abre outro');
+    const k = [...hub.janelas.values()].find((x) => x.nome === 'telas');
+    await fluxo.espera(() => fluxo.tela(k.id).includes('chegou:'), 'abertura do segundo');
+    await digita(k.id, 'ligados');
+    await fluxo.espera(() => /ligados: (Agente 1, servidor|servidor, Agente 1)/.test(fluxo.tela(k.id)), 'time do que foi aberto');
+    await daPagina(hub, 'fecha', { id: k.id });
     await daPagina(hub, 'autonomia', { modo: 'pedido' });
     await digita(A, 'abrir mais | .');
     await fluxo.espera(() => /erro: the user did not turn on autonomous/.test(fluxo.tela(A).replace(/\s+/g, ' ')), 'sem autonomia');

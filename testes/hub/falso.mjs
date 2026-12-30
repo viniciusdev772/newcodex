@@ -7,6 +7,7 @@ const hub = doAmbiente();
 const diz = (t) => process.stdout.write(`${t}\r\n`);
 const tamanho = () => diz(`tamanho ${process.stdout.columns}x${process.stdout.rows}`);
 diz(`\x1b[1;35mNewCodex de mentira\x1b[0m em ${process.cwd()}`);
+if (process.argv[2]) diz(`opções ${process.argv.slice(2).join(' ')}`);
 tamanho();
 process.stdout.on('resize', tamanho);
 hub.escuta();
@@ -22,7 +23,7 @@ process.stdin.setEncoding('utf8').on('data', async (d) => {
     linha = '';
     diz('');
     try {
-      if (verbo === 'abrir') diz(`abriu ${(await hub.abre({ nome: para, pasta: texto, tarefa: 'faça os testes' })).nome}`);
+      if (verbo === 'abrir') diz(`abriu ${(await hub.abre({ nome: para, pasta: texto, tarefa: 'faça os testes', permissao: 'auto' })).nome}`);
       else if (para) { await hub.envia(para, texto); diz('enviada'); }
       else if (era.startsWith('terminar ')) { await hub.terminou(era.slice(9)); diz('terminou'); }
       else if (era === 'ligados') diz(`ligados: ${(await (await hub.pede('ligados')).json()).map((l) => l.nome).join(', ') || 'ninguém'}`);

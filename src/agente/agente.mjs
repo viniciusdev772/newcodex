@@ -700,9 +700,7 @@ export class Sessao {
     }
     if (!planejando) return;
     if (a.f.edita) throw new Error('plan mode is on: nothing changes until the user approves a plan. Use present_plan.');
-    if (nome === 'spawn_agents' && a.args.agents.some((x) => x?.role !== 'explore')) throw new Error('plan mode is on: only explore agents are allowed until the user approves a plan.');
-    if (nome === 'hub' && a.args.action === 'open') throw new Error('plan mode is on: the agent you open would not be in it. Put it in the plan, and open it after the user approves.');
-  }
+    if (nome === 'spawn_agents' && a.args.agents.some((x) => x?.role !== 'explore')) throw new Error('plan mode is on: only explore agents are allowed until the user approves a plan.');  }
 
   /** Foto antes da primeira mudança do turno; turno que só lê não paga por ela. */
   async #fotografa(ui) {

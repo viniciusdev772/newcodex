@@ -8,11 +8,10 @@ import http from 'node:http';
 import path from 'node:path';
 import { setTimeout as dorme } from 'node:timers/promises';
 import { idioma, tr } from '../idioma.mjs';
-import { contem } from '../ferramentas/pastas.mjs';
 import { abre, meio } from '../ferramentas/pty.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { PASTA, gravaJson, leJson } from '../provedores/auth.mjs';
-import { LIMITES, TEXTO } from './ligacao.mjs';
+import { MODOS, TEXTO } from './ligacao.mjs';
 
 const CABECAS = {
   // 'unsafe-inline' só no estilo: o xterm monta o dele na hora. Script, só os arquivos daqui.
@@ -28,9 +27,8 @@ const ARQUIVOS = {
 };
 const CORPO = 1e6; // bytes de um pedido
 const GUARDADO = 200_000; // caracteres de cada terminal que voltam ao recarregar a página
-const MAXIMO = 16; // janelas
-const DOS_AGENTES = 6; // janelas abertas por agentes ao mesmo tempo: cada uma gasta cota
-const CAIXA = 50; // mensagens esperando um NewCodex que ainda não veio buscar
+const MAXIMO = 64; // janelas: cada uma é um processo, e sem nenhum teto um erro travaria a máquina
+const PERMISSOES = { plan: '--plan', auto: '--auto', bypass: '--bypass' }; // a janela que um agente abre herda a dele
 const CONVERSAS = 100; // mensagens entre agentes que a página ainda mostra ao recarregar
 const SITUACOES = ['trabalhando', 'espera', 'aguarda', 'parado'];
 
@@ -44,8 +42,8 @@ const textos = () => ({
   ampliar: tr`Ampliar`, restaurar: tr`Voltar ao tamanho`, ligarTodos: tr`Ligar aos outros agentes`, ligarTodosPorque: tr`Eles podem se chamar sem você pedir.`, abertaPor: tr`aberto por`,
   vazio: tr`Nenhum agente aberto. Crie uma janela para começar.`, semConversas: tr`Quando um agente chamar outro, a mensagem aparece aqui.`, respondeu: tr`resposta`, autonomia: tr`Autonomia`,
   modos: {
-    livre: [tr`Autônomos`, tr`Os agentes ligados se chamam e abrem outros quando ajuda, até ${LIMITES.livre} turnos seguidos sem você.`],
-    pedido: [tr`Sob pedido`, tr`Só se chamam quando você pede ou para responder, até ${LIMITES.pedido} turnos seguidos sem você.`],
+    livre: [tr`Autônomos`, tr`Os agentes ligados se chamam e abrem outros por conta própria, sem limite de turnos.`],
+    pedido: [tr`Sob pedido`, tr`Só se chamam quando você pede, ou para responder.`],
     pausa: [tr`Pausados`, tr`As mensagens entre eles ficam guardadas até você soltar.`],
   },
   situacoes: { abrindo: tr`abrindo`, trabalhando: tr`trabalhando`, espera: tr`precisa de você`, aguarda: tr`esperando outro agente`, parado: tr`livre`, encerrado: tr`encerrado` },
@@ -94,7 +92,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
   const quadro = { x: 0, y: 0, zoom: 1, ...salvo.quadro };
   const paginas = new Set();
   const conversas = [];
-  let autonomia = Object.hasOwn(LIMITES, salvo.autonomia ?? '') ? salvo.autonomia : 'livre';
+  let autonomia = MODOS.includes(salvo.autonomia) ? salvo.autonomia : 'livre';
   let [origem, fechando] = ['', false];
 
   const par = (a, b) => [a, b].sort().join(' ');
@@ -103,7 +101,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
   const publica = ({ id, nome, pasta, x, y, l, a, colunas, linhas, vivo, erro, situacao, por, cor }) => ({ id, nome, pasta, x, y, l, a, colunas, linhas, vivo, erro, situacao, por, cor });
   const avisa = (ev) => { for (const r of paginas) r.write(`data: ${JSON.stringify(ev)}\n\n`); };
   /** Cada NewCodex fica sabendo quem está ligado a ele e quanto pode agir: o modelo não precisa perguntar. */
-  const doTime = (j) => ({ time: { autonomia, limite: LIMITES[autonomia], ligados: ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo })) } });
+  const doTime = (j) => ({ time: { autonomia, ligados: ligadas(j).map((o) => ({ nome: o.nome, pasta: o.pasta, vivo: o.vivo })) } });
   const contaTime = () => { for (const j of janelas.values()) j.ouvinte?.write(`${JSON.stringify(doTime(j))}\n`); };
   // ponytail: dois hubs ao mesmo tempo gravam um por cima do outro; um arquivo por pasta, se isso incomodar.
   const guarda = () => gravaJson(arquivo, { quadro, autonomia, janelas: [...janelas.values()].map(({ id, nome, pasta, x, y, l, a }) => ({ id, nome, pasta, x, y, l, a })), fios: listaDeFios() });
@@ -136,7 +134,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
     };
     try {
       const pty = await abre({
-        comando: linhaDeComando(programa), pasta: j.pasta, colunas: j.colunas ?? 80, linhas: j.linhas ?? 24,
+        comando: linhaDeComando([...programa, ...(j.permissao ? [j.permissao] : [])]), pasta: j.pasta, colunas: j.colunas ?? 80, linhas: j.linhas ?? 24,
         env: { NEWCODEX_HUB: origem, NEWCODEX_HUB_CODIGO: meu, COLORTERM: 'truecolor' },
         aoDado: (d) => { if (j.codigo !== meu) return; j.saida = apara(j.saida + d, j.modos); avisa({ t: 'dados', id: j.id, d }); },
         aoModo() {}, aoRecusar() {}, aoSair: saiu,
@@ -161,8 +159,8 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
   const janela = (id) => { const j = janelas.get(id); if (!j) throw falha(404, 'no such window'); return j; };
 
   /** Abre uma janela já ligada a `outras`. Ela aparece logo na página: o terminal leva um ou dois segundos para abrir. */
-  function nova(dados, outras, por) {
-    const j = Object.assign(cria(dados), { por });
+  function nova(dados, outras, por, permissao) {
+    const j = Object.assign(cria(dados), { por, permissao });
     for (const o of outras) fios.add(par(j.id, o.id));
     guarda();
     liga(j);
@@ -184,8 +182,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
   /** Entrega já, ou guarda: ele ainda está abrindo, ou a pessoa pausou as conversas. */
   function entrega(j, m) {
     if (j.ouvinte && autonomia !== 'pausa') j.ouvinte.write(`${JSON.stringify(m)}\n`);
-    else if (j.fila.length < CAIXA) j.fila.push(m);
-    else throw falha(409, `"${j.nome}" has too many messages waiting`);
+    else j.fila.push(m);
   }
   const solta = (j) => { if (j.ouvinte && autonomia !== 'pausa') for (const m of j.fila.splice(0)) j.ouvinte.write(`${JSON.stringify(m)}\n`); };
 
@@ -205,7 +202,7 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
       return publica(nova({ ...(outras.length && vagoPerto(outras.at(-1))), ...c, id: undefined }, c.ligar ? outras : []));
     },
     autonomia(c) {
-      if (!Object.hasOwn(LIMITES, String(c.modo))) throw falha(400, 'no such mode');
+      if (!MODOS.includes(c.modo)) throw falha(400, 'no such mode');
       autonomia = c.modo;
       guarda();
       contaTime();
@@ -283,11 +280,9 @@ export async function abreHub({ pasta = process.cwd(), mais = [], programa = [pr
     }
     if (rota === 'abre') {
       if (autonomia !== 'livre') throw falha(403, 'the user did not turn on autonomous mode in the hub page, so agents cannot open others. Ask the user to open it.');
-      if ([...janelas.values()].filter((o) => o.por && o.vivo).length >= DOS_AGENTES) throw falha(409, `agents already opened ${DOS_AGENTES} others, the most allowed at once. Use the ones linked to you.`);
       const tarefa = textoDe(corpo.tarefa);
-      const pasta = conferePasta(j.pasta, corpo.pasta);
-      if (![pastaDoHub, j.pasta].some((raiz) => contem(raiz, pasta))) throw falha(403, `${pasta} is outside the folder of the hub and yours. Ask the user to open that agent.`);
-      const o = nova({ nome: corpo.nome, pasta, ...vagoPerto(j) }, [j], j.nome);
+      const pasta = conferePasta(j.pasta, corpo.pasta); // fora do projeto dele, a pessoa já aprovou lá (`perigo`, em ligacao.mjs)
+      const o = nova({ nome: corpo.nome, pasta, ...vagoPerto(j) }, [j, ...ligadas(j)], j.nome, Object.hasOwn(PERMISSOES, String(corpo.permissao)) ? PERMISSOES[corpo.permissao] : undefined);
       entrega(o, { de: j.nome, texto: tarefa, resposta: false });
       conversa(j, o, tarefa, false);
       return responde(200, { nome: o.nome, pasta: o.pasta });
