@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT, em modelos do OpenRouter ou nos Claude 5.6, pela API da Anthropic ou pela assinatura (com o Claude Code instalado). É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com uma única dependência (`highlight.js`).
+NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT, em modelos do OpenRouter ou nos Claude 5.6, pela API da Anthropic ou pela assinatura (com o Claude Code instalado). É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com duas dependências (`highlight.js` e, só na página do `newcodex hub`, `@xterm/xterm`).
 
 ## Comandos
 

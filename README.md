@@ -16,12 +16,12 @@ When you open a conversation, it checks npm and the tags on GitHub for a new ver
 
 **Portable .exe (Windows, no Node needed).** Download `newcodex.exe` and `newcodex.exe.sha256` from the [latest release](https://github.com/viniciusdev772/newcodex/releases/latest) and run it from any folder, or build it with `npm run portatil` (Windows, Node 24+; it lands in `dist/`). It is not signed, so SmartScreen warns you: check that `(Get-FileHash .\newcodex.exe).Hash` matches the `.sha256` file, then choose **More info → Run anyway**. The first run unpacks to `%LOCALAPPDATA%\newcodex-portatil\`, one folder per version. It does not update itself; it tells you when there is a new one. The Node inside is only for NewCodex: Git, `npx` for MCP servers and other tools you use must still be installed. To remove it, delete the .exe and that folder (your settings and conversations are in `~/.newcodex`).
 
-It needs Node 24 or newer and a single package, [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), which colors the code. `/undo` needs Git installed, even if your project does not use it.
-
+It needs Node 24 or newer and two packages: [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), which colors the code, and [xterm.js](https://github.com/xtermjs/xterm.js) (MIT), the terminal of the [hub](#hub) page. `/undo` needs Git installed, even if your project does not use it.
 ```
 newcodex                       # conversation (the first run welcomes you: language and account)
 newcodex resume                # continue the last conversation in this folder
 newcodex exec "request"        # do one request and exit; accepts piped text
+newcodex hub [folder]          # several NewCodex side by side in the browser, linked to each other
 newcodex --auto                # ask only for destructive actions or ones outside the project
 newcodex openrouter login      # connect OpenRouter
 newcodex anthropic login       # connect Claude with an API key
@@ -421,6 +421,16 @@ The main agent can also copy the conversation to a given agent (messages whole, 
 
 Each agent uses your quota. For a small task, or one in a single file, one agent is cheaper.
 
+## Hub
+
+`newcodex hub [folder]` opens a page in your browser: a board with terminal windows, each running its own NewCodex. Move them by the title bar, resize by the corner, add more (name and folder), and zoom or pan the board. Drag a wire from a window's ⇄ button to another to link them; click the wire to unlink. Ctrl+C in the terminal closes the hub and its NewCodex. The layout and the wires are kept in `~/.newcodex/hub.json`, and reloading the page brings you back to the open windows.
+
+- **Linked agents can talk.** Each gets a `hub` tool: list who is linked to it and send one of them a message. The message arrives in the middle of the work, or starts a turn if the other is idle. It is marked as coming from another agent, not from you: it approves nothing, and each NewCodex keeps its own permission mode. Only windows joined by a wire can exchange messages.
+- **A brake.** After 8 turns in a row started by other agents without you writing, the next message waits, and you are told. Esc also holds them until you write. Every turn still costs quota.
+- **Keyboard:** Alt+N new window; Ctrl+Shift+Space leaves the terminal for its title bar; there, arrows move, Shift+arrows resize, Enter goes back and Delete closes. Press Enter on the ⇄ button of two windows to link them.
+- **Security.** The server opens terminals, so it listens only on `127.0.0.1`, checks Host and Origin, and asks for a random code on every request. The code is in the address after `#`: whoever has the whole address controls the terminals. On a machine shared with other users, note that the command that opens the browser shows that address in the process list on Linux and macOS.
+- It needs a real terminal: Windows ConPTY, or `python3` on Linux and macOS.
+
 ## Game Dev mode
 
 For making games. In `/model` (or `/models`), pick the model and press **Tab** to flip the **Game Dev** switch; Enter applies both. `/game` turns it on and off directly, and `--game` does it for one run. It works with any model and is tuned for `gpt-6.3-astra`, `claude-opus-5-6` and `claude-sonnet-5-6`.
@@ -564,6 +574,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `cli.mjs` | arguments, sign-in and `exec` mode |
 | `atualiza.mjs`, `versao.mjs` | automatic update from npm and GitHub |
 | `idioma.mjs`, `idiomas/` | language of the screen: detection, lookup and one dictionary per language |
+| `hub/` | `newcodex hub`: `hub.mjs` (the local server and the terminals), `ligacao.mjs` (the side of each NewCodex and the `hub` tool), `pagina.html`, `.css` and `.js` (the board) |
 | `sintaxe.mjs` | reads the syntax of the code, on top of highlight.js |
 | **`acp/`** | **other agents**: `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **what thinks and decides** |

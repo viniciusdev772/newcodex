@@ -1,5 +1,5 @@
 # Abre um terminal de verdade (Linux e macOS) para pty.mjs, que fala com ele por linhas; o conteudo vai em base64.
-# Entra: i colunas linhas pasta comando | t texto do modelo | k teclas, ou o que a pessoa digitou | m encerra.
+# Entra: i colunas linhas pasta comando | t texto do modelo | k teclas, ou o que a pessoa digitou | s colunas linhas | m encerra.
 # Sai:   i pronto | d dados | e modo (0 linha com eco, 1 linha sem eco: e senha, 2 tecla por tecla) | r texto recusado | f codigo | x erro.
 import base64, errno, fcntl, os, pty, select, signal, struct, sys, termios, time
 
@@ -105,6 +105,12 @@ def main():
             for l in inteiras:
                 if l[:1] == b"m":
                     mata(pid, fd)
+                elif l[:1] == b"s":  # o kernel avisa o programa com SIGWINCH
+                    c, n = (int(x) for x in l.split()[1:3])
+                    try:
+                        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", n, c, 0, 0))
+                    except OSError:
+                        pass
                 elif l[:1] == b"t" and modo(fd) == 1:  # olhado agora, e nao na ultima volta: a senha pode ter acabado de ser pedida
                     diz("r")
                 elif l[:1] in (b"t", b"k"):

@@ -41,6 +41,8 @@ import { comandoDe, resumoHook, temDeChamada } from '../hooks/hooks-config.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
+import { ehDeAgente } from '../hooks/nomes.mjs';
+import { LIMITE } from '../hub/ligacao.mjs';
 import { contaEmUso } from '../provedores/auth.mjs';
 import { descreve, leNovo, mensagemPara, paraQuem } from '../acp/convidados.mjs';
 import * as claudecode from '../provedores/claudecode.mjs';
@@ -166,10 +168,25 @@ export class Tui {
       this.poe('info', tr`Esta é a sua pasta pessoal: aqui o /undo cobre o que o agente editar, mas não o que um comando mudar. Na pasta do projeto (newcodex -C pasta) ele cobre tudo, e o agente acha o código sozinho.`);
     }
     this.usaMcp(this.mcp);
+    if (this.extras.hub) {
+      this.extras.hub.escuta();
+      setInterval(() => this.hubAnda(), 300).unref();
+    }
     setTimeout(prepara, 500).unref(); // cores de sintaxe: carrega enquanto você digita
     this.pede();
     this.agendaNaTela.abre(Boolean(primeiro));
     if (primeiro) this.envia(primeiro);
+  }
+
+  /** `newcodex hub`: com a tela parada, a mensagem de um agente ligado começa um pedido. No meio do trabalho, ela entra pelos recados. */
+  hubAnda() {
+    const { hub } = this.extras;
+    if (this.controle || this.enviando || this.saindo || this.menu || this.fila.length) return;
+    const m = hub.pega();
+    if (m) return this.envia(m);
+    if (!hub.presa()) return;
+    this.poe('aviso', tr`Mensagem de outro agente à espera: já foram ${LIMITE} seguidas sem você. Ela segue quando você escrever.`);
+    this.pede();
   }
 
   /** Passa a usar o conjunto de servidores que esta promessa trouxer. */
@@ -505,7 +522,7 @@ export class Tui {
       aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
       conselheiro: this.conselheiro, convidados: this.convidados, destinos: this.destinos, escolhas: this.escolhas, relato: this.relato,
       orcamento: () => this.orcamento, daAgenda: Boolean(this.daAgenda), sinal: this.controle.signal,
-      recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
+      recados: ({ soDaPessoa } = {}) => [...this.fila.splice(0), ...[soDaPessoa ? null : this.extras.hub?.pega()].filter(Boolean)].map((r) => { this.aberto = null; this.poePedido(r); return r; }),
     };
   }
 
@@ -558,7 +575,7 @@ export class Tui {
     this.agendaNaTela.terminou(daAgenda, !seguiu ? (sinal.aborted ? 'parado' : 'falhou') : this.sessao.turnos.at(-1)?.conta?.encerrou ? 'gasto' : v && v.estado !== 'done' ? 'objetivo' : 'feito');
     if (seguiu && this.fila.length) return this.#soltaFila(true);
     if (seguiu && !daAgenda && !this.agendaNaTela.agenda.temAlgo) ofereceVolta(this); // um menu aberto pararia a fila e os agendados; o resumo já disse, e /rules restore continua valendo
-    if (!seguiu) this.#soltaFila(false); else if (!this.controle && !convidado && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
+    if (!seguiu) this.#soltaFila(false); else if (!this.controle && !convidado && !ehDeAgente(pedido) && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
     if (seguiu && !convidado) this.aprende(); // o modelo principal não viu este pedido: não há o que ele aprender
     this.pede();
   }
@@ -706,6 +723,7 @@ export class Tui {
       await fn(this.controle.signal);
       seguiu = true;
     } catch (e) {
+      if (this.controle.signal.aborted) this.extras.hub?.segura();
       if (this.controle.signal.aborted) this.poe('aviso', tr`Interrompido. Diga como continuar.`);
       else this.poe('erro', e.message);
     }
@@ -819,6 +837,7 @@ export class Tui {
 
   /** Seu pedido na conversa, com uma linha clicável para cada coisa colada. */
   poePedido(content, { em } = { em: Date.now() }) {
+    if (ehDeAgente(content)) return void this.poe('info', `${tr`Mensagem de outro agente`}\n${limpa(content[0].text).replace(/^.*\n\n/, '')}`, { em });
     this.poe('usuario', pedidoDe(content), { em });
     if (typeof content === 'string') return;
     content.forEach((p, i) => {
@@ -2542,6 +2561,7 @@ export class Tui {
       if (this.colando.size) return void Promise.all(this.colando).then(() => { this.evento(e); this.pede(); }); // a imagem ainda está chegando: envia quando chegar
       const texto = this.editor.envia();
       this.iSug = 0;
+      if (texto) this.extras.hub?.escreveu();
       const comBarra = texto.replace(/^\/\w+/, (n) => canonico(n));
       if (this.vendo && texto && !texto.startsWith('/')) return this.falaComAgente(texto);
       if (texto && !(this.naAba && /^(\/(todo|panel)\b|!)/.test(comBarra))) this.aba = 'conversa'; // a resposta aparece lá

@@ -16,12 +16,12 @@ Ao abrir a conversa, ele vê se há versão nova no npm e nas tags do GitHub, in
 
 **.exe portátil (Windows, sem precisar de Node).** Baixe `newcodex.exe` e `newcodex.exe.sha256` na [última release](https://github.com/viniciusdev772/newcodex/releases/latest) e rode de qualquer pasta, ou monte com `npm run portatil` (Windows, Node 24+; sai em `dist/`). Ele não é assinado, então o SmartScreen avisa: confira se `(Get-FileHash .\newcodex.exe).Hash` bate com o arquivo `.sha256` e escolha **Mais informações → Executar assim mesmo**. Na primeira vez ele extrai para `%LOCALAPPDATA%\newcodex-portatil\`, uma pasta por versão. Ele não se atualiza sozinho; avisa quando há um novo. O Node de dentro é só do NewCodex: Git, `npx` para servidores MCP e outras ferramentas que você use continuam precisando estar instalados. Para remover, apague o .exe e essa pasta (configurações e conversas ficam em `~/.newcodex`).
 
-Precisa do Node 24 ou mais novo e de um pacote só, o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), que colore o código. O `/undo` precisa do Git instalado, mesmo que o projeto não use Git.
-
+Precisa do Node 24 ou mais novo e de dois pacotes: o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), que colore o código, e o [xterm.js](https://github.com/xtermjs/xterm.js) (MIT), o terminal da página do [hub](#hub). O `/undo` precisa do Git instalado, mesmo que o projeto não use Git.
 ```
 newcodex                       # conversa (no primeiro uso, dá as boas-vindas: idioma e conta)
 newcodex resume                # continua a última conversa desta pasta
 newcodex exec "pedido"         # faz um pedido e sai; aceita texto por pipe
+newcodex hub [pasta]           # vários NewCodex lado a lado no navegador, ligados entre eles
 newcodex --auto                # só pergunta em ação destrutiva ou fora do projeto
 newcodex openrouter login      # conecta o OpenRouter
 newcodex bench                 # compara modelos em tarefas do seu próprio projeto
@@ -420,6 +420,16 @@ O principal também pode copiar a conversa para um agente (mensagens inteiras, s
 
 Cada agente gasta a sua cota. Para tarefa pequena ou no mesmo arquivo, um agente só sai mais barato.
 
+## Hub
+
+`newcodex hub [pasta]` abre uma página no navegador: um quadro com janelas de terminal, cada uma com o seu NewCodex. Mova pela barra de título, redimensione pelo canto, crie outras (nome e pasta) e use zoom e deslocamento no quadro. Arraste um fio do botão ⇄ de uma janela até outra para ligar as duas; clique no fio para desligar. Ctrl+C no terminal fecha o hub e os NewCodex dele. A disposição e os fios ficam em `~/.newcodex/hub.json`, e recarregar a página volta às janelas abertas.
+
+- **Agentes ligados conversam.** Cada um ganha a ferramenta `hub`: ver quem está ligado a ele e mandar uma mensagem. Ela chega no meio do trabalho ou, se o outro está parado, começa um turno. Vai marcada como de outro agente, e não sua: não aprova nada, e cada NewCodex segue com o próprio modo de permissão. Só passa entre janelas ligadas por um fio.
+- **Freio.** Depois de 8 turnos seguidos puxados por outros agentes sem você escrever, a próxima mensagem espera, e você é avisado. Esc também as segura até você escrever. Cada turno continua gastando cota.
+- **Teclado:** Alt+N cria uma janela; Ctrl+Shift+Espaço sai do terminal para a barra de título; lá, as setas movem, Shift+setas redimensionam, Enter volta e Delete fecha. Enter no botão ⇄ de duas janelas as liga.
+- **Segurança.** O servidor abre terminais, por isso só escuta em `127.0.0.1`, confere Host e Origin e pede um código aleatório em todo pedido. O código vai no endereço depois do `#`: quem tem o endereço inteiro controla os terminais. Em máquina dividida com outros usuários, saiba que no Linux e no macOS o comando que abre o navegador mostra esse endereço na lista de processos.
+- Precisa de um terminal de verdade: o ConPTY do Windows, ou o `python3` no Linux e no macOS.
+
 ## Modo Game Dev
 
 Para fazer jogos. Em `/model` (ou `/models`), escolha o modelo e aperte **Tab** para virar a chave **Game Dev**; Enter aplica os dois. `/game` liga e desliga direto, e `--game` vale para uma execução. Funciona com qualquer modelo e é afinado para o `gpt-6.3-astra`, o `claude-opus-5-6` e o `claude-sonnet-5-6`.
@@ -563,6 +573,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `cli.mjs` | argumentos, login e modo `exec` |
 | `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm e pelo GitHub |
 | `idioma.mjs`, `idiomas/` | idioma da tela: detecção, busca e um dicionário por idioma |
+| `hub/` | `newcodex hub`: `hub.mjs` (o servidor local e os terminais), `ligacao.mjs` (o lado de cada NewCodex e a ferramenta `hub`), `pagina.html`, `.css` e `.js` (o quadro) |
 | `sintaxe.mjs` | lê a sintaxe do código, sobre o highlight.js |
 | **`acp/`** | **outros agentes**: `convidados.mjs` (quem são e o que pedem para fazer), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (como perguntam de volta), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **o que pensa e decide** |
