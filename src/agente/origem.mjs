@@ -10,7 +10,7 @@ import { pedidoDe } from '../ferramentas/colar.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import * as patch from '../ferramentas/patch.mjs';
 import { leRodape } from '../ferramentas/programa.mjs';
-import { ehDeHook } from '../hooks/nomes.mjs';
+import { ehDeAgente, ehDeHook, semCabecalho } from '../hooks/nomes.mjs';
 import { local, tr } from '../idioma.mjs';
 import { PASTA } from '../provedores/auth.mjs';
 import { textoDe } from './compacta.mjs';
@@ -39,10 +39,10 @@ const chave = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase
 /** A transcrição que transcreve() deixou antes de uma compactação, de volta em itens. */
 function itensDaTranscricao(texto) {
   const itens = [];
-  const marcas = [...texto.matchAll(/(?:^|\n\n)## (?:(USER)|ASSISTANT|HOOK|CALL (\S+) (\S+)|OUTPUT (\S+))\n/g)];
+  const marcas = [...texto.matchAll(/(?:^|\n\n)## (?:(USER|OTHER AGENT)|ASSISTANT|HOOK|CALL (\S+) (\S+)|OUTPUT (\S+))\n/g)];
   marcas.forEach((m, i) => {
     const corpo = texto.slice(m.index + m[0].length, marcas[i + 1]?.index);
-    if (m[1]) itens.push({ type: 'message', role: 'user', content: corpo });
+    if (m[1]) itens.push({ type: 'message', role: 'user', content: m[1] === 'USER' ? corpo : [{ type: 'input_text', text: corpo }] });
     else if (m[2]) itens.push({ type: 'custom_tool_call', name: m[2], call_id: m[3], input: corpo });
     else if (m[4]) itens.push({ type: 'custom_tool_call_output', call_id: m[4], output: corpo });
   });
@@ -126,7 +126,7 @@ function edicoesDe(id, ate) {
   const percorre = (lista, conta) => {
     const abertas = new Map();
     lista.forEach((i, ordem) => {
-      if (i.type === 'message') { if (i.role === 'user' && !ehDeHook(i)) conta.pedido(pedidoDe(i.content ?? ''), ordem); return; }
+      if (i.type === 'message') { if (i.role === 'user' && (!ehDeHook(i) || ehDeAgente(i.content))) conta.pedido(pedidoDe(i.content ?? ''), ordem); return; }
       if (i.type === 'function_call' || i.type === 'custom_tool_call') { if (!i.namespace?.startsWith('mcp_') && !conta.pula?.has(i.call_id)) abertas.set(i.call_id, i); return; }
       const c = i.type?.endsWith('_call_output') && abertas.get(i.call_id);
       if (!c) return;
@@ -333,7 +333,7 @@ export async function origem({ arquivo, linha }, sessao, { trabalhando = false, 
 
 // ---------- o que a pessoa lê ----------
 
-const curto = (t, max = 400) => { const s = limpa(t ?? '').replace(/\s+/g, ' ').trim(); return s.length > max ? `${s.slice(0, max)}…` : s; };
+const curto = (t, max = 400) => { const s = limpa(semCabecalho(t ?? '')).replace(/\s+/g, ' ').trim(); return s.length > max ? `${s.slice(0, max)}…` : s; };
 export const quando = (id) => id.slice(0, 16).replace(/T(\d\d)-(\d\d)/, ' $1:$2');
 
 /** A resposta em linhas. `atual` é a conversa aberta. */

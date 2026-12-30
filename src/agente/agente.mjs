@@ -1792,6 +1792,7 @@ export class Sessao {
     this.#contaRecusas(turno);
     this.#contaTarefas();
     this.registro.tarefa = this.registro.pedidos.length - 1; // na compactação, é a este pedido que ele volta, e não ao último recado
+    this.registro.deAgente = ehDeAgente(pedido) ? textoDe(pedido) : null; // ou a esta mensagem, que não é pedido da pessoa
     if (opcoes.time) { this.liberadas.add('spawn_agents'); this.guarda(aviso(LIDER)); }
     if (objetivo) this.guarda(aviso(abreObjetivo(objetivo.texto)));
     else if (this.registro.objetivo) this.guarda(aviso(PAUSA_OBJETIVO)); // você interrompeu e pediu outra coisa
@@ -2030,7 +2031,7 @@ export class Sessao {
     this.opcoes = { ...this.opcoes, mcp: await mcp };
     this.prepara(modelo);
     this.guarda({ type: 'message', role: 'user', content: pedido }, aviso(nota), ...(resposta ? [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: resposta }] }] : []));
-    this.registro.tarefa = this.registro.pedidos.length - 1;
+    Object.assign(this.registro, { tarefa: this.registro.pedidos.length - 1, deAgente: null });
     this.turnos.push(turno);
     return { avisos, outros: [...seus] };
   }

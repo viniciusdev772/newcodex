@@ -35,28 +35,29 @@ const ACHADOS = [
 
 /**
  * O que há de invisível num texto: [{ tipo, linha, n, dito, cru }]. `dito` é o que ele escreve, quando dá para ler. Vazio no caso de sempre.
+ * Para em `max`: quem precisa dizer quantos ficaram de fora pede mais.
  * ponytail: dado espalhado, um caractere invisível por letra visível, não é reconhecido: persa, hindi e emojis os usam assim.
  */
-export function invisiveis(texto) {
+export function invisiveis(texto, max = 50) {
   if (!SUSPEITO.test(texto)) return [];
   const achados = [];
   const linhaDe = (i) => { let n = 1; for (let k = texto.indexOf('\n'); k >= 0 && k < i; k = texto.indexOf('\n', k + 1)) n++; return n; };
   for (const { tipo, re, le, vale } of ACHADOS) {
     for (const m of texto.matchAll(re)) {
-      if (achados.length >= 50) return achados;
+      if (achados.length >= max) return achados;
       if (vale(m[0], texto.slice(Math.max(0, m.index - 2), m.index))) achados.push({ tipo, linha: linhaDe(m.index), n: [...m[0]].length, dito: le(m[0]), cru: m[0].slice(0, 2000) });
     }
   }
   // Estes trocam a ordem do que se vê. Numa linha com árabe ou hebraico, são o normal.
   if (BIDI.test(texto)) for (const [i, l] of texto.split('\n').entries()) {
-    if (achados.length >= 50) break;
+    if (achados.length >= max) break;
     if (BIDI.test(l) && !RTL.test(l)) achados.push({ tipo: 'direção', linha: i + 1, n: l.match(new RegExp(BIDI, 'g')).length, dito: '', cru: l.slice(0, 2000) });
   }
   return achados;
 }
 
 /** Os comentários que o GitHub e o navegador não mostram, fora dos blocos de código. */
-export function comentarios(texto) {
+export function comentarios(texto, max = 50) {
   if (!texto.includes('<!--')) return [];
   const saida = [];
   let [cerca, linha] = ['', 0];
@@ -78,7 +79,7 @@ export function comentarios(texto) {
       if (aberto.texto.length < COMENTARIO) aberto.texto += f < 0 ? `${resto}\n` : resto.slice(0, f);
       if (f < 0) break;
       if (aberto.texto.trim()) saida.push({ tipo: 'comentário', linha: aberto.linha, n: aberto.texto.length, dito: aberto.texto.trim().slice(0, COMENTARIO) });
-      if (saida.length >= 50) return saida;
+      if (saida.length >= max) return saida;
       [aberto, resto] = [null, resto.slice(f + 3)];
     }
   }

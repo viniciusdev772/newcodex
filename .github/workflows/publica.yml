@@ -67,9 +67,11 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null || gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
   # O .exe portátil. Fica depois de `publica` e ao lado de `marca`: se falhar, o npm e a tag já saíram.
+  # continue-on-error: quem usa "atualizar": "main" só recebe commits cuja execução terminou bem (src/atualiza.mjs), e o .exe não pode segurá-los.
   monta:
     if: needs.publica.outputs.nova
     needs: publica
+    continue-on-error: true
     runs-on: windows-latest
     timeout-minutes: 15
     permissions:
@@ -100,6 +102,7 @@ jobs:
           overwrite: true
   release:
     needs: [publica, monta, marca]
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

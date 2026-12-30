@@ -45,6 +45,18 @@ const numero = (v, de, ate, padrao) => (Number.isFinite(v) ? Math.min(ate, Math.
 const limpaNome = (n) => String(n ?? '').replace(/[\x00-\x1f\x7f"\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 40);
 const falha = (codigo, erro) => Object.assign(new Error(erro), { codigo });
 
+/**
+ * Corta o começo do que passou do teto, sempre num ESC, e anota em `modos` o que o pedaço jogado fora ligou ou desligou no terminal (tela
+ * alternativa, mouse, colagem): o programa só diz isso ao abrir.
+ */
+export function apara(saida, modos, teto = GUARDADO) {
+  if (saida.length <= teto) return saida;
+  const esc = saida.indexOf('\x1b', saida.length - teto);
+  const corte = esc < 0 ? saida.length - teto : esc;
+  for (const [, quais, como] of saida.slice(0, corte).matchAll(/\x1b\[\?([\d;]+)([hl])/g)) for (const m of quais.split(';')) modos.set(m, como);
+  return saida.slice(corte);
+}
+
 /** Este NewCodex, nesta máquina: o comando é nosso, e nada que venha da página entra nele. */
 function linhaDeComando([programa, ...args]) {
   if (process.platform === 'win32') return `& ${[programa, ...args].map((a) => `'${a.replace(/['‘’‚‛]/g, '$&$&')}'`).join(' ')}`;
@@ -55,8 +67,9 @@ function linhaDeComando([programa, ...args]) {
  * Sobe o hub. `programa` é [executável, ...argumentos] do que cada janela roda; `pasta`, a das janelas novas.
  * Devolve { url, origem, codigo, janelas, fecha }.
  */
-export async function abreHub({ pasta = process.cwd(), programa = [process.execPath, path.join(import.meta.dirname, '../../cli.mjs'), '--lang', idioma()], arquivo = path.join(PASTA, 'hub.json') } = {}) {
-  if (!['conpty', 'python'].includes(meio())) throw new Error(tr`O hub precisa de um terminal de verdade: o ConPTY do Windows, ou o python3 no Linux e no macOS. Aqui não há nenhum dos dois.`);
+export async function abreHub({ pasta = process.cwd(), mais = [], programa = [process.execPath, path.join(import.meta.dirname, '../../cli.mjs'), '--lang', idioma(), ...mais], arquivo = path.join(PASTA, 'hub.json') } = {}) {
+  const como = meio(); // guardado: uma abertura que falha troca o meio() do processo por pipes, e nenhuma outra janela abriria
+  if (!['conpty', 'python'].includes(como)) throw new Error(tr`O hub precisa de um terminal de verdade: o ConPTY do Windows, ou o python3 no Linux e no macOS. Aqui não há nenhum dos dois.`);
   const pastaDoHub = conferePasta(process.cwd(), pasta);
   const salvo = leJson(arquivo);
   const codigo = novoCodigo();
@@ -89,7 +102,7 @@ export async function abreHub({ pasta = process.cwd(), programa = [process.execP
   };
 
   async function liga(j) {
-    Object.assign(j, { vivo: true, erro: undefined, saida: '', codigo: novoCodigo(), ouvinte: null, fila: [], pty: null });
+    Object.assign(j, { vivo: true, erro: undefined, saida: '', modos: new Map(), codigo: novoCodigo(), ouvinte: null, fila: [], pty: null });
     const meu = j.codigo; // de uma vida anterior da janela, nada mais entra
     const saiu = () => {
       if (j.codigo !== meu) return;
@@ -101,9 +114,9 @@ export async function abreHub({ pasta = process.cwd(), programa = [process.execP
       const pty = await abre({
         comando: linhaDeComando(programa), pasta: j.pasta, colunas: j.colunas ?? 80, linhas: j.linhas ?? 24,
         env: { NEWCODEX_HUB: origem, NEWCODEX_HUB_CODIGO: meu, COLORTERM: 'truecolor' },
-        aoDado: (d) => { if (j.codigo !== meu) return; j.saida = (j.saida + d).slice(-GUARDADO); avisa({ t: 'dados', id: j.id, d }); },
+        aoDado: (d) => { if (j.codigo !== meu) return; j.saida = apara(j.saida + d, j.modos); avisa({ t: 'dados', id: j.id, d }); },
         aoModo() {}, aoRecusar() {}, aoSair: saiu,
-      });
+      }, como);
       if (!['conpty', 'python'].includes(pty.tipo)) { pty.mata(); throw new Error(tr`o terminal não abriu: ${pty.porque ?? pty.tipo}`); }
       if (fechando || !janelas.has(j.id) || j.codigo !== meu) return pty.mata(); // fecharam enquanto abria
       j.pty = pty;
@@ -167,7 +180,7 @@ export async function abreHub({ pasta = process.cwd(), programa = [process.execP
 
   function fluxo(res) {
     res.writeHead(200, { ...CABECAS, 'Content-Type': 'text/event-stream; charset=utf-8' });
-    res.write(`data: ${JSON.stringify({ t: 'estado', pasta: pastaDoHub, quadro, fios: listaDeFios(), janelas: [...janelas.values()].map((j) => ({ ...publica(j), saida: j.saida })) })}\n\n`);
+    res.write(`data: ${JSON.stringify({ t: 'estado', pasta: pastaDoHub, quadro, fios: listaDeFios(), janelas: [...janelas.values()].map((j) => ({ ...publica(j), saida: [...j.modos].map(([m, c]) => `\x1b[?${m}${c}`).join('') + j.saida })) })}\n\n`);
     paginas.add(res);
     res.on('close', () => paginas.delete(res));
     // O que foi guardado é um pedaço: a tela cheia do NewCodex só se redesenha inteira quando o tamanho muda.
@@ -274,9 +287,9 @@ export async function abreHub({ pasta = process.cwd(), programa = [process.execP
   };
 }
 
-/** `newcodex hub [pasta]` */
-export async function comandoHub(pasta) {
-  const hub = await abreHub({ pasta });
+/** `newcodex hub [pasta]`. `mais` são as opções dadas aqui que valem em cada janela. */
+export async function comandoHub(pasta, mais) {
+  const hub = await abreHub({ pasta, mais });
   console.log(tr`Hub aberto em ${hub.url}\nQuem tem este endereço controla os terminais: não o mostre a ninguém. Ctrl+C fecha o hub e os NewCodex dele.`);
   abreNavegador(hub.url);
   let saindo;

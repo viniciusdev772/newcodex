@@ -8,6 +8,8 @@ export const DE_HOOK = '[hook output]';
 export const DE_AGENTE = '[message from another agent]';
 const comeca = (c, prefixo) => Array.isArray(c) && c.length === 1 && String(c[0]?.text).startsWith(prefixo);
 export const ehDeAgente = (conteudo) => comeca(conteudo, DE_AGENTE);
+/** O que a pessoa lê dela: de cada mensagem, só quem mandou. O resto do cabeçalho é para o modelo. */
+export const semCabecalho = (texto) => texto.replace(/^\[message from another agent\] From "([^"\n]*)".*\n\n/gm, '$1: ');
 /** Entrada com papel de usuário que não foi a pessoa que escreveu: de um hook ou de outro agente. */
 export const ehDeHook = (i) => i?.type === 'message' && i.role === 'user' && (comeca(i.content, DE_HOOK) || ehDeAgente(i.content));
 

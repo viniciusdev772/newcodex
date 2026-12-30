@@ -17,7 +17,7 @@ fs.mkdirSync(projeto, { recursive: true });
 process.chdir(projeto);
 
 const { LIMITE, Ligacao, doAmbiente, recado } = await import('../src/hub/ligacao.mjs'); // antes dos fetch de mentira: ele guarda o de verdade
-const { abreHub } = await import('../src/hub/hub.mjs');
+const { abreHub, apara } = await import('../src/hub/hub.mjs');
 const { meio } = await import('../src/ferramentas/pty.mjs');
 const deVerdade = globalThis.fetch;
 globalThis.WebSocket = undefined;
@@ -146,7 +146,44 @@ test('a mensagem de outro agente não é pedido da pessoa, nem chama skill', asy
   assert.ok(ehDeHook(item));
   assert.deepEqual(s.registro.pedidos, ['meu pedido']);
   assert.ok(!pedidos[1].input.some((i) => i.role === 'developer' && JSON.stringify(i.content).includes('asked for this skill')));
+  // Se a conversa for compactada agora, é à mensagem que ele volta, e não ao pedido que já acabou.
+  const emAndamento = () => s.registro.ficha('t').split('## Task in progress\n')[1].split('\n\n## ')[0];
+  assert.match(emAndamento(), /from another agent\. The earlier user requests are finished[\s\S]*use \$minha/);
+  await s.turno('outro pedido', opcoes());
+  assert.match(emAndamento(), /^Request 2\. Earlier/);
+  // Retomada, a conversa mostra a mensagem, com quem mandou e sem o cabeçalho que é para o modelo.
+  const t = new Tui({ lista: [{ slug: 'm', esforcos: [] }], modelo: { slug: 'm', esforcos: [] }, salva() {}, extras: {} });
+  t.pede = () => {};
+  t.retoma(s.id);
+  assert.ok(t.blocos.some((b) => b.tipo === 'info' && b.texto.endsWith('\nB: use $minha e /minha')));
+  t.poePedido([{ type: 'input_text', text: `${recado('B', 'um')}\n\n${recado('C', 'dois')}` }]);
+  assert.match(t.blocos.at(-1).texto, /\nB: um\n\nC: dois$/);
   s.fecha();
+});
+
+test('/undo de um turno que outro agente começou: o seu pedido fica na tela, e a mensagem dele não vai para a caixa', async () => {
+  api([fala('feito')], [fala('ok')]);
+  const t = new Tui({ lista: [{ slug: 'm', esforcos: [] }], modelo: { slug: 'm', esforcos: [] }, salva() {}, extras: {} });
+  t.pede = () => {};
+  t.sessao = new Sessao();
+  for (const pedido of ['meu pedido', [{ type: 'input_text', text: recado('B', 'mude x') }]]) { t.poePedido(pedido); await t.sessao.turno(pedido, opcoes()); }
+  await t.comando('/undo');
+  assert.deepEqual(t.blocos.map((b) => b.tipo).slice(0, 1), ['usuario']);
+  assert.ok(!t.blocos.some((b) => b.deAgente));
+  assert.match(t.blocos.at(-1).texto, /^Desfeito: B: mude x/);
+  assert.equal(t.editor.texto, '');
+  await t.comando('/undo');
+  assert.ok(!t.blocos.some((b) => b.tipo === 'usuario'));
+  assert.equal(t.editor.texto, 'meu pedido');
+  t.sessao.fecha();
+});
+
+test('o que se guarda de um terminal é cortado num ESC, e os modos ligados no começo não se perdem', () => {
+  const modos = new Map();
+  assert.equal(apara('\x1b[?1049h', modos, 10), '\x1b[?1049h');
+  assert.equal(apara('\x1b[?1049h\x1b[?1002;1006h\x1b[?25l\x1b[?25habc\x1b[1mfim', modos, 9), '\x1b[1mfim');
+  assert.deepEqual([...modos], [['1049', 'h'], ['1002', 'h'], ['1006', 'h'], ['25', 'h']]);
+  assert.equal(apara('x'.repeat(20), modos, 9), 'x'.repeat(9));
 });
 
 // ---------- o servidor ----------
@@ -292,5 +329,23 @@ describe('com um programa de mentira', { skip: semTerminal }, () => {
     await fluxo.espera(() => fluxo.eventos[0]?.fios.length === 1, 'fios');
     await daPagina(hub, 'fecha', { id: B });
     assert.deepEqual([hub.janelas.size, JSON.parse(fs.readFileSync(arquivo, 'utf8')).fios], [1, []]);
+  });
+
+  // O último do arquivo: a abertura que falha troca o meio() deste processo, e nenhum outro hub abriria nele.
+  test('uma janela que não abre não impede as outras de abrir', { skip: process.platform !== 'win32' && 'só o ConPTY recusa a pasta ao abrir' }, async () => {
+    const some = path.join(raiz, 'some');
+    fs.mkdirSync(some);
+    const { id } = JSON.parse((await daPagina(hub, 'janela', { nome: 'some', pasta: some })).texto);
+    const j = hub.janelas.get(id);
+    await fluxo.espera(() => fluxo.tela(id).includes('NewCodex de mentira'), 'abertura');
+    j.pty.mata();
+    await fluxo.espera(() => !j.vivo, 'fim');
+    fs.rmSync(some, { recursive: true, maxRetries: 10, retryDelay: 300 });
+    await daPagina(hub, 'reabre', { id });
+    assert.deepEqual([j.vivo, Boolean(j.erro)], [false, true]);
+    fs.mkdirSync(some);
+    await daPagina(hub, 'reabre', { id });
+    assert.deepEqual([j.vivo, j.erro], [true, undefined]);
+    await daPagina(hub, 'fecha', { id });
   });
 });

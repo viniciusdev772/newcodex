@@ -415,7 +415,8 @@ async function principal() {
     if (nova) console.log(tr`Para usar: "newcodex --account ${op.account}" uma vez, ou, dentro do NewCodex, /account use ${op.account} here para esta pasta abrir sempre com ela.`);
     return;
   }
-  if (cmd === 'hub') return (await import('./hub/hub.mjs')).comandoHub(resto[0]);
+  if (cmd === 'hub') for (const t of avisos) console.log(t); // o da versão nova: as janelas não procuram outra vez
+  if (cmd === 'hub') return (await import('./hub/hub.mjs')).comandoHub(resto[0], ['account', 'model', 'effort', 'budget', 'advisor'].filter((n) => op[n] !== undefined).map((n) => `--${n}=${op[n]}`)); // sem isto, as janelas gastariam da conta e do modelo de sempre
   usaConta(qual({ pedida: op.account }));
   if (cmd === 'login') return console.log(tr`Conectado como ${await login({ nova: op.new })}. Uso do plano: https://chatgpt.com/settings/usage`);
   if (cmd === 'logout') {

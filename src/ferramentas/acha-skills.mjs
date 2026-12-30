@@ -157,7 +157,7 @@ export function examina({ arquivos }) {
     if (executavel || SCRIPT.test(caminho) || dados.subarray(0, 2).toString() === '#!') scripts.push(caminho);
     if (dados.includes(0)) continue; // binário
     const t = dados.toString('utf8');
-    const achados = [...invisiveis(t), ...(/\.(md|markdown|html?|svg|xml)$/i.test(caminho) ? comentarios(t) : [])];
+    const achados = [...invisiveis(t, 1000), ...(/\.(md|markdown|html?|svg|xml)$/i.test(caminho) ? comentarios(`${t}\n-->`, 1000) : [])]; // a tela mostra 50 e conta o resto; o "-->" fecha o comentário sem fim, que esconderia o resto do arquivo
     escondidos.push(...achados.map((a) => ({ ...a, arquivo: caminho })));
   }
   return { scripts, escondidos };

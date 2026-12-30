@@ -16,12 +16,18 @@ export async function achaSkills(tui, palavras, escolhe, parado) {
     tui.poe('aviso', tr`A busca de skills ficou de lado: há outra coisa em andamento. Repita o /skills find.`);
     return false;
   };
+  /** Uma espera da rede que Esc cancela e que tem prazo. undefined se não veio: o porquê já foi para a tela. */
+  const espera = async (fase, prazo, fn) => {
+    let r;
+    await tui.trabalha(async (esc) => { tui.fase = fase; r = await fn({ sinal: AbortSignal.any([esc, AbortSignal.timeout(prazo)]) }); });
+    return r;
+  };
 
   const mostra = async (achada) => {
-    tui.avisa(tr`Baixando para mostrar…`);
-    const p = await baixa(achada, { sinal: AbortSignal.timeout(60_000) });
-    if (!livre()) return;
+    const p = await espera(tr`Baixando para mostrar…`, 60_000, (op) => baixa(achada, op));
+    if (!p || !livre()) return;
     const { scripts, escondidos } = examina(p);
+    const dito = (a) => { const t = aVista(a.dito || a.cru || ''); return t.length > 500 ? `${t.slice(0, 500)}…` : t; }; // o corte aparece: quem esconde algo contaria com ele
     const homonima = (tui.extras.skills ?? []).find((s) => s.nome === p.nome);
     tui.topo = null;
     // O resumo vai no fim, junto da pergunta: é o que fica à vista sem rolar.
@@ -31,7 +37,7 @@ export async function achaSkills(tui, palavras, escolhe, parado) {
       `${tr`Arquivos:`}\n${p.arquivos.map((a) => `  ${a.caminho} (${a.dados.length} B)`).join('\n')}`,
       scripts.length ? tr`Traz scripts, que o agente pode pedir para rodar: ${scripts.join(', ')}` : tr`Sem scripts.`,
       escondidos.length
-        ? `${tr`ATENÇÃO, há texto que não aparece na tela:`}\n${escondidos.slice(0, 50).map((a) => `  ${a.arquivo}, ${tr`linha ${a.linha}`} (${a.tipo}): ${aVista(a.dito || a.cru || '').slice(0, 500)}`).join('\n')}`
+        ? `${tr`ATENÇÃO, há texto que não aparece na tela:`}\n${escondidos.slice(0, 50).map((a) => `  ${a.arquivo}, ${tr`linha ${a.linha}`} (${a.tipo}): ${dito(a)}`).join('\n')}${escondidos.length > 50 ? `\n${tr`… mais ${escondidos.length - 50}`}` : ''}`
         : tr`Nenhum texto escondido achado.`,
       homonima ? tr`Já há uma skill chamada ${p.nome} em ${homonima.pasta}.` : '',
     ].filter(Boolean).join('\n\n'));
@@ -54,14 +60,14 @@ export async function achaSkills(tui, palavras, escolhe, parado) {
     tui.topo = null;
     tui.poe('info', tr`Skill ${p.nome} instalada em ${onde}, do commit ${p.commit.slice(0, 12)}.`);
     if (!s) return tui.poe('aviso', tr`Ela está desligada: /skills on ${p.nome} liga na próxima vez que você abrir.`);
+    if (s.pasta !== onde) return tui.poe('aviso', tr`Já há uma skill chamada ${p.nome} em ${s.pasta}.`); // a mais específica ganha: a instalada não é a que vale aqui
     tui.extras.skills = tui.sessao.extras.skills = [...(tui.extras.skills ?? []).filter((k) => k.nome !== s.nome), s];
     tui.sessao.instalou(s);
   };
 
   const procura = async (termos) => {
-    tui.avisa(tr`Procurando no skills.sh…`);
-    const achadas = await busca(termos, { sinal: AbortSignal.timeout(30_000) });
-    if (!livre()) return;
+    const achadas = await espera(tr`Procurando no skills.sh…`, 30_000, (op) => busca(termos, op));
+    if (!achadas || !livre()) return;
     if (!achadas.length) return tui.poe('info', tr`Nada encontrado no skills.sh para: ${termos.join(', ')}.`);
     escolhe(tr`Skills do skills.sh: ${termos.join(', ')}`, achadas.map((a) => ({
       rotulo: limpa(a.nome),

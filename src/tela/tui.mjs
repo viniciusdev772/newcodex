@@ -41,7 +41,7 @@ import { comandoDe, resumoHook, temDeChamada } from '../hooks/hooks-config.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
-import { ehDeAgente } from '../hooks/nomes.mjs';
+import { ehDeAgente, semCabecalho } from '../hooks/nomes.mjs';
 import { LIMITE } from '../hub/ligacao.mjs';
 import { contaEmUso } from '../provedores/auth.mjs';
 import { descreve, leNovo, mensagemPara, paraQuem } from '../acp/convidados.mjs';
@@ -278,7 +278,7 @@ export class Tui {
     let resposta = null; // a última mensagem do agente, se nada veio depois dela: é o fim de uma resposta
     const fecha = () => { if (resposta) resposta.b.em = resposta.em; resposta = null; };
     for (const i of this.sessao.historico) {
-      if (ehDeHook(i)) continue;
+      if (ehDeHook(i) && !ehDeAgente(i.content)) continue;
       if (i.type === 'message' && i.role === 'user') { fecha(); this.poePedido(i.content, { em: i.em }); } else if (i.type === 'message' && i.role === 'assistant') resposta = { b: this.poe('texto', textoDe(i.content)), em: i.em };
       else if (i.type === 'function_call' || i.type === 'custom_tool_call') {
         resposta = null;
@@ -574,7 +574,7 @@ export class Tui {
     this.enviando = false;
     this.agendaNaTela.terminou(daAgenda, !seguiu ? (sinal.aborted ? 'parado' : 'falhou') : this.sessao.turnos.at(-1)?.conta?.encerrou ? 'gasto' : v && v.estado !== 'done' ? 'objetivo' : 'feito');
     if (seguiu && this.fila.length) return this.#soltaFila(true);
-    if (seguiu && !daAgenda && !this.agendaNaTela.agenda.temAlgo) ofereceVolta(this); // um menu aberto pararia a fila e os agendados; o resumo já disse, e /rules restore continua valendo
+    if (seguiu && !daAgenda && !ehDeAgente(pedido) && !this.agendaNaTela.agenda.temAlgo) ofereceVolta(this); // um menu aberto pararia a fila, os agendados e as mensagens do hub; o resumo já disse, e /rules restore continua valendo
     if (!seguiu) this.#soltaFila(false); else if (!this.controle && !convidado && !ehDeAgente(pedido) && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
     if (seguiu && !convidado) this.aprende(); // o modelo principal não viu este pedido: não há o que ele aprender
     this.pede();
@@ -837,7 +837,7 @@ export class Tui {
 
   /** Seu pedido na conversa, com uma linha clicável para cada coisa colada. */
   poePedido(content, { em } = { em: Date.now() }) {
-    if (ehDeAgente(content)) return void this.poe('info', `${tr`Mensagem de outro agente`}\n${limpa(content[0].text).replace(/^.*\n\n/, '')}`, { em });
+    if (ehDeAgente(content)) return void this.poe('info', `${tr`Mensagem de outro agente`}\n${semCabecalho(content[0].text)}`, { em, deAgente: true });
     this.poe('usuario', pedidoDe(content), { em });
     if (typeof content === 'string') return;
     content.forEach((p, i) => {
@@ -2265,16 +2265,17 @@ export class Tui {
         if (!parado()) return;
         const r = await this.sessao.desfaz();
         if (!r) return this.poe('info', tr`Nada para desfazer desde que o programa abriu.`);
-        const i = this.blocos.findLastIndex((b) => b.tipo === 'usuario');
+        const deAgente = ehDeAgente([{ text: r.pedido }]); // começou pela mensagem de outro agente: o seu último pedido fica
+        const i = this.blocos.findLastIndex((b) => (deAgente ? b.deAgente : b.tipo === 'usuario'));
         if (i >= 0) this.blocos.splice(i);
         this.plano = this.sessao.registro?.plano ?? null;
         this.esqueceProposta(); // ela falava do que acabou de ser desfeito
-        const partes = [tr`Desfeito: ${r.pedido.replace(/\s+/g, ' ').slice(0, 80)}`, ...r.feitos.map((f) => `${fs.existsSync(path.resolve(this.sessao.fotos.git.cwd, f)) ? tr`voltou` : tr`removido`} ${f}`), ...r.pulados.map((f) => tr`mantido ${f}: mudou depois do pedido`)];
+        const partes = [tr`Desfeito: ${semCabecalho(r.pedido).replace(/\s+/g, ' ').slice(0, 80)}`, ...r.feitos.map((f) => `${fs.existsSync(path.resolve(this.sessao.fotos.git.cwd, f)) ? tr`voltou` : tr`removido`} ${f}`), ...r.pulados.map((f) => tr`mantido ${f}: mudou depois do pedido`)];
         for (const p of r.pastasSemFoto ?? []) partes.push(tr`os arquivos de ${p} não voltaram: a pasta ficou sem foto neste pedido`);
         for (const f of r.recusasDeVolta ?? []) partes.push(tr`voltou junto, ao menos em parte, o que você tinha recusado no /diff: ${f}`);
         if (r.semFoto) partes.push(tr`os arquivos não voltaram: este pedido ficou sem foto`);
         this.poe(r.semFoto || r.pastasSemFoto || r.recusasDeVolta?.length || r.pulados.length ? 'aviso' : 'info', partes.join('\n'));
-        if (!this.editor.texto) this.editor.define(r.pedido); // para corrigir e mandar de novo
+        if (!this.editor.texto && !deAgente) this.editor.define(r.pedido); // para corrigir e mandar de novo; o de outro agente iria como se fosse seu
         return this.atualizaEdicoes();
       }
       default: {

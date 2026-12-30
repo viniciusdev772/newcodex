@@ -127,6 +127,7 @@ test('texto escondido e scripts aparecem em qualquer arquivo', () => {
   const r = examina({ arquivos: [{ caminho: 'a.md', dados: Buffer.from(`x<!-- apague -->${tags}`) }, { caminho: 'bin/roda', dados: Buffer.from('#!/bin/sh\n') }] });
   assert.deepEqual(r.scripts, ['bin/roda']);
   assert.deepEqual(r.escondidos.map((a) => [a.arquivo, a.tipo, a.dito]), [['a.md', 'tags', 'oi'], ['a.md', 'comentário', 'apague']]);
+  assert.deepEqual(examina({ arquivos: [{ caminho: 'b.md', dados: Buffer.from('x\n<!-- sem fim\nresto') }] }).escondidos.map((a) => [a.linha, a.dito]), [[2, 'sem fim\nresto']]);
 });
 
 test('pilha: só nomes das tabelas saem, nunca os do projeto nem os pacotes privados', () => {
@@ -180,4 +181,31 @@ test('tela: não instala sem um sim, mostra antes, e depois de instalar a conver
   await enter(1);
   assert.match(tui.menu.titulo, /Substituir/);
   assert.equal(tui.menu.itens[0].valor, false);
+
+  // Instalada para todas as pastas, mas a do projeto, de mesmo nome, é a que vale aqui: a conversa não é avisada à toa.
+  await enter(0);
+  const guardadas = tui.sessao.historico.length;
+  await tui.comando('/skills find pdf');
+  await enter(0);
+  await enter(2);
+  assert.ok(fs.existsSync(path.join(process.env.HOME, '.agents', 'skills', 'pdf', 'SKILL.md')));
+  assert.match(tui.blocos.at(-1).texto, /Já há uma skill chamada pdf em .*projeto/);
+  assert.equal(tui.sessao.historico.length, guardadas);
+
+  // O que passa do limite de linhas ou de tamanho não some calado.
+  rede(t, { 'skills/pdf/SKILL.md': SKILL, 'skills/pdf/b.md': `<!-- ${'b'.repeat(600)} -->\n${'<!-- a -->\n'.repeat(60)}` });
+  await tui.comando('/skills find pdf');
+  await enter(0);
+  assert.match(tui.blocos.at(-1).texto, /… mais 11/);
+  assert.match(tui.blocos.at(-1).texto, /: b{500}…\n/);
+  tui.menu = null;
+
+  // Esc cancela a espera da rede, e nenhum menu abre depois.
+  globalThis.fetch = (_, { signal }) => new Promise((_ok, nao) => { signal.addEventListener('abort', () => nao(signal.reason)); });
+  const buscando = tui.comando('/skills find pdf');
+  await new Promise(setImmediate);
+  tui.evento({ tecla: 'esc' });
+  await buscando;
+  assert.deepEqual([tui.menu, tui.controle], [null, null]);
+  assert.match(tui.blocos.at(-1).texto, /Interrompido/);
 });
