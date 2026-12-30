@@ -20,7 +20,7 @@ A OpenAI só mantém três guias da geração atual: 6.3, 6.2 (Astra e Sol) e 6 
 
 | Modelo | O que a OpenAI diz | No perfil |
 | --- | --- | --- |
-| gpt-6.3-astra | Tirar instrução ampla. Dar o critério de pronto e liberdade de caminho; mudar de caminho em vez de parar; julgar a crítica pelo mérito; avisar a cada 60 s, se houver novidade; consultar antes de entregar outro resultado ([guia 6.3][g63]). Perguntar antes de editar se falta uma decisão que muda o que a pessoa vê ([Codex Prompting Guide][cpg], cujo exemplo roda neste modelo) | Já tinha quase tudo. **Entrou** quando perguntar, e o que está em [System card](#system-card-do-63-astra) |
+| gpt-6.3-astra | Tirar instrução ampla. Dar o critério de pronto e liberdade de caminho; mudar de caminho em vez de parar; julgar a crítica pelo mérito; avisar a cada 60 s, se houver novidade; consultar antes de entregar outro resultado ([guia 6.3][g63]). Perguntar antes de editar se falta uma decisão que muda o que a pessoa vê ([Codex Prompting Guide][cpg], cujo exemplo roda neste modelo) | Já tinha quase tudo. **Entrou** quando perguntar, e o que está em [System card](#system-card-do-63-astra). Relido em 30/12/2026: **entraram** o plano antes do trabalho longo, enquanto a pessoa ainda pode opinar, e deixar deliberação interna fora de texto para outras pessoas ([guia 6.3][g63]); e os estados de uma interface (vazio, carregando, erro, mouse, foco), da página de [prompt engineering][pe] |
 | gpt-6.2-astra | Propõe um passo e espera quando a intenção não é clara: mandar supor o que for reversível e seguir. Teste novo só se pedido, exigido ou para uma regressão que os atuais não pegam ([guia 6.2][g62]) | **Entrou** a regra de testes |
 | gpt-6.2-sol | O mesmo guia e o mesmo prompt do Codex | **Entrou** a regra de testes |
 | gpt-6.1-sol, gpt-6-sol | "Can you", "I want" e "help me" são ordens de trabalho ([guia 6][g6]; prompt do 6.1 Sol em [`models.json`][mj]) | **Entrou**, na linha que já pedia para concluir |
@@ -73,7 +73,9 @@ No [TPR-Bench][tpr] (arXiv 2612.01056), a pessoa escolhia uma opção com um mot
 - **"Se a pessoa dissesse só 'continue', o que você faria? Faça agora"**, do prompt do 6.3 no Codex. Aumenta o escopo e gasta cota.
 - **Delegar a subagentes sempre que puder** ([guia 6][g6]). Aqui o time é para partes grandes e independentes, ou quando a pessoa pede.
 - **"Planeje extensamente e reflita após cada chamada"** e "explique por que chama a ferramenta" ([prompt engineering][pe]). Contradizem a recomendação de prompt enxuto do guia 6.3, e a tela já mostra cada chamada.
-- **Regras de estilo de escrita e de frontend** (palavras proibidas, fontes, sem dois-pontos). São gosto do Codex, custam muito e não resolvem queixa daqui.
+- **Regras de estilo de escrita e de frontend** (palavras proibidas, fontes, sem dois-pontos). São gosto do Codex, custam muito e não resolvem queixa daqui. O próprio [guia 6.3][g63] sugere tirar as instruções amplas de frontend: por isso a linha do 6.3 Astra sobre interfaces diz quando uma está pronta, e não como ela deve parecer.
+- **"Você é um desenvolvedor web de nível mundial", com rubrica escondida**, e **"só termine quando a pessoa confirmar"** ([prompt engineering][pe]). O primeiro serve para um site do zero e pesaria em toda conversa; o segundo travaria o trabalho sem ninguém por perto.
+- **Raciocínio persistente** (6.3 Astra, até 24 horas). Roda com `background`, que a [rota do login ChatGPT][siwc] não aceita.
 - **Mandar todo modelo perguntar mais.** No [Ambig-SWE][ambig] (arXiv 2502.13069, ICLR 2026), perguntar melhorou em até 74% o resultado de pedidos incompletos, mas o prompt sozinho não ensinou a maioria dos modelos a reconhecê-los, e nenhum modelo da OpenAI foi testado como agente. Por isso a regra ficou só no 6.3 Astra, onde a própria OpenAI a recomenda, e nos modelos desconhecidos, que herdam dele.
 
 ## O que não consegui
