@@ -4,6 +4,9 @@ import { after, beforeEach, test } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { text as leTudo } from 'node:stream/consumers';
+import { pathToFileURL } from 'node:url';
 
 const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-a-')));
 process.env.USERPROFILE = process.env.HOME = path.join(raiz, 'casa');
@@ -164,9 +167,59 @@ test('tradução: imagens, e as grandes demais quando passam de 20', () => {
   let { messages } = a.paraLa([eu([{ type: 'input_text', text: 'veja' }, foto(3000), { type: 'input_image', image_url: 'https://x.test/a.png' }])]);
   assert.deepEqual(messages[0].content.map((b) => b.source?.type), [undefined, 'base64', 'url']);
   assert.equal(messages[0].content[1].source.media_type, 'image/png');
-  ({ messages } = a.paraLa([eu([foto(3000), ...Array.from({ length: 19 }, () => foto(100))]), chama('1', 'view'), saida('1', [foto(2500), foto(900)])]));
-  assert.match(messages[0].content[0].text, /over 2000 pixels/);
+  ({ messages } = a.paraLa([eu([foto(3500), ...Array.from({ length: 19 }, () => foto(100))]), chama('1', 'view'), saida('1', [foto(3200), foto(2500)])]));
+  assert.match(messages[0].content[0].text, /over 3000 pixels/);
   assert.deepEqual(messages[2].content[0].content.map((b) => b.type), ['text', 'image']);
+  // Acima do limite de sempre, qualquer que seja o formato: nem uma só pode ir.
+  const jpeg = (w) => { const b = Buffer.alloc(80); b.writeUInt32BE(0xffd8ffe1, 0); b.writeUInt16BE(50, 4); b.writeUInt16BE(0xffc2, 54); b.writeUInt16BE(17, 56); b.writeUInt16BE(20, 59); b.writeUInt16BE(w, 61); return b; };
+  const gif = (w) => { const b = Buffer.alloc(40); b.write('GIF89a'); b.writeUInt16LE(w, 6); return b; };
+  const webp = (w) => { const b = Buffer.alloc(40); b.write('RIFF'); b.write('WEBPVP8X', 8); b.writeUIntLE(w - 1, 24, 3); return b; };
+  const url = (tipo, b) => ({ type: 'input_image', image_url: `data:image/${tipo};base64,${b.toString('base64')}` });
+  const tipos = (...p) => a.paraLa([eu(p)]).messages[0].content.map((b) => b.type);
+  assert.deepEqual(tipos(foto(9000), url('jpeg', jpeg(9000)), url('gif', gif(9000)), url('webp', webp(9000)), url('png', Buffer.alloc(8e6))), Array(5).fill('text'));
+  assert.deepEqual(tipos(foto(8000), url('jpeg', jpeg(8000)), url('gif', gif(8000)), url('webp', webp(8000))), Array(4).fill('image'));
+  assert.equal(tipos(url('jpeg', jpeg(3500)), ...Array.from({ length: 20 }, () => foto(100)))[0], 'text');
+});
+
+test('tradução: um PDF lido vai como documento, e um esquema de MCP que a API recusaria vira um de objeto', async () => {
+  const pdf = { type: 'input_file', filename: 'a.pdf', file_data: 'data:application/pdf;base64,JVBERg==' };
+  assert.deepEqual(a.paraLa([eu('x'), chama('1', 'read_file'), saida('1', [pdf])]).messages[2].content[0].content, [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERg==' }, title: 'a.pdf' }]);
+  const pedidos = api();
+  const parameters = [{ anyOf: [{ properties: { id: { type: 'string' } }, required: ['id'] }, { properties: { nome: { type: 'string' } } }] }, {}];
+  const tools = [{ type: 'namespace', name: 'mcp_x', tools: parameters.map((p, i) => ({ type: 'function', name: `f${i}`, description: 'd', parameters: p })) }];
+  for await (const e of a.pede({ tools }, [eu('x')], undefined, OPUS)) void e;
+  assert.deepEqual(pedidos[0].corpo.tools.map((t) => t.input_schema), [{ type: 'object', properties: { id: { type: 'string' }, nome: { type: 'string' } } }, { type: 'object', properties: {} }]);
+});
+
+test('uma chamada por vez, quando quem pede quer assim, e compactar sem resumo avisa', async () => {
+  const pedidos = api();
+  const tools = [{ type: 'namespace', name: 'window', tools: [{ type: 'function', name: 'act', description: 'd', parameters: { type: 'object', properties: {} } }] }];
+  for await (const e of a.pede({ tools, parallel_tool_calls: false }, [eu('x')], undefined, OPUS)) void e;
+  assert.deepEqual(pedidos[0].corpo.tool_choice, { type: 'auto', disable_parallel_tool_use: true });
+  api(fluxo([{ type: 'text', text: 'oi' }]), fluxo([{ type: 'tool_use', id: 't1', name: 'read_file', input: { path: 'a' } }], { stop: 'tool_use' }));
+  const s = new Sessao();
+  const avisos = [];
+  const o = opcoes({ ui: { ...mudo, aviso(t) { avisos.push(t); } } });
+  await s.turno('x', o);
+  await s.compacta(o);
+  s.fecha();
+  assert.match(avisos.join('\n'), /o resumo do modelo falhou \(ele não escreveu nada\)/);
+});
+
+test('recado escrito com uma busca na web pendente: vai na chamada seguinte, e o pedido não acaba sem ele', async () => {
+  fs.writeFileSync('a.txt', 'oi');
+  const busca = { type: 'server_tool_use', id: 'srv_1', name: 'web_search', input: { query: 'q' } };
+  const achou = { type: 'web_search_tool_result', tool_use_id: 'srv_1', content: [] };
+  const pedidos = api(fluxo([busca, { type: 'tool_use', id: 't1', name: 'read_file', input: { path: 'a.txt' } }], { stop: 'tool_use' }), fluxo([achou, { type: 'text', text: 'pronto' }]), fluxo([{ type: 'text', text: 'com o recado' }]));
+  const recados = [['use tabs'], []];
+  const s = new Sessao();
+  await s.turno('procure', opcoes({ recados: () => recados.shift() ?? [] }));
+  s.fecha();
+  assert.equal(pedidos.length, 3);
+  for (const p of pedidos) valida(p.corpo);
+  assert.doesNotMatch(JSON.stringify(pedidos[1].corpo.messages), /use tabs/);
+  assert.match(txt(pedidos[2].corpo.messages.at(-2)), /use tabs/);
+  assert.match(txt(pedidos[2].corpo.messages.at(-1)), /A web search was pending/);
 });
 
 test('conversa inteira: pensa, chama, responde; o raciocínio volta como veio, o cache tem marcas e o preço é contado', async () => {
@@ -242,6 +295,7 @@ test('erros: o que espera, o que tenta de novo e o que só você resolve', () =>
   assert.equal(e(429, 'rate_limit_error', 'm', { 'retry-after': '7200' }).limite, true);
   for (const x of [e(529, 'overloaded_error'), e(500, 'api_error'), e(undefined, 'overloaded_error')]) assert.equal(x.temporario, true);
   assert.equal(e(400, 'invalid_request_error', 'prompt is too long: 1000001 tokens').code, 'context_length_exceeded');
+  for (const x of [e(413, 'request_too_large', 'Request exceeds the maximum size'), a.erroDe({}, 413)]) assert.equal(x.code, 'context_length_exceeded', 'compactar resolve');
   assert.ok(!e(400, 'invalid_request_error').temporario);
   assert.doesNotMatch(e(400, 'invalid_request_error', 'chave SEGREDO').message, /SEGREDO/);
 });
@@ -292,6 +346,32 @@ test('comando lento: o lembrete vai só para o Opus, sozinho, e não a cada coma
   assert.deepEqual(await roda(SONNET), []);
 });
 
+test('a lista do plano falhou: segue no modelo de sempre, em vez de passar para um Claude pago sem você escolher', async () => {
+  const casa = path.join(raiz, 'casa-sem-lista');
+  gravaJson(path.join(casa, '.newcodex', 'auth.json'), { client_id: 'c', access_token: 'a', refresh_token: 'r', expira: Date.now() + 3.6e6 });
+  gravaJson(path.join(casa, '.newcodex', 'config.json'), { modelo: 'gpt-6-luna', idioma: 'pt-BR' });
+  const falsa = path.join(raiz, 'sem-lista.mjs');
+  fs.writeFileSync(falsa, `globalThis.WebSocket = undefined;
+globalThis.fetch = async (url, o) => {
+  if (String(url).includes('/models')) return new Response('{}', { status: 403 });
+  console.error('PEDIU ' + new URL(url).host + ' ' + JSON.parse(o.body).model);
+  return new Response('{"error":{"message":"fim do teste"}}', { status: 400 });
+};`);
+  const roda = (...args) => leTudo(spawn(process.execPath, ['--import', pathToFileURL(falsa).href, path.join(daqui, 'cli.mjs'), 'exec', ...args, 'oi'], { env: { ...process.env, HOME: casa, USERPROFILE: casa, ANTHROPIC_API_KEY: 'do-ambiente' }, stdio: ['ignore', 'pipe', 'pipe'] }).stderr);
+  let erros = await roda();
+  assert.match(erros, /PEDIU api\.openai\.com gpt-6-luna/);
+  assert.doesNotMatch(erros, /anthropic\.com/);
+  gravaJson(path.join(casa, '.newcodex', 'openrouter.json'), { key: 'k' });
+  gravaJson(path.join(casa, '.newcodex', 'config.json'), { modelo: 'x/y', idioma: 'pt-BR' });
+  erros = await roda();
+  assert.match(erros, /PEDIU openrouter\.ai x\/y/);
+  assert.doesNotMatch(erros, /anthropic\.com/);
+  // Um Claude que não está na lista não tem preço aqui: é recusado, em vez de rodar contando zero.
+  erros = await roda('--model', 'claude-haiku-5-5');
+  assert.match(erros, /Modelo desconhecido: claude-haiku-5-5. Disponíveis: claude-opus-5-6, claude-sonnet-5-6/);
+  assert.doesNotMatch(erros, /PEDIU/);
+});
+
 test('na tela: /anthropic pede a chave escondida, põe os modelos no /model com preço, e sair devolve o modelo', async () => {
   const { Tui } = await import('../src/tela/tui.mjs');
   const { Tela } = await import('../src/tela/tela.mjs');
@@ -330,4 +410,21 @@ test('na tela: /anthropic pede a chave escondida, põe os modelos no /model com 
   t.menu.i = t.menu.itens.length - 1;
   await t.menu.escolhe(t.menu.itens.at(-1));
   assert.deepEqual([leJson(ARQ), t.modelo.slug, t.lista.length], [{}, 'gpt-6-luna', 1]);
+  // Com a chave do ambiente, sair da guardada não tira os modelos nem troca o que está em uso.
+  gravaJson(ARQ, { key: CHAVE });
+  process.env.ANTHROPIC_API_KEY = 'do-ambiente';
+  t.lista = [luna, ...a.modelosDaAnthropic()];
+  await t.comando('/model claude-opus-5-6');
+  await t.comando('/anthropic');
+  await t.menu.escolhe(t.menu.itens.at(-1));
+  assert.deepEqual([leJson(ARQ), t.modelo.slug, t.lista.length], [{}, 'claude-opus-5-6', 3]);
+  // Uma chave nova que não alcança o modelo em uso: ele sai, em vez de falhar no próximo pedido.
+  api(new Response(JSON.stringify({ data: [{ id: SONNET.slug }] })));
+  const trocando = t.conectaAnthropic();
+  await ate(() => t.menu?.oculto);
+  t.menu.desde = 0;
+  t.editor.insere('so-sonnet');
+  t.evento({ tecla: 'enter' });
+  await trocando;
+  assert.deepEqual([t.modelo.slug, t.lista.map((m) => m.slug)], ['gpt-6-luna', ['gpt-6-luna', 'claude-sonnet-5-6']]);
 });

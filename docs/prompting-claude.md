@@ -38,7 +38,7 @@ O lembrete vai como mensagem à parte, no máximo uma por minuto e 30 por pedido
 | O raciocínio de um passo só vale se tudo antes dele continuar igual | [preserved thinking][pt] | O histórico já só cresce, e a tradução dá sempre o mesmo resultado (há teste). Se as ferramentas mudarem, a API descarta o raciocínio em vez de recusar (`drop_block`) |
 | Instrução no meio da conversa: mensagem de sistema depois da pessoa, com uma frase que a apresente | [mensagens de sistema][ms] | Assim, também depois de resultados de ferramenta |
 | Cache | [preços][pr] | Instruções por 1 hora; conversa por 5 minutos |
-| Mais de 20 imagens: nenhuma acima de 2000 pixels | [visão][vi] | A que passa vira um aviso |
+| Imagem de até 10 MB e 8000 pixels; com mais de 20 no pedido, até 3000 | [visão][vi] | A que passa vira um aviso |
 
 ## Só com chave de API
 

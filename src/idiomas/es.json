@@ -2064,5 +2064,7 @@
  "a conversa não coube no modelo": "la conversación no cupo en el modelo",
  "Não entendi o limite \"{0}\". Use 200k (tokens), 2usd (dólares, só em modelo pago por uso) ou off.": "No entendí el límite \"{0}\". Usa 200k (tokens), 2usd (dólares, solo en modelo de pago por uso) u off.",
  "O plano ChatGPT não conta em dólares, então o limite de {0} só vale com modelos pagos por uso, do OpenRouter ou da Anthropic. No plano, use um limite em tokens, como 200k.": "El plan ChatGPT no cuenta en dólares, así que el límite de {0} solo vale con modelos de pago por uso, de OpenRouter o Anthropic. En el plan, usa un límite en tokens, como 200k.",
- "{0} ligado: {1}, {2}. O agente joga o jogo para testar, e isso custa mais: /budget $5 põe um limite por pedido.": "{0} activado: {1}, {2}. El agente juega el juego para probarlo, y eso cuesta más: /budget $5 pone un límite por pedido."
+ "{0} ligado: {1}, {2}. O agente joga o jogo para testar, e isso custa mais: /budget $5 põe um limite por pedido.": "{0} activado: {1}, {2}. El agente juega el juego para probarlo, y eso cuesta más: /budget $5 pone un límite por pedido.",
+ "havia uma busca na web pendente": "había una búsqueda web pendiente",
+ "ele não escreveu nada": "no escribió nada"
 }

@@ -18,6 +18,10 @@ const BETAS = 'thinking-binding-controls-2026-08-01'; // sem ele, mudar as ferra
 const ESFORCOS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const SAIDA = 128_000; // o pensamento conta aqui: menos que isto corta um passo longo de código (guia do Opus 5.6)
 const PAUSAS = 10; // vezes que a busca na web pode pausar a resposta
+// Limites de imagem (guia de visão). Uma fora deles seria recusada em toda chamada seguinte, e a conversa não sairia mais do lugar.
+const PESO = 10 * 1024 * 1024; // em base64
+const LADO = 8000; // pixels
+const LADO_COM_MUITAS = 3000; // com mais de 20 imagens no pedido
 
 // Preços por milhão de tokens, lidos em 30/12/2026. O cache guardado por 1 hora custa o dobro da entrada; por 5 minutos, 1,25.
 const MODELOS = {
@@ -66,7 +70,8 @@ export function erroDe({ error = {}, request_id: pedido } = {}, status, cabecalh
   if (status === 401 || tipo === 'authentication_error') return erro(tr`A Anthropic recusou a sua chave: ela foi revogada ou está errada. Conecte de novo com /anthropic ou "newcodex anthropic login".`);
   if (status === 402 || tipo === 'billing_error') return erro(tr`Anthropic: ${texto}. Créditos e cobrança: ${CONSOLE}/settings/billing`);
   if (status === 429 && espera > 600_000) return erro(tr`Limite de uso da API da Anthropic atingido: ${texto}`, { limite: true, volta: Date.now() + espera });
-  if (/prompt is too long|context window|too many (input )?tokens/i.test(texto) && (status === 400 || status === 413 || !status)) return erro(`Anthropic: ${texto}`, { code: 'context_length_exceeded' });
+  // 413: o pedido passou do tamanho em bytes, com muitas imagens ou PDFs. Compactar também resolve.
+  if (status === 413 || tipo === 'request_too_large' || (/prompt is too long|context window|too many (input )?tokens/i.test(texto) && (status === 400 || !status))) return erro(`Anthropic: ${texto}`, { code: 'context_length_exceeded' });
   const temporario = cabecalhos.get('x-should-retry') !== 'false' && (status === 408 || status === 409 || status === 429 || status >= 500 || ['rate_limit_error', 'overloaded_error', 'api_error', 'timeout_error'].includes(tipo));
   if (status === 429 && temporario) return erro(tr`a Anthropic está limitando pedidos agora`, { temporario, espera });
   if (tipo === 'overloaded_error') return erro(tr`a Anthropic está sobrecarregada agora`, { temporario, espera });
@@ -92,25 +97,52 @@ export async function chama(caminho, { corpo, sinal, conta, key = chave(conta) }
 const idDe = (id) => String(id).replace(/[^\w-]/g, '_');
 const objeto = (t) => { try { const o = JSON.parse(t || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : { invalid_json: t }; } catch { return { invalid_json: t }; } };
 
-/** Largura e altura de um PNG, pelo começo dele. */
+/** O maior lado de um PNG, GIF, WebP ou JPEG, pelo cabeçalho. 0 se não der para saber. */
 function tamanho(dados) {
-  const b = Buffer.from(dados.slice(0, 48), 'base64');
-  return b.length >= 24 && b.readUInt32BE(12) === 0x49484452 ? Math.max(b.readUInt32BE(16), b.readUInt32BE(20)) : 0;
+  const b = Buffer.from(dados.slice(0, 48), 'base64'); // 36 bytes: basta para todos, menos o JPEG
+  if (b.length < 30) return 0;
+  const nome = (i, n) => b.toString('latin1', i, i + n);
+  if (nome(12, 4) === 'IHDR') return Math.max(b.readUInt32BE(16), b.readUInt32BE(20));
+  if (nome(0, 4) === 'GIF8') return Math.max(b.readUInt16LE(6), b.readUInt16LE(8));
+  if (nome(8, 8) === 'WEBPVP8X') return Math.max(b.readUIntLE(24, 3), b.readUIntLE(27, 3)) + 1;
+  if (nome(8, 8) === 'WEBPVP8L') return Math.max(b.readUInt32LE(21) & 0x3fff, (b.readUInt32LE(21) >>> 14) & 0x3fff) + 1;
+  if (nome(8, 8) === 'WEBPVP8 ') return Math.max(b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff);
+  return b.readUInt16BE(0) === 0xffd8 ? ladoDoJpeg(Buffer.from(dados, 'base64')) : 0;
 }
+/** No JPEG o tamanho vem depois dos metadados, que podem ser grandes: anda de segmento em segmento até ele. */
+function ladoDoJpeg(b) {
+  for (let i = 2; i + 9 <= b.length && b[i] === 0xff;) {
+    const m = b[i + 1];
+    if (m === 0xff) i++; // enchimento
+    else if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return Math.max(b.readUInt16BE(i + 5), b.readUInt16BE(i + 7));
+    else i += 2 + b.readUInt16BE(i + 2);
+  }
+  return 0;
+}
+const semImagem = (porque) => ({ type: 'text', text: `[image omitted: ${porque}]` });
 function imagem(url) {
   const [, media_type, data] = /^data:([^;,]+);base64,(.*)$/s.exec(url ?? '') ?? [];
+  if (data?.length > PESO) return semImagem('over 10 MB, which is not accepted. Make a smaller copy to see it');
+  if (data && tamanho(data) > LADO) return semImagem(`over ${LADO} pixels, which is not accepted. Make a smaller copy to see it`);
   return { type: 'image', source: data ? { type: 'base64', media_type, data } : { type: 'url', url } };
+}
+function documento({ filename, file_data }) {
+  const [, media_type, data] = /^data:([^;,]+);base64,(.*)$/s.exec(file_data ?? '') ?? [];
+  return data ? [{ type: 'document', source: { type: 'base64', media_type, data }, ...(filename && { title: filename }) }] : texto(`[file ${filename ?? ''} omitted: it could not be sent]`);
 }
 /** Texto em branco é recusado pela API. */
 const texto = (text) => (text?.trim() ? [{ type: 'text', text }] : []);
-const partes = (c) => (typeof c === 'string' ? texto(c) : (c ?? []).flatMap((p) => (p.type === 'input_image' ? [imagem(p.image_url)] : texto(p.text ?? p.refusal))));
+const partes = (c) => (typeof c === 'string' ? texto(c) : (c ?? []).flatMap((p) => (p.type === 'input_image' ? [imagem(p.image_url)] : p.type === 'input_file' ? documento(p) : texto(p.text ?? p.refusal))));
 
 const CHEGOU = 'This app received the following while you were working.'; // sem uma frase que o apresente, o Opus 5.6 pode ignorar o aviso
 const SEGUE = 'Continue.';
 /** Buscas na web que ficaram sem resultado: até ele chegar, a API só aceita resultados de ferramenta. */
 const pendente = (blocos) => blocos.some((b) => b.type === 'server_tool_use' && !blocos.some((x) => x.tool_use_id === b.id));
 
-/** { system, messages }. O que é instrução do começo vai em `system`; o que o harness diz depois vai como mensagem de sistema, no lugar dela. */
+/**
+ * { system, messages, segurou }. O que é instrução do começo vai em `system`; o que o harness diz depois vai como mensagem de sistema, no lugar
+ * dela. `segurou`: um recado ou aviso ficou de fora desta chamada, à espera de uma busca na web.
+ */
 export function paraLa(itens) {
   const voltas = []; // alterna: { blocos } do modelo e { resultados, dito, sistema } nosso
   const nossa = () => { if (!voltas.at(-1)?.resultados) voltas.push({ resultados: [], dito: [], sistema: [] }); return voltas.at(-1); };
@@ -144,14 +176,14 @@ export function paraLa(itens) {
     messages.push({ role: 'user', content: content.length ? content : texto(SEGUE) });
     if (sistema.length) messages.push({ role: 'system', content: [...(resultados.length && sistema.some((b) => b.text !== COMANDO_LENTO) ? texto(CHEGOU) : []), ...sistema] });
   });
-  return { system, messages: semGigantes(messages) };
+  return { system, messages: semGigantes(messages), segurou: guardado.dito.length > 0 || guardado.sistema.some((b) => b.text !== COMANDO_LENTO) };
 }
 
-/** Com mais de 20 imagens no pedido, a API recusa as que passam de 2000 pixels, e a conversa não sairia mais do lugar. */
+/** Com mais de 20 imagens no pedido, o limite de pixels de cada uma é menor. */
 function semGigantes(messages) {
   const imagens = messages.flatMap((m) => m.content.flatMap((b) => (b.type === 'tool_result' && Array.isArray(b.content) ? b.content : [b]))).filter((b) => b.type === 'image');
   if (imagens.length <= 20) return messages;
-  const troca = (b) => (b.type === 'image' && b.source.data && tamanho(b.source.data) > 2000 ? { type: 'text', text: '[image omitted: over 2000 pixels, which is not accepted in a conversation with more than 20 images]' } : b);
+  const troca = (b) => (b.type === 'image' && b.source.data && tamanho(b.source.data) > LADO_COM_MUITAS ? semImagem(`over ${LADO_COM_MUITAS} pixels, which is not accepted in a conversation with more than 20 images`) : b);
   return messages.map((m) => ({ ...m, content: m.content.map((b) => troca(b.type === 'tool_result' && Array.isArray(b.content) ? { ...b, content: b.content.map(troca) } : b)) }));
 }
 
@@ -163,10 +195,17 @@ function comCache({ system, messages }) {
   return { ...(system.length && { system: marca(system, { ttl: '1h' }) }), messages: messages.map((m, i) => (i === anterior ? { ...m, content: marca(m.content) } : m)) };
 }
 
+/** A API recusa um esquema que não seja de objeto ou tenha oneOf, anyOf ou allOf no topo, e um servidor MCP pode mandar um assim: as opções viram campos. */
+function esquema(s = {}) {
+  const { oneOf, anyOf, allOf, ...resto } = s;
+  const opcoes = [oneOf, anyOf, allOf].flat().filter(Boolean);
+  return s.type === 'object' && !opcoes.length ? s : { ...resto, type: 'object', properties: Object.assign({}, ...opcoes.map((o) => o.properties), s.properties) };
+}
+
 function ferramentas(tools) {
   const { planas, volta } = achata(tools);
   return { volta, tools: planas.map((t) => (t.name
-    ? { name: t.name, description: t.description, input_schema: t.parameters, eager_input_streaming: true } // o que ele escreve aparece aos poucos; quem confere os argumentos é o harness
+    ? { name: t.name, description: t.description, input_schema: esquema(t.parameters), eager_input_streaming: true } // o que ele escreve aparece aos poucos; quem confere os argumentos é o harness
     : { type: 'web_search_20260318', name: 'web_search', allowed_callers: ['direct'] })) }; // direto: sem o contêiner de código que a filtragem abriria
 }
 
@@ -197,18 +236,19 @@ function paraCa(b, json, volta, slug) {
 }
 
 /** Uma resposta, com os mesmos eventos da OpenAI. `itens` é a conversa inteira: esta API não guarda nada. */
-export async function* pede({ tools, tool_choice, reasoning }, itens, sinal, modelo, conta) {
+export async function* pede({ tools, tool_choice, parallel_tool_calls, reasoning }, itens, sinal, modelo, conta) {
   const slug = modelo.slug;
   const { tools: planas, volta } = ferramentas(tools);
   const meus = []; // o que esta resposta já trouxe, se a busca na web a pausar
   let pensou = 0;
   for (let pausas = 0; ; pausas++) {
+    const { segurou, ...traduzida } = paraLa([...itens, ...meus]);
     const r = await chama('/messages', { sinal, conta, corpo: {
-      model: slug, max_tokens: SAIDA, stream: true, ...comCache(paraLa([...itens, ...meus])),
+      model: slug, max_tokens: SAIDA, stream: true, ...comCache(traduzida),
       thinking: { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
       output_config: { effort: reasoning?.effort ?? modelo.padrao },
       ...(planas.length && { tools: planas }),
-      ...(tool_choice === 'none' && planas.length && { tool_choice: { type: 'none' } }),
+      ...(planas.length && (tool_choice === 'none' ? { tool_choice: { type: 'none' } } : parallel_tool_calls === false && { tool_choice: { type: 'auto', disable_parallel_tool_use: true } })),
       cache_control: { type: 'ephemeral' },
     } });
     const abertos = new Map(); // índice -> { b, json }
@@ -258,7 +298,7 @@ export async function* pede({ tools, tool_choice, reasoning }, itens, sinal, mod
     }
     if (parou === 'model_context_window_exceeded') { yield { type: 'response.full', response: { usage } }; throw Object.assign(new Error(tr`a conversa não coube no modelo`), { code: 'context_length_exceeded' }); }
     if (!['end_turn', 'tool_use', 'stop_sequence'].includes(parou)) { yield { type: 'response.incomplete', response: { usage, incomplete_details: { reason: limpa(String(parou)) } } }; return; }
-    yield { type: 'response.completed', response: { model: recebido, usage } };
+    yield { type: 'response.completed', response: { model: recebido, usage, segurou } };
     return;
   }
 }

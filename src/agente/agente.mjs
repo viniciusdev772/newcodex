@@ -460,7 +460,7 @@ export class Sessao {
       else if (e.type === 'response.output_item.done') itens.push(e.item);
       else if (e.type === 'response.completed') {
         this.#confereModelo(modelo.slug, e.response.model, ui);
-        return { itens, uso: this.#soma(e.response.usage ?? undefined) };
+        return { itens, uso: this.#soma(e.response.usage ?? undefined), segurou: e.response.segurou };
       }
       if (e.type.startsWith('response.') && e.response?.usage) this.#soma(e.response.usage); // falhou ou veio pela metade, mas foi cobrada
       if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
@@ -546,8 +546,10 @@ export class Sessao {
     try {
       const mudo = { ...opcoes, soTexto: fora, ui: { ...opcoes.ui, texto() {}, raciocinio() {}, mensagem() {}, rascunha() {}, rascunho() {} } };
       const extra = [...(foco ? [aviso(`When you summarize the conversation, keep every detail about: ${foco}`)] : []), ...(dosHooks ? [dosHooks] : []), fora ? aviso(RESUMIR) : { type: 'compaction_trigger' }];
-      const { itens } = await this.#insiste(mudo, extra);
+      const { itens, segurou } = await this.#insiste(mudo, extra);
+      if (segurou) throw new Error(tr`havia uma busca na web pendente`); // o pedido de resumo nem foi: o que veio é outra coisa
       if (fora) escrito = textoDe(itens.findLast((i) => i.type === 'message')?.content).trim();
+      if (fora && !escrito) throw new Error(tr`ele não escreveu nada`); // na Anthropic ele ainda pode chamar uma ferramenta em vez de escrever
       else resumo = itens.find((i) => i.type === 'compaction');
     } catch (e) {
       opcoes.sinal.throwIfAborted();
@@ -1626,6 +1628,10 @@ export class Sessao {
         if (acabaram) this.guarda(aviso(acabaram));
         this.#lembraDoLento(opcoes, turno, recados.length > 0 || vigia.negou);
         if (chamadas.length || recados.length || mudouLista || acabaram) continue;
+        if (r.segurou) { // na Anthropic, o que chegou com uma busca na web pendente só pode ir na chamada seguinte
+          this.guarda(aviso('A web search was pending, so what came in meanwhile had to wait and your last answer did not take it into account. It is here now: act on it, then write the complete final answer again.'));
+          continue;
+        }
         if (this.equipe?.agentes.some((a) => ['na fila', 'trabalhando', 'perguntou'].includes(a.estado))) {
           // Ele parou de chamar ferramentas com gente ainda trabalhando: espera por ele, sem gastar uma chamada para mandar esperar.
           let chegou = await this.equipe.espera({ sinal: opcoes.sinal });

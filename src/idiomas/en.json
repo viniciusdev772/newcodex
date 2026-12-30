@@ -2064,5 +2064,7 @@
  "a conversa não coube no modelo": "the conversation did not fit in the model",
  "Não entendi o limite \"{0}\". Use 200k (tokens), 2usd (dólares, só em modelo pago por uso) ou off.": "I did not understand the limit \"{0}\". Use 200k (tokens), 2usd (dollars, only on a pay-per-use model) or off.",
  "O plano ChatGPT não conta em dólares, então o limite de {0} só vale com modelos pagos por uso, do OpenRouter ou da Anthropic. No plano, use um limite em tokens, como 200k.": "The ChatGPT plan does not count in dollars, so the {0} limit only applies to pay-per-use models, from OpenRouter or Anthropic. On the plan, use a limit in tokens, such as 200k.",
- "{0} ligado: {1}, {2}. O agente joga o jogo para testar, e isso custa mais: /budget $5 põe um limite por pedido.": "{0} on: {1}, {2}. The agent plays the game to test it, and that costs more: /budget $5 sets a limit per request."
+ "{0} ligado: {1}, {2}. O agente joga o jogo para testar, e isso custa mais: /budget $5 põe um limite por pedido.": "{0} on: {1}, {2}. The agent plays the game to test it, and that costs more: /budget $5 sets a limit per request.",
+ "havia uma busca na web pendente": "a web search was pending",
+ "ele não escreveu nada": "it wrote nothing"
 }

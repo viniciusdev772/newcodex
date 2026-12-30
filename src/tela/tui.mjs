@@ -201,7 +201,7 @@ export class Tui {
     if (this.escolher.esforco || (this.escolher.modelo && comecou(sessao.historico) && !this.modelo.esforcos?.includes(this.esforco))) this.esforco = undefined;
     this.sessao?.hooks?.encerra(origem === 'startup' ? 'other' : origem);
     this.sessao?.fecha();
-    Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, guia: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
+    Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, guia: null, avisou272: false, avisouClaude: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
     sessao.fotos.tira().catch(() => {}); // a primeira foto é a demorada: adianta enquanto você digita
     if (doPlano(this.modelo.slug)) sessao.fio?.adianta(); // e a conexão também: a primeira resposta não espera por ela
     this.listaArquivos();
@@ -1544,7 +1544,7 @@ export class Tui {
       if (!key?.trim()) return;
       this.fase = tr`Conferindo a chave`;
       const pode = await anthropic.conecta(key, { sinal });
-      this.lista = [...this.lista.filter((m) => !daAnthropic(m.slug)), ...anthropic.modelosDaAnthropic()];
+      this.atualizaAnthropic(); // a chave nova pode não dar acesso ao modelo em uso
       this.poe('info', tr`Anthropic conectada. Em /model: ${pode.join(', ')}. O uso é cobrado na sua conta do Claude Console; /budget $2 põe um limite por pedido.`);
     });
   }
@@ -1557,11 +1557,16 @@ export class Tui {
       { rotulo: tr`Gasto e créditos no site`, valor: () => abreNavegador(`${anthropic.CONSOLE}/usage`) },
       ...(anthropic.doAmbiente() ? [] : [{ rotulo: tr`Sair`, detalhe: tr`apaga a chave deste computador`, valor: () => {
         anthropic.sai();
-        this.lista = [...this.lista.filter((m) => !daAnthropic(m.slug)), ...anthropic.modelosDaAnthropic()]; // a do ambiente pode continuar valendo
-        this.largaModelos((m) => !this.lista.includes(m) && daAnthropic(m.slug));
+        this.atualizaAnthropic(); // a do ambiente pode continuar valendo
         this.poe('info', tr`Chave apagada deste computador. Para revogar de vez, apague-a também em ${anthropic.CHAVES}`);
       } }]),
     ], 0, (f) => f());
+  }
+
+  /** A chave mudou: a lista fica com o que ela alcança, e o que saiu deixa de estar escolhido. */
+  atualizaAnthropic() {
+    this.lista = [...this.lista.filter((m) => !daAnthropic(m.slug)), ...anthropic.modelosDaAnthropic()];
+    this.largaModelos((m) => daAnthropic(m.slug) && !this.lista.some((x) => x.slug === m.slug));
   }
 
   /** Os modelos de um provedor saíram: o que estava escolhido neles volta ao primeiro da lista. */

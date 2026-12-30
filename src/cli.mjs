@@ -188,7 +188,13 @@ async function escolheModelo(avisa) {
   const slug = quer ?? config.modelo;
   if (openrouter.deLa(op.model) && !openrouter.chave()) throw new Error(tr`${op.model} é do OpenRouter. Conecte com "newcodex openrouter login".`);
   if (daAnthropic(op.model) && !anthropic.chave()) throw new Error(tr`${op.model} é da Anthropic. Conecte com "newcodex anthropic login".`);
-  const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length ? slug && { slug, esforcos: [] } : lista[0]);
+  if (daAnthropic(op.model) && !lista.some((m) => m.slug === op.model)) { // sem o preço dele, o gasto contaria zero e o /budget em dólares nunca pararia
+    throw new Error(tr`Modelo desconhecido: ${op.model}. Disponíveis: ${lista.filter((m) => daAnthropic(m.slug)).map((m) => m.slug).join(', ')}${''}`);
+  }
+  // A lista do provedor do seu modelo falhou: segue nele. O primeiro da lista seria de outro provedor, e cobraria em dólares sem você escolher.
+  const deQuem = [[doPlano, conta().refresh_token], [openrouter.deLa, openrouter.chave()]].find(([dele]) => slug && dele(slug));
+  const listaCaiu = Boolean(deQuem?.[1]) && !lista.some((m) => deQuem[0](m.slug));
+  const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length || listaCaiu ? slug && { slug, esforcos: [] } : lista[0]);
   if (!modelo) throw new Error(tr`Nenhum modelo disponível para esta conta.`);
   if (escolher.modelo && !doPlano(modelo.slug)) {
     escolher.modelo = false;
