@@ -12,7 +12,7 @@ A coding agent for the terminal that runs on your ChatGPT plan and, if you want,
 npm install -g newcodex
 ```
 
-When you open a conversation, it checks npm for a new version, installs it and reopens on it. With no internet, it just opens. `exec` never updates itself, so a script cannot change versions halfway, and neither does a clone linked with `npm link`. To turn it off, set `"atualizar": false` in `~/.newcodex/config.json`.
+When you open a conversation, it checks npm and the tags on GitHub for a new version, installs it and reopens on it. If npm cannot deliver it yet, the code comes from GitHub. With no internet, it just opens. `exec` never updates itself, so a script cannot change versions halfway, and neither does a clone linked with `npm link`. To turn it off, set `"atualizar": false` in `~/.newcodex/config.json`. With `"atualizar": "main"` it follows the code on GitHub instead: every commit on `main` that passed the tests, before it becomes a version. Newer, and less proven.
 
 It needs Node 24 or newer and a single package, [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), which colors the code. `/undo` needs Git installed, even if your project does not use it.
 
@@ -558,7 +558,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | In `src/` | Role |
 | --- | --- |
 | `cli.mjs` | arguments, sign-in and `exec` mode |
-| `atualiza.mjs`, `versao.mjs` | automatic update from npm |
+| `atualiza.mjs`, `versao.mjs` | automatic update from npm and GitHub |
 | `idioma.mjs`, `idiomas/` | language of the screen: detection, lookup and one dictionary per language |
 | `sintaxe.mjs` | reads the syntax of the code, on top of highlight.js |
 | **`acp/`** | **other agents**: `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
