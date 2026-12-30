@@ -1,5 +1,6 @@
 // A mesma chamada de ferramenta nos nomes que os hooks já conhecem (Claude Code e Codex) e nos nossos. Só tradução, sem executar nada.
 import path from 'node:path';
+import { PAROU_NO_FILTRO } from '../agente/prompts.mjs';
 import * as patch from '../ferramentas/patch.mjs';
 
 /** Começo do que um hook diz numa mensagem à parte. É por ele que a ficha, a busca e as memórias sabem que não foi a pessoa que escreveu. */
@@ -10,8 +11,8 @@ const comeca = (c, prefixo) => Array.isArray(c) && c.length === 1 && String(c[0]
 export const ehDeAgente = (conteudo) => comeca(conteudo, DE_AGENTE);
 /** O que a pessoa lê dela: de cada mensagem, só quem mandou. O resto do cabeçalho é para o modelo. */
 export const semCabecalho = (texto) => texto.replace(/^\[message from another agent\] From "([^"\n]*)".*\n\n/gm, '$1: ');
-/** Entrada com papel de usuário que não foi a pessoa que escreveu: de um hook ou de outro agente. */
-export const ehDeHook = (i) => i?.type === 'message' && i.role === 'user' && (comeca(i.content, DE_HOOK) || ehDeAgente(i.content));
+/** Entrada com papel de usuário que não foi a pessoa que escreveu: de um hook, de outro agente, ou a nota de que um filtro parou a resposta. */
+export const ehDeHook = (i) => i?.type === 'message' && i.role === 'user' && (comeca(i.content, DE_HOOK) || comeca(i.content, PAROU_NO_FILTRO) || ehDeAgente(i.content));
 
 const cheio = (p) => path.resolve(p);
 const semVazios = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));

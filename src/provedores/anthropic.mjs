@@ -2,7 +2,7 @@
 // outro programa usar o login da assinatura (https://code.claude.com/docs/en/legal-and-compliance). Com ela, quem fala é o Claude Code: claudecode.mjs.
 // Docs: https://platform.claude.com/docs/en/api/messages. O que cada escolha segue, com link: docs/prompting-claude.md.
 import { textoDe } from '../agente/compacta.mjs';
-import { COMANDO_LENTO } from '../agente/prompts.mjs';
+import { COMANDO_LENTO, ehOpus } from '../agente/prompts.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
@@ -192,12 +192,12 @@ function semGigantes(messages) {
   return messages.map((m) => ({ ...m, content: m.content.map((b) => troca(b.type === 'tool_result' && Array.isArray(b.content) ? { ...b, content: b.content.map(troca) } : b)) }));
 }
 
-/** Onde o cache termina: as instruções (1 hora, porque quase nunca mudam) e o fim da volta anterior; o fim desta é o automático. */
-function comCache({ system, messages }) {
+/** Onde o cache termina: as instruções (1 hora, porque quase nunca mudam) e o fim da volta anterior; o fim desta é o automático. `extra` é a duração dos dois últimos. */
+function comCache({ system, messages }, extra) {
   const marca = (blocos, extra) => blocos.map((b, i) => (i === blocos.length - 1 ? { ...b, cache_control: { type: 'ephemeral', ...extra } } : b));
   const nossas = messages.flatMap((m, i) => (m.role === 'user' ? [i] : []));
   const anterior = nossas.at(-2);
-  return { ...(system.length && { system: marca(system, { ttl: '1h' }) }), messages: messages.map((m, i) => (i === anterior ? { ...m, content: marca(m.content) } : m)) };
+  return { ...(system.length && { system: marca(system, { ttl: '1h' }) }), messages: messages.map((m, i) => (i === anterior ? { ...m, content: marca(m.content, extra) } : m)) };
 }
 
 /** A API recusa um esquema que não seja de objeto ou tenha oneOf, anyOf ou allOf no topo, e um servidor MCP pode mandar um assim: as opções viram campos. */
@@ -240,21 +240,25 @@ function paraCa(b, json, volta, slug) {
   return { type: b.type.endsWith('thinking') ? 'reasoning' : b.type, bloco: b, de: slug };
 }
 
-/** Uma resposta, com os mesmos eventos da OpenAI. `itens` é a conversa inteira: esta API não guarda nada. */
-export async function* pede({ tools, tool_choice, parallel_tool_calls, reasoning }, itens, sinal, modelo, conta) {
+/**
+ * Uma resposta, com os mesmos eventos da OpenAI. `itens` é a conversa inteira: esta API não guarda nada. `demorou`: um passo desta conversa levou
+ * quase 5 minutos. No Opus, o cache dela passa a durar 1 hora: guardar custa mais, mas a Anthropic mediu de 20 a 25% a menos no total.
+ */
+export async function* pede({ tools, tool_choice, parallel_tool_calls, reasoning }, itens, sinal, modelo, conta, demorou = false) {
   const slug = modelo.slug;
+  const dura = demorou && ehOpus(slug) ? { ttl: '1h' } : {};
   const { tools: planas, volta } = ferramentas(tools);
   const meus = []; // o que esta resposta já trouxe, se a busca na web a pausar
   let pensou = 0;
   for (let pausas = 0; ; pausas++) {
     const { segurou, ...traduzida } = paraLa([...itens, ...meus]);
     const r = await chama('/messages', { sinal, conta, corpo: {
-      model: slug, max_tokens: SAIDA, stream: true, ...comCache(traduzida),
+      model: slug, max_tokens: SAIDA, stream: true, ...comCache(traduzida, dura),
       thinking: { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
       output_config: { effort: reasoning?.effort ?? modelo.padrao },
       ...(planas.length && { tools: planas }),
       ...(planas.length && (tool_choice === 'none' ? { tool_choice: { type: 'none' } } : parallel_tool_calls === false && { tool_choice: { type: 'auto', disable_parallel_tool_use: true } })),
-      cache_control: { type: 'ephemeral' },
+      cache_control: { type: 'ephemeral', ...dura },
     } });
     const abertos = new Map(); // índice -> { b, json }
     let [recebido, uso, parou, detalhe] = [slug, {}, null, null];

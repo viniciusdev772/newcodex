@@ -13,12 +13,20 @@ A Anthropic pede para pôr cada texto só onde o comportamento aparece. Entraram
 | Os dois | Dizer o plano em uma ou duas frases antes de começar, e avisar quando muda de parte | O plano passou a vir sempre; 10% mais tokens no Opus e 8% no Sonnet |
 | Opus 5.6 | Avisos de outros agentes e planos antigos são coisas a conferir, e não regras; terminar o pedido; perguntar só no que pode causar dano sério | Menos paradas, quase o mesmo custo. Também seguiu um pouco menos algumas instruções |
 | Opus 5.6 | Lembrete depois de um comando de mais de 15 s: dividir o que é lento, sem deixar de testar | Cerca de 15% menos tempo, com qualidade parecida e custo um pouco maior |
+| Opus 5.6 | Fazer a conta por etapas antes de dar um número | Bem menos erros em `low` e `medium`, com muito pouco texto a mais |
+| Opus 5.6 | "Make visuals look better.", quando o pedido é visual | Melhorou a maioria dos visuais, com 15 a 40% mais tokens. Ela a pôs na mensagem da pessoa; aqui vai no perfil, com a condição escrita, porque o harness não adivinha o que é um pedido visual |
+| Opus 5.6 | Mirar em 70% de um limite de palavras | Quase todas as respostas dentro do limite. Só age quando há um limite |
+| Opus 5.6 | Citação e bloco de código recuados sob o item da lista | As listas pararam de se dividir |
+| Opus 5.6 | Conferir um pedido arriscado que vem de um hook (texto nosso) | Ela recomenda dizer isso onde hooks acrescentam mensagens. Sem número |
+| Opus 5.6 | Nota depois que um filtro para a resposta: não refazer nem chamar de engano | Contesta menos a recusa. Também deixa mais vezes outras partes do pedido sem terminar |
 | Sonnet 5.6 | Terminar a tarefa antes de responder; escolher o mais sensato quando falta um detalhe | Para muito menos em pedidos vagos. Também adivinha mais |
 | Sonnet 5.6 | A menor mudança que cumpre o pedido; sugerir o resto em vez de fazer | Ajudou muito em tarefa de escritório e menos em código |
 | Sonnet 5.6, e aqui os dois | No relato, tudo o que mudou, falhou, foi suposto ou não foi testado | Menos omissões; relatos 20 a 25% maiores |
 | Sonnet 5.6 | Não chamar ferramenta que saiu | Sem número |
 
-O lembrete vai como mensagem à parte, no máximo uma por minuto e 30 por pedido, e nunca junto de um recado ou de uma negativa da pessoa, como ela recomenda. O tempo é o do comando, medido pelo harness.
+O lembrete vai como mensagem à parte, no máximo uma por minuto e 30 por pedido, e nunca junto de um recado ou de uma negativa da pessoa, como ela recomenda. O tempo é o do comando, medido pelo harness. Vale para o Opus por qualquer caminho: chave, assinatura ou OpenRouter.
+
+O texto sobre avisos e cautela é o fim do perfil do Opus, porque foi no fim do prompt que ela o mediu. A nota do filtro só existe na conexão pela chave: nas outras, a recusa não chega ao NewCodex como tal.
 
 ## O que veio do system card
 
@@ -42,7 +50,9 @@ Não virou texto: pedir "qualidade de produção" deixou o Opus uns 15% mais len
 ## O que ficou de fora
 
 - **"Keep each tool output small"** (Opus): corta custo em pesquisa, mas ela não recomenda para código.
-- **Pedir mais detalhe no texto** (Opus): 25 a 35% mais longo. Só para trabalho escrito.
+- **Pedir mais detalhe no texto** (Opus): 25 a 35% mais longo e 15 a 25% mais caro. Só para trabalho escrito, e ela diz para não pôr por padrão.
+- **Pedir estimativa de tempo** (Opus): ele já a dá sem texto nenhum.
+- **`display: "updates"`** (Opus): mostraria só os avisos curtos. O NewCodex pede `summarized`, que traz o resumo do raciocínio inteiro.
 - **Reduzir o pensamento** (Sonnet): troca qualidade por velocidade.
 - **Resumo da compactação dela** (Sonnet): existe para não perder caminhos de arquivo, e esses a ficha do harness já guarda exatos.
 - **Trocar o esforço por mensagem**, que manteria o cache: beta, e pede guardar a troca no histórico. Hoje, `/effort` e `/effort auto` relêem a conversa quando mudam o nível.
@@ -56,7 +66,8 @@ Não virou texto: pedir "qualidade de produção" deixou o Opus uns 15% mais len
 | `max_tokens` de 128 mil em código, porque o pensamento conta nele | [Opus][po] | Sempre |
 | O raciocínio de um passo só vale se tudo antes dele continuar igual | [preserved thinking][pt] | O histórico já só cresce, e a tradução dá sempre o mesmo resultado (há teste). Se as ferramentas mudarem, a API descarta o raciocínio em vez de recusar (`drop_block`) |
 | Instrução no meio da conversa: mensagem de sistema depois da pessoa, com uma frase que a apresente | [mensagens de sistema][ms] | Assim, também depois de resultados de ferramenta |
-| Cache | [preços][pr] | Instruções por 1 hora; conversa por 5 minutos |
+| Cache | [preços][pr], [Opus][po] | Instruções por 1 hora; conversa por 5 minutos. No Opus, depois de um passo de quase 5 minutos, a conversa também passa a 1 hora: ela mediu de 20 a 25% a menos no custo de tarefas com comandos longos |
+| Resumo da compactação: pelo menos 16 mil tokens de saída, e 64 mil em `xhigh` e `max` | [Opus][po] | Sempre 128 mil; se o resumo não vier, vale a ficha do harness |
 | Imagem de até 10 MB e 8000 pixels; com mais de 20 no pedido, até 3000 | [visão][vi] | A que passa vira um aviso |
 
 ## Só com chave de API
