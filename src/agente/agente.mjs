@@ -61,7 +61,7 @@ import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mj
 import { guardadas, teto } from './pecas.mjs';
 import { Conta, semDolar } from './orcamento.mjs';
 import { pilota } from './piloto.mjs';
-import { COMANDO_LENTO, NUCLEO, PERFIL, perfil, perfilDe } from './prompts.mjs';
+import { COMANDO_LENTO, NUCLEO, PAROU_NO_FILTRO, PERFIL, ehOpus, perfil, perfilDe } from './prompts.mjs';
 import { mede } from './comentarios.mjs';
 import { carimba, lugares } from './horas.mjs';
 import { afrouxou, ehCodigo, ehTeste, laudo } from './prova.mjs';
@@ -126,6 +126,7 @@ function guardaSaida(saida) {
   return arq;
 }
 const LENTO = 15_000; // ms de um comando, para o lembrete do Opus 5.6
+const QUASE_CINCO = 270_000; // ms de um passo que fazem o cache de 5 minutos vencer antes do próximo
 const SEM_REGRAS = `${REGRAS}\nThere are none now.`;
 const NEGADO = 'The user denied this action.';
 const INTERROMPIDO = 'Interrupted by the user before finishing.';
@@ -134,7 +135,7 @@ const notaDeSegredo = ({ usa = [], novos = [] }) => (novos.length ? `\n${novos.m
   : usa.length ? `\n${tr`* usa o valor real de ${usa.join(', ')}; o modelo só vê o nome`}` : '');
 /** Eventos de uma resposta, da OpenAI, do OpenRouter ou da Anthropic, conforme o modelo. */
 const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (daAssinatura(modelo.slug) ? (fio.claude ??= new ClaudeCode()).pede(corpo, historico, extra, sinal, modelo)
-  : doPlano(modelo.slug) ? fio.pede(corpo, historico, extra, sinal) : (daAnthropic(modelo.slug) ? pedeAnthropic : pede)(corpo, [...historico, ...extra], sinal, modelo, fio.conta));
+  : doPlano(modelo.slug) ? fio.pede(corpo, historico, extra, sinal) : (daAnthropic(modelo.slug) ? pedeAnthropic : pede)(corpo, [...historico, ...extra], sinal, modelo, fio.conta, fio.demorou));
 
 export class Sessao {
   /**
@@ -517,6 +518,7 @@ export class Sessao {
         opcoes.ui.descarta?.(); // o que estava sendo escrito não chegou inteiro
         opcoes.sinal.throwIfAborted();
         this.fio.esquece();
+        if (e.code === 'refusal' && !extra?.length && ehOpus(opcoes.modelo.slug)) this.guarda({ type: 'message', role: 'user', content: [{ type: 'input_text', text: PAROU_NO_FILTRO }] }); // da resposta nada ficou: o próximo passo precisa saber por quê
         if (e.code === 'previous_response_not_found' && n < TENTATIVAS) continue; // manda tudo de novo, sem esperar
         if (this.adiar && /tool_search|defer_loading/.test(`${e.param} ${e.message}`)) { this.adiar = false; continue; } // modelo antigo: vai tudo junto
         if (this.web && (e.code === 'subscription_sharing_unsupported_capability' ? /tools|web_search/ : daAnthropic(opcoes.modelo.slug) ? /web_search/ : /openrouter:web_search/).test(`${e.param} ${e.message}`)) {
@@ -1019,13 +1021,14 @@ export class Sessao {
   #lembraDoLento({ modelo }, turno, falouComEle) {
     const ms = this.lento ?? 0;
     this.lento = 0;
-    if (ms < LENTO || falouComEle || modelo.slug !== 'claude-opus-5-6' || (turno.lembretes ?? 0) >= 30 || Date.now() - (this.lembrouEm ?? 0) < 60_000) return;
+    if (ms < LENTO || falouComEle || !ehOpus(modelo.slug) || (turno.lembretes ?? 0) >= 30 || Date.now() - (this.lembrouEm ?? 0) < 60_000) return;
     turno.lembretes = (turno.lembretes ?? 0) + 1;
     this.lembrouEm = Date.now();
     this.guarda(aviso(COMANDO_LENTO));
   }
 
   async #executa(chamadas, opcoes) {
+    const inicio = Date.now();
     const livre = (c) => { try { const { f, livre: sim } = this.#analisa(c, opcoes.mcp); return sim && !f.sozinha; } catch { return false; } };
     const ultima = chamadas.findLastIndex((c) => c.name === 'run_program' || FERRAMENTAS[c.name]?.edita); // os erros novos saem com ela, e não a cada edição
     for (let i = 0; i < chamadas.length;) {
@@ -1039,6 +1042,7 @@ export class Sessao {
       this.guarda(...itens);
       i = fim;
     }
+    if (Date.now() - inicio > QUASE_CINCO) this.fio.demorou = true; // o cache de 5 minutos venceu, e uma conversa com comandos assim deve ter outros
   }
 
   // ---------- time de subagentes ----------

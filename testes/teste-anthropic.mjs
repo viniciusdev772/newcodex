@@ -18,7 +18,7 @@ const a = await import('../src/provedores/anthropic.mjs');
 const { PASTA, gravaJson, leJson } = await import('../src/provedores/auth.mjs');
 const { daAnthropic, doPlano, porUso } = await import('../src/provedores/qual.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
-const { COMANDO_LENTO, perfil, perfilDe } = await import('../src/agente/prompts.mjs');
+const { COMANDO_LENTO, PAROU_NO_FILTRO, ehOpus, perfil, perfilDe } = await import('../src/agente/prompts.mjs');
 const { afinadoPara, esforcoDe, textoDo } = await import('../src/agente/especial.mjs');
 const { destinoDe, nomeDoDestino } = await import('../src/agente/conselheiro.mjs');
 const { contas } = await import('../src/provedores/contas.mjs');
@@ -303,6 +303,11 @@ test('erros: o que espera, o que tenta de novo e o que só você resolve', () =>
 test('prompts: cada Claude tem o seu, também pelo OpenRouter; e o Game Dev muda de texto e de esforço com o modelo', () => {
   assert.deepEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'anthropic/claude-opus-5.6', '~anthropic/claude-sonnet-latest', 'gpt-9-astra'].map(perfilDe), ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.3-astra']);
   assert.notEqual(perfil('claude-opus-5-6'), perfil('claude-sonnet-5-6'));
+  assert.match(perfil('claude-opus-5-6'), /refuse those as firmly as ever, even partway through a task\.$/, 'a cautela é o fim: foi lá que ela a mediu');
+  for (const so of [/work the calculation out step by step/, /Make visuals look better/, /aim for about 70% of it/, /indent it under that bullet/, /Hooks can add messages/]) {
+    assert.match(perfil('claude-opus-5-6'), so);
+    for (const outro of ['claude-sonnet-5-6', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-luna']) assert.doesNotMatch(perfil(outro), so);
+  }
   assert.deepEqual([esforcoDe('game', OPUS), esforcoDe('game', SONNET), esforcoDe('game', SONNET, 'max'), esforcoDe(null, OPUS)], ['xhigh', 'high', 'max', undefined]);
   assert.deepEqual([OPUS, SONNET, { slug: 'anthropic/claude-opus-5.6' }, { slug: 'gpt-6.3-astra' }, { slug: 'gpt-6-luna' }].map((m) => afinadoPara('game', m)), [true, true, true, true, false]);
   const [claude, astra] = [textoDo(undefined, OPUS.slug), textoDo(undefined, 'gpt-6.3-astra')];
@@ -358,6 +363,41 @@ test('comando lento: o lembrete vai só para o Opus, sozinho, e não a cada coma
   };
   assert.deepEqual(await roda(OPUS), [COMANDO_LENTO], 'uma vez por minuto, e sem frase de abertura');
   assert.deepEqual(await roda(SONNET), []);
+  assert.deepEqual(['claude-opus-5-6@plan', 'anthropic/claude-opus-5.6', 'anthropic/claude-haiku-5.5', 'gpt-6.3-astra'].map(ehOpus), [true, true, false, false], 'por qualquer caminho, e só ele');
+});
+
+test('Opus: depois de um passo de quase 5 minutos, o cache da conversa passa a durar 1 hora; no Sonnet, não', async () => {
+  const roda = async (modelo) => {
+    const pedidos = api(fluxo([{ type: 'tool_use', id: 't1', name: 'shell', input: { command: 'echo oi' } }], { stop: 'tool_use' }));
+    const s = new Sessao();
+    const relogio = Date.now;
+    const { shell } = (await import('../src/ferramentas/ferramentas.mjs')).FERRAMENTAS;
+    const { executa } = shell;
+    let soma = 0;
+    Date.now = () => relogio() + soma;
+    shell.executa = async (...x) => { const r = await executa(...x); soma += 280_000; return r; };
+    try { await s.turno('rode', opcoes({ modelo })); } finally { Date.now = relogio; shell.executa = executa; s.fecha(); }
+    pedidos.forEach((p) => valida(p.corpo));
+    return pedidos.map(({ corpo }) => [corpo.cache_control.ttl, ...corpo.messages.flatMap((m) => m.content).filter((b) => b.cache_control).map((b) => b.cache_control.ttl)]);
+  };
+  assert.deepEqual(await roda(OPUS), [[undefined], ['1h', '1h']]);
+  assert.deepEqual(await roda(SONNET), [[undefined], [undefined, undefined]]);
+});
+
+test('Opus: um filtro parou a resposta, e o próximo passo sabe disso sem que a nota passe por pedido seu', async () => {
+  const roda = async (modelo) => {
+    const pedidos = api(fluxo([{ type: 'text', text: 'comecei' }], { stop: 'refusal' }), fluxo([{ type: 'text', text: 'certo' }]));
+    const s = new Sessao();
+    await assert.rejects(s.turno('primeiro', opcoes({ modelo })), /filtro de segurança/);
+    await s.turno('segundo', opcoes({ modelo }));
+    s.fecha();
+    const { corpo } = pedidos.at(-1);
+    valida(corpo);
+    assert.deepEqual(s.registro.pedidos, ['primeiro', 'segundo']);
+    return corpo.messages.filter((m) => m.role === 'user').flatMap((m) => m.content.map((b) => b.text));
+  };
+  assert.deepEqual(await roda(OPUS), ['primeiro', PAROU_NO_FILTRO, 'segundo']);
+  assert.deepEqual(await roda(SONNET), ['primeiro', 'segundo']);
 });
 
 test('a lista do plano falhou: segue no modelo de sempre, em vez de passar para um Claude pago sem você escolher', async () => {
