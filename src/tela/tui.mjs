@@ -12,7 +12,7 @@ import * as melhor from '../agente/melhor.mjs';
 import { Destinos, nomeDe as nomeDoModelo, nomeDoDestino } from '../agente/conselheiro.mjs';
 import * as escolhas from '../agente/escolhas.mjs';
 import { frase as fraseDoRelato, pedidoDeCorrigir } from '../agente/relato.mjs';
-import { ESPECIAIS, esforcoDe, especialDe } from '../agente/especial.mjs';
+import { ESPECIAIS, afinadoPara, esforcoDe, especialDe } from '../agente/especial.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
 import { listaDe, notavel } from '../agente/comentarios.mjs';
 import { Conta, escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
@@ -42,6 +42,8 @@ import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
 import { contaEmUso } from '../provedores/auth.mjs';
+import * as anthropic from '../provedores/anthropic.mjs';
+import { daAnthropic, doPlano, porUso } from '../provedores/qual.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { AgendaNaTela } from './agenda-tela.mjs';
 import { comandoRegras, ofereceVolta } from './regras-tela.mjs';
@@ -201,7 +203,7 @@ export class Tui {
     this.sessao?.fecha();
     Object.assign(this, { sessao, blocos: [], edicoes: [], plano: null, topo: null, visor: null, guia: null, avisou272: false, conversas: new Map(), equipe: null, vendo: null, aba: 'conversa', topoAba: 0 });
     sessao.fotos.tira().catch(() => {}); // a primeira foto é a demorada: adianta enquanto você digita
-    if (!openrouter.deLa(this.modelo.slug)) sessao.fio?.adianta(); // e a conexão também: a primeira resposta não espera por ela
+    if (doPlano(this.modelo.slug)) sessao.fio?.adianta(); // e a conexão também: a primeira resposta não espera por ela
     this.listaArquivos();
     this.contaPastas();
     sessao.hooks?.comeca(origem, { modelo: this.modelo, esforco: this.esforcoAgora, ui: this.ui, planejando: this.planejando, auto: () => this.auto, bypass: () => this.bypass });
@@ -402,7 +404,11 @@ export class Tui {
       uso: (u) => {
         this.acompanhado?.olha();
         c.fase = tr`Pensando`;
-        if (u.input_tokens > 272_000 && !this.avisou272 && !openrouter.deLa(this.modelo.slug)) {
+        if (u.input_tokens > 200_000 && !this.avisouClaude && daAnthropic(this.modelo.slug)) {
+          this.avisouClaude = true;
+          this.poe('aviso', tr`A conversa passou de 200 mil tokens. Se ficar parada mais de 5 minutos, a próxima resposta relê tudo pelo preço cheio. /compact diminui; /context põe um limite.`);
+        }
+        if (u.input_tokens > 272_000 && !this.avisou272 && doPlano(this.modelo.slug)) {
           this.avisou272 = true;
           this.poe('aviso', tr`Passou de 272 mil tokens. Na API essa faixa custa o dobro, e no plano pode gastar mais cota. /compact libera espaço; /context muda o limite.`);
         }
@@ -555,7 +561,7 @@ export class Tui {
     this.poe('info', !r ? tr`Ainda não há trabalho nesta conversa para aprender.` : r.recusadas.length ? tr`Não guardei nada: ${r.recusadas.map((x) => `${limpa(x.nome)} (${limpa(x.motivo)})`).join('; ')}. Só guardo o que tem prova nesta conversa: um comando que passou ou uma frase sua.` : tr`Não achei nada nesta conversa que valha guardar para as próximas.`);
   }
 
-  gastoDo(turno) { return turno?.conta?.texto(openrouter.deLa(this.modelo.slug)) ?? ''; }
+  gastoDo(turno) { return turno?.conta?.texto(porUso(this.modelo.slug)) ?? ''; }
 
   /** Fim do pedido: o que mudou, arquivo por arquivo. */
   async poeResumo(ms) {
@@ -1121,7 +1127,7 @@ export class Tui {
 
   /** Liga ou desliga o Game Dev, e diz o que mudou. Salvo à parte do guardaConfig: o --game de uma execução não vira o de sempre porque você trocou o tema. */
   usaEspecial(liga, diz = false) {
-    const { nome, feitoPara } = ESPECIAIS.game;
+    const { nome } = ESPECIAIS.game;
     const trocou = liga !== Boolean(this.especial);
     if (!trocou && !diz) return;
     if (trocou) {
@@ -1134,11 +1140,12 @@ export class Tui {
     const depois = trocou && this.controle ? tr` Vale a partir do próximo pedido.` : '';
     if (!liga) return this.poe('info', `${tr`Game Dev desligado: esforço ${this.esforcoAgora ?? this.modelo.padrao ?? tr`padrão`}.`}${depois}`);
     const esforco = this.escolher.esforco ? tr`esforço automático` : this.esforco ? tr`esforço ${this.esforco}, que você fixou` : tr`esforço ${this.esforcoAgora ?? this.modelo.padrao ?? tr`padrão`}`;
-    this.poe('info', `${tr`${nome} ligado: ${this.modelo.slug}, ${esforco}. Gasta mais cota, e o agente joga o jogo para testar.`}${this.feitoPara(this.modelo) ? '' : tr` Funciona com este modelo, mas foi afinado para o ${feitoPara}.`}${depois}`);
+    this.poe('info', `${porUso(this.modelo.slug) ? tr`${nome} ligado: ${this.modelo.slug}, ${esforco}. O agente joga o jogo para testar, e isso custa mais: /budget $5 põe um limite por pedido.` : tr`${nome} ligado: ${this.modelo.slug}, ${esforco}. Gasta mais cota, e o agente joga o jogo para testar.`}${this.feitoPara(this.modelo) ? '' : tr` Funciona com este modelo, mas foi afinado para ${this.osDoModo}.`}${depois}`);
   }
 
-  /** O modelo para o qual o modo foi afinado, também com o nome que tem no OpenRouter (empresa/modelo). */
-  feitoPara(m) { return m.slug.split('/').at(-1) === ESPECIAIS.game.feitoPara; }
+  /** O modo foi afinado para este modelo, também com o nome que ele tem no OpenRouter? */
+  feitoPara(m) { return afinadoPara('game', m); }
+  get osDoModo() { return ESPECIAIS.game.paraQuem; }
 
   /** A chave do Game Dev no /model: só vale quando você confirma o modelo. */
   interruptor() {
@@ -1148,9 +1155,9 @@ export class Tui {
   }
 
   #linhaDaChave({ ligado, em }, m, L) {
-    const { nome, feitoPara } = ESPECIAIS.game;
+    const { nome } = ESPECIAIS.game;
     const esforco = ligado && m && (this.escolher.esforco ? 'auto' : esforcoDe('game', m, m.esforcos?.includes(this.esforco) ? this.esforco : undefined));
-    const nota = [esforco && tr`esforço ${esforco}`, m && this.feitoPara(m) ? tr`feito para este modelo` : m ? tr`funciona com este, afinado para o ${feitoPara}` : tr`afinado para o ${feitoPara}`].filter(Boolean).join(' · ');
+    const nota = [esforco && tr`esforço ${esforco}`, m && this.feitoPara(m) ? tr`feito para este modelo` : m ? tr`funciona com este, afinado para ${this.osDoModo}` : tr`afinado para ${this.osDoModo}`].filter(Boolean).join(' · ');
     return pinta([[' ', ''], ...chave(ligado, Date.now() - em, this.jeito), [` ${nome} `, ligado ? `${COR.forte};${corDoModo(this.jeito)}` : COR.forte], [ligado ? tr`ligado` : tr`desligado`, ligado ? corDoModo(this.jeito) : COR.fraco], [L < 44 ? '' : ` · ${nota}`, COR.fraco]], L);
   }
 
@@ -1197,7 +1204,7 @@ export class Tui {
     this.orcamento = limite;
     this.salva({ orcamento: escreveOrcamento(limite) });
     if (!limite) return this.poe('info', tr`Sem limite de gasto por pedido.`);
-    if (limite.tipo === 'dolares' && !openrouter.deLa(this.modelo.slug)) { this.sessao.avisouDolar = true; return this.poe('aviso', semDolar(limite)); }
+    if (limite.tipo === 'dolares' && doPlano(this.modelo.slug)) { this.sessao.avisouDolar = true; return this.poe('aviso', semDolar(limite)); }
     this.poe('info', tr`Limite de ${mostraOrcamento(limite)} por pedido. Ao chegar lá, o agente para entre um passo e outro e pergunto a você.`);
   }
 
@@ -1524,6 +1531,47 @@ export class Tui {
       !cabe(colunas, linhas) && tr`Esta janela é pequena para ele: aparece a partir de 90 colunas e 20 linhas.`].filter(Boolean).join(' '));
   }
 
+  // ---------- Anthropic ----------
+
+  /** A chave é digitada como uma senha: não aparece, nem entra na conversa. */
+  conectaAnthropic() {
+    return this.trabalha(async (sinal) => {
+      const key = await this.#espera(sinal, {
+        titulo: tr`Chave de API da Anthropic`, cor: COR.acento, oculto: true, dica: tr`Cole a chave aqui`,
+        rodape: tr`Crie em ${anthropic.CHAVES} · Enter conecta · Enter sem nada desiste · a chave não aparece`,
+        itens: [{ rotulo: tr`Desistir`, valor: '' }],
+      });
+      if (!key?.trim()) return;
+      this.fase = tr`Conferindo a chave`;
+      const pode = await anthropic.conecta(key, { sinal });
+      this.lista = [...this.lista.filter((m) => !daAnthropic(m.slug)), ...anthropic.modelosDaAnthropic()];
+      this.poe('info', tr`Anthropic conectada. Em /model: ${pode.join(', ')}. O uso é cobrado na sua conta do Claude Console; /budget $2 põe um limite por pedido.`);
+    });
+  }
+
+  menuAnthropic(escolhe) {
+    if (!anthropic.chave()) return this.conectaAnthropic();
+    escolhe('Anthropic', [
+      { rotulo: tr`Escolher um modelo`, valor: () => this.comando('/model claude') },
+      { rotulo: tr`Trocar a chave`, detalhe: anthropic.doAmbiente() ? tr`a de agora vem da variável ANTHROPIC_API_KEY` : '', valor: () => this.conectaAnthropic() },
+      { rotulo: tr`Gasto e créditos no site`, valor: () => abreNavegador(`${anthropic.CONSOLE}/usage`) },
+      ...(anthropic.doAmbiente() ? [] : [{ rotulo: tr`Sair`, detalhe: tr`apaga a chave deste computador`, valor: () => {
+        anthropic.sai();
+        this.lista = [...this.lista.filter((m) => !daAnthropic(m.slug)), ...anthropic.modelosDaAnthropic()]; // a do ambiente pode continuar valendo
+        this.largaModelos((m) => !this.lista.includes(m) && daAnthropic(m.slug));
+        this.poe('info', tr`Chave apagada deste computador. Para revogar de vez, apague-a também em ${anthropic.CHAVES}`);
+      } }]),
+    ], 0, (f) => f());
+  }
+
+  /** Os modelos de um provedor saíram: o que estava escolhido neles volta ao primeiro da lista. */
+  largaModelos(saiu) {
+    if (this.planejar && saiu(this.planejar.modelo)) this.planejar = undefined;
+    if (this.conselheiro && saiu(this.conselheiro.modelo)) this.conselheiro = null;
+    if (saiu(this.modelo) && this.lista.length) Object.assign(this, { modelo: this.lista[0], base: this.lista[0], esforco: undefined, mexeuNoModelo: true });
+    this.guardaConfig();
+  }
+
   // ---------- OpenRouter ----------
 
   async conectaOpenRouter() {
@@ -1700,7 +1748,7 @@ export class Tui {
 
   /** /window: você escolhe a janela e se ele pergunta antes de agir. Ligado, desliga. */
   /** Quem age no /window: o Terra, o da família feito para telas. No OpenRouter, ou sem ele, age o próprio modelo da conversa. */
-  piloto() { return openrouter.deLa(this.modelo.slug) ? undefined : this.lista.find((m) => /^gpt-[\d.]+-terra$/.test(m.slug)); }
+  piloto() { return porUso(this.modelo.slug) ? undefined : this.lista.find((m) => /^gpt-[\d.]+-terra$/.test(m.slug)); }
 
   async menuTela(escolhe, abre = () => new Janela()) {
     const { sessao } = this;
@@ -1728,7 +1776,7 @@ export class Tui {
           tela.solta = livre;
           sessao.usaTela(tela);
           tela.diz(tr`Pronto. Escreva aqui o que quer, ou aperte Ditar e fale.`);
-          this.poe('info', tr`O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? tr`o OpenRouter` : tr`a OpenAI`} e ficam nesta conversa: não deixe dados pessoais nela.\nA barra em cima da tela recebe pedidos, escritos ou ditados, e para o agente. Esc também para. /window de novo desliga.${this.piloto() ? tr`\nQuem age é o ${this.piloto().slug} no modo rápido, que gasta mais cota.` : ''}`);
+          this.poe('info', tr`O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? tr`o OpenRouter` : daAnthropic(this.modelo.slug) ? tr`a Anthropic` : tr`a OpenAI`} e ficam nesta conversa: não deixe dados pessoais nela.\nA barra em cima da tela recebe pedidos, escritos ou ditados, e para o agente. Esc também para. /window de novo desliga.${this.piloto() ? tr`\nQuem age é o ${this.piloto().slug} no modo rápido, que gasta mais cota.` : ''}`);
         });
         this.menu.desistiu = desistiu;
       });
@@ -1786,7 +1834,7 @@ export class Tui {
     const troca = (campos) => { Object.assign(this, campos, campos.escolher && { mexeuNoModelo: true }); this.guardaConfig(); };
     const maximo = this.modelo.contexto;
     const niveisDe = (m, especial = this.especial) => [{ rotulo: this.nomeDoPadrao(m, especial), valor: undefined }, ...(m.esforcos ?? []).map((n) => ({ rotulo: n, valor: n }))];
-    const detalheDe = (m) => [openrouter.deLa(m.slug) ? m.preco : this.lista.some((x) => openrouter.deLa(x.slug)) && tr`plano ChatGPT`, m.contexto && tr`contexto de ${mil(m.contexto)}`].filter(Boolean).join(' · ');
+    const detalheDe = (m) => [porUso(m.slug) ? m.preco : this.lista.some((x) => porUso(x.slug)) && tr`plano ChatGPT`, m.contexto && tr`contexto de ${mil(m.contexto)}`].filter(Boolean).join(' · ');
     const modelosDe = () => this.lista.map((m) => ({ rotulo: m.slug, detalhe: detalheDe(m), valor: m }));
     switch (nome) {
       case '/plan':
@@ -1900,10 +1948,11 @@ export class Tui {
         const g = this.sessao.gasto;
         const m = await this.mcp;
         return this.poe('texto', [tr`**Modelo** ${this.modelo.slug}, esforço ${this.esforcoAgora ?? this.modelo.padrao}${this.rapido && this.modelo.rapido ? tr`, modo rápido` : ''}`,
-          ...(this.especial ? [tr`**Modo** ${ESPECIAIS[this.especial].nome}, afinado para o ${ESPECIAIS[this.especial].feitoPara}`] : []),
+          ...(this.especial ? [tr`**Modo** ${ESPECIAIS[this.especial].nome}, afinado para ${this.osDoModo}`] : []),
           ...(this.conselheiro ? [tr`**Conselheiro** ${nomeDoModelo(this.conselheiro)}`] : []),
           tr`**Contexto** ${mil(this.sessao.contexto)} de ${mil(this.limite ?? maximo)} tokens. O modelo aguenta ${mil(maximo)}. Compactada ${this.sessao.registro.vezes} vez(es)`,
           tr`**Consumo desde que abriu** ${g.pedidos} chamadas, ${mil(g.entrada)} tokens enviados (${g.entrada ? Math.round((g.cache / g.entrada) * 100) : 0}% do cache), ${mil(g.saida)} gerados`,
+          ...(anthropic.chave() ? [tr`**Anthropic** ${anthropic.modelosDaAnthropic().map((m) => m.slug).join(', ')}, com a sua chave. Gasto em modelos pagos por uso desde que abriu: ${openrouter.dolar(g.dolares)}`] : []),
           ...(openrouter.chave() ? [tr`**OpenRouter** ${openrouter.dolar(g.dolares)} desde que abriu, com ${g.decisoes} decisões de shell. Julga os comandos: ${juizDe(this.decidir) ?? tr`ninguém`}`] : []),
           ...(this.sessao.pastas?.length ? [tr`**Pastas acrescentadas** ${this.sessao.pastas.map((p) => p.pasta).join(' · ')}`] : []), tr`**MCP** ${m?.resumo.join(' · ') || tr`nenhum servidor`}`, tr`**Conversa** ${this.sessao.arquivo}`, tr`**Cota do plano** ${USO}`].join('\n'));
       }
@@ -2047,6 +2096,7 @@ export class Tui {
       case '/todo': return this.menuTarefas(arg, escolhe);
       case '/account': return this.contasNaTela.comando(arg, escolhe, parado);
       case '/buddy': return this.menuBichinho(arg);
+      case '/anthropic': return parado() && this.menuAnthropic(escolhe);
       case '/openrouter': return parado() && this.menuOpenRouter(escolhe);
       case '/decisions': return this.menuDecisoes(arg, escolhe, troca);
       case '/panel':
@@ -2065,7 +2115,7 @@ export class Tui {
       }
       case '/model': {
         const auto = () => {
-          if (openrouter.deLa(this.modelo.slug)) return this.poe('aviso', tr`O modelo automático é só para os do plano ChatGPT: no OpenRouter são centenas, cada um com um preço.`);
+          if (porUso(this.modelo.slug)) return this.poe('aviso', tr`O modelo automático é só para os do plano ChatGPT: os pagos por uso têm cada um o seu preço.`);
           if (!this.escolher.modelo) this.base = this.modelo;
           troca({ escolher: { ...this.escolher, modelo: true } });
           return this.poe('info', comecou(this.sessao.historico) ? tr`Modelo automático a partir da próxima conversa. Esta continua com ${this.modelo.slug}: trocar no meio perderia o cache e o raciocínio.` : tr`Modelo automático: escolhido pelo primeiro pedido, vale até o fim da conversa. /model com um nome volta a fixar.`);
@@ -2076,7 +2126,7 @@ export class Tui {
         if (exato) return usa(exato);
         if (arg && !this.lista.some((m) => m.slug.includes(arg.toLowerCase()))) return this.poe('erro', tr`Modelo desconhecido: ${arg}`);
         const interruptor = this.interruptor();
-        escolhe(tr`Modelo`, [...modelosDe(), ...(openrouter.deLa(this.modelo.slug) ? [] : [{ rotulo: 'auto', detalhe: tr`escolhido pelo primeiro pedido de cada conversa`, valor: null }])], this.escolher.modelo ? this.lista.length : this.lista.findIndex((m) => m.slug === this.modelo.slug), async (m) => { const { ligado } = interruptor; await usa(m); this.usaEspecial(ligado); }, arg);
+        escolhe(tr`Modelo`, [...modelosDe(), ...(porUso(this.modelo.slug) ? [] : [{ rotulo: 'auto', detalhe: tr`escolhido pelo primeiro pedido de cada conversa`, valor: null }])], this.escolher.modelo ? this.lista.length : this.lista.findIndex((m) => m.slug === this.modelo.slug), async (m) => { const { ligado } = interruptor; await usa(m); this.usaEspecial(ligado); }, arg);
         Object.assign(this.menu, { interruptor, rodape: tr`Enter aplica · Tab liga e desliga o Game Dev · Esc não muda nada${this.menu.todos ? tr` · digite para filtrar` : ''}` });
         return;
       }
@@ -2099,10 +2149,10 @@ export class Tui {
       }
       case '/budget': {
         if (arg) return this.usaOrcamento(leOrcamento(arg));
-        const prontos = ['100k', '300k', '1m', ...(openrouter.chave() ? ['1usd', '5usd'] : [])].map(leOrcamento);
+        const prontos = ['100k', '300k', '1m', ...(openrouter.chave() || anthropic.chave() ? ['1usd', '5usd'] : [])].map(leOrcamento);
         const ehAtual = (l) => escreveOrcamento(l) === escreveOrcamento(this.orcamento);
         const limites = [null, ...(this.orcamento && !prontos.some(ehAtual) ? [this.orcamento] : []), ...prontos];
-        return escolhe(tr`Limite de gasto por pedido`, limites.map((l) => ({ rotulo: l ? mostraOrcamento(l) : tr`sem limite`, detalhe: [ehAtual(l) && tr`o de agora`, l?.tipo === 'tokens' && tr`fora do cache, mais o gerado`, l?.tipo === 'dolares' && tr`só no OpenRouter`].filter(Boolean).join(' · '), valor: l })), limites.findIndex(ehAtual), (l) => this.usaOrcamento(l));
+        return escolhe(tr`Limite de gasto por pedido`, limites.map((l) => ({ rotulo: l ? mostraOrcamento(l) : tr`sem limite`, detalhe: [ehAtual(l) && tr`o de agora`, l?.tipo === 'tokens' && tr`fora do cache, mais o gerado`, l?.tipo === 'dolares' && tr`só em modelo pago por uso`].filter(Boolean).join(' · '), valor: l })), limites.findIndex(ehAtual), (l) => this.usaOrcamento(l));
       }
       case '/new': return parado() && this.troca(new Sessao({ extras: this.extras, pastas: this.pastas }), 'clear');
       case '/resume': {
@@ -2844,7 +2894,7 @@ export class Tui {
     const esforco = duplo ? this.planoAgora.esforco : this.esforcoAgora;
     const auto = !duplo && (this.escolher.modelo || this.escolher.esforco) ? [[' (auto)', COR.fraco]] : [];
     const rapido = this.rapido && modelo.rapido ? [[tr` rápido`, COR.aviso]] : [];
-    const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...auto, ...rapido], [[openrouter.deLa(modelo.slug) ? `OpenRouter ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : tr`plano ChatGPT`, COR.fraco], ...(contaEmUso().nome ? [[tr` conta ${contaEmUso().nome}`, COR.acento]] : [])]];
+    const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...auto, ...rapido], [[porUso(modelo.slug) ? `${daAnthropic(modelo.slug) ? 'Anthropic' : 'OpenRouter'} ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : tr`plano ChatGPT`, COR.fraco], ...(contaEmUso().nome ? [[tr` conta ${contaEmUso().nome}`, COR.acento]] : [])]];
     const limite = this.limite ?? this.modelo.contexto;
     const { contexto = 0, gasto } = this.sessao;
     if (contexto && limite) {
@@ -2853,7 +2903,7 @@ export class Tui {
       partes.push([[tr`contexto `, COR.fraco], ['━'.repeat(cheios), f > 0.7 ? COR.aviso : COR.acento], ['━'.repeat(8 - cheios), COR.borda], [tr` ${mil(contexto)} de ${mil(limite)}`, COR.fraco]]);
       if (gasto?.cache) partes.push([[tr`cache ${Math.round((gasto.cache / gasto.entrada) * 100)}%`, COR.fraco]]);
     }
-    partes.push([[this.tudoAberto ? tr`Ctrl+O recolhe tudo` : tr`Ctrl+O abre tudo`, COR.borda]], [[tr`uso: ${openrouter.deLa(modelo.slug) ? 'openrouter.ai/activity' : USO.slice(8)}`, COR.borda]]);
+    partes.push([[this.tudoAberto ? tr`Ctrl+O recolhe tudo` : tr`Ctrl+O abre tudo`, COR.borda]], [[tr`uso: ${daAnthropic(modelo.slug) ? 'platform.claude.com/usage' : openrouter.deLa(modelo.slug) ? 'openrouter.ai/activity' : USO.slice(8)}`, COR.borda]]);
     const linha = [[' ', '']];
     for (const p of partes) { // o que não couber inteiro fica de fora
       const sep = linha.length > 1 ? [[' · ', COR.borda]] : [];

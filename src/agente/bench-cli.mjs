@@ -4,7 +4,7 @@ import { limpa } from '../ferramentas/ferramentas.mjs';
 import { temDeChamada } from '../hooks/hooks-config.mjs';
 import { tr } from '../idioma.mjs';
 import { conclusao, corre, guardaTarefa, leModelos, leTarefas, mostraTempo, provaTarefa, resume, tabela, tarefaDoCommit, TAREFAS } from './bench.mjs';
-import { deLa } from '../provedores/openrouter.mjs';
+import { doPlano } from '../provedores/qual.mjs';
 import { esforcoDe } from './especial.mjs';
 import { leOrcamento, semDolar } from './orcamento.mjs';
 import { nomeDe } from './tentativa.mjs';
@@ -86,7 +86,7 @@ export async function comandoBench([acao, ...resto], op, { prepara, escreve = co
     const especial = op.game ? 'game' : undefined; // só quando pedido: o ligado em /model não pode mudar uma comparação sem ela dizer
     for (const c of candidatos) c.esforco = esforcoDe(especial, c.modelo, c.esforco);
     if (new Set(candidatos.map(nomeDe)).size < candidatos.length) throw new Error(tr`Há um modelo repetido em --models.`);
-    if (orcamento?.tipo === 'dolares' && candidatos.some((c) => !deLa(c.modelo.slug))) mostra(semDolar(orcamento));
+    if (orcamento?.tipo === 'dolares' && candidatos.some((c) => doPlano(c.modelo.slug))) mostra(semDolar(orcamento));
     let ultimo = '';
     const r = await corre({
       tarefas, candidatos, vezes, paralelo, ms: minutos * 60_000, orcamento, rapido: escolha.rapido, especial, desativadas: escolha.desativadas, agentes: escolha.agentes, sinal, saida: op.out,

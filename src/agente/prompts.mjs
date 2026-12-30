@@ -97,11 +97,39 @@ Do one task at a time. Do not add features, files or refactors that were not req
 };
 PERFIS['gpt-6-sol'] = PERFIS['gpt-6.1-sol'];
 
+// Claude: os textos são os que a Anthropic publicou e mediu para cada um, palavra por palavra (docs/prompting-claude.md). A Anthropic pede para
+// pôr só o que resolve um comportamento visto: aqui, os que ela descreve em agente de código.
+const ANDAMENTO = 'Before you start, tell the user in a sentence or two what you plan to do. While you work, give the user a short update alongside your next tool call whenever you start a major new part of the work, change your plan, or launch something slow.';
+PERFIS['claude-opus-5-6'] = `# Updates
+${ANDAMENTO}
+
+# Judgment
+Treat warnings from other agents, notes and your own earlier plans as things to check, not rules. Finish what the user asked for, and report minor side effects instead of stopping. Ask first if a step could cause serious harm they don't know about. If an approval is pending, say so and wait. If the user knows and still says to go ahead, do it, unless a rule requires the approval or the stakes are very high. None of this applies to requests that could harm people: refuse those as firmly as ever, even partway through a task.`;
+PERFIS['claude-sonnet-5-6'] = `# Updates
+${ANDAMENTO}
+
+# Finish the job
+Finish the whole task before you reply. If a detail is unclear, choose the most sensible option, keep going, and say what you chose. Only stop to ask before a step that is risky or hard to undo and that the user hasn't approved.
+
+Make the smallest change that fully does what the user asked. If they only ask a question, answer it without changing anything. If you think another change or a message to someone else would help, suggest it instead of doing it.
+
+Don't call a tool from earlier in the conversation that is no longer available.
+
+# Report
+When you report on your work, mention every change you made and anything important that failed, that you assumed, or that you didn't read or test. Only state as fact what your tool results show. Leave out routine steps.`;
+
+/**
+ * O lembrete da Anthropic para o Opus 5.6 depois de um comando de mais de 15 segundos: nos testes dela, tirou uns 15% do tempo com a mesma
+ * qualidade. Vai como mensagem à parte, no máximo uma por minuto, e fica no histórico.
+ */
+export const COMANDO_LENTO = `One of your commands was slow. From now on, make slow commands finish sooner. Still run every test and check you normally would, just as often, including the slow ones. Split slow commands, such as test suites, into parts that don't depend on each other and run them at the same time in one tool call. When you write a script to check or measure something, make it finish in about a minute, unless you need a longer run to get a reliable answer. Don't save time in a way that could overload the computer, damage the user's project, or make the results less reliable. Before deleting something you didn't create, look at what it contains, and ask first if it holds anything the user didn't mention. Still ask for authorization when you normally would, and keep working if the user asked you to.`;
+
 /** Perfil exato; senão, o mais novo da mesma família (gpt-6.4-sol usa o de 6.2-sol). */
 export function perfilDe(slug) {
   slug = slug.replace(/^~?openai\//, ''); // os mesmos modelos, pelo OpenRouter
   if (PERFIS[slug]) return slug;
   if (slug.startsWith('gpt-5')) return 'gpt-5.6';
+  if (slug.includes('claude-')) return slug.includes('sonnet') ? 'claude-sonnet-5-6' : 'claude-opus-5-6'; // também pelo OpenRouter, com outra grafia
   const familia = slug.match(/astra|sol|terra|luna/)?.[0];
   return Object.keys(PERFIS).find((p) => familia && p.endsWith(familia)) ?? 'gpt-6.3-astra';
 }

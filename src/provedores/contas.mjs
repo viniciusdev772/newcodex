@@ -16,19 +16,19 @@ const muda = (fn) => comTrava('indice', () => { const i = indice(); const r = fn
 
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
 const igual = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
-const chaveDe = (id) => leJson(arquivoDe(id, 'openrouter')).key;
+const chaveDe = (id, tipo = 'openrouter') => leJson(arquivoDe(id, tipo)).key;
 
-/** { id, nome, email, conectada, openrouter, padrao, pastas }, a de auth.json primeiro. */
+/** { id, nome, email, conectada, openrouter, anthropic, padrao, pastas }, a de auth.json primeiro. */
 export function contas() {
   const { nomes, pastas, padrao } = indice();
   const outras = Object.keys(nomes).filter((id) => id !== PRINCIPAL);
   const c = conta(PRINCIPAL);
-  const temPrincipal = !outras.length || Boolean(c.client_id || chaveDe(PRINCIPAL));
+  const temPrincipal = !outras.length || Boolean(c.client_id || chaveDe(PRINCIPAL) || chaveDe(PRINCIPAL, 'anthropic'));
   const ids = [...(temPrincipal ? [PRINCIPAL] : []), ...outras];
   const vale = ids.includes(padrao) ? padrao : ids[0];
   return ids.map((id) => {
     const { email, refresh_token } = conta(id);
-    return { id, nome: nomes[id] ?? PRINCIPAL, email, conectada: Boolean(refresh_token), openrouter: Boolean(chaveDe(id)), padrao: id === vale, pastas: Object.keys(pastas).filter((p) => pastas[p] === id) };
+    return { id, nome: nomes[id] ?? PRINCIPAL, email, conectada: Boolean(refresh_token), openrouter: Boolean(chaveDe(id)), anthropic: Boolean(chaveDe(id, 'anthropic')), padrao: id === vale, pastas: Object.keys(pastas).filter((p) => pastas[p] === id) };
   });
 }
 
@@ -73,7 +73,7 @@ export async function entra(nome, { nova: registroNovo, ...opcoes } = {}) {
   if (nova) {
     valida(nome, lista);
     // O primeiro login de todos já ganha o nome pedido: um arquivo à parte deixaria a conta principal vazia.
-    x = { id: lista.length === 1 && !lista[0].email && !lista[0].openrouter ? PRINCIPAL : randomUUID().slice(0, 8) };
+    x = { id: lista.length === 1 && !lista[0].email && !lista[0].openrouter && !lista[0].anthropic ? PRINCIPAL : randomUUID().slice(0, 8) };
   }
   let email;
   try {
@@ -112,14 +112,14 @@ export async function fazPadrao(nome) {
   await muda((i) => { i.padrao = id; });
 }
 
-/** Sai e apaga os dados da conta deste computador. A que está em uso não: a conversa aberta é dela. Devolve { revogado, pastas, tinhaChave }. */
+/** Sai e apaga os dados da conta deste computador. A que está em uso não: a conversa aberta é dela. Devolve { revogado, pastas, tinhaChave, tinhaClaude }. */
 export async function apaga(nome) {
   const x = acha(nome);
   if (x.id === contaEmUso().id) throw new Error(tr`Você está usando a conta "${x.nome}". Troque antes com /account use, ou saia dela com "newcodex logout".`);
   const revogado = await logout(x.id);
   await comTrava(x.id, () => {
-    if (x.id === PRINCIPAL) { gravaJson(arquivoDe(x.id), { host_id: conta(x.id).host_id }); fs.rmSync(arquivoDe(x.id, 'openrouter'), { force: true }); return; } // o host_id é da máquina, e vale para as outras
-    for (const f of [arquivoDe(x.id), arquivoDe(x.id, 'openrouter')]) fs.rmSync(f, { force: true });
+    if (x.id === PRINCIPAL) { gravaJson(arquivoDe(x.id), { host_id: conta(x.id).host_id }); for (const t of ['openrouter', 'anthropic']) fs.rmSync(arquivoDe(x.id, t), { force: true }); return; } // o host_id é da máquina, e vale para as outras
+    for (const f of [arquivoDe(x.id), arquivoDe(x.id, 'openrouter'), arquivoDe(x.id, 'anthropic')]) fs.rmSync(f, { force: true });
   });
   await muda((i) => {
     delete i.nomes[x.id];
@@ -127,5 +127,5 @@ export async function apaga(nome) {
     for (const p of x.pastas) delete i.pastas[p];
   });
   atualizaNome();
-  return { revogado, pastas: x.pastas, tinhaChave: x.openrouter };
+  return { revogado, pastas: x.pastas, tinhaChave: x.openrouter, tinhaClaude: x.anthropic };
 }

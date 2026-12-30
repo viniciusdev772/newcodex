@@ -19,7 +19,7 @@ Read only the chapter the question needs:
 ## Who can do what
 
 - **Slash commands belong to the user.** You cannot run them. Say exactly what to type, such as `/check add npm test`, with their real values filled in, not placeholders.
-- **You can run in the shell** what does not need a person: `newcodex mcp list`, `newcodex mcp add ...`, `newcodex mcp remove ...`, `newcodex --version`. Sign-ins (`newcodex login`, `newcodex mcp login`, `newcodex openrouter login`) open a browser: give the user the command.
+- **You can run in the shell** what does not need a person: `newcodex mcp list`, `newcodex mcp add ...`, `newcodex mcp remove ...`, `newcodex --version`. Sign-ins (`newcodex login`, `newcodex mcp login`, `newcodex openrouter login`, `newcodex anthropic login`) open a browser: give the user the command.
 - **You can write** `AGENTS.md`, skills, `.newcodex/hooks.json` and `.newcodex/bench.json`. What is under `~/.newcodex` asks the user first.
 - Do not start another `newcodex` or `newcodex exec` to do your own work unless the user asks: it spends their quota outside this conversation.
 
@@ -27,5 +27,5 @@ Read only the chapter the question needs:
 
 - Do what was asked. If they asked how, answer; if they asked you to set it up, set it up and check it.
 - Never turn on, or suggest as the easy way out, what removes protection: `/bypass`, `/secrets off`, `/packages off`. If one is the real answer, say what it stops protecting.
-- Never read or print `~/.newcodex/auth.json`, `openrouter.json`, `mcp-auth.json` or `contas/`. Put a key in an environment variable, not in a file or an argument.
+- Never read or print `~/.newcodex/auth.json`, `openrouter.json`, `anthropic.json`, `mcp-auth.json` or `contas/`. Put a key in an environment variable, not in a file or an argument.
 - If the guide does not cover it, say so. `newcodex --help` and `/help` are the lists of what exists; do not invent a command or a setting.

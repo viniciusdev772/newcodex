@@ -1,5 +1,6 @@
 // Linha de comando: argumentos, login e o modo exec. A conversa em tela cheia fica em tela/tui.mjs.
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { text as leTudo } from 'node:stream/consumers';
 import { parseArgs, styleText } from 'node:util';
 import fs from 'node:fs';
@@ -32,7 +33,9 @@ import { abreNavegador, autorizador } from './mcp/mcp-login.mjs';
 import { conecta } from './mcp/mcp.mjs';
 import { PASTA, conta, gravaJson, leJson, login, logout, usaConta } from './provedores/auth.mjs';
 import { entra as entraNaConta, qual } from './provedores/contas.mjs';
+import * as anthropic from './provedores/anthropic.mjs';
 import * as openrouter from './provedores/openrouter.mjs';
+import { daAnthropic, doPlano } from './provedores/qual.mjs';
 import { modelos } from './provedores/rede.mjs';
 import { rodape } from './tela/blocos.mjs';
 import { precisaDeBoasVindas, recebe } from './tela/boasvindas.mjs';
@@ -51,6 +54,7 @@ const AJUDA = () => [
   tr`  newcodex login [--new]       entra com o ChatGPT (--new: outra conta no lugar desta)`,
   tr`  newcodex login --account <nome>  guarda mais uma conta sua, como a do trabalho`,
   tr`  newcodex logout              sai da conta`,
+  tr`  newcodex anthropic           modelos Claude com a sua chave de API; login conecta, logout sai`,
   tr`  newcodex openrouter          gasto da chave; login [--code] conecta (--code: sem navegador aqui), logout sai`,
   '',
   tr`Opções:`,
@@ -61,7 +65,7 @@ const AJUDA = () => [
   tr`  -m, --model <nome>    modelo desta execução, ou auto (pelo 1º pedido)`,
   tr`  -e, --effort <nível>  esforço desta execução, ou auto (a cada pedido)`,
   tr`  -f, --fast            respostas ~2x mais velozes, com mais gasto de cota`,
-  tr`      --game            modo Game Dev nesta execução: para criar jogos, afinado para o gpt-6.3-astra`,
+  tr`      --game            modo Game Dev nesta execução: para criar jogos, afinado para o GPT-6.3 Astra e os Claude 5.6`,
   tr`      --advisor <nome>  modelo que opina nas decisões que importam: modelo:esforço ou off`,
   tr`      --budget <valor>  limite por pedido: 200k (tokens), 2usd ou off`,
   tr`  -C, --dir <pasta>     pasta do projeto`,
@@ -176,16 +180,17 @@ async function escolheModelo(avisa) {
   let orcamento = op.budget === undefined ? null : leOrcamento(op.budget);
   if (op.budget === undefined && config.orcamento) try { orcamento = leOrcamento(config.orcamento); } catch (e) { avisa(e.message); }
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };
-  const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], openrouter.modelosDeLa().catch(falhou)])).flat();
+  const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], anthropic.modelosDaAnthropic(), openrouter.modelosDeLa().catch(falhou)])).flat();
   const ehAuto = (v) => v?.toLowerCase() === 'auto';
   const fixo = (v) => (ehAuto(v) ? undefined : v);
   const escolher = { modelo: op.model ? ehAuto(op.model) : Boolean(config.escolher?.modelo), esforco: op.effort ? ehAuto(op.effort) : Boolean(config.escolher?.esforco) };
   const [quer, nivel] = [fixo(op.model), fixo(op.effort)];
   const slug = quer ?? config.modelo;
   if (openrouter.deLa(op.model) && !openrouter.chave()) throw new Error(tr`${op.model} é do OpenRouter. Conecte com "newcodex openrouter login".`);
+  if (daAnthropic(op.model) && !anthropic.chave()) throw new Error(tr`${op.model} é da Anthropic. Conecte com "newcodex anthropic login".`);
   const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length ? slug && { slug, esforcos: [] } : lista[0]);
   if (!modelo) throw new Error(tr`Nenhum modelo disponível para esta conta.`);
-  if (escolher.modelo && openrouter.deLa(modelo.slug)) {
+  if (escolher.modelo && !doPlano(modelo.slug)) {
     escolher.modelo = false;
     avisa(tr`O modelo automático é só para os do plano ChatGPT; seguindo com ${modelo.slug}.`);
   }
@@ -231,7 +236,7 @@ const pastasPedidas = () => (op['add-dir'] ?? []).reduce((tem, p) => [...tem, ex
 async function exec(pedido, pastas) {
   if (!pedido || pedido === '-') pedido = await leTudo(process.stdin);
   if (!pedido.trim()) throw new Error(tr`Faltou o pedido. Ex.: newcodex exec "explique este projeto"`);
-  if (!conta().refresh_token && !openrouter.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT) ou "newcodex openrouter login".`);
+  if (!conta().refresh_token && !openrouter.chave() && !anthropic.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
   const controle = new AbortController();
   process.on('SIGINT', () => controle.abort());
   pastas ??= pastasPedidas();
@@ -271,7 +276,7 @@ async function exec(pedido, pastas) {
   for (const x of relato?.itens.slice(1) ?? []) linha(`  · ${limpa(fraseDoRelato(x))}`, 'dim');
   if (notavel(comentarios)) linha(`· ${frase(comentarios)}`, 'dim');
   const g = sessao.gasto;
-  linha(tr`\n· ${g.pedidos} chamadas, ${g.entrada} tokens enviados (${g.entrada - g.cache} fora do cache), ${g.saida} gerados${g.dolares ? tr`, ${openrouter.dolar(g.dolares)} no OpenRouter` : ''}`, 'dim');
+  linha(tr`\n· ${g.pedidos} chamadas, ${g.entrada} tokens enviados (${g.entrada - g.cache} fora do cache), ${g.saida} gerados${g.dolares ? tr`, ${openrouter.dolar(g.dolares)} em modelos pagos por uso` : ''}`, 'dim');
   process.stdout.write(`${semCitacao(final).trim()}\n`);
 }
 
@@ -289,6 +294,29 @@ async function comandoOpenRouter(acao) {
   if (acao === 'logout') return console.log(tr`Chave apagada deste computador. Para revogar de vez, apague-a também em ${openrouter.sai()}`);
   if (acao) throw new Error(tr`Não conheço "openrouter ${acao}". Use login, logout ou nada, para ver o gasto.`);
   console.log(openrouter.resumoDoGasto(await openrouter.situacao()));
+}
+
+/** Lê uma chave sem mostrá-la na tela. Por um pipe, lê o que vier. */
+async function leChave(pergunta) {
+  if (!process.stdin.isTTY) return leTudo(process.stdin);
+  process.stderr.write(pergunta);
+  const rl = createInterface({ input: process.stdin, output: new Writable({ write(_, __, ok) { ok(); } }), terminal: true });
+  try { return await rl.question(''); } finally { rl.close(); process.stderr.write('\n'); }
+}
+
+/** newcodex anthropic [login|logout] */
+async function comandoAnthropic(acao) {
+  if (acao === 'login') {
+    const pode = await anthropic.conecta(await leChave(tr`Crie uma chave em ${anthropic.CHAVES}\nCole aqui (ela não aparece): `));
+    return console.log(tr`Anthropic conectada. Em /model: ${pode.join(', ')}. O uso é cobrado na sua conta do Claude Console; /budget $2 põe um limite por pedido.`);
+  }
+  if (acao === 'logout') {
+    anthropic.sai();
+    return console.log([tr`Chave apagada deste computador. Para revogar de vez, apague-a também em ${anthropic.CHAVES}`, anthropic.chave() && tr`A variável ANTHROPIC_API_KEY continua definida, e o NewCodex vai usá-la.`].filter(Boolean).join('\n'));
+  }
+  if (acao) throw new Error(tr`Não conheço "anthropic ${acao}". Use login, logout ou nada, para ver se está conectada.`);
+  if (!anthropic.chave()) return console.log(tr`Anthropic não conectada. Rode "newcodex anthropic login".`);
+  console.log(tr`Anthropic conectada${anthropic.doAmbiente() ? tr` pela variável ANTHROPIC_API_KEY` : ''}: ${anthropic.modelosDaAnthropic().map((m) => `${m.slug} (${m.preco})`).join(', ')}. Gasto e créditos: ${anthropic.CONSOLE}/usage`);
 }
 
 async function conversa(primeiro, { retomar = false, refazer = false, avisos }) {
@@ -324,7 +352,7 @@ async function principal() {
   const [cmd, ...resto] = positionals;
   const avisos = [];
   // Só ao abrir a conversa: um script com `exec` não pode mudar de versão no meio. E antes do chdir, que a versão nova refaz.
-  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'mcp', 'exec', 'bench'].includes(cmd)) {
+  if (process.stdin.isTTY && process.stdout.isTTY && !['login', 'logout', 'openrouter', 'anthropic', 'mcp', 'exec', 'bench'].includes(cmd)) {
     const codigo = await atualiza(cru, { liga: leJson(CONFIG).atualizar !== false, avisa: (t, agora) => (agora ? console.log(t) : avisos.push(t)) });
     if (codigo !== undefined) process.exit(codigo);
   }
@@ -356,9 +384,10 @@ async function principal() {
       : tr`Você saiu neste computador, mas a OpenAI não confirmou a revogação. Desconecte o app nas configurações do ChatGPT.`);
   }
   if (cmd === 'openrouter') return comandoOpenRouter(resto[0]);
+  if (cmd === 'anthropic') return comandoAnthropic(resto[0]);
   if (cmd === 'bench') {
     return comandoBench(resto, op, { prepara: () => {
-      if (!conta().refresh_token && !openrouter.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT) ou "newcodex openrouter login".`);
+      if (!conta().refresh_token && !openrouter.chave() && !anthropic.chave()) throw new Error(tr`Você não está conectado. Rode "newcodex login" (ChatGPT), "newcodex anthropic login" ou "newcodex openrouter login".`);
       return escolheModelo(ui.aviso);
     } });
   }

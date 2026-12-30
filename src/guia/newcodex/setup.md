@@ -10,12 +10,15 @@ newcodex resume                 last conversation of this folder
 newcodex exec "request"         one request, then exits (accepts piped text)
 newcodex login [--account <name>] [--new]    newcodex logout
 newcodex openrouter [login [--code] | logout]
+newcodex anthropic [login | logout]
 newcodex mcp <list|add|remove|login|logout|import>
 newcodex bench                  compare models, see automate.md
 newcodex setup                  language and account again
 ```
 
 Options for one run: `--auto` (`-a`), `--bypass`, `--plan` (`-p`), `--goal` (`-g`, in `exec`), `--model` (`-m`), `--effort` (`-e`), `--fast` (`-f`), `--game`, `--advisor`, `--budget`, `--dir` (`-C`), `--add-dir` (can repeat), `--account`, `--lang` (`-l`), `--version` (`-v`), `--help` (`-h`).
+
+`newcodex anthropic login` asks for a Claude API key (it is not shown) and gives `claude-opus-5-6` and `claude-sonnet-5-6`, billed per use; `ANTHROPIC_API_KEY` also works. A Claude subscription cannot be used here: Anthropic does not allow it in other programs.
 
 Over SSH, `newcodex openrouter login --code` asks for a code instead of needing a browser there.
 
@@ -68,4 +71,4 @@ To confirm a new server, `newcodex mcp list` shows that it was saved; only `/mcp
 - `sessoes/`: conversations, one `.jsonl` each. `saidas/`: long command output.
 - `AGENTS.md`: the user's rules for every project. `skills/`: their skills. `memoria/`, `aprendidas/`: what you remember and learned.
 - `hooks.json`: their hooks. `filas/`, `tarefas/`: queue and scheduled work, with the output of each run. `bench/`: results.
-- `auth.json`, `openrouter.json`, `contas/`, `mcp-auth.json`: sign-ins. Do not open them.
+- `auth.json`, `openrouter.json`, `anthropic.json`, `contas/`, `mcp-auth.json`: sign-ins. Do not open them.

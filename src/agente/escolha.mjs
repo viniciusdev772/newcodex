@@ -2,7 +2,7 @@
 // modelo. Quem julga a dificuldade é ele: aqui só se monta a pergunta e se confere, por igualdade, se a resposta é uma das opções.
 import { cofre } from '../ferramentas/cofre.mjs';
 import { NOTA, pedidoDe } from '../ferramentas/colar.mjs';
-import { deLa } from '../provedores/openrouter.mjs';
+import { doPlano, porUso } from '../provedores/qual.mjs';
 
 export const PRAZO = 4000; // ms: passou disto, o pedido segue no padrão
 export const DESISTE = 3; // falhas seguidas: a partir daí esta conversa não espera mais pela escolha
@@ -10,9 +10,9 @@ export const DESISTE = 3; // falhas seguidas: a partir daí esta conversa não e
 /** O modelo já respondeu algo nesta conversa? O que você rodou com !comando não conta: ainda não há cache nem raciocínio a perder. */
 export const comecou = (historico) => historico.some((i) => i.type !== 'message' || i.role === 'assistant');
 
-/** Quem escolhe: o Luna, o leve da família, no plano ChatGPT; sem ele, ou no OpenRouter, o próprio modelo no menor esforço. */
+/** Quem escolhe: o Luna, o leve da família, no plano ChatGPT; sem ele, ou num modelo pago por uso, o próprio modelo no menor esforço. */
 export function leve(atual, lista = []) {
-  const luna = deLa(atual.slug) ? undefined : lista.find((m) => !deLa(m.slug) && m.slug.split('-').includes('luna'));
+  const luna = porUso(atual.slug) ? undefined : lista.find((m) => doPlano(m.slug) && m.slug.split('-').includes('luna'));
   return luna ? { modelo: luna, esforco: 'low' } : { modelo: atual, esforco: atual.esforcos?.[0] }; // os dois provedores listam do menor para o maior
 }
 
@@ -21,8 +21,8 @@ export function leve(atual, lista = []) {
  * `escolher` é { modelo, esforco, lista }. Com o esforço fixado por você, só entram modelos que o aceitam.
  */
 export function opcoesDe({ escolher, modelo, esforco, primeiro }) {
-  const troca = escolher.modelo && primeiro && !deLa(modelo.slug);
-  const modelos = troca ? (escolher.lista ?? []).filter((m) => !deLa(m.slug) && m.esforcos?.length && (escolher.esforco || !esforco || m.esforcos.includes(esforco))) : [modelo];
+  const troca = escolher.modelo && primeiro && doPlano(modelo.slug);
+  const modelos = troca ? (escolher.lista ?? []).filter((m) => doPlano(m.slug) && m.esforcos?.length && (escolher.esforco || !esforco || m.esforcos.includes(esforco))) : [modelo];
   return modelos.flatMap((m) => (escolher.esforco ? m.esforcos ?? [] : [esforco]).map((e) => ({ nome: [troca && m.slug, escolher.esforco && e].filter(Boolean).join(' '), modelo: m, esforco: e })));
 }
 

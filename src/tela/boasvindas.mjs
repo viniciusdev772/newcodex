@@ -3,7 +3,8 @@
 import { copiaTexto } from '../ferramentas/colar.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import { IDIOMAS, idioma, tr, usaIdioma } from '../idioma.mjs';
-import { abreNavegador, conta, login } from '../provedores/auth.mjs';
+import { abreNavegador, arquivoDe, conta, contaEmUso, leJson, login } from '../provedores/auth.mjs';
+import * as anthropic from '../provedores/anthropic.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { GIRO } from './blocos.mjs';
 import { Decodificador } from './entrada.mjs';
@@ -17,7 +18,8 @@ const PAUSA = 4500; // entre uma passada de luz e outra
 const LETRA = 22; // ms por letra da saudação
 const CORES = { escuro: [[122, 162, 247], [187, 154, 247], [255, 255, 255]], claro: [[36, 84, 200], [130, 60, 190], [20, 20, 30]] };
 
-const conectado = () => (conta().refresh_token ? conta().email ?? 'ChatGPT' : openrouter.chave() ? 'OpenRouter' : null);
+// A chave da Anthropic que está no ambiente não conta: pode ser de outro programa, e gastaria sem a pessoa escolher.
+const conectado = () => (conta().refresh_token ? conta().email ?? 'ChatGPT' : leJson(arquivoDe(contaEmUso().id, 'anthropic')).key ? 'Anthropic' : openrouter.chave() ? 'OpenRouter' : null);
 export const precisaDeBoasVindas = () => !conectado();
 
 /** Duas linhas do logo, com a luz na coluna `luz`. `aberto` é até onde ele já apareceu. */
@@ -40,8 +42,8 @@ export class BoasVindas {
   codigo = '';
   cliques = new Map(); // linha da tela -> opção
 
-  constructor({ salva, prepara, tela = new Tela(), agora = Date.now, env = process.env, entraChatGPT = login, entraOpenRouter = openrouter.entra, quem = conectado, abre = abreNavegador, copia = copiaTexto }) {
-    Object.assign(this, { salva, prepara, tela, agora, entraChatGPT, entraOpenRouter, quem, abre, copia });
+  constructor({ salva, prepara, tela = new Tela(), agora = Date.now, env = process.env, entraChatGPT = login, entraOpenRouter = openrouter.entra, entraAnthropic = anthropic.conecta, quem = conectado, abre = abreNavegador, copia = copiaTexto }) {
+    Object.assign(this, { salva, prepara, tela, agora, entraChatGPT, entraOpenRouter, entraAnthropic, quem, abre, copia });
     this.parada = Boolean(env.NO_MOTION) || env.TERM === 'dumb'; // sem animação: tudo aparece pronto
     this.ssh = Boolean(env.SSH_CONNECTION || env.SSH_TTY); // o navegador está em outra máquina
     this.inicio = this.saudou = this.agora();
@@ -55,6 +57,7 @@ export class BoasVindas {
     if (this.etapa === 'conta') return [
       { nome: 'ChatGPT', dica: tr`usa a assinatura que você já tem`, faz: () => this.entra('chatgpt') },
       { nome: 'OpenRouter', dica: tr`modelos de várias empresas, pagos por uso`, faz: () => this.entra('openrouter') },
+      { nome: 'Anthropic', dica: tr`Claude, com uma chave de API, pago por uso`, faz: () => this.entra('anthropic') },
     ];
     return [];
   }
@@ -65,7 +68,8 @@ export class BoasVindas {
     const texto = {
       idioma: () => [[[tr`Em que idioma você quer usar o NewCodex?`, '']]],
       conta: () => [[[tr`Como você quer se conectar?`, '']]],
-      entrando: () => [[giro, [tr`Esperando você autorizar no navegador…`, '']], ...(this.url ? url() : [])],
+      entrando: () => [[giro, [this.url ? tr`Esperando você autorizar no navegador…` : tr`Conectando…`, '']], ...(this.url ? url() : [])],
+      chave: () => [[[tr`Crie uma chave de API neste endereço e cole aqui. Ela fica só neste computador:`, '']], ...url(), [], [['› ', COR.acento], ['•'.repeat(Math.min(40, this.codigo.length)), COR.forte], ['▏', COR.acento]]],
       codigo: () => [[[tr`Abra o endereço em qualquer navegador, autorize e cole aqui o código:`, '']], ...url(), [], [['› ', COR.acento], [this.codigo, COR.forte], ['▏', COR.acento]]],
       pronto: () => [[['✓ ', COR.ok], [tr`Tudo certo. Conectado: ${this.quem() ?? ''}`, COR.forte]], [],
         ...[['/', tr`abre a lista de comandos`], [tr`@arquivo`, tr`cita um arquivo do projeto`], ['!', tr`roda um comando seu`], ['Shift+Tab', tr`troca o quanto ele pergunta antes de agir`]].map(([t, d]) => [[t.padEnd(12), COR.acento], [d, COR.fraco]]),
@@ -77,7 +81,7 @@ export class BoasVindas {
   rodape() {
     return {
       idioma: tr`↑ ↓ escolhe · Enter confirma · Ctrl+C sai`, conta: tr`↑ ↓ escolhe · Enter confirma · Esc volta · Ctrl+C sai`,
-      entrando: this.url ? tr`A abre de novo · C copia o endereço · Esc cancela` : tr`Esc cancela`, codigo: tr`Enter confirma · Tab copia o endereço · Esc cancela`,
+      entrando: this.url ? tr`A abre de novo · C copia o endereço · Esc cancela` : tr`Esc cancela`, codigo: tr`Enter confirma · Tab copia o endereço · Esc cancela`, chave: tr`Enter confirma · Tab abre o endereço · Esc cancela`,
       pronto: tr`Enter começa`,
     }[this.etapa];
   }
@@ -92,7 +96,7 @@ export class BoasVindas {
     const luz = this.parada ? -99 : (volta / ONDA) * (W + 10) - 5;
     const grande = [...logo(luz, this.parada || t > ONDA ? Infinity : luz, this.claro), []];
     const passos = [['idioma', tr`Idioma`], ['conta', tr`Conta`], ['pronto', tr`Pronto`]];
-    const atual = { idioma: 0, conta: 1, entrando: 1, codigo: 1, pronto: 2 }[this.etapa];
+    const atual = { idioma: 0, conta: 1, entrando: 1, codigo: 1, chave: 1, pronto: 2 }[this.etapa];
     const trilha = passos.flatMap(([, nome], i) => [...(i ? [[' ── ', COR.borda]] : []), [`${i < atual ? '✓' : i === atual ? '●' : '○'} ${nome}`, i < atual ? COR.ok : i === atual ? COR.acento : COR.borda]]);
     const opcoes = this.opcoes();
     const lista = opcoes.map(({ nome, dica }, i) => {
@@ -149,7 +153,7 @@ export class BoasVindas {
       try { this.salva({ idioma: idioma() }); } catch (e) { this.erro = limpa(e.message); return; }
       if (this.quem()) this.termina(); else this.vai('conta');
     } else if (this.etapa === 'conta') this.opcoes()[this.i].faz();
-    else if (this.etapa === 'codigo') { if (this.codigo.trim()) this.recebeCodigo.resolve(this.codigo.trim()); } else if (this.etapa === 'pronto') this.comeca();
+    else if (this.etapa === 'codigo' || this.etapa === 'chave') { if (this.codigo.trim()) this.recebeCodigo.resolve(this.codigo.trim()); } else if (this.etapa === 'pronto') this.comeca();
   }
 
   async entra(servico) {
@@ -158,6 +162,7 @@ export class BoasVindas {
     this.controle = new AbortController();
     const sinal = this.controle.signal;
     const avisa = (_, url) => { this.url = url; this.porta = servico === 'chatgpt' ? new URL(new URL(url).searchParams.get('redirect_uri')).port : undefined; this.desenha(); };
+    const pedeChave = () => { const espera = pedeCodigo(anthropic.CHAVES); this.etapa = 'chave'; this.desenha(); return espera; };
     const abre = this.ssh ? () => {} : this.abre;
     const pedeCodigo = (url) => {
       this.vai('codigo');
@@ -169,6 +174,7 @@ export class BoasVindas {
     };
     try {
       if (servico === 'chatgpt') await this.entraChatGPT({ avisa, abre, sinal });
+      else if (servico === 'anthropic') { const key = await pedeChave(); this.vai('entrando'); this.desenha(); await this.entraAnthropic(key, { sinal }); }
       else await this.entraOpenRouter({ avisa, abre, sinal, ...(this.ssh && { pedeCodigo }) });
       if (!sinal.aborted) this.termina();
     } catch (e) {
@@ -228,14 +234,14 @@ export class BoasVindas {
       return;
     }
     if (t === 'esc') {
-      if (this.etapa === 'entrando' || this.etapa === 'codigo') this.controle.abort();
+      if (['entrando', 'codigo', 'chave'].includes(this.etapa)) this.controle.abort();
       else if (this.etapa === 'conta') { this.vai('idioma'); this.erro = ''; this.i = Object.keys(IDIOMAS).indexOf(idioma()); }
       return;
     }
     if (t === 'enter') return this.confirma();
     const copia = () => Promise.resolve(this.copia(this.url)).then(() => this.avisa(tr`Endereço copiado`), () => this.avisa(tr`Não consegui copiar.`)).then(() => this.desenha());
-    if (this.etapa === 'codigo') {
-      if (t === 'tab') return void copia();
+    if (this.etapa === 'codigo' || this.etapa === 'chave') {
+      if (t === 'tab') return void (this.etapa === 'chave' && !this.ssh ? this.abre(this.url) : copia());
       if (t === 'volta') this.codigo = this.codigo.slice(0, -1);
       else this.codigo = (this.codigo + (e.texto ?? e.cola ?? '').replace(/\s+/g, '')).slice(0, 500);
       return;
