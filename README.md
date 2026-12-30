@@ -333,6 +333,7 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 NewCodex talks to other agents installed on your computer, each with its own account, and they talk to each other.
 
+- **Claude in `/model`, with your subscription.** `/model` lists `claude-opus-5-6` and `claude-sonnet-5-6` through the Claude Code installed on your computer. Pick one and every message goes to it; `/effort` sets how much it thinks, and `/model` goes back. Going from one model to another, it gets the record of what was done. `/goal`, `/team` and `/review with` belong to NewCodex and still use the last model you chose there.
 - **Connect one.** `/agent add claude` uses the Claude Code you already have, with your Claude subscription, through its own sign-in: NewCodex never sees it. `/agent add gemini gemini --acp` connects any agent that speaks [ACP](https://agentclientprotocol.com), such as Gemini, Copilot, OpenCode or Codex: give the command that starts it. `/agent` alone lists and removes them.
 - **Talk to it.** `@claude why does this test fail?` goes straight to it, without calling the main model, which still reads the answer on your next request. It also works in `newcodex exec "@claude ..."`.
 - **The model talks to it too.** An OpenAI or OpenRouter model can ask Claude for a second opinion or hand it a part, up to 12 messages per request, and Claude can ask that model back, up to 5 per message.
@@ -546,7 +547,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `atualiza.mjs`, `versao.mjs` | automatic update from npm |
 | `idioma.mjs`, `idiomas/` | language of the screen: detection, lookup and one dictionary per language |
 | `sintaxe.mjs` | reads the syntax of the code, on top of highlight.js |
-| **`acp/`** | **other agents**: `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
+| **`acp/`** | **other agents**: `modelos.mjs` (Claude in `/model`), `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **what thinks and decides** |
 | `agente.mjs` | the agent loop, retries and the conversation on disk |
 | `compacta.mjs`, `pecas.mjs` | exact record, transcript and token estimate; the pieces you keep in `/compact pick` |

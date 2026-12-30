@@ -355,6 +355,46 @@ test('na tela: /agent liga, fala e tira; @nome vai direto; /discuss confere os n
   assert.deepEqual(salvos.at(-1), { convidados: {} });
 });
 
+test('/model lista os Claude da assinatura: escolhido um, toda mensagem vai a ele, com o que ele perdeu e na mesma conversa', async () => {
+  const { Tui } = await import('../src/tela/tui.mjs');
+  const { Tela } = await import('../src/tela/tela.mjs');
+  const { mensagemPara, falanteDe } = await import('../src/acp/modelos.mjs');
+  const salvos = [];
+  const astra = { slug: 'gpt-x', esforcos: ['low'], padrao: 'low', contexto: 100000 };
+  const t = new Tui({ lista: [astra], modelo: astra, auto: true, salva: (c) => salvos.push(c), convidados: { claude: CLAUDE } });
+  t.terminal = Object.assign(new (await import('node:events')).EventEmitter(), { columns: 100, rows: 30, write() { return true; } });
+  t.tela = new Tela(t.terminal);
+  t.sessao = nova();
+  t.propoe = t.aprende = t.listaArquivos = () => {};
+  const pedidos = api([fala('sou o gpt')], [fala('de volta')]);
+  await t.envia('quem é você?');
+  await t.comando('/model');
+  assert.deepEqual(t.menu.itens.map((i) => i.rotulo).slice(0, 3), ['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-x']);
+  t.menu = null;
+  await t.comando('/model claude-opus-5-6');
+  assert.deepEqual(salvos.at(-1).falante, { modelo: 'claude-opus-5-6', esforco: undefined });
+  await t.comando('/effort high');
+  const ultima = () => t.blocos.findLast((b) => b.tipo === 'texto').texto;
+  await t.envia('ambiente');
+  const um = JSON.parse(ultima());
+  assert.deepEqual([um.args[um.args.indexOf('--model') + 1], um.args[um.args.indexOf('--effort') + 1], pedidos.length], ['claude-opus-5-6', 'high', 1]);
+  await t.comando('/model claude-sonnet-5-6');
+  await t.envia('ambiente');
+  const dois = JSON.parse(ultima());
+  assert.deepEqual([dois.sessao, dois.args[dois.args.indexOf('--model') + 1]], [um.sessao, 'claude-sonnet-5-6']);
+  await t.comando('/model gpt-x');
+  assert.equal(t.falante, null);
+  await t.envia('e agora?');
+  assert.equal(pedidos.length, 2);
+  await t.comando('/model claude-opus-5-6');
+  await t.envia('recebido');
+  assert.match(JSON.parse(ultima()).recebido, /<record>[\s\S]*de volta[\s\S]*<\/record>/);
+  await t.envia([{ type: 'input_text', text: 'recebido' }, { type: 'input_image', image_url: 'data:image/png;base64,QUJD' }]);
+  assert.deepEqual([JSON.parse(ultima()).imagens, /<record>/.test(JSON.parse(ultima()).recebido)], [1, false]);
+  assert.deepEqual(mensagemPara('claude', 'x'), { nome: 'claude', texto: 'x' });
+  assert.equal(falanteDe({ modelo: 'outro' }), null);
+});
+
 // ---------- dentro de um editor ----------
 
 test('newcodex acp: conversa, edição com diff e permissão, modos, opções, cancelar, listar e reabrir', async () => {

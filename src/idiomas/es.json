@@ -2116,5 +2116,10 @@
  "Negar": "Denegar",
  "Implementar este plano?": "¿Implementar este plan?",
  "{0} não recebe imagens por aqui; a mensagem foi sem elas.": "{0} no recibe imágenes desde aquí; el mensaje fue sin ellas.",
- "{0} não respondeu: {1}": "{0} no respondió: {1}"
+ "{0} não respondeu: {1}": "{0} no respondió: {1}",
+ "Para usar a assinatura do Claude, instale o Claude Code (npm install -g @anthropic-ai/claude-code), rode \"claude\" uma vez para entrar na sua conta e escolha de novo em /model.": "Para usar la suscripción de Claude, instala Claude Code (npm install -g @anthropic-ai/claude-code), ejecuta \"claude\" una vez para entrar en tu cuenta y elígelo de nuevo en /model.",
+ "Este pedido foi do {0}: o que é do NewCodex (/goal, /team, /review with) não passa pelo Claude Code.": "Esta petición la hizo {0}: lo que es de NewCodex (/goal, /team, /review with) no pasa por Claude Code.",
+ "{0} pela sua assinatura do Claude. Quem responde é o Claude Code deste computador, com as ferramentas, a conta e os limites dele; o que ele quiser mudar pergunta aqui. /model volta para os outros.": "{0} con tu suscripción de Claude. Responde el Claude Code de este ordenador, con sus herramientas, su cuenta y sus límites; pregunta aquí lo que quiera cambiar. /model vuelve a los otros.",
+ "assinatura do Claude, pelo Claude Code": "suscripción de Claude, con Claude Code",
+ "assinatura do Claude: precisa do Claude Code instalado": "suscripción de Claude: necesita Claude Code instalado"
 }

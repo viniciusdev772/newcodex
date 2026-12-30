@@ -43,6 +43,7 @@ import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
 import { contaEmUso } from '../provedores/auth.mjs';
 import { descreve, leNovo, paraQuem } from '../acp/convidados.mjs';
+import { DO_CLAUDE_CODE, comFalante, falanteDe, mensagemPara, semClaudeCode, temClaudeCode } from '../acp/modelos.mjs';
 import { acha } from '../acp/processo.mjs';
 import { RODADAS, lePedido as leDebate } from '../acp/debate.mjs';
 import * as anthropic from '../provedores/anthropic.mjs';
@@ -121,11 +122,12 @@ export class Tui {
    * `limite` é o contexto escolhido em /context. `mcp` é uma promessa e `central` liga, aprova e importa servidores.
    * `planejar` é { modelo, esforco } do modo plano; `escolher`, { modelo, esforco }, o que está em automático; `extras` é { skills, memoria }.
    */
-  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false, orcamento = null, escolher = {}, pastas = [], horas = false, conselheiro = null, destinos = [], bichinho, escolhas = false, relato = false, especial = null, convidados = {} }) {
+  constructor({ lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass = false, salva, planejar, planejando = false, agentes, extras = {}, desativadas = [], sugerir = true, decidir, tema: cores = 'auto', imagens = 'auto', painel = false, detalhes = false, orcamento = null, escolher = {}, pastas = [], horas = false, conselheiro = null, destinos = [], bichinho, escolhas = false, relato = false, especial = null, convidados = {}, falante }) {
     this.destinos = new Destinos(destinos, (aceitos) => this.salva({ destinos: aceitos }));
     this.bichinho = new Bichinho({ salvo: bichinho, mudou: () => this.pede() }); // /buddy
     Object.assign(this, { escolhas, relato, conselheiro, pastas, horas, orcamento, escolher, base: modelo, sugerir, decidir, imagens, painel, lista, modelo, esforco, compactar, limite, rapido, mcp, central, auto, bypass, salva, planejar, planejando, agentes, extras, desativadas, cores, tudoAberto: detalhes });
     this.convidados = convidados; // os do /agent
+    this.falante = falante ?? null; // { modelo, esforco }: um Claude da assinatura, escolhido em /model
     this.especial = especialDe(especial); // o modo especializado: 'game' ou null
     this.jogo = new Jogo(); // o que se mexe na tela com ele
     this.jogo.ligado = this.especial === 'game';
@@ -488,7 +490,9 @@ export class Tui {
   /** O esforço que vai ser usado: o que você fixou ou, sem isso, o do modo especializado. undefined é o padrão do modelo; no automático, o último escolhido. */
   get esforcoAgora() { return this.escolher.esforco ? this.esforco : esforcoDe(this.especial, this.modelo, this.esforco); }
   get planoAgora() { return this.planejar && { ...this.planejar, esforco: esforcoDe(this.especial, this.planejar.modelo, this.planejar.esforco) }; }
-  get quemResponde() { return `${this.modelo.slug} ${this.esforcoAgora ?? this.modelo.padrao ?? ''}`.trim(); }
+  get convidadosAgora() { return comFalante(this.convidados, this.falante); }
+
+  get quemResponde() { return this.falante ? `${this.falante.modelo.slug} ${this.falante.esforco ?? this.falante.modelo.padrao}` : `${this.modelo.slug} ${this.esforcoAgora ?? this.modelo.padrao ?? ''}`.trim(); }
 
   opcoes() {
     return {
@@ -496,7 +500,7 @@ export class Tui {
       planejando: this.planejando, planejar: this.planoAgora, agentes: this.agentes, escolher: { ...this.escolher, lista: this.lista }, decidir: juizDe(this.decidir), piloto: this.piloto(),
       auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
       aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
-      conselheiro: this.conselheiro, convidados: this.convidados, destinos: this.destinos, escolhas: this.escolhas, relato: this.relato,
+      conselheiro: this.conselheiro, convidados: this.convidadosAgora, destinos: this.destinos, escolhas: this.escolhas, relato: this.relato,
       orcamento: () => this.orcamento, daAgenda: Boolean(this.daAgenda), sinal: this.controle.signal,
       recados: () => this.fila.splice(0).map((r) => { this.aberto = null; this.poePedido(r); return r; }),
     };
@@ -514,12 +518,14 @@ export class Tui {
 
   /** `pedido` é texto, ou partes quando leva imagem. `time` pede ao modelo que divida o trabalho com subagentes. `revisao` é a do /review with. */
   async envia(pedido, { time = false, objetivo, revisao, escolha, daAgenda = null, convidado, debate } = {}) {
-    convidado ??= typeof pedido === 'string' && !this.controle && !objetivo && paraQuem(pedido, Object.keys(this.convidados));
+    const aoClaude = this.falante && !objetivo && !revisao && !escolha && !debate && !time; // o modelo escolhido em /model é um Claude da assinatura
+    convidado ??= typeof pedido === 'string' && !this.controle && !objetivo && paraQuem(pedido, Object.keys(this.convidadosAgora));
     if (typeof pedido === 'string') pedido = this.comColados(pedido);
-    if (convidado && Array.isArray(pedido)) { // o que foi colado vai por extenso; imagem, só o modelo principal vê
-      convidado = { ...convidado, texto: [convidado.texto, ...pedido.slice(1).filter((p) => p.text).map((p) => p.text)].join('\n\n') };
-      if (pedido.some((p) => p.type === 'input_image')) this.poe('aviso', tr`${convidado.nome} não recebe imagens por aqui; a mensagem foi sem elas.`);
-    }
+    if (convidado && Array.isArray(pedido)) { // o que foi colado vai por extenso
+      const { texto, imagens } = mensagemPara(convidado.nome, pedido.slice(1));
+      convidado = { ...convidado, texto: `${convidado.texto}\n\n${texto}`, imagens };
+    } else if (!convidado && aoClaude) convidado = mensagemPara('claude', pedido);
+    if (convidado?.imagens?.length && this.convidadosAgora[convidado.nome].tipo !== 'claude') this.poe('aviso', tr`${convidado.nome} não recebe imagens por aqui; a mensagem foi sem elas.`);
     if (this.controle && revisao) return this.poe('aviso', tr`Espere o agente terminar para usar ${'/review with'}, ou interrompa com Esc.`);
     if (this.controle) { this.fila.push(pedido); this.sessao.equipe?.cutuca(); return this.pede(); }
     this.poePedido(pedido);
@@ -542,10 +548,11 @@ export class Tui {
     this.listaArquivos();
     this.enviando = false;
     this.agendaNaTela.terminou(daAgenda, !seguiu ? (sinal.aborted ? 'parado' : 'falhou') : this.sessao.turnos.at(-1)?.conta?.encerrou ? 'gasto' : v && v.estado !== 'done' ? 'objetivo' : 'feito');
+    if (this.falante && !aoClaude && seguiu) this.poe('info', tr`Este pedido foi do ${this.modelo.slug}: o que é do NewCodex (/goal, /team, /review with) não passa pelo Claude Code.`);
     if (seguiu && this.fila.length) return this.#soltaFila(true);
     if (seguiu && !daAgenda && !this.agendaNaTela.agenda.temAlgo) ofereceVolta(this); // um menu aberto pararia a fila e os agendados; o resumo já disse, e /rules restore continua valendo
-    if (!seguiu) this.#soltaFila(false); else if (!this.controle && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
-    if (seguiu) this.aprende();
+    if (!seguiu) this.#soltaFila(false); else if (!this.controle && !convidado && !this.agendaNaTela.agenda.proximo()) this.propoe(); // com outro a caminho, a sugestão seria jogada fora
+    if (seguiu && !convidado) this.aprende(); // o modelo principal não viu este pedido: não há o que ele aprender
     this.pede();
   }
 
@@ -1123,7 +1130,7 @@ export class Tui {
   guardaConfig() {
     // O --model e o --effort de uma execução não viram os de sempre só porque você trocou o tema.
     const escolhido = this.mexeuNoModelo && { modelo: (this.escolher.modelo ? this.base : this.modelo).slug, esforco: this.escolher.esforco ? undefined : this.esforco, escolher: this.escolher };
-    this.salva({ ...escolhido, rapido: this.rapido, limite: this.limite, tema: this.cores, imagens: this.imagens, painel: this.painel, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir,
+    this.salva({ ...escolhido, rapido: this.rapido, limite: this.limite, tema: this.cores, imagens: this.imagens, painel: this.painel, detalhes: this.tudoAberto, sugerir: this.sugerir, decidir: this.decidir, falante: this.falante ? { modelo: this.falante.modelo.slug, esforco: this.falante.esforco } : undefined,
       planejar: this.planejar && { modelo: this.planejar.modelo.slug, esforco: this.planejar.esforco }, skillsDesligadas: this.desativadas });
   }
 
@@ -1552,7 +1559,7 @@ export class Tui {
       const programa = quem.comando ?? 'claude';
       if (!acha(programa)) throw new Error(tr`Não achei o programa "${programa}" neste computador. Instale-o, entre na sua conta por ele e tente de novo.`);
       this.guardaConvidados({ ...this.convidados, [nome]: quem });
-      this.sessao.adiantaConvidado?.(nome, this.convidados);
+      if (!this.controle) this.sessao.adiantaConvidado?.(nome, this.convidados);
       return this.poe('info', tr`${nome} entrou: ${descreve(quem)}. Escreva @${nome} e a mensagem; o modelo também pode falar com ele. Ele usa a conta dele, lê o projeto por conta própria, e o que quiser mudar pergunta a você aqui.`);
     }
     if (verbo === 'remove') {
@@ -1574,9 +1581,9 @@ export class Tui {
 
   /** /discuss: quem não for dito é o modelo de agora com os convidados. */
   discute(arg) {
-    const convidado = (n) => Object.hasOwn(this.convidados, n);
+    const convidado = (n) => Object.hasOwn(this.convidadosAgora, n);
     const { quem, assunto } = leDebate(arg, (n) => { try { return convidado(n) || Boolean(leModelos(n, this.lista).length); } catch { return false; } });
-    const nomes = quem.length ? quem : [this.quemResponde.replace(' ', ':'), ...Object.keys(this.convidados).slice(0, 3)];
+    const nomes = quem.length ? quem : [[this.modelo.slug, this.esforcoAgora ?? this.modelo.padrao].filter(Boolean).join(':'), ...Object.keys(this.convidadosAgora).slice(0, 3)];
     if (!assunto) throw new Error(tr`Diga o assunto. Ex.: /discuss claude,gpt-6.3-astra como dividir este módulo`);
     const participantes = nomes.map((n) => {
       if (convidado(n)) return { nome: n, convidado: true };
@@ -2182,16 +2189,24 @@ export class Tui {
         const auto = () => {
           if (porUso(this.modelo.slug)) return this.poe('aviso', tr`O modelo automático é só para os do plano ChatGPT: os pagos por uso têm cada um o seu preço.`);
           if (!this.escolher.modelo) this.base = this.modelo;
-          troca({ escolher: { ...this.escolher, modelo: true } });
+          troca({ falante: null, escolher: { ...this.escolher, modelo: true } });
           return this.poe('info', comecou(this.sessao.historico) ? tr`Modelo automático a partir da próxima conversa. Esta continua com ${this.modelo.slug}: trocar no meio perderia o cache e o raciocínio.` : tr`Modelo automático: escolhido pelo primeiro pedido, vale até o fim da conversa. /model com um nome volta a fixar.`);
         };
         if (arg.toLowerCase() === 'auto') return auto();
-        const usa = (modelo) => (modelo ? troca({ modelo, escolher: { ...this.escolher, modelo: false }, esforco: modelo.esforcos.includes(this.esforco) ? this.esforco : undefined }) : auto());
-        const exato = this.lista.find((m) => m.slug === arg);
+        const doClaude = (modelo) => {
+          if (!temClaudeCode(this.convidados.claude)) return this.poe('aviso', semClaudeCode());
+          const primeira = !this.falante;
+          troca({ falante: falanteDe({ modelo: modelo.slug, esforco: this.falante?.esforco }) });
+          if (!this.controle) this.sessao.adiantaConvidado?.('claude', this.convidadosAgora);
+          if (primeira) this.poe('info', tr`${modelo.slug} pela sua assinatura do Claude. Quem responde é o Claude Code deste computador, com as ferramentas, a conta e os limites dele; o que ele quiser mudar pergunta aqui. /model volta para os outros.`);
+        };
+        const usa = (modelo) => (modelo?.peloClaudeCode ? doClaude(modelo) : modelo ? troca({ falante: null, modelo, escolher: { ...this.escolher, modelo: false }, esforco: modelo.esforcos.includes(this.esforco) ? this.esforco : undefined }) : auto());
+        const exato = [...this.lista, ...DO_CLAUDE_CODE].find((m) => m.slug === arg);
         if (exato) return usa(exato);
-        if (arg && !this.lista.some((m) => m.slug.includes(arg.toLowerCase()))) return this.poe('erro', tr`Modelo desconhecido: ${arg}`);
+        if (arg && ![...this.lista, ...DO_CLAUDE_CODE].some((m) => m.slug.includes(arg.toLowerCase()))) return this.poe('erro', tr`Modelo desconhecido: ${arg}`);
         const interruptor = this.interruptor();
-        escolhe(tr`Modelo`, [...modelosDe(), ...(porUso(this.modelo.slug) ? [] : [{ rotulo: 'auto', detalhe: tr`escolhido pelo primeiro pedido de cada conversa`, valor: null }])], this.escolher.modelo ? this.lista.length : this.lista.findIndex((m) => m.slug === this.modelo.slug), async (m) => { const { ligado } = interruptor; await usa(m); this.usaEspecial(ligado); }, arg);
+        const claudes = DO_CLAUDE_CODE.map((m) => ({ rotulo: m.slug, detalhe: temClaudeCode(this.convidados.claude) ? tr`assinatura do Claude, pelo Claude Code` : tr`assinatura do Claude: precisa do Claude Code instalado`, valor: m }));
+        escolhe(tr`Modelo`, [...claudes, ...modelosDe(), ...(porUso(this.modelo.slug) ? [] : [{ rotulo: 'auto', detalhe: tr`escolhido pelo primeiro pedido de cada conversa`, valor: null }])], this.falante ? DO_CLAUDE_CODE.indexOf(this.falante.modelo) : claudes.length + (this.escolher.modelo ? this.lista.length : this.lista.findIndex((m) => m.slug === this.modelo.slug)), async (m) => { const { ligado } = interruptor; await usa(m); this.usaEspecial(ligado); }, arg);
         Object.assign(this.menu, { interruptor, rodape: tr`Enter aplica · Tab liga e desliga o Game Dev · Esc não muda nada${this.menu.todos ? tr` · digite para filtrar` : ''}` });
         return;
       }
@@ -2200,6 +2215,12 @@ export class Tui {
         return this.usaEspecial(arg ? arg === 'on' : !this.especial, true);
       }
       case '/effort': {
+        if (this.falante) {
+          const { modelo } = this.falante;
+          const usa = (esforco) => { troca({ falante: { modelo, esforco } }); if (!this.controle) this.sessao.adiantaConvidado?.('claude', this.convidadosAgora); };
+          if (arg) return modelo.esforcos.includes(arg) ? usa(arg) : this.poe('erro', tr`Este modelo aceita: ${modelo.esforcos.join(', ')}`);
+          return escolhe(tr`Esforço de raciocínio`, modelo.esforcos.map((n) => ({ rotulo: n, valor: n })), modelo.esforcos.indexOf(this.falante.esforco ?? modelo.padrao), usa);
+        }
         const niveis = this.modelo.esforcos ?? [];
         const daAuto = niveis.length > 1 && !this.modelo.slug.endsWith(':free');
         const usa = (esforco) => {
@@ -2954,6 +2975,7 @@ export class Tui {
   }
 
   #rodape(L) {
+    if (this.falante) return pinta([[' ', ''], [this.quemResponde, ''], [' · ', COR.borda], [tr`assinatura do Claude, pelo Claude Code`, COR.fraco], [' · ', COR.borda], [this.tudoAberto ? tr`Ctrl+O recolhe tudo` : tr`Ctrl+O abre tudo`, COR.borda]], L);
     const duplo = this.planejando && this.planejar;
     const { modelo } = duplo || this; // quem responde agora
     const esforco = duplo ? this.planoAgora.esforco : this.esforcoAgora;
