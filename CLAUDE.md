@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT, em modelos do OpenRouter ou nos Claude 5.6 pela API da Anthropic. É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com uma única dependência (`highlight.js`).
+NewCodex é um agente de código para o terminal que roda na assinatura do ChatGPT, em modelos do OpenRouter ou nos Claude 5.6, pela API da Anthropic ou pela assinatura (com o Claude Code instalado). É JavaScript puro (ESM, `.mjs`), sem etapa de build nem linter, com uma única dependência (`highlight.js`).
 
 ## Comandos
 
@@ -20,7 +20,9 @@ O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é f
 - `lista fixa: o que nenhum modelo aprova` (`teste-openrouter.mjs`)
 - `sem permissões: ninguém pergunta, nem para apagar nem o time…` (`teste-integra.mjs`)
 
-Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou `patch`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica e cria a tag. **Mudar a versão na `main` é publicar**: só faça isso quando pedirem.
+No Windows, rode os testes pelo **PowerShell**: pelo Git Bash do Claude Code, `Windows: console sem eco e com linha é senha, e Ctrl+C chega ao programa` (`teste-terminal.mjs`) falha sempre no Ctrl+C.
+
+Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou `patch`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica e cria a tag. **Mudar a versão na `main` é publicar**: só faça isso quando pedirem. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
 
 ## Convenções
 
@@ -55,7 +57,7 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 **Subagentes** são outras `Sessao`, com `pai` e `agente`, que dividem com a do líder as fotos, o gasto e as permissões. `equipe.mjs` cuida de quem roda, espera e pergunta, e de não dar o mesmo arquivo a dois. `pai` é sempre a conversa principal; `chefe`, quem o criou. Com `agente.completo` ele tem todas as ferramentas do principal, e o próprio time; revisores, `/discuss` e o modo plano ficam sem isso e só leem.
 
-**Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` e `anthropic.mjs` traduzem a conversa para lá. A escolha é pelo slug do modelo (`qual.mjs`). A Anthropic recusa ou descarta o raciocínio se algo já enviado mudar: `paraLa` precisa dar sempre o mesmo resultado para o mesmo começo de conversa. Os prompts dos Claude são textos publicados por ela (`docs/prompting-claude.md`): não os reescreva sem motivo.
+**Provedores.** O formato interno é o da Responses API. `rede.mjs` fala com o ChatGPT por WebSocket (o `Fio`, que mantém o cache) e cai para HTTP; `openrouter.mjs` e `anthropic.mjs` traduzem a conversa para lá. A escolha é pelo slug do modelo (`qual.mjs`). A Anthropic recusa ou descarta o raciocínio se algo já enviado mudar: `paraLa` precisa dar sempre o mesmo resultado para o mesmo começo de conversa. Os prompts dos Claude misturam textos publicados por ela, palavra por palavra, e linhas nossas tiradas do system card; `docs/prompting-claude.md` diz qual é qual e o motivo de cada um (os do GPT, `docs/prompting-openai.md`). Não reescreva os dela sem motivo, e atualize o documento junto com o prompt.
 
 **Claude pela assinatura.** Os modelos `@plan` (`claudecode.mjs`) são um provedor como os outros: o Claude Code instalado é só o motor, sem as ferramentas dele, e cada ferramenta nossa que ele chama por MCP sai de `pede()` como `function_call`. O resultado volta na chamada seguinte, enquanto o processo espera. `doPlano` é só o plano ChatGPT; use `daAssinatura` para este.
 
@@ -77,4 +79,4 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version` (ou
 
 ## Testes
 
-Nada sai para a rede nem toca no login real. Os testes que usam `~/.newcodex` trocam `HOME` e `USERPROFILE` por uma pasta temporária **antes** de importar `src/` com `await import(...)`, porque `PASTA` (`auth.mjs`) é calculada ao carregar o módulo. Os que chamam o modelo põem `globalThis.WebSocket = undefined` e trocam `fetch` por respostas SSE falsas. Siga esse começo ao criar um arquivo de teste. O idioma nos testes é o português, salvo quando o teste chama `usaIdioma`.
+Nada sai para a rede nem toca no login real. Os testes que usam `~/.newcodex` trocam `HOME` e `USERPROFILE` por uma pasta temporária **antes** de importar `src/` com `await import(...)`, porque `PASTA` (`auth.mjs`) é calculada ao carregar o módulo. Os que chamam o modelo põem `globalThis.WebSocket = undefined` e trocam `fetch` por respostas SSE falsas. Os programas externos também têm versão falsa: `testes/acp/` (Claude Code e agentes ACP) e `testes/lsp-falso.mjs`. Siga esse começo ao criar um arquivo de teste. O idioma nos testes é o português, salvo quando o teste chama `usaIdioma`.
