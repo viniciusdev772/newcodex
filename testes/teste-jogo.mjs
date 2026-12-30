@@ -9,6 +9,7 @@ import path from 'node:path';
 
 const raiz = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-g-')));
 process.env.USERPROFILE = process.env.HOME = path.join(raiz, 'casa');
+for (const p of ['Local', 'Roaming']) fs.mkdirSync(path.join(raiz, 'casa/AppData', p), { recursive: true }); // no Windows, o Chrome abre e fica parado se a pasta pessoal não as tem
 const daqui = process.cwd();
 after(() => { process.chdir(daqui); fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
 const { FERRAMENTAS_JOGO, Lista, alvoDe, confere, teclaDe, tempos } = await import('../src/ferramentas/joga.mjs').then(async (m) => { await import('../src/agente/agente.mjs'); return m; }); // antes de tirar o WebSocket: é por ele que se fala com o navegador
