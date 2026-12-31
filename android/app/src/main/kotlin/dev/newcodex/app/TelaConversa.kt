@@ -150,7 +150,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_
             if (medida.isNotEmpty()) Text(medida, Modifier.padding(start = 8.dp), fontSize = 13.sp, color = cores.fraco)
         }
         if (b.aberto) {
-            val muda = Dados.ferramentas[b.nome]?.edita == true || b.nome == "shell"
+            val muda = Dados.ferramentas[b.nome]?.edita == true || b.nome == "shell" || b.nome !in Dados.ferramentas
             val t = remember(b, b.saida) { (if (muda) frase(c, b.nome, b.args).take(8000) + if (b.saida.isEmpty()) "" else "\n\n" else "") + b.saida.take(8000) }
             val foto = remember(b.imagem) { b.imagem?.let { runCatching { val x = Base64.decode(it, Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(x, 0, x.size) }.getOrNull() } }
             if (foto != null) androidx.compose.foundation.Image(foto.asImageBitmap(), null, Modifier.heightIn(max = 420.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, cores.linha, RoundedCornerShape(12.dp)))
@@ -180,7 +180,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_
             }, Alignment.Center) { Icone(icone, cores.noAzul, dito = stringResource(dito)) }
         }
         Row(Modifier.fillMaxWidth().clickable(onClick = ajustes).heightIn(min = 40.dp).padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text(app.modelo?.let { it.slug.substringAfter('/') + (app.esforco?.let { e -> " · $e" } ?: "") } ?: stringResource(R.string.escolha_modelo), Modifier.weight(1f, false), fontSize = 13.sp, color = if (app.modelo == null) cores.azul else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.modelo?.let { (if (it.agente != null) Agente.nomeDe(it.slug) else it.slug.substringAfter('/')) + (app.esforco?.let { e -> " · $e" } ?: "") } ?: stringResource(R.string.escolha_modelo), Modifier.weight(1f, false), fontSize = 13.sp, color = if (app.modelo == null) cores.azul else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (m.planejando) Text(stringResource(R.string.planejando), Modifier.padding(start = 12.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cores.azul)
             else Text(stringResource(nomeDa(app.permissao)), Modifier.padding(start = 12.dp), fontSize = 13.sp, color = if (app.permissao == Permissao.SEM_PERGUNTAS) cores.ruim else cores.fraco)
         }
@@ -287,6 +287,7 @@ private fun reduz(c: Context, uri: Uri): String {
             app.modelo?.esforcos?.takeIf { it.size > 1 }?.let { e -> item { Titulo(R.string.esforco); FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for (x in e) FilterChip(app.esforco == x, { app.esforca(x) }, { Text(x) }) } } }
             item { Titulo(R.string.modelo); OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true); Spacer(Modifier.height(8.dp)) }
             if (erro.isNotEmpty()) item { Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim, fontSize = 15.sp) }
+            items(app.agentes(app.linuxVez).flatMap { it.comoModelos() }.filter { procura.isBlank() || procura.trim().lowercase() in Agente.nomeDe(it.slug).lowercase() }, key = { it.slug }) { x -> Escolha(Agente.nomeDe(x.slug), stringResource(R.string.agente_local), app.modelo?.slug == x.slug) { app.escolhe(x) } }
             val l = modelos
             if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
             else items(l.filter { procura.isBlank() || procura.trim().lowercase() in it.slug.lowercase() }, key = { it.slug }) { x -> Escolha(x.slug, if (x.doOpenRouter) "OpenRouter" else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }

@@ -247,4 +247,19 @@
     <string name="primeiro_commit">Primeira versão</string>
     <string name="falta_permissao">O token não pode criar repositórios. Crie outro em Contas, com \"All repositories\" marcado.</string>
     <string name="token_classico">Usar um token clássico (organizações e repositórios de outros)</string>
+    <string name="agentes">Agentes</string>
+    <string name="agentes_dica">Rodam aqui no celular, no projeto aberto, com a sua conta neles. Depois de instalar, toque em Entrar e siga o endereço que aparece no terminal. O NewCodex não vê nem guarda esse login.</string>
+    <string name="agente_pronto">Instalado. Escolha-o na lista de modelos.</string>
+    <string name="agente_ocupa">Ocupa cerca de %1$d MB</string>
+    <string name="agente_entrar">Entrar</string>
+    <string name="agente_nao_abre">O %1$s foi instalado, mas não abriu neste aparelho. O que ele disse:</string>
+    <string name="agente_falta">O %1$s não está instalado. Instale em Linux, no menu, ou escolha outro modelo.</string>
+    <string name="agente_login">O %1$s ainda não tem a sua conta. No menu, abra Linux, toque em Entrar ao lado dele e siga o endereço que aparecer.</string>
+    <string name="agente_compacta">O %1$s cuida do tamanho da conversa dele sozinho.</string>
+    <string name="agente_local">Agente no Linux deste celular</string>
+    <string name="com_agente">Usar o Claude Code ou outro agente</string>
+    <string name="com_agente_d">Instala no celular e usa a sua conta dele</string>
+    <string name="usou">Usou</string>
+    <string name="q_acao">Permitir esta ação?</string>
+    <string name="agente_parou">O %1$s parou: %2$s</string>
 </resources>

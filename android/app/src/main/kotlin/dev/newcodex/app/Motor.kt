@@ -17,7 +17,7 @@ import kotlinx.serialization.json.*
 class DaPessoa(val texto: String, val imagens: Int = 0) : Bloco()
 class DoAgente(inicial: String = "") : Bloco() { var texto by mutableStateOf(inicial); var pronto by mutableStateOf(false) }
 enum class Estado { RODANDO, FEITO, FALHOU }
-class DaAcao(val chamada: String, val nome: String, val args: Args) : Bloco() { var estado by mutableStateOf(Estado.RODANDO); var saida by mutableStateOf(""); var aberto by mutableStateOf(false); var imagem by mutableStateOf<String?>(null) }
+class DaAcao(val chamada: String, val nome: String, val args: Args, val dele: Boolean = false) : Bloco() { var estado by mutableStateOf(Estado.RODANDO); var saida by mutableStateOf(""); var aberto by mutableStateOf(false); var imagem by mutableStateOf<String?>(null) }
 class DeAviso(val texto: String, val erro: Boolean = false, val refaz: Boolean = false) : Bloco()
 
 class Mudanca(val arquivo: String, val linhas: List<LinhaDoDiff>, val mais: Int, val menos: Int)
@@ -56,7 +56,7 @@ class Motor(private val app: App, val projeto: String) {
     fun abre(arquivo: File?) {
         if (trabalhando) return
         abrindo = true
-        sessao?.processos?.let { p -> Thread { p.paraTudo() }.start() }
+        sessao?.let { s -> Thread { s.processos.paraTudo(); s.dormem() }.start() }
         blocos.clear(); plano = emptyList(); mudancas = emptyList(); dolares = 0.0
         fechaConexoes()
         app.escopo.launch {
@@ -102,20 +102,24 @@ class Motor(private val app: App, val projeto: String) {
             for (i in imagens) addJsonObject { put("type", "input_image"); put("image_url", i) }
         }
         if (trabalhando) { s.recado(conteudo); return }
+        val agente = modelo.agente
+        if (agente != null && !agente.em(app.linux)) { blocos += DeAviso(app.getString(R.string.agente_falta, agente.nome), erro = true); return }
+        suspend fun faz(c: JsonElement) = if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, app.esforco)
         roda {
-            s.turno(conteudo, modelo, app.esforco)
-            while (true) s.turno(s.sobrou() ?: break, modelo, app.esforco) // escrito no instante em que ele terminava
+            faz(conteudo)
+            while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
         }
     }
 
     private fun roda(faz: suspend () -> Unit) {
+        sono?.cancel()
         trabalhando = true; agora = ""; mudancas = emptyList(); pasta.setLastModified(System.currentTimeMillis())
         Trabalho.liga(app)
         tarefa = app.escopo.launch {
             var fim = app.getString(R.string.pronto)
             try { faz() } catch (e: CancellationException) { blocos += DeAviso(app.getString(R.string.parado)); fim = "" } catch (e: Exception) {
                 fim = emPalavras(e)
-                blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou)
+                blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin)
             } finally {
                 withContext(NonCancellable) {
                     drena()
@@ -126,12 +130,18 @@ class Motor(private val app: App, val projeto: String) {
                     mudancas = withContext(Dispatchers.IO) { medeMudancas() }
                     trabalhando = false
                     Trabalho.acabou(app, this@Motor, fim)
+                    // Um agente parado ocupa centenas de megabytes; a conversa dele continua no próximo pedido.
+                    sono = app.escopo.launch { delay(180_000); withContext(Dispatchers.IO) { dormem() } }
                 }
             }
         }
     }
+    private var sono: Job? = null
+    /** Encerra os programas dos agentes de fora. Fora da thread principal. */
+    fun dormem() { sessao?.dormem() }
     fun compacta() {
         val s = sessao ?: return; val m = app.modelo ?: return
+        m.agente?.let { a -> if (!trabalhando) { if (a.id == "claude" && blocos.isNotEmpty()) envia("/compact") else blocos += DeAviso(app.getString(R.string.agente_compacta, a.nome)) }; return } // a conversa é dele
         if (!trabalhando && blocos.isNotEmpty()) roda { s.compacta(m, app.esforco) }
     }
     val temModelo get() = app.modelo != null
@@ -157,6 +167,8 @@ class Motor(private val app: App, val projeto: String) {
     }
 
     fun emPalavras(e: Exception): String = when {
+        e is PedeLogin -> app.getString(R.string.agente_login, e.agente)
+        e is AgenteFalhou -> app.getString(R.string.agente_parou, e.agente, e.message)
         e is AgenteParou -> app.getString(R.string.erro_repetiu)
         e is ErroApi -> when (e.tipo) {
             ErroApi.Tipo.DESCONECTADO -> app.getString(R.string.erro_desconectado)
@@ -201,11 +213,11 @@ class Motor(private val app: App, val projeto: String) {
         }
         /** Tira o texto pela metade: da fila, por ser o que vem depois da última coisa feita, e da tela. */
         override fun descarta() = naTela { while ((blocos.lastOrNull() as? DoAgente)?.pronto == false) blocos.removeAt(blocos.lastIndex) }
-        override fun comecou(a: Acao) = naTela { (blocos.lastOrNull() as? DoAgente)?.pronto = true; agora = ""; if (a.nome != "update_plan") blocos += DaAcao(a.id, a.nome, a.args) }
+        override fun comecou(a: Acao) = naTela { (blocos.lastOrNull() as? DoAgente)?.pronto = true; agora = ""; if (a.nome != "update_plan") { val novo = DaAcao(a.id, a.nome, a.args, a.dele); val i = if (a.dele) blocos.indexOfLast { it is DaAcao && it.chamada == a.id && it.estado == Estado.RODANDO } else -1; if (i >= 0) blocos[i] = novo else blocos += novo } } // no ACP, o alvo chega depois do começo
         override fun saida(id: String, pedaco: String) = naTela { acao(id)?.let { it.saida = (it.saida + pedaco).takeLast(20_000) } }
         override fun acabou(id: String, resultado: JsonElement, falhou: Boolean) = naTela {
             val texto = textoDe(resultado)
-            acao(id)?.let { it.estado = if (falhou || ruim(it.nome, texto)) Estado.FALHOU else Estado.FEITO; it.saida = texto.take(20_000); it.imagem = imagemDe(resultado) }
+            acao(id)?.let { it.estado = if (falhou || (!it.dele && ruim(it.nome, texto))) Estado.FALHOU else Estado.FEITO; it.saida = texto.take(20_000); it.imagem = imagemDe(resultado) }
         }
         private fun acao(id: String) = blocos.lastOrNull { it is DaAcao && it.chamada == id } as DaAcao?
         override fun plano(passos: List<Passo>) = naTela { plano = passos }
@@ -243,11 +255,13 @@ class Motor(private val app: App, val projeto: String) {
         /** A conversa guardada de volta em blocos. */
         fun blocosDe(itens: List<Item>): List<Bloco> {
             val saida = ArrayList<Bloco>()
-            val abertas = HashMap<String, DaAcao>()
+            val abertas = HashMap<String, DaAcao>(); val deAgentes = HashSet<String>()
             for (i in itens) when {
                 i.tipo == "message" && i.papel == "user" -> { val partes = i.json["content"] as? JsonArray; val n = partes?.count { it.jsonObject.texto("type") == "input_image" } ?: 0
                     saida += DaPessoa(if (partes == null) ROTULOS[i.texto] ?: i.texto else partes.mapNotNull { it.jsonObject.texto("text") }.joinToString("\n"), n) }
                 i.tipo == "message" && i.papel == "assistant" -> saida += DoAgente(i.texto).apply { pronto = true }
+                i.ehChamada && i.nome == Sessao.FALA -> deAgentes += i.chamada
+                i.chamada in deAgentes -> i.texto.substringAfter(Sessao.RESPOSTA, "").let { if (it.isNotBlank()) saida += DoAgente(it).apply { pronto = true } }
                 i.ehChamada && i.nome == "present_plan" -> runCatching { Ferramentas.valida(i.nome, i.bruto) }.getOrNull()?.let { saida += DoAgente(it.texto("plan").orEmpty()).apply { pronto = true } }
                 i.ehChamada && i.nome != "update_plan" && i.nome != "ask_user" -> runCatching { Ferramentas.valida(i.nome, i.bruto) }.getOrNull()?.let { a -> DaAcao(i.chamada, i.nome, a).also { saida += it; abertas[i.chamada] = it } }
                 i.tipo.endsWith("_call_output") -> abertas.remove(i.chamada)?.let { b -> val t = i.texto; b.imagem = imagemDe(i.json["output"]); b.saida = t.take(20_000); b.estado = if (t.startsWith("Error:") || t.startsWith(Registro.NEGADO) || t.startsWith("Interrupted") || ruim(b.nome, t)) Estado.FALHOU else Estado.FEITO }

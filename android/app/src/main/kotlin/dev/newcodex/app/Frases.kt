@@ -6,12 +6,16 @@ import dev.newcodex.nucleo.*
 /** A ação em poucas palavras: o verbo e o alvo. */
 /** "background_command" acompanha um comando já aberto. */
 fun verbo(c: Context, nome: String): String = c.getString(when (nome) {
+    !in Dados.ferramentas -> R.string.usou
     "read_file" -> R.string.leu; "list_dir" -> R.string.listou; "find_files" -> R.string.achou; "search" -> R.string.buscou; "apply_patch", "edit_file" -> R.string.editou; "write_file" -> R.string.criou
     "git_read", "git_write" -> R.string.git; "github_api" -> R.string.github; "web_fetch" -> R.string.abriu; "remember" -> R.string.lembrou; "recall" -> R.string.consultou; "forget" -> R.string.esqueceu; "use_skill" -> R.string.usou_skill; "explore" -> R.string.explorou; "background_command" -> R.string.acompanhou; "check_page" -> R.string.testou
     "move_file" -> R.string.moveu; "copy_file" -> R.string.copiou; "delete_file" -> R.string.apagou; else -> R.string.rodou
 })
+/** Uma ferramenta que só um agente de fora tem: o nome dela e o que veio, sem interpretar. */
+private fun estranha(nome: String, a: Args) = nome + a.entries.joinToString("") { (k, v) -> "\n$k: ${if (v is kotlinx.serialization.json.JsonPrimitive) v.content else v}" }
 private fun agentes(a: Args) = (a["agents"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { x -> (x as? kotlinx.serialization.json.JsonObject)?.let { it.texto("name").orEmpty() to it.texto("task").orEmpty() } }.orEmpty()
 fun alvo(nome: String, a: Args): String = when (nome) {
+    !in Dados.ferramentas -> nome + a.values.firstOrNull { it is kotlinx.serialization.json.JsonPrimitive }?.let { " " + (it as kotlinx.serialization.json.JsonPrimitive).content }.orEmpty()
     "apply_patch" -> runCatching { Patch.le(a.texto("patch").orEmpty()).map { it.path }.distinct() }.getOrDefault(emptyList()).let { p -> p.firstOrNull().orEmpty().substringAfterLast('/') + if (p.size > 1) " +${p.size - 1}" else "" }
     "move_file", "copy_file" -> "${a.texto("from")} → ${a.texto("to")}"
     "find_files" -> a.texto("glob").orEmpty(); "search" -> a.texto("pattern").orEmpty(); "shell" -> a.texto("command").orEmpty()
@@ -31,10 +35,11 @@ private fun contagem(nome: String, a: Args): Pair<Int, Int>? = when (nome) {
 }
 fun medida(nome: String, a: Args): String = contagem(nome, a)?.let { (m, n) -> listOfNotNull("+$m".takeIf { m > 0 }, "−$n".takeIf { n > 0 }).joinToString(" ") }.orEmpty()
 
-fun titulo(c: Context, a: Acao): String = c.getString(when (a.nome) { "shell" -> R.string.q_rodar; "delete_file" -> R.string.q_apagar; "read_file", "list_dir", "search", "find_files" -> R.string.q_ler; "git_write" -> R.string.q_git; "remember" -> R.string.q_lembrar; "forget" -> R.string.q_esquecer; "explore" -> R.string.q_explorar; "github_api" -> R.string.q_github; "web_fetch" -> R.string.q_web; "check_page" -> R.string.q_pagina; else -> R.string.q_editar })
+fun titulo(c: Context, a: Acao): String = c.getString(when (a.nome) { !in Dados.ferramentas -> R.string.q_acao; "shell" -> R.string.q_rodar; "delete_file" -> R.string.q_apagar; "read_file", "list_dir", "search", "find_files" -> R.string.q_ler; "git_write" -> R.string.q_git; "remember" -> R.string.q_lembrar; "forget" -> R.string.q_esquecer; "explore" -> R.string.q_explorar; "github_api" -> R.string.q_github; "web_fetch" -> R.string.q_web; "check_page" -> R.string.q_pagina; else -> R.string.q_editar })
 
 /** Tudo o que vai acontecer, para ler antes de aprovar. Nada aqui é cortado em silêncio. */
 fun frase(@Suppress("UNUSED_PARAMETER") c: Context, nome: String, a: Args): String = limpa(when (nome) {
+    !in Dados.ferramentas -> estranha(nome, a)
     "shell" -> a.texto("command").orEmpty()
     "apply_patch" -> a.texto("patch").orEmpty().removePrefix("*** Begin Patch\n").removeSuffix("\n*** End Patch")
     "edit_file" -> "${a.texto("path")}\n" + Diferenca.linhas(a.texto("old_text").orEmpty(), a.texto("new_text").orEmpty()).joinToString("\n") { "${it.tipo} ${it.texto}" }

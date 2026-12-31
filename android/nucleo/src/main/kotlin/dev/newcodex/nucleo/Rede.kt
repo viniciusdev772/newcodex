@@ -20,6 +20,8 @@ class ErroApi(val tipo: Tipo, mensagem: String, val codigo: String? = null, val 
 data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String> = emptyList(), val padrao: String? = null, val imagens: Boolean = true, val verbosidade: String? = null) {
     /** Os do OpenRouter são "autor/modelo"; os do ChatGPT nunca têm barra. */
     val doOpenRouter get() = '/' in slug
+    /** Um agente de fora, e não um modelo de um provedor nosso (Convidado.kt). */
+    val agente get() = Agente.de(slug)
 }
 
 /** O que muda entre uma chamada e outra. `extra`: itens só desta. */

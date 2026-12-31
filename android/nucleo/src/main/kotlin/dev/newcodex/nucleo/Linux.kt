@@ -33,6 +33,8 @@ class Linux(private val base: File, private val nativos: File, private val arqui
     private val rascunho = base.resolve("tmp")
     val servePara get() = arquitetura in SOMAS && proot.canExecute()
     val instalado get() = raiz.resolve(".pronto").isFile
+    /** O Claude Code e os outros não têm versão de 32 bits. */
+    fun aceita(@Suppress("UNUSED_PARAMETER") a: Agente) = arquitetura != "armv7"
     fun tem(p: Pacote) = raiz.resolve(p.prova).let { it.exists() || java.nio.file.Files.isSymbolicLink(it.toPath()) }
 
     /** Baixa, confere e abre. Ou fica inteiro, ou não fica nada. */
@@ -85,6 +87,7 @@ class Linux(private val base: File, private val nativos: File, private val arqui
         addAll(listOf("-b", pasta.path, "-w", pasta.path))
         addAll(listOf("/usr/bin/env", "-i", "HOME=/root", "USER=root", "TERM=dumb", "LANG=C.UTF-8", "TMPDIR=/tmp", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.local/bin:/root/.cargo/bin", "TZ=${fuso()}", "/bin/sh", "-c", ". /etc/profile.d/newcodex.sh; $comando"))
     }
+    override fun rascunho() = java.util.UUID.randomUUID().toString().let { raiz.resolve("root/.newcodex/$it").apply { mkdirs() } to "/root/.newcodex/$it" }
     /** No formato POSIX, com o sinal ao contrário: não depende do pacote de fusos. */
     private fun fuso(): String { val s = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000; return "<L>${if (s <= 0) "" else "-"}${Math.abs(s) / 60}:${"%02d".format(Math.abs(s) % 60)}" }
     override fun variaveis() = mapOf("PROOT_TMP_DIR" to rascunho.path) + if (!dono) emptyMap() else mapOf("PROOT_LOADER" to nativos.resolve("libproot-loader.so").path, "LD_LIBRARY_PATH" to nativos.path) + (nativos.resolve("libproot-loader32.so").takeIf { it.exists() }?.let { mapOf("PROOT_LOADER_32" to it.path) } ?: emptyMap())

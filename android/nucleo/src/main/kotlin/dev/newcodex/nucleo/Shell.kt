@@ -11,6 +11,8 @@ interface Ambiente {
     fun variaveis(): Map<String, String> = emptyMap()
     /** O que o modelo precisa saber de lá. */
     fun paraModelo(): String
+    /** Uma pasta de rascunho nova: onde ela está para o app e que nome tem para os comandos. */
+    fun rascunho(): Pair<File, String> = java.nio.file.Files.createTempDirectory("newcodex-").toFile().let { it to it.path }
 }
 
 object DoAndroid : Ambiente {
@@ -24,6 +26,10 @@ class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boole
     companion object {
         private const val GUARDADO = 4_000_000
         private val setsid = listOf("/system/bin/setsid", "/usr/bin/setsid", "/bin/setsid").firstOrNull { File(it).exists() }
+        internal val agrupa get() = setsid != null
+        /** Num grupo próprio, e com o número dele na primeira linha: assim dá para matar os filhos junto. */
+        internal fun emGrupo(programa: List<String>) = if (setsid != null) listOf(setsid, DoAndroid.sh, "-c", "echo $$; exec \"$0\" \"$@\"") + programa else programa
+        internal fun mata(grupo: String?) { grupo?.toIntOrNull()?.let { g -> runCatching { ProcessBuilder(DoAndroid.sh, "-c", "kill -9 -$g").redirectErrorStream(true).start().waitFor(2, TimeUnit.SECONDS) } } }
     }
     val inicio = System.currentTimeMillis()
     private val saida = StringBuilder()
@@ -31,8 +37,7 @@ class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boole
     @Volatile private var grupo: String? = null
     private var tirados = 0L
     @Volatile var motivo: String? = null; private set
-    // Num grupo próprio, e com o número dele na primeira linha: assim dá para matar os filhos junto.
-    private val p: Process = ProcessBuilder(if (setsid != null) listOf(setsid, DoAndroid.sh, "-c", "echo $$; exec \"$0\" \"$@\"") + ambiente.programa(texto, pasta) else ambiente.programa(texto, pasta))
+    private val p: Process = ProcessBuilder(emGrupo(ambiente.programa(texto, pasta)))
         .directory(pasta).redirectErrorStream(true).apply { if (!entrada) redirectInput(File("/dev/null")); environment().putAll(ambiente.variaveis()) }.start()
     private val leitor = Thread {
         try {
@@ -62,7 +67,7 @@ class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boole
     fun espera(ms: Long): Boolean = p.waitFor(ms, TimeUnit.MILLISECONDS).also { if (it) leitor.join(500) } // o que ficou em segundo plano segura a saída para sempre
     fun para(porque: String) {
         if (motivo == null && vivo) motivo = porque
-        grupo?.toIntOrNull()?.let { g -> runCatching { ProcessBuilder(DoAndroid.sh, "-c", "kill -9 -$g").redirectErrorStream(true).start().waitFor(2, TimeUnit.SECONDS) } }
+        mata(grupo)
         p.destroyForcibly()
     }
     val fim: String? get() = if (vivo) null else motivo ?: "exit code ${p.exitValue()}"

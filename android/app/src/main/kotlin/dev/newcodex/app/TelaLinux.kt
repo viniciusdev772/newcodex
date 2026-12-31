@@ -20,7 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -32,7 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Ligar o Linux e instalar o que se usa nele. */
-@Composable fun TelaLinux(terminal: () -> Unit, volta: () -> Unit) {
+@Composable fun TelaLinux(terminal: (String?) -> Unit, volta: () -> Unit) {
     val c = LocalContext.current; val app = c.app; val l = app.linux
     var certeza by remember { mutableStateOf(false) }
     val vez = app.linuxVez; val fazendo = app.linuxFazendo
@@ -40,13 +45,22 @@ import kotlinx.coroutines.withContext
     val tamanho by produceState(0L, vez, pronto) { if (pronto) value = withContext(Dispatchers.IO) { l.tamanho() } }
     BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Cabeca("Linux", volta) { if (pronto) TextButton(terminal) { Text(stringResource(R.string.terminal), fontSize = 15.sp) } }
+        Cabeca("Linux", volta) { if (pronto) TextButton({ terminal(null) }) { Text(stringResource(R.string.terminal), fontSize = 15.sp) } }
         if (fazendo.isNotEmpty()) { if (app.linuxQuanto in 1..99) LinearProgressIndicator({ app.linuxQuanto / 100f }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth()) }
         LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
             item { Text(if (!l.servePara) stringResource(R.string.linux_nao) else if (pronto) stringResource(R.string.linux_ligado, Linux.VERSAO, Formatter.formatShortFileSize(c, tamanho)) else stringResource(R.string.linux_dica), Modifier.padding(20.dp, 4.dp), style = Corpo, color = cores.fraco) }
             if (!pronto && l.servePara) item { Cheio(stringResource(if (fazendo.isEmpty()) R.string.linux_ligar else R.string.carregando), fazendo.isEmpty(), Modifier.fillMaxWidth().padding(20.dp, 16.dp)) { app.ligaLinux() } }
             if (app.linuxErro.isNotEmpty()) item { SelectionContainer { Text(app.linuxErro, Modifier.padding(20.dp, 8.dp), style = Mono, color = cores.ruim) } }
             if (pronto) {
+                // Cada agente com a conta dele: o login acontece no programa, pelo terminal, e o app não o vê.
+                item { Text(stringResource(R.string.agentes), Modifier.padding(20.dp, 20.dp, 20.dp, 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.agentes_dica), Modifier.padding(20.dp, 0.dp, 20.dp, 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
+                items(Agente.TODOS.filter { l.aceita(it) }, key = { "a" + it.id }) { a -> val tem = remember(vez) { a.em(l) }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text(a.nome, fontSize = 16.sp); Text(if (tem) stringResource(R.string.agente_pronto) else stringResource(R.string.agente_ocupa, a.mb), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }
+                        val entra = a.entra
+                        if (fazendo == a.id) CircularProgressIndicator(Modifier.padding(end = 12.dp).size(20.dp), strokeWidth = 2.dp) else if (!tem) TextButton({ app.instalaAgente(a) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.instalar), fontSize = 15.sp) }
+                        else if (entra != null) TextButton({ terminal(entra) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.agente_entrar), fontSize = 15.sp) } else { Icone(Icones.ok, cores.bom, 20.dp); Spacer(Modifier.width(12.dp)) }
+                    } }
                 item { Text(stringResource(R.string.linux_instalar), Modifier.padding(20.dp, 20.dp, 20.dp, 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
                 items(Linux.PACOTES, key = { it.id }) { p -> val tem = remember(vez) { l.tem(p) }
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -71,6 +85,8 @@ class Terminal(private val app: App, private val raiz: File) {
     private var atual: Comando? = null
     val rodando get() = linhas.lastOrNull()?.let { it.fim == null } == true
 
+    /** Um comando do app: se há outro aberto, ele sai antes, para o texto não ir para dentro dele. */
+    fun roda(t: String) { val c = atual; if (rodando && c != null) { linhas.last().fim = "^C"; Thread { c.para("^C") }.start() }; manda(t) }
     fun manda(t: String) {
         val c = atual
         if (rodando && c != null) { linhas.last().saida += t + "\n"; c.escreve(t + "\n"); return } // responde ao programa aberto
@@ -88,12 +104,19 @@ class Terminal(private val app: App, private val raiz: File) {
             Thread {
                 while (true) { val acabou = novo.espera(120); val tudo = limpa(synchronized(inicio) { inicio.toString() }.substringBefore("\n$marca")).takeLast(30_000); app.naTela { l.saida = tudo }; if (acabou) break }
                 val pasta = synchronized(inicio) { inicio.toString() }.substringAfter(marca, "")
-                app.naTela { if (pasta.startsWith("/")) onde = pasta; l.fim = novo.fim; Trabalho.confere() }
+                app.naTela { if (pasta.startsWith("/")) onde = pasta; if (l.fim == null) l.fim = novo.fim; Trabalho.confere() }
             }.apply { isDaemon = true }.start()
         } catch (e: java.io.IOException) { l.fim = e.message ?: e.toString() }
     }
     fun para() { atual?.let { Thread { it.para("^C") }.start() } }
 }
+
+/** Os endereços da saída abrem com um toque: é por um deles que se faz o login de um agente. */
+@Composable private fun comEnderecos(t: String) = buildAnnotatedString {
+    append(t)
+    for (e in ENDERECO.findAll(t)) addLink(LinkAnnotation.Url(e.value, TextLinkStyles(SpanStyle(color = cores.azul, textDecoration = TextDecoration.Underline))), e.range.first, e.range.last + 1)
+}
+private val ENDERECO = Regex("https?://[^\\s\"'<>]+")
 
 @Composable fun TelaTerminal(m: Motor, linux: () -> Unit, volta: () -> Unit) {
     val app = LocalContext.current.app; val t = m.terminal
@@ -106,7 +129,7 @@ class Terminal(private val app: App, private val raiz: File) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), lista, contentPadding = PaddingValues(16.dp, 8.dp)) {
             items(t.linhas) { l -> SelectionContainer { Column(Modifier.padding(vertical = 6.dp)) {
                 Text("$ ${l.comando}", style = Mono.copy(fontWeight = FontWeight.Medium), color = cores.azul)
-                if (l.saida.isNotBlank()) Text(l.saida.trimEnd(), style = Mono.copy(fontSize = 13.sp, lineHeight = 19.sp))
+                if (l.saida.isNotBlank()) Text(comEnderecos(l.saida.trimEnd()), style = Mono.copy(fontSize = 13.sp, lineHeight = 19.sp))
                 l.fim?.takeIf { it != "exit code 0" }?.let { Text(it, style = Mono.copy(fontSize = 13.sp), color = cores.ruim) }
             } } }
             item { m.ligados().forEach { p -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Text(p.c.texto, Modifier.weight(1f).padding(start = 10.dp), style = Mono.copy(fontSize = 13.sp), maxLines = 2); Leve(stringResource(R.string.parar)) { m.paraLigado(p) } } } }
