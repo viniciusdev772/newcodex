@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import dev.newcodex.nucleo.apagaTudo
 import dev.newcodex.nucleo.Estante
 import androidx.core.content.FileProvider
 import java.io.File
@@ -61,10 +62,11 @@ class Principal : ComponentActivity() {
     companion object { var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
 }
 
-private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, HOOKS, TRAVAS }
+private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, HOOKS, TRAVAS, FUNDO }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
+    if (!app.pronto) { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(cores.fundo)); return }
     var tela by remember { mutableStateOf(Tela.CONVERSA) }; var arquivo by remember { mutableStateOf<File?>(null) }
     if (!app.conectado && tela != Tela.LINUX && tela != Tela.TERMINAL) { TelaContas({ tela = Tela.LINUX }, null); return }
     val nome = app.projeto
@@ -88,11 +90,12 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         Tela.MCP -> if (nome != null) TelaMcp(app.motor(nome)) { volta() }
         Tela.HOOKS -> if (nome != null) TelaHooks(app.motor(nome)) { volta() }
         Tela.TRAVAS -> if (nome != null) TelaTravas(app.motor(nome)) { volta() }
+        Tela.FUNDO -> TelaFundo { volta() }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { volta() }
         Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 340.dp)) { Gaveta(gaveta.isOpen || gaveta.targetValue == DrawerValue.Open, fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
             BackHandler(gaveta.isOpen) { fecha() }
             if (nome != null) { val m = app.motor(nome); LaunchedEffect(m, m.trabalhando) { if (app.aVista) app.viu() }
-                key(m) { TelaConversa(m, { escopo.launch { gaveta.open() } }, { if (m.mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }, { tela = Tela.REPOS }, { tela = if (it == "hooks") Tela.HOOKS else Tela.TRAVAS }) { tela = Tela.LINUX } } }
+                key(m) { TelaConversa(m, { escopo.launch { gaveta.open() } }, { if (m.mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }, { tela = Tela.REPOS }, { tela = when (it) { "hooks" -> Tela.HOOKS; "background" -> Tela.FUNDO; else -> Tela.TRAVAS } }) { tela = Tela.LINUX } } }
         }
     }
 }
@@ -211,7 +214,7 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
             Secao(R.string.x_trabalho); Cartao { Chave(R.string.x_sugerir, R.string.x_sugerir_d, app.sugerir) { app.gosta(sugere = it) }; Risca(); Chave(R.string.x_aprender, R.string.x_aprender_d, app.aprender) { app.gosta(aprende = it) }; Risca()
                 LinhaDoCartao(Icones.alvo, stringResource(R.string.x_teto), stringResource(R.string.x_teto_d), app.teto?.toString() ?: stringResource(R.string.x_sem_limite)) { limite = true } }
             if (limite) Nomeia(stringResource(R.string.x_teto_como), app.teto?.toString() ?: "200k", { limite = false }) { t -> val v = dev.newcodex.nucleo.Teto.le(t); if (v != null || t.trim() == "off" || t.trim() == "0") { app.limita(gasto = v); limite = false } }
-            Secao(R.string.n_ambiente); Cartao { LinhaDoCartao(Icones.chip, stringResource(R.string.g_linux), stringResource(R.string.g_linux_d)) { vai(Tela.LINUX) }; Risca(); LinhaDoCartao(Icones.ramo, stringResource(R.string.mcp), stringResource(R.string.g_mcp_d)) { vai(Tela.MCP) } }
+            Secao(R.string.n_ambiente); Cartao { LinhaDoCartao(Icones.celular, stringResource(R.string.f_titulo), stringResource(R.string.f_titulo_d)) { vai(Tela.FUNDO) }; Risca(); LinhaDoCartao(Icones.chip, stringResource(R.string.g_linux), stringResource(R.string.g_linux_d)) { vai(Tela.LINUX) }; Risca(); LinhaDoCartao(Icones.ramo, stringResource(R.string.mcp), stringResource(R.string.g_mcp_d)) { vai(Tela.MCP) } }
         }
     }
 }
@@ -310,11 +313,11 @@ private suspend fun importa(app: App, uri: Uri): String? = withContext(Dispatche
         pasta.listFiles()?.singleOrNull()?.takeIf { it.isDirectory }?.let { so -> val tmp = pasta.resolveSibling(".tmp-${System.nanoTime()}"); if (so.renameTo(tmp)) { pasta.delete(); tmp.renameTo(pasta) } }
         withContext(Dispatchers.Main) { app.abre(nome) }
         null
-    } catch (e: Exception) { pasta.deleteRecursively(); e.message ?: e.toString() }
+    } catch (e: Exception) { pasta.apagaTudo(); e.message ?: e.toString() }
 }
 
 suspend fun exporta(app: App, nome: String): Intent? = withContext(Dispatchers.IO) {
-    val pasta = app.pastaDe(nome); val saida = app.cacheDir.resolve("enviar").apply { deleteRecursively(); mkdirs() }.resolve("$nome.zip")
+    val pasta = app.pastaDe(nome); val saida = app.cacheDir.resolve("enviar").apply { apagaTudo(); mkdirs() }.resolve("$nome.zip")
     // Os .env ficam: o arquivo vai para outra pessoa ou para a nuvem.
     ZipOutputStream(saida.outputStream().buffered()).use { z -> for (f in dev.newcodex.nucleo.Arvore.arquivos(pasta)) { if (dev.newcodex.nucleo.Segredos.ehEnv(f.substringAfterLast('/'))) continue; z.putNextEntry(ZipEntry(f)); pasta.resolve(f).inputStream().use { it.copyTo(z) }; z.closeEntry() } }
     Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(app, "dev.newcodex.app.arquivos", saida)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

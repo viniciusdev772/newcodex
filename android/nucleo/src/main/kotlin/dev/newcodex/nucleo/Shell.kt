@@ -24,6 +24,9 @@ object DoAndroid : Ambiente {
     override fun paraModelo() = "# Shell\nCommands run with Android's own sh. Only the system's tools exist (toybox: ls, grep, sed, find, tar...): no node, python, compiler, package manager or git program; for Git use the git tools. When the work needs more, tell the user they can turn on the Linux environment in the app's menu."
 }
 
+/** Espera pelo relógio de verdade: com o celular dormindo, `delay` para de contar, e uma hora viraria várias. */
+suspend fun esperaAte(quando: Long) { while (true) { val falta = quando - System.currentTimeMillis(); if (falta <= 0) return; kotlinx.coroutines.delay(minOf(falta, 30_000)) } }
+
 /** Um comando rodando. Não depende de corrotina: um servidor continua depois do pedido que o abriu. */
 class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boolean = false, mais: List<File> = emptyList(), private val aoSair: (String) -> Unit = {}) {
     companion object {
@@ -42,6 +45,11 @@ class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boole
     @Volatile var motivo: String? = null; private set
     private val p: Process = ProcessBuilder(emGrupo(ambiente.programa(texto, pasta, mais)))
         .directory(pasta).redirectErrorStream(true).apply { if (!entrada) redirectInput(File("/dev/null")); environment().putAll(ambiente.variaveis()) }.start()
+    private val trinco = java.util.concurrent.locks.ReentrantLock(); private val mudou = trinco.newCondition()
+    private fun conta(quanto: Int) { trinco.lock(); try { contador += quanto; mudou.signalAll() } finally { trinco.unlock() } }
+    private var contador = 0L
+    private val acabou = java.util.concurrent.CountDownLatch(1)
+    init { Thread(null, { runCatching { p.waitFor() }; acabou.countDown(); conta(0) }, "fim", 65_536).apply { isDaemon = true; start() } }
     private val leitor = Thread {
         try {
             val r = p.inputStream.bufferedReader()
@@ -53,6 +61,7 @@ class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boole
                 synchronized(saida) { saida.append(novo); if (saida.length > GUARDADO) { tirados += saida.length - GUARDADO / 2; saida.delete(0, saida.length - GUARDADO / 2) } } // guarda o fim
                 ultima = System.currentTimeMillis()
                 aoSair(novo)
+                conta(1)
             }
         } catch (_: java.io.IOException) { /* fechado por nós */ }
     }.apply { isDaemon = true; start() }
@@ -66,8 +75,10 @@ class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boole
     fun escreve(t: String) { runCatching { p.outputStream.write(t.encodeToByteArray()); p.outputStream.flush() } }
     fun fechaEntrada() { runCatching { p.outputStream.close() } }
 
+    /** Dorme até sair algo depois de `visto`, ou até o programa acabar. Ninguém precisa olhar de tempos em tempos: um servidor quieto não gasta nada. */
+    fun aguarda(visto: Long): Long { trinco.lock(); try { while (contador == visto && acabou.count > 0) mudou.await(); return contador } finally { trinco.unlock() } }
     /** Espera acabar; false se o tempo passou antes. */
-    fun espera(ms: Long): Boolean = p.waitFor(ms, TimeUnit.MILLISECONDS).also { if (it) leitor.join(500) } // o que ficou em segundo plano segura a saída para sempre
+    fun espera(ms: Long): Boolean = acabou.await(ms, TimeUnit.MILLISECONDS).also { if (it) leitor.join(500) } // o que ficou em segundo plano segura a saída para sempre
     fun para(porque: String) {
         if (motivo == null && vivo) motivo = porque
         mata(grupo)

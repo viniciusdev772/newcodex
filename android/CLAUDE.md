@@ -59,7 +59,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 
 Desenho das telas: só aparece o que serve agora. A conversa em branco (`Inicio.kt`) sugere pelos fatos do projeto; a `Bandeja` (`Escrita.kt`) mostra revisar, ver a página e o que está rodando só quando há; o que decide o envio (modelo, permissão) fica no cartão de escrever. Listas usam `Secao`, `Cartao`, `LinhaDoCartao` e `Pastilha`: não crie outra peça para o mesmo papel.
 
-Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por projeto; terminal e MCP são do projeto, em `App.Lugar`), `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Principal.kt` cuida da navegação e `Frases.kt` põe cada ação em palavras.
+Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por projeto; terminal e MCP são do projeto, em `App.Lugar`), `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Fundo.kt` diz o que falta liberar para isso em cada celular, `Principal.kt` cuida da navegação e `Frases.kt` põe cada ação em palavras.
 
 ## Invariantes
 
@@ -67,6 +67,8 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por pro
 - **O histórico só cresce.** Só a compactação o troca (`geracao` muda). As ferramentas também fazem parte do cache: mantenha a ordem delas.
 - Toda chamada de ferramenta guardada precisa de resposta, mesmo interrompida, ou o servidor recusa a conversa.
 - **Sem palpite por regex**: ao modelo só vão fatos. A exceção é `PERIGOS`.
+- **Nada pesado na thread da tela**: disco, processo, cifra, imagem e JSON grande vão para `Dispatchers.IO` ou `Default`. O APK de debug escreve no log o que escapar (StrictMode), e `FolgaTest` mede o núcleo. Para apagar pastas, `apagaTudo()`, nunca `deleteRecursively()`, que segue ligações.
+- **Nada de laço com `delay` que continue com a tela fechada**: use `repeatOnLifecycle`, ou `Comando.aguarda`. Uma espera longa usa `esperaAte`, porque `delay` para de contar com o celular dormindo.
 - `Tela` pode ser chamada de qualquer thread; em `Motor`, todo estado muda na principal. Encerrar um programa (`fecha`, `dorme`) nunca na principal.
 - Mais de uns 32 processos juntos, e o Android mata os comandos do app; memória também é curta. Por isso o time tem 3 agentes ao mesmo tempo e o Claude fecha após 3 minutos parado.
 

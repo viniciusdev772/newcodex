@@ -69,7 +69,7 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
 
     private fun desliga() {
         val p = processo; processo = null
-        ponte?.close(); ponte = null; rascunho?.deleteRecursively(); rascunho = null
+        ponte?.close(); ponte = null; rascunho?.apagaTudo(); rascunho = null
         pendentes.clear(); usos.clear(); fila = Channel(Channel.UNLIMITED)
         p?.fecha()
     }

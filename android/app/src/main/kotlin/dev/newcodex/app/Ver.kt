@@ -50,6 +50,7 @@ import dev.newcodex.nucleo.Locais
 import dev.newcodex.nucleo.Segredos
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -167,7 +168,8 @@ class Ver : ComponentActivity() {
     var painel by remember { mutableStateOf<Painel?>(null) }; val jeitos by produceState<List<Locais.Jeito>?>(null) { value = withContext(Dispatchers.IO) { Locais.jeitos(pasta) } }
     fun daPagina() { if (pagina != null) a.abre("https://${a.host}/${pagina.name}") }
     var tentou by remember { mutableIntStateOf(0) } // uma porta que atende mas não é de página recarregaria sem parar
-    LaunchedEffect(Unit) { while (true) { if (aVista()) {
+    val dono = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(Unit) { dono.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { if (aVista()) {
         app.olhaLocais(a.projeto)
         val vivo = lugar.locais.firstOrNull()
         // Um servidor que subiu, ou que voltou, aparece sozinho.
@@ -175,7 +177,7 @@ class Ver : ComponentActivity() {
         else if (a.url.isEmpty() && !s.rodando && s.fim == null && jeitos?.isEmpty() == true) daPagina()
         // Sem servidor não há quem avise a página: ela é recarregada quando um arquivo que usou muda e já parou de mudar.
         if (a.dosArquivos && withContext(Dispatchers.IO) { val mudou = a.servidos.filter { (f, t) -> f.lastModified() != t }; mudou.isNotEmpty() && mudou.keys.all { System.currentTimeMillis() - it.lastModified() > 600 } }) { a.servidos.clear(); a.recarrega() }
-    }; delay(1000) } }
+    }; delay(1000) } } }
     BackHandler { if (painel != null) painel = null else if (a.volta && !a.caiu) a.web?.goBack() else sai() }
     val nada = a.url.isEmpty() || a.caiu
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {

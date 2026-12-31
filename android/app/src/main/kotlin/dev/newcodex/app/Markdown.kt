@@ -47,10 +47,15 @@ val Corpo = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)
 
 /** O projeto aberto, para o texto apontar para ele: um caminho que existe abre o arquivo, e uma imagem dele aparece. */
 class Projeteiro(private val raiz: File, val abre: (File) -> Unit) {
-    fun acha(t: String): File? {
+    private val topo by lazy { raiz.canonicalFile }; private val achados = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<File>>()
+    /** O que já se sabe. Quem procura no disco é `resolve`, uma vez por caminho: a mesma resposta é redesenhada muitas vezes enquanto chega. */
+    fun acha(t: String): File? = achados[t]?.orElse(null)
+    /** Usa o disco. true: apareceu algum arquivo. */
+    fun resolve(l: List<String>): Boolean = l.filter { !achados.containsKey(it) }.map { t -> procura(t).also { achados[t] = java.util.Optional.ofNullable(it) } }.any { it != null }
+    private fun procura(t: String): File? {
         if (t.length !in 2..300 || ' ' in t && '/' !in t || t.any { it in "\n*?<>|" } || !(('.' in t) || ('/' in t))) return null
         val p = t.removePrefix("./").replace(Regex("(:\\d+(-\\d+)?(:\\d+)?|#L\\d+.*)$"), "") // src/a.js:42
-        return runCatching { raiz.resolve(p).canonicalFile.takeIf { it.isFile && it.toPath().startsWith(raiz.canonicalFile.toPath()) } }.getOrNull()
+        return runCatching { raiz.resolve(p).canonicalFile.takeIf { it.isFile && it.toPath().startsWith(topo.toPath()) } }.getOrNull()
     }
 }
 val LocalProjeteiro = staticCompositionLocalOf<Projeteiro?> { null }
@@ -81,8 +86,12 @@ val LocalProjeteiro = staticCompositionLocalOf<Projeteiro?> { null }
 
 @Composable private fun Linha(l: List<Trecho>, estilo: TextStyle = Corpo, modifier: Modifier = Modifier, alinha: TextAlign = TextAlign.Unspecified) {
     val c = cores; val p = LocalProjeteiro.current
-    Text(remember(l, c, p) { rico(l, c, p) }, modifier, style = estilo, textAlign = alinha)
+    val vez by produceState(0, l, p) { if (p != null) { val q = caminhos(l); if (q.isNotEmpty() && withContext(Dispatchers.IO) { p.resolve(q) }) value++ } }
+    Text(remember(l, c, p, vez) { rico(l, c, p) }, modifier, style = estilo, textAlign = alinha)
 }
+
+/** O que no texto pode ser um arquivo do projeto. */
+private fun caminhos(l: List<Trecho>): List<String> = l.flatMap { t -> when (t) { is Trecho.Codigo -> listOf(t.t); is Trecho.Imagem -> listOf(t.url); is Trecho.Forte -> caminhos(t.filhos); is Trecho.Enfase -> caminhos(t.filhos); is Trecho.Riscado -> caminhos(t.filhos); is Trecho.Link -> caminhos(t.filhos); else -> emptyList() } }
 
 private fun rico(l: List<Trecho>, c: Cores, p: Projeteiro?): AnnotatedString = buildAnnotatedString {
     fun poe(l: List<Trecho>) { for (t in l) when (t) {
@@ -184,7 +193,7 @@ fun pinta(t: String, f: List<Realce.Faixa>, c: Cores): AnnotatedString = buildAn
 
 /** Uma imagem do projeto aparece. Uma da internet é só um link: baixá-la sozinho contaria a quem a hospeda que você leu isto. */
 @Composable private fun Figura(i: Trecho.Imagem) {
-    val p = LocalProjeteiro.current; val f = remember(i, p) { p?.acha(i.url)?.takeIf { it.extension.lowercase() in listOf("png", "jpg", "jpeg", "webp", "gif") } }
+    val p = LocalProjeteiro.current; val f by produceState<File?>(null, i, p) { value = withContext(Dispatchers.IO) { p?.resolve(listOf(i.url)); p?.acha(i.url) }?.takeIf { it.extension.lowercase() in listOf("png", "jpg", "jpeg", "webp", "gif") } }
     val foto by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, f) { value = f?.let { withContext(Dispatchers.IO) { runCatching {
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeFile(it.path, o); var n = 1; while (maxOf(o.outWidth, o.outHeight) / n > 2000) n *= 2
         android.graphics.BitmapFactory.decodeFile(it.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = n })?.asImageBitmap() }.getOrNull() } } }

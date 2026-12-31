@@ -318,12 +318,12 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
                     if (web && "web_search" in e.message.orEmpty()) { web = false; continue } // conta sem busca na web: segue sem ela
                     // Num objetivo, o limite do plano é só uma espera.
                     val volta = e.volta
-                    if (e.tipo == ErroApi.Tipo.LIMITE && dono.objetivoAtual != null && volta != null) { val ms = (volta - System.currentTimeMillis()).coerceIn(30_000, 6 * 3_600_000L) + 30_000; tela.tentaDeNovo(e, ms); delay(ms); continue }
+                    if (e.tipo == ErroApi.Tipo.LIMITE && dono.objetivoAtual != null && volta != null) { val ms = (volta - System.currentTimeMillis()).coerceIn(30_000, 6 * 3_600_000L) + 30_000; tela.tentaDeNovo(e, ms); esperaAte(System.currentTimeMillis() + ms); continue }
                     if (!e.temporario || n >= 12) throw e
                 } else if (System.currentTimeMillis() - inicio > 60 * 60_000) throw e
                 val ms = maxOf((e as? ErroApi)?.espera ?: 0, minOf(60_000, 1000L shl minOf(n - 1, 6)))
                 tela.tentaDeNovo(e, ms)
-                delay(ms)
+                esperaAte(System.currentTimeMillis() + ms)
             }
         }
     }
@@ -340,7 +340,8 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     fun pesos(m: Modelo): Peso = Pecas.pesa(historico.lista().toList(), limite(m).toInt())
 
     /** `foco`: o que o resumo não pode perder. `ficam`: pedaços que voltam por inteiro, depois da ficha. */
-    suspend fun compacta(modelo: Modelo, esforco: String? = null, foco: String? = null, ficam: List<Peca> = emptyList(), manual: Boolean = false) {
+    suspend fun compacta(modelo: Modelo, esforco: String? = null, foco: String? = null, ficam: List<Peca> = emptyList(), manual: Boolean = false) = withContext(Dispatchers.Default) { resume(modelo, esforco, foco, ficam, manual) }
+    private suspend fun resume(modelo: Modelo, esforco: String?, foco: String?, ficam: List<Peca>, manual: Boolean) {
         val inteiras = Pecas.guardadas(historico.lista(), ficam)
         val dosHooks = if (chefe == null) try { hs?.compacta(manual, foco) } catch (e: HookParou) { if (manual) throw e; tela.recado("hook_compacta", listOf(e.motivo)); aposCompactar = historico.tamanho; return } else null
         val antes = contexto

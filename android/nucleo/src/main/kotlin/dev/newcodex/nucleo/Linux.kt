@@ -42,7 +42,7 @@ class Linux(private val base: File, private val nativos: File, private val arqui
         val soma = SOMAS[arquitetura] ?: throw IOException("no Linux for $arquitetura")
         val url = "https://dl-cdn.alpinelinux.org/alpine/v${VERSAO.substringBeforeLast('.')}/releases/$arquitetura/alpine-minirootfs-$VERSAO-$arquitetura.tar.gz"
         val novo = base.resolve("novo"); val pacote = base.resolve("baixando")
-        withContext(Dispatchers.IO) { novo.deleteRecursively(); base.mkdirs() }
+        withContext(Dispatchers.IO) { novo.apagaTudo(); base.mkdirs() }
         try {
             http.usa(Request.Builder().url(url).header("user-agent", AGENTE).build()) { r ->
                 if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
@@ -53,11 +53,11 @@ class Linux(private val base: File, private val nativos: File, private val arqui
             withContext(Dispatchers.IO) {
                 pacote.inputStream().buffered(65536).use { Tar.extrai(GZIPInputStream(it, 65536), novo) }
                 prepara(novo)
-                raiz.deleteRecursively()
+                raiz.apagaTudo()
                 if (!novo.renameTo(raiz)) throw IOException("could not finish the installation")
                 raiz.resolve(".pronto").writeText(VERSAO)
             }
-        } finally { withContext(NonCancellable + Dispatchers.IO) { pacote.delete(); novo.deleteRecursively() } }
+        } finally { withContext(NonCancellable + Dispatchers.IO) { pacote.delete(); novo.apagaTudo() } }
     }
     private fun prepara(r: File) {
         // O Android não diz ao Linux que DNS usar.
@@ -66,7 +66,7 @@ class Linux(private val base: File, private val nativos: File, private val arqui
         r.resolve("etc/profile.d/newcodex.sh").writeText("export PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore PYTHONDONTWRITEBYTECODE=1 npm_config_update_notifier=false GOMAXPROCS=4 UV_LINK_MODE=copy\n")
         r.resolve("tmp").mkdirs()
     }
-    fun remove() { base.deleteRecursively() }
+    fun remove() { base.apagaTudo() }
     /** Em bytes. Percorre tudo: fora da thread principal. */
     fun tamanho(): Long = raiz.walkTopDown().onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) }.filter { it.isFile }.sumOf { it.length() }
 
