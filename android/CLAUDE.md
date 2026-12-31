@@ -48,6 +48,10 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
 | `Estante.kt` | a lista de conversas: títulos, nomes dados pela pessoa, fixas, sem projeto (`soltas`) e busca | só daqui |
 | `Locais.kt` | como um projeto sobe o servidor dele, e que endereços locais respondem; quem liga é `Servidor.kt` e quem mostra é `Ver.kt`, em `app/` | só daqui |
+| `Hooks.kt` | hooks da pessoa, do projeto, do Claude Code e do Codex | `src/hooks/` |
+| `Regras.kt`, `Lexico.kt` | regras da pessoa e as palavras de um comando | `travas.mjs`, `lexico.mjs` |
+| `Aprendidas.kt` | o que o agente aprende, com prova, e a sugestão do próximo pedido | `aprende.mjs`, `aprendidas.mjs`, `sugere.mjs` |
+| `Pecas.kt` | o que fica por inteiro ao compactar, os pesos do contexto e o limite de gasto | `pecas.mjs`, `orcamento.mjs` |
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
 | `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |
 | `Realce.kt` | cores do código, com a biblioteca SyntaxMP: linguagem nova entra em `IRMAS` ou numa versão nova dela, nunca com leitor próprio | só daqui |
@@ -59,7 +63,7 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por pro
 
 ## Invariantes
 
-- **Um caminho só para permissões**: toda ferramenta passa por `Sessao.usa` → `analisa` → `recusa`. O que um agente ACP pede também passa por `recusa`. Não crie atalho.
+- **Um caminho só para permissões**: toda ferramenta passa por `Sessao.usa` → `analisa` → regras → hooks → `recusa`. O que um agente ACP pede também passa por elas. Um hook nunca afrouxa as regras, e regra vale até em "sem perguntas". Não crie atalho.
 - **O histórico só cresce.** Só a compactação o troca (`geracao` muda). As ferramentas também fazem parte do cache: mantenha a ordem delas.
 - Toda chamada de ferramenta guardada precisa de resposta, mesmo interrompida, ou o servidor recusa a conversa.
 - **Sem palpite por regex**: ao modelo só vão fatos. A exceção é `PERIGOS`.

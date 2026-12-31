@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.11.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.12.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -29,6 +29,14 @@ Escrever vem antes de escolher um projeto. Uma conversa sem projeto ganha uma pa
 Um projeto é uma pasta, e cada pedido diferente é uma conversa dele. Várias trabalham ao mesmo tempo, no mesmo projeto ou em outros. A gaveta mostra só conversas, agrupadas por projeto; no topo ficam as que esperam você, as que trabalham e as que terminaram sem você ver. Dá para buscar, renomear, fixar e apagar (`Estante.kt`). As ferramentas do projeto ficam no menu da conversa, e o que é do app, em Configurações.
 
 Duas conversas no mesmo projeto mexem nos mesmos arquivos. O agente é avisado quando um arquivo mudou desde que ele o leu, e desfazer numa conversa não toca no que outra escreveu depois. Não há uma cópia do projeto por conversa: para separar de verdade, use um ramo e outro projeto.
+
+## Hooks, regras e aprendizado
+
+- **Hooks** (`Hooks.kt`): comandos da pessoa em pontos fixos do trabalho, no formato do Claude Code e do Codex. Os que já existem no projeto (`.newcodex/hooks.json`, `.claude/settings.json`, `.codex/hooks.json`) aparecem na tela e só rodam depois do sim, dado àquele texto exato. Rodam no Linux do app, ou no shell do Android sem ele.
+- **Regras** (`Regras.kt`, `Lexico.kt`): a pessoa escreve em palavras, o modelo propõe a trava, ela lê e liga. Valem em todo modo, só por fatos: caminho, ferramenta, programa do comando, o que mudou no disco e código de saída. Um comando que muda um arquivo protegido tem a mudança desfeita. A trava de pacotes novos do CLI não existe aqui.
+- **Aprendizado** (`Aprendidas.kt`): quando um pedido deu trabalho, uma leitura à parte propõe o que guardar. Só entra o que tem prova na conversa: um comando que terminou bem ou uma frase da pessoa.
+- **Sugestões** do próximo pedido, com a conversa à vista e fora dos modelos grátis.
+- **Contexto** (`Pecas.kt`): `@` cita um arquivo; a tela Contexto mostra o que pesa, quando resumir e o que fica por inteiro. `Teto` é o limite de gasto por pedido.
 
 ## Servidor local e navegador
 
@@ -103,7 +111,7 @@ Todas as do CLI existem aqui, menos `hub`, `use_window` e `screen`. Um modelo as
 - Também têm: modo plano, perguntas com opções, `/review`, `/explain`, `/init` e `/compact`, com os textos de `src/`, e as suas instruções para todos os projetos.
 - GitHub: o clone é raso (30 commits; `full_history` traz o resto) e continua com a tela fechada. A tela Git e GitHub troca de ramo, faz commit, envia, abre pull request, mostra o CI e põe o agente para trabalhar numa issue ou revisar um PR.
 - Memória no formato do computador, skills do projeto e as instaladas de um repositório.
-- Não há ainda hooks, `/rules`, `/check`, `/mutate`, `/prune`, `/best`, `/merge`, `/schedule`, `/budget`, `/dual`, `/discuss`, `/why`, `/map` nem `/api`, e o modo Game Dev ainda não tem o guia dele: só o `play_game`.
+- Não há ainda `/check`, `/mutate`, `/prune`, `/best`, `/merge`, `/schedule`, `/dual`, `/discuss`, `/why`, `/map` nem `/api`, e o modo Game Dev ainda não tem o guia dele: só o `play_game`.
 - `git_write` nunca força um envio, não põe um `.env` novo num commit e não roda os hooks do repositório. O token do GitHub só vai a github.com e api.github.com.
 - Os `.env` não abrem para o modelo, e os valores deles (8 caracteres ou mais, na raiz do projeto) viram `<SECRET:NOME>` em todo resultado.
 - "Desfazer" cobre o que as ferramentas de arquivo mudaram, não o que um comando de shell mudou.

@@ -14,6 +14,9 @@ import { AJUDA, frontmatter } from '../src/ferramentas/skills.mjs';
 import { COMANDO_LENTO, EXPLICAR, INICIAR, NUCLEO, PERFIL, PERFIS, REVISAR, perfil, perfilDe } from '../src/agente/prompts.mjs';
 import { FERRAMENTAS, PERIGOS, espaco, limpa, perigoso } from '../src/ferramentas/ferramentas.mjs';
 import { ACONSELHAR } from '../src/agente/conselheiro.mjs';
+import { APRENDER } from '../src/agente/aprende.mjs';
+import { SUGERIR } from '../src/agente/sugere.mjs';
+import { PROPOR } from '../src/agente/travas.mjs';
 import { COBRAR, CONFERIR as CONFERIR_REVISAO, REVISOR } from '../src/agente/revisores.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
@@ -101,7 +104,8 @@ const dados = {
   perigos: PERIGOS.map((r) => ({ expressao: r.source, i: r.flags.includes('i'), m: r.flags.includes('m') })),
   ferramentas: Object.fromEntries(Object.entries(F).map(([n, f]) => [n, { le: Boolean(f.le), edita: Boolean(f.edita), livre: f.livre ?? null,
     obrigatorios: f.obrigatorios ?? [], tipos: Object.fromEntries(Object.entries(f.parametros ?? {}).map(([k, v]) => [k, v.type])) }])),
-  chatgpt: conjunto, raras, openrouter: planas, aconselhar: ACONSELHAR, revisor: REVISOR, cobrarRevisor: COBRAR, conferirRevisao: CONFERIR_REVISAO,
+  chatgpt: conjunto, raras, openrouter: planas, aconselhar: ACONSELHAR, revisor: REVISOR, cobrarRevisor: COBRAR, conferirRevisao: CONFERIR_REVISAO, aprender: APRENDER, sugerir: SUGERIR,
+  proporRegra: troca(PROPOR, '{"type":"packages"}  no new dependency is added\n', ''), // a trava de pacotes depende do registro público, que o app não consulta
 };
 const grava = (arquivo, o) => { fs.mkdirSync(path.dirname(arquivo), { recursive: true }); fs.writeFileSync(arquivo, JSON.stringify(o)); };
 const [, , saida, provas] = process.argv;

@@ -10,3 +10,7 @@
 -dontwarn java.lang.ProcessHandle
 -dontwarn com.googlecode.javaewah.**
 -dontwarn org.ietf.jgss.**
+
+# O R8 juntava estas duas com outra classe e criava um super.transferTo(), que só existe do Android 13 em diante (confere-api.py acusa).
+-keep,allowobfuscation,allowshrinking class okio.Buffer$inputStream$1 { *; }
+-keep,allowobfuscation,allowshrinking class okio.RealBufferedSource$inputStream$1 { *; }

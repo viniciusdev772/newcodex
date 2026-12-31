@@ -63,6 +63,7 @@ class App : Application() {
         }
         esforco = p.getString("esforco", null)
         conselheiro = p.getString("conselheiro", null)?.split('\n')?.takeIf { it.size == 6 }?.let { (s, c, e, d, i) -> Modelo(s, c.toIntOrNull() ?: 128_000, e.split(',').filter { x -> x.isNotEmpty() }, d.ifEmpty { null }, i == "true") }
+        sugerir = p.getBoolean("sugerir", true); aprender = p.getBoolean("aprender", true); teto = p.getString("teto", null)?.let(Teto::le); limiteDeContexto = p.getInt("limiteDeContexto", 0).takeIf { it > 0 }
         permissao = Permissao.entries.firstOrNull { it.name == p.getString("permissao", null) } ?: Permissao.PERGUNTA
         projeto = p.getString("projeto", null)?.takeIf { pastaDe(it).isDirectory } ?: NOVO
     }
@@ -187,7 +188,18 @@ class App : Application() {
 
     fun memoriaDe(p: String) = Memoria(filesDir.resolve("memoria").resolve("projetos").resolve(p), filesDir.resolve("memoria").resolve("geral"))
     val pastaDeSkills: File get() = filesDir.resolve("skills")
-    fun skillsDe(p: String) = Skills(pastaDe(p), pastaDeSkills)
+    fun aprendidasDe(p: String) = Aprendidas(filesDir.resolve("aprendidas/projetos").resolve(p), filesDir.resolve("aprendidas/geral"))
+    fun skillsDe(p: String) = Skills(pastaDe(p), pastaDeSkills, aprendidasDe(p))
+
+    // ---------- gostos ----------
+
+    var sugerir by mutableStateOf(true); private set
+    var aprender by mutableStateOf(true); private set
+    /** O limite de gasto de cada pedido, e em quantos tokens compactar. null: sem limite, e só quando enche. */
+    var teto by mutableStateOf<Teto?>(null); private set
+    var limiteDeContexto by mutableStateOf<Int?>(null); private set
+    fun gosta(sugere: Boolean = sugerir, aprende: Boolean = aprender) { sugerir = sugere; aprender = aprende; prefs.edit { putBoolean("sugerir", sugere); putBoolean("aprender", aprende) }; if (!sugere) motores.forEach { it.sugestoes = emptyList() } }
+    fun limita(gasto: Teto? = teto, contexto: Int? = limiteDeContexto) { teto = gasto; limiteDeContexto = contexto; prefs.edit { putString("teto", gasto?.toString()); putInt("limiteDeContexto", contexto ?: 0) }; motores.forEach { it.mudouLimites() } }
     fun colecoes(@Suppress("UNUSED_PARAMETER") vez: Int): List<String> = pastaDeSkills.listFiles { f -> f.isDirectory }.orEmpty().map { it.name }.sorted()
     /** Baixa um repositório de skills. Só fica se houver alguma nele. */
     suspend fun instalaSkills(quer: String) = withContext(Dispatchers.IO) {
@@ -202,7 +214,7 @@ class App : Application() {
         motoresDe(nome).forEach(::larga); aFrente.remove(nome); novas.removeAll { it.startsWith("$nome/") }
         lugares.remove(nome)?.let { l -> if (l.terminal.rodando) l.terminal.para(); l.servidor.para(); Thread { l.mcp.fecha() }.start() }
         estante.esquece(nome)
-        filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively()
+        filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively(); filesDir.resolve("aprendidas/projetos").resolve(nome).deleteRecursively()
         for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
         mudouLista()
         if (projeto == nome) abreConversa(NOVO)
@@ -211,7 +223,9 @@ class App : Application() {
     // ---------- conversas ----------
 
     /** O que é do projeto, e não de uma conversa: o terminal e os servidores MCP, que custam memória demais para abrir um por conversa. */
-    class Lugar(app: App, pasta: File) { val terminal by lazy { Terminal(app, pasta) }; val servidor = ServidorLocal(app, pasta, app.filesDir.resolve("saidas").resolve(pasta.name).resolve("dev-server.log"))
+    class Lugar(app: App, pasta: File) { val terminal by lazy { Terminal(app, pasta) }; val hooks = Hooks(pasta, app.filesDir.resolve("hooks.json"), app.filesDir.resolve("hooks-aprovados.json")) { app.ambiente }
+        val regras = Regras(app.filesDir.resolve("regras.json"), pasta, pasta.name) { app.ambiente }
+        val servidor = ServidorLocal(app, pasta, app.filesDir.resolve("saidas").resolve(pasta.name).resolve("dev-server.log"))
         /** Os endereços locais que respondem agora, o melhor palpite primeiro. */
         var locais by mutableStateOf(emptyList<String>())
          val mcp = Mcp({ app.ambiente }, pasta); val vezDoMcp = Mutex(); var mcpLido = 0 }

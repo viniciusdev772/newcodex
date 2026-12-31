@@ -96,7 +96,7 @@ class Memoria(private val doProjeto: File, private val geral: File) {
 }
 
 /** Skills no formato aberto (agentskills.io): as do projeto e as que a pessoa instalou. Só nome e descrição vão no começo da conversa. */
-class Skills(private val projeto: File, val pessoais: File) {
+class Skills(private val projeto: File, val pessoais: File, private val aprendidas: Aprendidas? = null) {
     class Skill(val nome: String, val descricao: String, val pasta: File, val pessoal: Boolean) { val arquivo get() = pasta.resolve("SKILL.md") }
 
     val lista: List<Skill> by lazy {
@@ -114,6 +114,7 @@ class Skills(private val projeto: File, val pessoais: File) {
         }
         for (o in listOf(".agents", ".codex", ".claude")) anda(projeto.resolve(o).resolve("skills"), 0, false)
         anda(pessoais, 0, true)
+        for (a in aprendidas?.lista().orEmpty()) if (a.descricao.isNotEmpty()) achadas.putIfAbsent(a.nome, Skill(a.nome, a.descricao, a.arquivo.parentFile, true))
         achadas.values.toList()
     }
 
@@ -125,6 +126,7 @@ class Skills(private val projeto: File, val pessoais: File) {
     }
     fun carrega(nome: String, argumentos: String): String {
         val s = lista.firstOrNull { it.nome == nome.removePrefix("$").removePrefix("/") } ?: throw IllegalArgumentException("unknown skill: ${limpa(nome)}")
+        aprendidas?.usou(s.nome)
         val corpo = Cabeca.de(s.arquivo.readText()).corpo.trim()
         val texto = corpo.replace("\$ARGUMENTS", argumentos).let { if (it.length > 60_000) it.take(60_000) + "\n[cut at 60000 characters; read ${s.arquivo} for the rest]" else it } + if (argumentos.isNotBlank() && "\$ARGUMENTS" !in corpo) "\n\nARGUMENTS: $argumentos" else ""
         val outros = s.pasta.walkTopDown().maxDepth(4).filter { it.isFile && it != s.arquivo && "/." !in it.path.removePrefix(s.pasta.path) }.take(51).map { "- ${it.relativeTo(s.pasta).invariantSeparatorsPath}" }.toList()
