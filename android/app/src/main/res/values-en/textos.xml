@@ -619,4 +619,26 @@
     <string name="f_vivo">Turn on Autostart for NewCodex and allow high background power use.</string>
     <string name="f_huawei">In App launch, turn off Manage automatically for NewCodex and leave the three options on.</string>
     <string name="f_inicio">Turn on autostart for NewCodex and take the app out of battery saving.</string>
+    <string name="u_titulo">Subscription usage</string>
+    <string name="u_titulo_d">5-hour and weekly limits</string>
+    <string name="u_c">How much of the subscription is used</string>
+    <string name="u_5h">5 hours</string>
+    <string name="u_semana">Week</string>
+    <string name="u_semana_de">Week, %1$s only</string>
+    <string name="u_volta">Resets %1$s.</string>
+    <string name="u_aviso">%1$s: you have used %2$s of the Claude limit.</string>
+    <string name="u_atualiza">Refresh</string>
+    <string name="u_sem_claude">Install and connect Claude Code in Linux to see the limits here.</string>
+    <string name="u_erro">I could not check now: %1$s</string>
+    <string name="u_perguntando">Asking Claude Code…</string>
+    <string name="u_sem_limites">This account reported no limits. Check that Claude Code is connected with the subscription.</string>
+    <string name="u_visto">Checked: %1$s. Looking does not use the quota.</string>
+    <string name="u_visto_parcial">From the last answer: %1$s. Tap Refresh to see everything.</string>
+    <string name="u_acabou">The ChatGPT limit is used up.</string>
+    <string name="u_ult5">Last 5 hours</string>
+    <string name="u_ult7">Last 7 days</string>
+    <string name="u_tokens">%1$s tokens</string>
+    <string name="u_chatgpt">This is only what this app used. OpenAI does not tell apps how much of the plan is used; the total is on the site.</string>
+    <string name="u_abre">See the total on ChatGPT</string>
+    <plurals name="u_chamadas"><item quantity="one">%1$d call</item><item quantity="other">%1$d calls</item></plurals>
 </resources>

@@ -28,7 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-fun mil(n: Int) = if (n < 1000) "$n" else if (n < 100_000) String.format(java.util.Locale.getDefault(), "%.1fk", n / 1000.0) else "${n / 1000}k"
+fun mil(n: Int) = if (n < 1000) "$n" else if (n < 100_000) String.format(java.util.Locale.getDefault(), "%.1fk", n / 1000.0) else if (n < 1_000_000) "${n / 1000}k" else String.format(java.util.Locale.getDefault(), "%.1fM", n / 1e6)
 
 /** O que a pessoa provavelmente vai pedir. Tocar põe na caixa, para ela mudar antes de enviar. */
 @Composable fun Sugestoes(m: Motor) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp, 4.dp), Arrangement.spacedBy(8.dp)) {

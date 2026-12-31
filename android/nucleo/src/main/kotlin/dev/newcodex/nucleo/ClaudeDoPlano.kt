@@ -12,7 +12,7 @@ import kotlinx.serialization.json.*
  * as ferramentas dele ficam desligadas, as nossas chegam por MCP, e cada uma que o modelo chama volta daqui como uma function_call. Quem executa
  * é o laço de sempre. É o src/provedores/claudecode.mjs; as escolhas e o motivo de cada opção estão em docs/acp.md.
  */
-class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, private val programa: String = "claude") : Provedor {
+class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, private val programa: String = "claude", /** Quanto do plano já foi, contado a cada resposta. */ private val cota: (List<Janela>) -> Unit = {}) : Provedor {
     companion object {
         const val PREFIXO = "mcp__newcodex__"
         private const val QUIETO = 40L // ms sem outra chamada chegar: as que só leem ele faz juntas
@@ -148,7 +148,7 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
                 m.texto("session_id")?.let { conversa = it }
                 when (m.texto("type")) {
                     "system" -> if (m.texto("subtype") == "init") recebido = m.texto("model") ?: recebido
-                    "rate_limit_event" -> m.obj("rate_limit_info")?.let { l -> if (l.texto("status") == "rejected") { limitou = true; volta = (l["resetsAt"] as? JsonPrimitive)?.longOrNull?.times(1000) } }
+                    "rate_limit_event" -> m.obj("rate_limit_info")?.let { l -> Cota.doEvento(l).takeIf { it.isNotEmpty() }?.let(cota); if (l.texto("status") == "rejected") { limitou = true; volta = (l["resetsAt"] as? JsonPrimitive)?.longOrNull?.times(1000) } }
                     "stream_event" -> if (m["parent_tool_use_id"].let { it == null || it is JsonNull }) {
                         respondeu = true; soltou = false
                         val x = m.obj("event")!!; val indice = x.inteiro("index") ?: 0

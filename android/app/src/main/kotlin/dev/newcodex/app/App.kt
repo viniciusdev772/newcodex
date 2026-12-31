@@ -58,7 +58,7 @@ class App : Application() {
     /** O que a primeira tela precisa já foi lido. O Keystore leva centenas de milésimos num celular lento. */
     var pronto by mutableStateOf(false); private set
     private fun aquece() {
-        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado }; pronto = true }
+        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it } }; pronto = true }
         escopo.launch(Dispatchers.IO) { runCatching { aqueceRede() }; filesDir.resolve(APAGAR).apagaTudo() } // o que não deu tempo de apagar
     }
     /** Sai da frente na hora, e é apagado depois: um node_modules tem dezenas de milhares de arquivos. */
@@ -85,6 +85,28 @@ class App : Application() {
             if (!aVista) for (k in interrompidas) { val p = k.substringBefore('/'); if (pastaDe(p).isDirectory) Trabalho.interrompeu(this@App, k, nomeDe(p)) }
         }
     }
+    // ---------- uso das assinaturas ----------
+
+    val medidor by lazy { Medidor(filesDir.resolve("uso-chatgpt.json")) }
+    /** O que se sabe do plano do Claude. null: ainda nada, ou a conta não tem limites de plano. */
+    var cota by mutableStateOf<Cota?>(null); private set
+    var cotaErro by mutableStateOf<Exception?>(null); private set
+    var medindo by mutableStateOf(false); private set
+    private var avisadas = emptySet<String>()
+    private fun sabe(c: Cota?) { cota = c; escritor.execute { val f = filesDir.resolve("cota.json"); if (c == null) f.delete() else f.writeText(c.texto()) } }
+    /** Uma conversa contou quanto já foi. Perto do fim, a pessoa é avisada uma vez por janela. */
+    fun mediu(novas: List<Janela>, deQuem: Motor) = naTela {
+        sabe((cota ?: Cota(null, emptyList(), 0, parcial = true)).com(novas, System.currentTimeMillis()))
+        for (j in novas) if (j.usado >= 80) { val k = "${j.id}/${j.volta}/${if (j.usado >= 95) 95 else 80}"; if (k !in avisadas) { avisadas = avisadas + k; deQuem.avisa(getString(R.string.u_aviso, nomeDaJanela(this, j.id), por(j.usado)) + j.volta?.let { " " + getString(R.string.u_volta, quandoVolta(this, it)) }.orEmpty()) } }
+    }
+    val temClaude get() = agentes(linuxVez).any { it.id == "claude" }
+    /** Pergunta ao Claude Code. Abri-lo leva alguns segundos, e por isso só quando a pessoa olha. */
+    fun mede(forca: Boolean = false) {
+        if (medindo || !temClaude || (!forca && cota?.let { !it.parcial && System.currentTimeMillis() - it.quando < 120_000 } == true)) return
+        medindo = true; cotaErro = null
+        escopo.launch { try { sabe(Cota.pergunta(ambiente, filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile)) } catch (e: java.io.IOException) { cotaErro = e } finally { medindo = false } }
+    }
+
     /** O convite para liberar o trabalho com a tela apagada, uma vez. */
     var convidaFundo by mutableStateOf(false); private set
     fun viuFundo() { convidaFundo = false; prefs.edit { putBoolean("fundoVisto", true) } }

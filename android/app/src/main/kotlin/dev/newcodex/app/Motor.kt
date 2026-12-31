@@ -63,6 +63,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     val oficina = Oficina({ app.ambiente }, pasta.canonicalFile)
     var senha by mutableStateOf<PedidoDeSenha?>(null); private set
     fun respondeSenha(t: String?) { senha?.resposta?.complete(t) }
+    fun avisa(t: String) { blocos += DeAviso(t) }
     fun mudouLimites() { sessao?.let { it.teto = app.teto; it.limiteDaPessoa = app.limiteDeContexto } }
     val hooks get() = lugar.hooks
     val regras get() = lugar.regras
@@ -128,7 +129,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     }
 
     @Synchronized private fun provedor(m: Modelo): Provedor = provedores.getOrPut(if (m.doOpenRouter) "openrouter" else if (m.doClaude) "claude" else "chatgpt") { novo(m) }
-    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile) else ChatGpt { app.chatGpt.token(it) }
+    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }) else ChatGpt(medidor = app.medidor) { app.chatGpt.token(it) }
     fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
     private fun fechaConexoes() { val velhos = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; velhos.forEach { it.fecha() } }
     val terminal get() = lugar.terminal
