@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.9.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.10.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -23,6 +23,8 @@ Sem `NEWCODEX_CHAVE` (o arquivo `.jks`) e `NEWCODEX_SENHA`, o APK sai com a assi
 `Marcacao.kt` é o leitor de Markdown do app, sem biblioteca: o do GitHub (tabelas, listas aninhadas, tarefas, citações e alertas, notas, `<details>`, links soltos) com a tolerância que o texto de um modelo pede. Enquanto a resposta chega, só o último bloco é relido e redesenhado, e uma marca que ainda não fechou não aparece crua. As cores do código vêm da [SyntaxMP](https://github.com/GallatinApps/SyntaxMP) (Apache 2.0, 39 linguagens, Kotlin puro); `Realce.kt` só escolhe a linguagem e lê os dois lados de um diff. Valem na conversa, nas ações, no visualizador, na revisão e no editor até 60 mil letras. `Markdown.kt`, em `app/`, desenha: a tabela se ajusta à tela e só rola se nem a maior palavra de cada coluna couber, um caminho do projeto abre o arquivo, e imagem da internet é só um link.
 
 ## Projetos e conversas
+
+Escrever vem antes de escolher um projeto. Uma conversa sem projeto ganha uma pasta com o nome do pedido; se o agente criar arquivos ali, ela já é um projeto, e se foi só uma pergunta, continua como conversa. A pasta nunca muda de nome: renomear um projeto muda só o nome mostrado.
 
 Um projeto é uma pasta, e cada pedido diferente é uma conversa dele. Várias trabalham ao mesmo tempo, no mesmo projeto ou em outros. A gaveta mostra só conversas, agrupadas por projeto; no topo ficam as que esperam você, as que trabalham e as que terminaram sem você ver. Dá para buscar, renomear, fixar e apagar (`Estante.kt`). As ferramentas do projeto ficam no menu da conversa, e o que é do app, em Configurações.
 

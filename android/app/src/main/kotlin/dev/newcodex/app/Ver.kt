@@ -79,6 +79,7 @@ class Ver : ComponentActivity() {
 
     companion object {
         const val CORRIGE = "dev.newcodex.app.CORRIGE"
+        fun abre(c: android.content.Context, m: Motor) = c.startActivity(Intent(c, Ver::class.java).putExtra("projeto", m.projeto).putExtra("servidor", m.servidor()))
         fun paginaDe(pasta: File): File? = listOf("index.html", "public/index.html", "dist/index.html", "src/index.html", "www/index.html").map(pasta::resolve).firstOrNull { it.isFile }
         private val TIPOS = mapOf("html" to "text/html", "htm" to "text/html", "js" to "text/javascript", "mjs" to "text/javascript", "css" to "text/css", "json" to "application/json", "svg" to "image/svg+xml", "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "gif" to "image/gif", "webp" to "image/webp",
             "wasm" to "application/wasm", "mp3" to "audio/mpeg", "ogg" to "audio/ogg", "wav" to "audio/wav", "mp4" to "video/mp4", "woff2" to "font/woff2", "woff" to "font/woff", "ttf" to "font/ttf", "ico" to "image/x-icon", "txt" to "text/plain", "glb" to "model/gltf-binary")
