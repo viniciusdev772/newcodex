@@ -26,16 +26,19 @@ class Trabalho : Service() {
             SIM, NAO -> app.esperando.firstOrNull { it.pergunta?.acao?.id == intent.getStringExtra("id") && it.pergunta?.acao?.perigo == false }?.responde(if (intent.action == SIM) Resposta.Sim else Resposta.Nao())
         }
         // Primeiro plano sempre, mesmo que já não haja nada: quem foi chamado assim tem 5 segundos para aparecer.
-        ServiceCompat.startForeground(this, FIXA, monta(app), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+        val deu = runCatching { ServiceCompat.startForeground(this, FIXA, monta(app), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0) }.isSuccess
+        if (!deu && !precisa(app)) { stopSelf(); return START_NOT_STICKY } // reaberto pelo Android depois de encerrado: quem avisa é o App
         if (acordado == null) acordado = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "newcodex:trabalho").apply { setReferenceCounted(false) }
         instancia = this
         confere()
-        return START_NOT_STICKY
+        // Se o celular encerrar o app no meio do trabalho, o Android o reabre, e a pessoa é avisada de que ele parou.
+        return START_STICKY
     }
     private fun confere() {
         // Esperando você responder não há o que calcular: solta o processador, e o celular dorme.
-        val rodando = entrando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.trabalhando.any { !it.esperaVoce }
+        val rodando = entrando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.trabalhando.any { !it.esperaVoce && it.dormeAte <= System.currentTimeMillis() }
         if (rodando) acordado?.acquire(6 * 60 * 60_000L) else acordado?.takeIf { it.isHeld }?.release()
+        if (!app.temLigado) comando?.takeIf { it.isHeld }?.release()
         if (!precisa(app)) { instancia = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
     }
     override fun onDestroy() { if (instancia === this) instancia = null; acordado?.takeIf { it.isHeld }?.release(); super.onDestroy() }
@@ -49,6 +52,20 @@ class Trabalho : Service() {
         private const val SIM = "sim"
         private const val NAO = "nao"
         @Volatile var entrando = false
+        /** Um comando que a pessoa ou o agente deixou rodando: acordado enquanto ele mostra serviço, e por mais dez minutos. Um servidor parado não segura o celular. */
+        private var comando: PowerManager.WakeLock? = null
+        private var segurou = 0L
+        @Synchronized fun segura(app: App) {
+            val agora = System.currentTimeMillis(); if (agora - segurou < 60_000 && comando?.isHeld == true) return
+            segurou = agora; (comando ?: app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "newcodex:comando").apply { setReferenceCounted(false) }.also { comando = it }).acquire(10 * 60_000L)
+        }
+        /** Até `quando` não há o que fazer: solta o processador e pede ao Android para acordar nessa hora. */
+        fun dorme(app: App, quando: Long) {
+            instancia?.confere()
+            app.getSystemService(android.app.AlarmManager::class.java).setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, quando, manda(app, ACORDA))
+        }
+        private const val ACORDA = "acorda"
+        fun interrompeu(app: App, chave: String, nome: String) { val texto = app.getString(R.string.f_interrompeu); canais(app).notify(chave, FIM, base(app, "avisos").setContentIntent(PendingIntent.getActivity(app, chave.hashCode(), Intent(app, Principal::class.java).putExtra(CONVERSA, chave), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).setContentTitle(nome).setContentText(texto).setStyle(NotificationCompat.BigTextStyle().bigText(texto)).setAutoCancel(true).build()) }
         /** Quem para o serviço é ele mesmo: pará-lo por fora antes de ele aparecer derruba o app. */
         private var instancia: Trabalho? = null
         fun confere() { instancia?.confere() }
@@ -68,7 +85,7 @@ class Trabalho : Service() {
         private fun monta(app: App): Notification {
             canais(app)
             val quantos = app.trabalhando.size; val em = app.trabalhando.firstOrNull()
-            return base(app, "trabalho", em).setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else if (quantos > 1) app.resources.getQuantityString(R.plurals.trabalhando, quantos, quantos) else app.getString(R.string.trabalhando_em, app.nomeDe(em.projeto))).setOngoing(true)
+            return base(app, "trabalho", em).setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else if (quantos > 1) app.resources.getQuantityString(R.plurals.trabalhando, quantos, quantos) else app.getString(R.string.trabalhando_em, app.nomeDe(em.projeto))).setOngoing(true).setOnlyAlertOnce(true).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .apply { if (em != null) addAction(0, app.getString(R.string.parar), manda(app, PARA)) }.build()
         }
 

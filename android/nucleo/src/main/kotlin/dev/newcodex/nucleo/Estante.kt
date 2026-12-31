@@ -8,7 +8,7 @@ import kotlinx.serialization.json.*
  * As conversas de todos os projetos, como a gaveta as mostra. Uma conversa é `conversas/<projeto>/<id>.jsonl`; o nome que a pessoa deu e o que
  * ela fixou ficam num arquivo à parte, porque a conversa só cresce. Tudo aqui usa o disco.
  */
-class Estante(private val conversas: File, private val arquivo: File) {
+class Estante(private val conversas: File, private val arquivo: File, /** Onde gravar. O app passa uma fila só, fora da thread principal. */ private val grava: (() -> Unit) -> Unit = { it() }) {
     class Conversa(val projeto: String, val id: String, val arquivo: File, val titulo: String, val quando: Long, val fixa: Boolean) { val chave get() = "$projeto/$id" }
     /** `solta`: uma conversa sem projeto. Ela tem uma pasta só dela, e vira projeto sozinha no dia em que houver um arquivo ali. */
     class Grupo(val projeto: String, val nome: String, val solta: Boolean, val fixo: Boolean, val quando: Long, val conversas: List<Conversa>)
@@ -27,7 +27,7 @@ class Estante(private val conversas: File, private val arquivo: File) {
     }
     private fun grava() {
         val t = buildJsonObject { putJsonObject("nomes") { nomes.forEach { (k, v) -> put(k, v) } }; putJsonArray("fixos") { fixos.forEach { add(it) } }; putJsonArray("soltas") { soltas.forEach { add(it) } } }.toString()
-        arquivo.parentFile?.mkdirs(); val novo = arquivo.resolveSibling(arquivo.name + ".novo"); novo.writeText(t); if (!novo.renameTo(arquivo)) { arquivo.writeText(t); novo.delete() } // nunca pela metade
+        grava { arquivo.parentFile?.mkdirs(); val novo = arquivo.resolveSibling(arquivo.name + ".novo"); novo.writeText(t); if (!novo.renameTo(arquivo)) { arquivo.writeText(t); novo.delete() } } // nunca pela metade
     }
 
     fun arquivoDe(projeto: String, id: String) = conversas.resolve(projeto).resolve("$id.jsonl")

@@ -120,6 +120,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
             sessao = s
             blocos.addAll(prontos)
+            if (app.foiInterrompida(chave)) blocos += DeAviso(app.getString(R.string.f_interrompeu) + app.morte?.let { " " + app.getString(it.porque) }.orEmpty(), erro = true, refaz = true)
             plano = s.historico.registro.plano.orEmpty().takeIf { p -> p.any { it.status != "completed" } }.orEmpty()
             abrindo = false
             aoAbrir?.invoke(); aoAbrir = null
@@ -210,7 +211,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
 
     private fun roda(faz: suspend () -> Unit) {
         sono?.cancel(); usado = System.currentTimeMillis()
-        trabalhando = true; agora = ""; mudancas = emptyList(); pasta.setLastModified(System.currentTimeMillis())
+        trabalhando = true; dormeAte = 0; app.mudouTrabalho(); agora = ""; mudancas = emptyList(); pasta.setLastModified(System.currentTimeMillis())
         Trabalho.liga(app)
         tarefa = app.escopo.launch {
             var fim = app.getString(R.string.pronto)
@@ -226,7 +227,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
                     ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
                     mudancas = withContext(Dispatchers.IO) { medeMudancas() }
                     if (app.estante.ehSolta(projeto) && withContext(Dispatchers.IO) { pasta.walkTopDown().onEnter { it.name != ".git" }.any { it.isFile } }) app.estante.firma(projeto)
-                    trabalhando = false; usado = System.currentTimeMillis(); app.mudouLista()
+                    trabalhando = false; dormeAte = 0; app.mudouTrabalho(); usado = System.currentTimeMillis(); app.mudouLista(); if (ligados().isNotEmpty()) Trabalho.segura(app)
                     Trabalho.acabou(app, this@Motor, fim)
                     if (fim == app.getString(R.string.pronto) && filaDePedidos.isNotEmpty()) { envia(filaDePedidos.removeAt(0)); return@withContext }
                     if (fim == app.getString(R.string.pronto)) depois() // parado ou com erro, a fila espera
@@ -237,6 +238,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         }
     }
     private var sono: Job? = null
+    /** Espera o limite do plano voltar: até lá não há o que calcular, e o celular pode dormir. */
+    @Volatile var dormeAte = 0L; private set
     /** Nada dela continua rodando. Fora da thread principal. */
     fun fecha() { sono?.cancel(); sessao?.fecha(); fechaConexoes(); oficina.fecha() }
     /** Encerra os programas dos agentes de fora, que voltam no próximo pedido. Fora da thread principal. */
@@ -293,19 +296,21 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     /** O que o laço contou e a tela ainda não mostrou, na ordem: um StringBuilder (texto dele) ou algo a fazer. */
     private val fila = ArrayDeque<Any>()
     private var marcado = false
+    /** Um comando que imprime muito manda centenas de pedaços: juntos, a tela os recebe de uma vez. */
+    private class Saida(val id: String, val t: StringBuilder)
 
     /** Os pedaços chegam às centenas por segundo; a tela os recebe juntos, umas 25 vezes por segundo. */
     private fun poe(oque: Any) {
         val marca = synchronized(fila) {
             val ultimo = fila.lastOrNull()
-            if (oque is String && ultimo is StringBuilder) ultimo.append(oque) else fila += if (oque is String) StringBuilder(oque) else oque
+            if (oque is Saida && ultimo is Saida && ultimo.id == oque.id) ultimo.t.append(oque.t).also { if (it.length > 60_000) it.delete(0, it.length - 20_000) } else if (oque is String && ultimo is StringBuilder) ultimo.append(oque) else fila += if (oque is String) StringBuilder(oque) else oque
             !marcado.also { marcado = true }
         }
-        if (marca) app.escopo.launch(Dispatchers.Main) { delay(40L + ((blocos.lastOrNull() as? DoAgente)?.texto?.length ?: 0) / 150); drena() } // resposta comprida: menos redesenhos, menos bateria
+        if (marca) app.escopo.launch(Dispatchers.Main) { delay(if (!app.aVista) 1000L else 40L + ((blocos.lastOrNull() as? DoAgente)?.texto?.length ?: 0) / 150); drena() } // resposta comprida: menos redesenhos, menos bateria
     }
     private fun drena() {
         val prontos = synchronized(fila) { marcado = false; fila.toList().also { fila.clear() } }
-        for (x in prontos) if (x is StringBuilder) (blocos.lastOrNull() as? DoAgente ?: DoAgente().also { blocos += it }).texto += x.toString() else @Suppress("UNCHECKED_CAST") (x as () -> Unit)()
+        for (x in prontos) if (x is StringBuilder) (blocos.lastOrNull() as? DoAgente ?: DoAgente().also { blocos += it }).texto += x.toString() else if (x is Saida) (blocos.lastOrNull { it is DaAcao && it.chamada == x.id } as DaAcao?)?.let { it.saida = (it.saida + x.t).takeLast(20_000) } else @Suppress("UNCHECKED_CAST") (x as () -> Unit)()
     }
 
     private inner class Olho : Tela {
@@ -320,11 +325,10 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         /** Tira o texto pela metade: da fila, por ser o que vem depois da última coisa feita, e da tela. */
         override fun descarta() = naTela { while ((blocos.lastOrNull() as? DoAgente)?.pronto == false) blocos.removeAt(blocos.lastIndex) }
         override fun comecou(a: Acao) = naTela { (blocos.lastOrNull() as? DoAgente)?.pronto = true; agora = ""; if (a.nome != "update_plan") { val novo = DaAcao(a.id, a.nome, a.args, a.dele); val i = if (a.dele) blocos.indexOfLast { it is DaAcao && it.chamada == a.id && it.estado == Estado.RODANDO } else -1; if (i >= 0) blocos[i] = novo else blocos += novo } } // no ACP, o alvo chega depois do começo
-        override fun saida(id: String, pedaco: String) = naTela { acao(id)?.let { it.saida = (it.saida + pedaco).takeLast(20_000) } }
-        override fun acabou(id: String, resultado: JsonElement, falhou: Boolean) = naTela {
-            val texto = textoDe(resultado)
-            acao(id)?.let { it.estado = if (falhou || (!it.dele && ruim(it.nome, texto))) Estado.FALHOU else Estado.FEITO; it.saida = texto.take(20_000); it.imagem = imagemDe(resultado) }
-        }
+        override fun saida(id: String, pedaco: String) = poe(Saida(id, StringBuilder(pedaco)))
+        override fun acabou(id: String, resultado: JsonElement, falhou: Boolean) { val texto = textoDe(resultado); val imagem = imagemDe(resultado); naTela {
+            acao(id)?.let { it.estado = if (falhou || (!it.dele && ruim(it.nome, texto))) Estado.FALHOU else Estado.FEITO; it.saida = texto.take(20_000); it.imagem = imagem }
+        } }
         private fun acao(id: String) = blocos.lastOrNull { it is DaAcao && it.chamada == id } as DaAcao?
         override fun plano(passos: List<Passo>) = naTela { plano = passos }
         override fun recado(chave: String, args: List<String>) = naTela { RECADOS[chave]?.let { blocos += DeAviso(app.getString(it, *args.toTypedArray())) } }
@@ -333,7 +337,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         override fun time(agentes: List<Ajudante>) { val r = agentes.map { RetratoDoAgente(it.nome, it.estado, if (it.estado == Ajudante.Estado.PERGUNTOU) it.duvida else it.fazendo.ifEmpty { it.tarefa }) }; naTela { time = r } }
         override fun objetivo(v: Objetivo.Veredito?) = naTela { if (v == null) agora = app.getString(R.string.objetivo_conferindo) else blocos += DeAviso(app.getString(when (v.estado) { Objetivo.Estado.DONE -> R.string.objetivo_feito; Objetivo.Estado.MISSING -> R.string.objetivo_falta; Objetivo.Estado.BLOCKED -> R.string.objetivo_travado; Objetivo.Estado.PRAZO -> R.string.objetivo_prazo }) + if (v.itens.isEmpty()) "" else "\n${v.itens}") }
         override fun uso(u: Uso) = naTela { dolares += u.dolares }
-        override fun tentaDeNovo(erro: IOException, emMs: Long) = naTela { agora = app.getString(R.string.tentando, (emMs + 999) / 1000) }
+        override fun tentaDeNovo(erro: IOException, emMs: Long) = naTela { if (emMs > 120_000) { dormeAte = System.currentTimeMillis() + emMs; Trabalho.dorme(app, dormeAte) }; agora = app.getString(R.string.tentando, (emMs + 999) / 1000) }
         override fun compactou(antes: Int, depois: Int) = naTela { blocos += DeAviso(app.getString(R.string.compactou)) }
         override suspend fun responde(perguntas: List<Questao>) = espera(Consulta(perguntas), { consulta = it }) { it.resposta.await() }.also { r -> naTela { blocos += DaPessoa(perguntas.mapIndexed { i, q -> "${q.pergunta}\n${r[i] ?: app.getString(R.string.voce_decide)}" }.joinToString("\n\n")) } }
         override suspend fun senha(comando: String, linha: String): String? = espera(PedidoDeSenha(comando, linha), { senha = it }) { it.resposta.await() }

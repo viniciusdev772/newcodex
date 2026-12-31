@@ -50,6 +50,8 @@ val clienteHttp: OkHttpClient by lazy {
         .followRedirects(false) // um redirecionamento levaria a chave junto
         .build()
 }
+/** Montar o cliente lê os certificados do aparelho: feito antes, o primeiro pedido sai na hora. */
+fun aqueceRede() { clienteHttp.dispatcher }
 internal val AGENTE = "newcodex-android/${Dados.versao}"
 
 /** O corpo sai em pedaços, direto para a rede: uma conversa de megabytes não vira um texto único na memória. */

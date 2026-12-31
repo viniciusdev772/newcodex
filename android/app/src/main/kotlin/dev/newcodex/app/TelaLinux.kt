@@ -82,33 +82,40 @@ class Terminal(private val app: App, private val raiz: File) {
     class Linha(val comando: String) { var saida by mutableStateOf(""); var fim by mutableStateOf<String?>(null) }
     val linhas = mutableStateListOf<Linha>()
     var onde by mutableStateOf(raiz.path); private set
-    private var atual: Comando? = null
+    @Volatile private var atual: Comando? = null
+    /** O que se digitou enquanto o programa ainda abria. */
+    private val adiantado = StringBuilder()
     val rodando get() = linhas.lastOrNull()?.let { it.fim == null } == true
 
     /** Um comando do app: se há outro aberto, ele sai antes, para o texto não ir para dentro dele. */
-    fun roda(t: String) { val c = atual; if (rodando && c != null) { linhas.last().fim = "^C"; Thread { c.para("^C") }.start() }; manda(t) }
+    fun roda(t: String) { val c = atual; if (rodando) { linhas.last().fim = "^C"; if (c != null) Thread { c.para("^C") }.start() }; manda(t) }
     fun manda(t: String) {
-        val c = atual
-        if (rodando && c != null) { linhas.last().saida += t + "\n"; c.escreve(t + "\n"); return } // responde ao programa aberto
+        if (rodando) { linhas.last().saida += t + "\n"; synchronized(adiantado) { atual.also { if (it == null) adiantado.append(t).append('\n') } }?.let { x -> Thread { x.escreve(t + "\n") }.start() }; return } // responde ao programa aberto
         if (t.isBlank()) return
         if (t.trim() == "clear") { linhas.clear(); return }
-        val l = Linha(t); linhas += l
+        val l = Linha(t); linhas += l; synchronized(adiantado) { atual = null; adiantado.setLength(0) }
+        Trabalho.liga(app); Trabalho.segura(app)
         val marca = "\u0001${System.nanoTime()}"
         // Cada comando é um processo novo: a pasta em que ele terminou vai para o próximo.
         val dentro = "cd '${onde.replace("'", "'\\''")}' 2>/dev/null; $t\n__c=$?; printf '\\n%s%s' '$marca' \"$(pwd)\"; exit \$__c"
         val inicio = StringBuilder()
-        try {
-            val novo = Comando(app.ambiente, dentro, raiz, entrada = true) { pedaco -> synchronized(inicio) { inicio.append(pedaco); if (inicio.length > 100_000) inicio.delete(0, 50_000) } }
-            atual = novo
-            Trabalho.liga(app)
-            Thread {
-                while (true) { val acabou = novo.espera(120); val tudo = limpa(synchronized(inicio) { inicio.toString() }.substringBefore("\n$marca")).takeLast(30_000); app.naTela { l.saida = tudo }; if (acabou) break }
+        Thread { // abrir um processo leva dezenas de milésimos, e mais ainda no Linux
+            try {
+                val novo = Comando(app.ambiente, dentro, raiz, entrada = true) { pedaco -> synchronized(inicio) { inicio.append(pedaco); if (inicio.length > 100_000) inicio.delete(0, 50_000) } }
+                if (l.fim != null) { novo.para("^C"); return@Thread } // parado antes de abrir
+                synchronized(adiantado) { if (adiantado.isNotEmpty()) novo.escreve(adiantado.toString()); atual = novo }
+                var visto = 0L
+                while (true) {
+                    visto = novo.aguarda(visto); Thread.sleep(if (app.aVista) 60 else 1000) // o que sai junto aparece junto
+                    val acabou = novo.espera(0); val tudo = limpa(synchronized(inicio) { inicio.toString() }.substringBefore("\n$marca")).takeLast(30_000); app.naTela { l.saida = tudo }; if (acabou) break
+                    Trabalho.segura(app)
+                }
                 val pasta = synchronized(inicio) { inicio.toString() }.substringAfter(marca, "")
                 app.naTela { if (pasta.startsWith("/")) onde = pasta; if (l.fim == null) l.fim = novo.fim; Trabalho.confere() }
-            }.apply { isDaemon = true }.start()
-        } catch (e: java.io.IOException) { l.fim = e.message ?: e.toString() }
+            } catch (e: Exception) { app.naTela { if (l.fim == null) l.fim = e.message ?: e.toString(); Trabalho.confere() } }
+        }.apply { isDaemon = true }.start()
     }
-    fun para() { atual?.let { Thread { it.para("^C") }.start() } }
+    fun para() { val c = atual; if (c != null) Thread { c.para("^C") }.start() else if (rodando) linhas.last().fim = "^C" }
 }
 
 /** Os endereços da saída abrem com um toque: é por um deles que se faz o login de um agente. */

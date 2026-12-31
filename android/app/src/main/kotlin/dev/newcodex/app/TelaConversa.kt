@@ -77,17 +77,17 @@ import kotlinx.coroutines.withContext
         Topo(m, gaveta, { arquivos(null) }, github, terminal) { contexto = true }
         val raiz = remember(m) { c.app.pastaDe(m.projeto) }
         fun roda(qual: String) = when (qual) { "review" -> comando(m, Dados.revisar, "/review") { ajustes = Ajuste.MODELO }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = Ajuste.MODELO }; else -> comando(m, Dados.iniciar, "/init") { ajustes = Ajuste.MODELO } }
-        CompositionLocalProvider(LocalProjeteiro provides remember(raiz) { Projeteiro(raiz) { arquivos(it) } }) { Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Inicio(m, clona, ::roda) else Conversa(m) } }
+        CompositionLocalProvider(LocalProjeteiro provides remember(raiz, m.trabalhando) { Projeteiro(raiz) { arquivos(it) } }) { Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Inicio(m, clona, ::roda) else Conversa(m) } }
         if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1)) { qual ->
             texto = ""
             when (qual) {
-                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules" -> vai(qual); "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
+                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules", "background" -> vai(qual); "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
                 "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
                 "goal", "team", "queue" -> texto = "/$qual "; "mcp" -> mcp()
                 "review", "explain", "init" -> roda(qual)
             }
         }
-        Bandeja(m, revisa, terminal)
+        Bandeja(m, revisa, terminal) { vai("background") }
         if (texto.isEmpty() && !m.trabalhando && m.sugestoes.isNotEmpty()) Sugestoes(m)
         Citaveis(m, texto) { texto = it; m.foco++ }
         Escrita(m, texto, { texto = it }, imagens, { ajustes = it }, { arquivos(null) }) { manda(texto.trim(), imagens.toList()) }
@@ -102,7 +102,7 @@ import kotlinx.coroutines.withContext
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
-private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "suggestions" to R.string.x_c_suggestions, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
+private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("/$n", Modifier.width(104.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
@@ -174,8 +174,8 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
             val muda = Dados.ferramentas[b.nome]?.edita == true || b.nome == "shell" || b.nome !in Dados.ferramentas
             val cima = remember(b) { if (muda) frase(c, b.nome, b.args).take(8000) else "" }; val saida = b.saida.take(8000); val vao = if (cima.isEmpty() || saida.isEmpty()) "" else "\n\n"
             val t = colorido(cima + vao + saida, b) { val d = cima.length + vao.length; coresDaFrase(cima, b.nome, b.args) + coresDaSaida(saida, b.nome, b.args).map { Realce.Faixa(it.de + d, it.ate + d, it.tipo) } }
-            val foto = remember(b.imagem) { b.imagem?.let { runCatching { val x = Base64.decode(it, Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(x, 0, x.size) }.getOrNull() } }
-            if (foto != null) androidx.compose.foundation.Image(foto.asImageBitmap(), null, Modifier.heightIn(max = 420.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, cores.linha, RoundedCornerShape(12.dp)))
+            val foto by produceState<Bitmap?>(null, b.imagem) { value = b.imagem?.let { withContext(Dispatchers.Default) { runCatching { val x = Base64.decode(it, Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(x, 0, x.size) }.getOrNull() } } }
+            foto?.let { androidx.compose.foundation.Image(remember(it) { it.asImageBitmap() }, null, Modifier.heightIn(max = 420.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, cores.linha, RoundedCornerShape(12.dp))) }
             Box(Modifier.heightIn(max = 320.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).verticalScroll(rememberScrollState())) { androidx.compose.foundation.text.selection.SelectionContainer { Caixa(t) } }
         }
     }

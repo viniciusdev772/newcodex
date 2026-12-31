@@ -38,7 +38,9 @@ class App : Application() {
     /** As conversas abertas, de todos os projetos, e a que está à frente em cada um. Várias trabalham ao mesmo tempo. */
     private val motores = mutableStateListOf<Motor>()
     private val aFrente = mutableStateMapOf<String, Motor>()
-    val estante by lazy { Estante(filesDir.resolve("conversas"), filesDir.resolve("estante.json")) }
+    val estante by lazy { Estante(filesDir.resolve("conversas"), filesDir.resolve("estante.json")) { escritor.execute(it) } }
+    /** Uma gravação de cada vez, na ordem. */
+    private val escritor = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "grava").apply { isDaemon = true } }
     /** Muda quando a lista de conversas muda: a gaveta relê. */
     var listaVez by mutableStateOf(0); private set
     fun mudouLista() { listaVez++ }
@@ -53,10 +55,44 @@ class App : Application() {
     var projeto by mutableStateOf<String?>(null); private set
     /** A tela está à vista: aí a aprovação aparece nela, e não numa notificação. */
     @Volatile var aVista = false
+    /** O que a primeira tela precisa já foi lido. O Keystore leva centenas de milésimos num celular lento. */
+    var pronto by mutableStateOf(false); private set
+    private fun aquece() {
+        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado }; pronto = true }
+        escopo.launch(Dispatchers.IO) { runCatching { aqueceRede() }; filesDir.resolve(APAGAR).apagaTudo() } // o que não deu tempo de apagar
+    }
+    /** Sai da frente na hora, e é apagado depois: um node_modules tem dezenas de milhares de arquivos. */
+    private fun joga(vararg l: File) {
+        val lixo = filesDir.resolve(APAGAR).apply { mkdirs() }
+        val idos = l.map { f -> val n = lixo.resolve("${System.nanoTime()}"); if (f.renameTo(n)) n else f }
+        escopo.launch(Dispatchers.IO) { idos.forEach { it.apagaTudo() } }
+    }
+
+    // ---------- pedidos que o celular interrompeu ----------
+
+    /** Conversas que trabalhavam quando o Android encerrou o app, até a pessoa abrir cada uma. */
+    private val interrompidas = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile var morte: Fundo.Morte? = null; private set
+    private fun emCurso() = prefs.edit { putStringSet("emCurso", trabalhando.map { it.chave }.toSet() + interrompidas) }
+    fun mudouTrabalho() = emCurso()
+    fun foiInterrompida(chave: String) = interrompidas.remove(chave).also { if (it) emCurso() }
+    private fun confereMorte() {
+        interrompidas += prefs.getStringSet("emCurso", null).orEmpty()
+        escopo.launch {
+            morte = withContext(Dispatchers.IO) { Fundo.morte(this@App) }
+            if (interrompidas.isEmpty()) return@launch
+            delay(3000) // aberto pela pessoa, a própria conversa conta
+            if (!aVista) for (k in interrompidas) { val p = k.substringBefore('/'); if (pastaDe(p).isDirectory) Trabalho.interrompeu(this@App, k, nomeDe(p)) }
+        }
+    }
+    /** O convite para liberar o trabalho com a tela apagada, uma vez. */
+    var convidaFundo by mutableStateOf(false); private set
+    fun viuFundo() { convidaFundo = false; prefs.edit { putBoolean("fundoVisto", true) } }
 
     override fun onCreate() {
         super.onCreate()
-        val p = prefs
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
+        val p = prefs; aquece(); confereMorte(); convidaFundo = !p.getBoolean("fundoVisto", false)
         p.getString("modelo", null)?.let { s ->
             // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
             modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null))
@@ -111,7 +147,7 @@ class App : Application() {
                 val url = Repositorio.enderecoDe(quer)
                 val nome = nomeLivre(url.removeSuffix(".git").substringAfterLast('/')); val pasta = pastaDe(nome)
                 try { runInterruptible(Dispatchers.IO) { Repositorio.clona(url, pasta, gitHub) { q -> escopo.launch(Dispatchers.Main) { d.quanto = q } } } }
-                catch (e: Throwable) { withContext(NonCancellable + Dispatchers.IO) { pasta.deleteRecursively() }; throw e }
+                catch (e: Throwable) { withContext(NonCancellable + Dispatchers.IO) { pasta.apagaTudo() }; throw e }
                 abre(nome); baixando = null
                 Trabalho.avisa(this@App, nome, getString(R.string.baixou))
             } catch (e: CancellationException) { baixando = null } catch (e: Throwable) { if (!isActive) baixando = null else d.erro = if (e is OutOfMemoryError) getString(R.string.grande_demais) else e.message ?: e.toString() } finally { Trabalho.confere() }
@@ -204,18 +240,17 @@ class App : Application() {
     /** Baixa um repositório de skills. Só fica se houver alguma nele. */
     suspend fun instalaSkills(quer: String) = withContext(Dispatchers.IO) {
         val url = Repositorio.enderecoDe(quer); val pasta = pastaDeSkills.resolve(url.removePrefix("https://").removePrefix("github.com/").removeSuffix(".git").map { if (it.isLetterOrDigit() || it in "-_.") it else '-' }.joinToString(""))
-        pasta.deleteRecursively()
-        try { runInterruptible { Repositorio.clona(url, pasta, gitHub) }; require(Skills(filesDir.resolve("nada"), pasta).lista.isNotEmpty()) { getString(R.string.sem_skills) } } catch (e: Throwable) { pasta.deleteRecursively(); throw e }
+        pasta.apagaTudo()
+        try { runInterruptible { Repositorio.clona(url, pasta, gitHub) }; require(Skills(filesDir.resolve("nada"), pasta).lista.isNotEmpty()) { getString(R.string.sem_skills) } } catch (e: Throwable) { pasta.apagaTudo(); throw e }
     }
-    fun removeSkills(nome: String) { pastaDeSkills.resolve(nome).deleteRecursively() }
+    fun removeSkills(nome: String) = joga(pastaDeSkills.resolve(nome))
 
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
         motoresDe(nome).forEach(::larga); aFrente.remove(nome); novas.removeAll { it.startsWith("$nome/") }
         lugares.remove(nome)?.let { l -> if (l.terminal.rodando) l.terminal.para(); l.servidor.para(); Thread { l.mcp.fecha() }.start() }
         estante.esquece(nome)
-        filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively(); filesDir.resolve("aprendidas/projetos").resolve(nome).deleteRecursively()
-        for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
+        joga(*listOf("projetos", "conversas", "saidas", "memoria/projetos", "aprendidas/projetos").map { filesDir.resolve(it).resolve(nome) }.filter { it.exists() }.toTypedArray())
         mudouLista()
         if (projeto == nome) abreConversa(NOVO)
     }
@@ -223,8 +258,9 @@ class App : Application() {
     // ---------- conversas ----------
 
     /** O que é do projeto, e não de uma conversa: o terminal e os servidores MCP, que custam memória demais para abrir um por conversa. */
-    class Lugar(app: App, pasta: File) { val terminal by lazy { Terminal(app, pasta) }; val hooks = Hooks(pasta, app.filesDir.resolve("hooks.json"), app.filesDir.resolve("hooks-aprovados.json")) { app.ambiente }
-        val regras = Regras(app.filesDir.resolve("regras.json"), pasta, pasta.name) { app.ambiente }
+    class Lugar(app: App, pasta: File) { val terminal by lazy { Terminal(app, pasta) }; /** Leem o disco: quem os toca primeiro é a conversa ao abrir, fora da thread principal. */
+        val hooks by lazy { Hooks(pasta, app.filesDir.resolve("hooks.json"), app.filesDir.resolve("hooks-aprovados.json")) { app.ambiente } }
+        val regras by lazy { Regras(app.filesDir.resolve("regras.json"), pasta, pasta.name) { app.ambiente } }
         val servidor = ServidorLocal(app, pasta, app.filesDir.resolve("saidas").resolve(pasta.name).resolve("dev-server.log"))
         /** Os endereços locais que respondem agora, o melhor palpite primeiro. */
         var locais by mutableStateOf(emptyList<String>())
@@ -286,6 +322,7 @@ class App : Application() {
 }
 
 private const val PARADAS = 3
+private const val APAGAR = ".apagar"
 /** Onde fica a conversa em branco que ainda não tem projeto. Nada é gravado nela. */
 const val NOVO = ".novo"
 val Context.app get() = applicationContext as App
@@ -302,17 +339,26 @@ class Cofre(contexto: Context) : Guarda {
     }
     private val lidos = java.util.concurrent.ConcurrentHashMap<String, String>() // o Keystore é lento, e isto é lido a cada tela
 
-    @Synchronized override fun le(nome: String): String? = lidos[nome] ?: prefs.getString(nome, null)?.let { t ->
+    private val escritor = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "cofre").apply { isDaemon = true } }
+
+    // "": não há nada guardado. Quem já foi lido não espera por ninguém.
+    override fun le(nome: String): String? = (lidos[nome] ?: abre(nome).orEmpty().let { lidos.putIfAbsent(nome, it) ?: it }).ifEmpty { null }
+    @Synchronized private fun abre(nome: String): String? = prefs.getString(nome, null)?.let { t ->
         // Chave do aparelho perdida (raro): o login não volta, e a pessoa entra de novo.
         runCatching {
             val b = Base64.decode(t, Base64.NO_WRAP)
             Cipher.getInstance("AES/GCM/NoPadding").run { init(Cipher.DECRYPT_MODE, chave, GCMParameterSpec(128, b, 0, 12)); doFinal(b, 12, b.size - 12).decodeToString() }
-        }.getOrNull()?.also { lidos[nome] = it }
+        }.getOrNull()
     }
-    @Synchronized override fun grava(nome: String, valor: String?) {
-        if (valor == null) { lidos.remove(nome); prefs.edit(commit = true) { remove(nome) }; return }
+    /** Quem lê já vê o valor novo. Cifrar e gravar é numa fila própria: fora da thread principal, espera-se por ela. */
+    override fun grava(nome: String, valor: String?) {
+        lidos[nome] = valor.orEmpty()
+        val t = escritor.submit { guarda(nome, valor) }
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) try { t.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+    }
+    @Synchronized private fun guarda(nome: String, valor: String?) {
+        if (valor == null) { prefs.edit(commit = true) { remove(nome) }; return }
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, chave) }
         prefs.edit(commit = true) { putString(nome, Base64.encodeToString(c.iv + c.doFinal(valor.encodeToByteArray()), Base64.NO_WRAP)) }
-        lidos[nome] = valor
     }
 }

@@ -52,7 +52,7 @@ class Navegador(private val app: App) {
             if (withTimeoutOrNull(20_000) { abriu.await() } == null) linhas += "[the page did not finish loading in 20s]"
             delay((((a["wait_ms"] as? JsonPrimitive)?.intOrNull) ?: 1000).coerceIn(0, 20_000).toLong())
             val devolveu = a.texto("script")?.takeIf { it.isNotBlank() }?.let { s -> roda(w0, s).also { delay(200) } }
-            val foto = emJpeg(leitor.foto(w0, w, h))
+            val foto = leitor.foto(w0, w, h).let { withContext(Dispatchers.Default) { emJpeg(it) } }
             buildJsonArray {
                 addJsonObject { put("type", "input_text"); put("text", listOfNotNull("Opened ${servidor ?: f.relativeTo(raiz.canonicalFile)} at ${(w * 160 / dpi)}x${h * 160 / dpi}.", devolveu?.let { "Script result: $it" }, if (linhas.isEmpty()) "No console errors." else "Console:\n${linhas.joinToString("\n")}").joinToString("\n")) }
                 if (foto != null) addJsonObject { put("type", "input_image"); put("image_url", "data:image/jpeg;base64,$foto") }

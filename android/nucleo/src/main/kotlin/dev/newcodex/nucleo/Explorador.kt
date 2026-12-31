@@ -175,3 +175,14 @@ class Explorador(private val lixeira: File) {
         fun hexa(b: ByteArray, de: Long = 0): List<String> = b.asList().chunked(8).mapIndexed { i, l -> "%06x  %s  %s".format(de + i * 8, l.joinToString(" ") { "%02x".format(it) }.padEnd(23), l.joinToString("") { val c = it.toInt() and 255; if (c in 32..126) c.toChar().toString() else "·" }) }
     }
 }
+
+/** Apaga a pasta inteira sem seguir ligações: `deleteRecursively` entraria numa que aponta para fora e apagaria o que está lá. */
+fun File.apagaTudo(): Boolean = runCatching {
+    val p = toPath()
+    if (Files.exists(p, NOFOLLOW_LINKS)) Files.walkFileTree(p, object : SimpleFileVisitor<Path>() {
+        override fun visitFile(f: Path, a: BasicFileAttributes): FileVisitResult { Files.deleteIfExists(f); return FileVisitResult.CONTINUE }
+        override fun visitFileFailed(f: Path, e: java.io.IOException) = FileVisitResult.CONTINUE
+        override fun postVisitDirectory(d: Path, e: java.io.IOException?): FileVisitResult { runCatching { Files.deleteIfExists(d) }; return FileVisitResult.CONTINUE }
+    })
+    !Files.exists(p, NOFOLLOW_LINKS)
+}.getOrDefault(false)

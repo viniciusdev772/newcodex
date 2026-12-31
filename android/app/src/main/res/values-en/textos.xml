@@ -585,4 +585,38 @@
     <string name="r_passar">%1$s must pass before finishing</string>
     <plurals name="x_usos"><item quantity="one">used %1$d time</item><item quantity="other">used %1$d times</item></plurals>
     <plurals name="r_vezes"><item quantity="one">held %1$d time</item><item quantity="other">held %1$d times</item></plurals>
+    <string name="f_titulo">Background and battery</string>
+    <string name="f_titulo_d">Work with the screen off</string>
+    <string name="f_c">Work with the screen off</string>
+    <string name="f_convite">Keep going with the screen off</string>
+    <string name="f_dica">The app only uses battery while there is work. Without these permissions, some phones close it in the middle of a request.</string>
+    <string name="f_do_android">Android</string>
+    <string name="f_do_fabricante">Only on %1$s</string>
+    <string name="f_certo">All set</string>
+    <string name="f_bateria">Unrestricted battery</string>
+    <string name="f_bateria_d">Tap and choose Allow</string>
+    <string name="f_avisos">Notifications</string>
+    <string name="f_avisos_d">Without them, you cannot see that it needs you</string>
+    <string name="f_barrado">Background use blocked</string>
+    <string name="f_barrado_d">Tap, open Battery and choose Unrestricted</string>
+    <string name="f_dados">Data saver is on</string>
+    <string name="f_dados_d">Allow data for this app, or it stops outside Wi-Fi</string>
+    <string name="f_economia">Battery saver is on</string>
+    <string name="f_economia_d">The phone slows everything down, and some close apps</string>
+    <string name="f_abrir">Open the setting</string>
+    <string name="f_nao_sei">The phone does not tell the app whether this is on. Please check it.</string>
+    <string name="f_ultima">Last time the app was closed</string>
+    <string name="f_interrompeu">The phone closed the app in the middle of this request. What was done is saved.</string>
+    <string name="f_m_memoria">It ran out of memory.</string>
+    <string name="f_m_erro">The app had an error.</string>
+    <string name="f_m_travou">The app stopped responding.</string>
+    <string name="f_m_voce">The app was stopped from the settings or the recent apps screen.</string>
+    <string name="f_m_bateria">Android thought it used too much power.</string>
+    <string name="f_m_sistema">It was the phone system.</string>
+    <string name="f_xiaomi">Turn on Autostart for NewCodex. Then, in Settings › Apps › NewCodex › Battery saver, choose No restrictions.</string>
+    <string name="f_samsung">In Battery › Background usage limits, add NewCodex to Never sleeping apps.</string>
+    <string name="f_oppo">Turn on Auto launch for NewCodex. Then, in the app battery settings, allow background activity.</string>
+    <string name="f_vivo">Turn on Autostart for NewCodex and allow high background power use.</string>
+    <string name="f_huawei">In App launch, turn off Manage automatically for NewCodex and leave the three options on.</string>
+    <string name="f_inicio">Turn on autostart for NewCodex and take the app out of battery saving.</string>
 </resources>

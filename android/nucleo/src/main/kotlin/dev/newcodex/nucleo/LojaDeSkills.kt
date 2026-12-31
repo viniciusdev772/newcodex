@@ -93,9 +93,9 @@ class LojaDeSkills(private val token: () -> String?, private val http: OkHttpCli
         try {
             for (a in b.arquivos) nova.resolve(a.caminho).apply { parentFile.mkdirs(); writeBytes(a.dados); if (a.executavel) setExecutable(true) }
             nova.resolve(".origem.json").writeText(buildJsonObject { put("fonte", "https://github.com/${b.repo}"); put("commit", b.commit) }.toString())
-            alvo.deleteRecursively()
+            alvo.apagaTudo()
             if (!nova.renameTo(alvo)) throw IOException("could not install")
-        } finally { nova.deleteRecursively() }
+        } finally { nova.apagaTudo() }
         return alvo
     }
 }

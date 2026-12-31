@@ -30,7 +30,7 @@ class Oficina(private val ambiente: () -> Ambiente, private val pasta: File) {
         val pacote = Json.parseToJsonElement(Oficina::class.java.getResourceAsStream("/oficina.json")!!.readBytes().decodeToString()).jsonObject
         val versao = pacote.texto("versao")!!; val casa = aqui.resolve(versao)
         if (!casa.resolve(".pronta").isFile) {
-            aqui.listFiles()?.forEach { it.deleteRecursively() } // a da versão anterior do app
+            aqui.listFiles()?.forEach { it.apagaTudo() } // a da versão anterior do app
             for ((nome, t) in pacote.obj("arquivos")!!) casa.resolve(nome).apply { parentFile.mkdirs(); writeText(t.jsonPrimitive.content) }
             casa.resolve(".pronta").writeText("")
         }

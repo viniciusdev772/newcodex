@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.12.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.13.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -50,7 +50,19 @@ O explorador (`TelaArquivos.kt`) mostra os arquivos do projeto e os do Linux do 
 
 `Tipo` diz o mimetype pela extensão e, quando ela falta ou mente, pelos primeiros bytes. `Visor.kt` escolhe o visualizador: código, Markdown, HTML, SVG, CSV, imagem, PDF, vídeo, áudio, zip, fonte e SQLite (só leitura). O resto aparece em hexadecimal, com "Abrir com…" para outro app.
 
+## Segundo plano e bateria
+
+`Trabalho.kt` é um serviço em primeiro plano do tipo `specialUse`: o `dataSync` para depois de 6 horas por dia desde o Android 15. O que ele faz para gastar pouco:
+
+- O processador só fica acordado enquanto há o que calcular. Esperando a pessoa, ou o limite do plano voltar (`/goal`), ele é solto, e um alarme acorda o app na hora certa.
+- Um comando deixado rodando segura o processador enquanto imprime e por mais dez minutos. Um servidor quieto não segura.
+- Ninguém olha de tempos em tempos: quem espera um comando dorme até sair algo (`Comando.aguarda`), as telas param de consultar quando saem da vista, e o texto que chega vai para a tela uma vez por segundo.
+
+`Fundo.kt` mostra o que falta liberar no Android e abre a tela do fabricante (Xiaomi, Samsung, Oppo, vivo, Huawei e outros). Os nomes dessas telas vêm de [android-oem-settings](https://github.com/farisbasha/react-native-push-doctor/tree/main/packages/android-oem-settings) (CC BY 4.0) e de [dontkillmyapp.com](https://dontkillmyapp.com); a maioria não foi testada em aparelho, e a que não abrir passa a vez para a próxima, até a página do app. Se o celular encerrar o app no meio de um pedido, a conversa diz isso e oferece continuar.
+
 ## Desempenho
+
+- Na thread da tela não há disco pesado, processo, cifra nem cópia da conversa. Apagar um projeto o tira da frente na hora e apaga depois (`App.joga`).
 
 - Cada item da conversa vira texto uma vez, e a tradução para o OpenRouter é incremental: o passo 500 custa o mesmo que o 5.
 - O corpo da requisição sai em pedaços para a rede, sem montar a conversa inteira na memória.

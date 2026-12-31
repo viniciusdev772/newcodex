@@ -40,23 +40,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.newcodex.nucleo.Agente
 import dev.newcodex.nucleo.Permissao
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** O que dá para fazer com o que o agente acabou de deixar pronto. Sem nada, não ocupa espaço. */
-@Composable fun Bandeja(m: Motor, revisa: () -> Unit, terminal: () -> Unit) {
+@Composable fun Bandeja(m: Motor, revisa: () -> Unit, terminal: () -> Unit, fundo: () -> Unit) {
     val c = LocalContext.current; val app = c.app
     // Um servidor anuncia o endereço na saída dele, a qualquer momento.
-    val rodando by produceState(0, m, m.trabalhando) { while (true) { value = app.motoresDe(m.projeto).sumOf { it.ligados().size }; if (value > 0 || m.terminal.rodando || m.servidor.rodando || m.locais.isNotEmpty()) app.olhaLocais(m.projeto); delay(2000) } }
+    val dono = LocalLifecycleOwner.current
+    val rodando by produceState(0, m, m.trabalhando, m.servidor.rodando, m.terminal.rodando) { dono.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) {
+        value = app.motoresDe(m.projeto).sumOf { it.ligados().size }; val ha = value > 0 || m.terminal.rodando || m.servidor.rodando || m.locais.isNotEmpty()
+        if (ha) app.olhaLocais(m.projeto) else if (!m.trabalhando) break // nada que possa responder
+        delay(2000)
+    } } }
     val servidor = m.locais.firstOrNull(); val subindo = servidor == null && m.servidor.rodando
     val pagina = remember(m.mudancas) { servidor == null && m.mudancas.any { it.arquivo.substringAfterLast('.').lowercase() in WEB } && Ver.paginaDe(app.pastaDe(m.projeto)) != null }
     val muda = m.mudancas.isNotEmpty() && !m.trabalhando
-    if (servidor == null && !subindo && !pagina && !muda && rodando == 0) return
+    val convida = m.trabalhando && app.convidaFundo
+    if (servidor == null && !subindo && !pagina && !muda && rodando == 0 && !convida) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
         if (muda) Pastilha(Icones.lupa, pluralStringResource(R.plurals.revisar, m.mudancas.size, m.mudancas.size), cores.azul, revisa) { Text("+${m.mudancas.sumOf { it.mais }}", color = cores.bom, fontSize = 13.sp); Text("−${m.mudancas.sumOf { it.menos }}", color = cores.ruim, fontSize = 13.sp) }
         if (servidor != null) Pastilha(Icones.play, Ver.curto(servidor), cores.azul, { Ver.abre(c, m) }) else if (subindo) Pastilha(Icones.play, stringResource(R.string.b_subindo), cores.fraco, { Ver.abre(c, m) }) else if (pagina) Pastilha(Icones.play, stringResource(R.string.n_ver_pagina), cores.azul, { Ver.abre(c, m) })
+        if (convida) Pastilha(Icones.celular, stringResource(R.string.f_convite), cores.azul, fundo)
         if (rodando > 0) Pastilha(Icones.terminal, pluralStringResource(R.plurals.n_rodando, rodando, rodando), cores.texto, terminal)
     }
 }

@@ -585,4 +585,38 @@
     <string name="r_passar">%1$s debe pasar antes de terminar</string>
     <plurals name="x_usos"><item quantity="one">usada %1$d vez</item><item quantity="many">usada %1$d veces</item><item quantity="other">usada %1$d veces</item></plurals>
     <plurals name="r_vezes"><item quantity="one">frenó %1$d vez</item><item quantity="many">frenó %1$d veces</item><item quantity="other">frenó %1$d veces</item></plurals>
+    <string name="f_titulo">Segundo plano y batería</string>
+    <string name="f_titulo_d">Trabajar con la pantalla apagada</string>
+    <string name="f_c">Trabajar con la pantalla apagada</string>
+    <string name="f_convite">Seguir con la pantalla apagada</string>
+    <string name="f_dica">La app solo gasta batería mientras hay trabajo. Sin estos permisos, algunos teléfonos la cierran en medio de un pedido.</string>
+    <string name="f_do_android">Android</string>
+    <string name="f_do_fabricante">Solo en %1$s</string>
+    <string name="f_certo">Todo bien</string>
+    <string name="f_bateria">Batería sin restricciones</string>
+    <string name="f_bateria_d">Toca y elige Permitir</string>
+    <string name="f_avisos">Notificaciones</string>
+    <string name="f_avisos_d">Sin ellas, no ves que te necesita</string>
+    <string name="f_barrado">Uso en segundo plano bloqueado</string>
+    <string name="f_barrado_d">Toca, abre Batería y elige Sin restricciones</string>
+    <string name="f_dados">Ahorro de datos activado</string>
+    <string name="f_dados_d">Permite los datos de esta app, o se detiene fuera del Wi-Fi</string>
+    <string name="f_economia">Ahorro de batería activado</string>
+    <string name="f_economia_d">El teléfono va más lento, y algunos cierran apps</string>
+    <string name="f_abrir">Abrir el ajuste</string>
+    <string name="f_nao_sei">El teléfono no le dice a la app si esto está activado. Compruébalo tú.</string>
+    <string name="f_ultima">Última vez que se cerró la app</string>
+    <string name="f_interrompeu">El teléfono cerró la app en medio de este pedido. Lo que ya se hizo está guardado.</string>
+    <string name="f_m_memoria">Faltó memoria.</string>
+    <string name="f_m_erro">La app tuvo un error.</string>
+    <string name="f_m_travou">La app dejó de responder.</string>
+    <string name="f_m_voce">La app se detuvo desde los ajustes o la pantalla de apps recientes.</string>
+    <string name="f_m_bateria">Android creyó que gastaba demasiado.</string>
+    <string name="f_m_sistema">Fue el sistema del teléfono.</string>
+    <string name="f_xiaomi">Activa el Inicio automático de NewCodex. Luego, en Ajustes › Aplicaciones › NewCodex › Ahorro de batería, elige Sin restricciones.</string>
+    <string name="f_samsung">En Batería › Límites de uso en segundo plano, añade NewCodex a Aplicaciones que nunca se suspenden.</string>
+    <string name="f_oppo">Activa el Inicio automático de NewCodex. Luego, en la batería de la app, permite la actividad en segundo plano.</string>
+    <string name="f_vivo">Activa el Inicio automático de NewCodex y permite el alto consumo en segundo plano.</string>
+    <string name="f_huawei">En Inicio de aplicaciones, desactiva Gestionar automáticamente en NewCodex y deja activadas las tres opciones.</string>
+    <string name="f_inicio">Activa el inicio automático de NewCodex y saca la app del ahorro de batería.</string>
 </resources>

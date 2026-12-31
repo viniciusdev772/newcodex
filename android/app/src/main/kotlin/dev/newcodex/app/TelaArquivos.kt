@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import dev.newcodex.nucleo.*
 import java.io.File
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -81,9 +82,10 @@ private var prancheta by mutableStateOf<Prancheta?>(null)
     val sobe = { if (marcados.isNotEmpty()) marcados.clear() else if (procura != null) procura = null else if (onde == topo) volta() else onde = onde.parentFile!! }
     BackHandler { sobe() }
     LaunchedEffect(onde) { marcados.clear() }
+    val dono = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val lista by produceState<List<Explorador.Linha>?>(null, onde, vez, ordem, contrario, ocultos) {
         // O agente cria arquivos enquanto a pessoa olha: a pasta é relida quando muda.
-        var visto = -1L; while (isActive) { val agora = onde.lastModified(); if (agora != visto) { visto = agora; value = withContext(Dispatchers.IO) { exp.lista(onde, ordem, ocultos, contrario) } }; delay(1500) }
+        var visto = -1L; dono.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (isActive) { val agora = withContext(Dispatchers.IO) { onde.lastModified() }; if (agora != visto) { visto = agora; value = withContext(Dispatchers.IO) { exp.lista(onde, ordem, ocultos, contrario) } }; delay(1500) } }
     }
     val mudados by produceState(emptySet<String>(), vez, topo) { value = if (topo != projeto || !projeto.resolve(".git").exists()) emptySet() else withContext(Dispatchers.IO) { runCatching { Repositorio(projeto) { null }.situacao().mudados.toSet() }.getOrDefault(emptySet()) } }
     val busca = procura
