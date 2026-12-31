@@ -1,0 +1,236 @@
+package dev.newcodex.nucleo
+
+import java.io.File
+import java.util.Base64
+import kotlinx.serialization.json.*
+
+typealias Args = JsonObject
+internal fun Args.texto(k: String) = (this[k] as? JsonPrimitive)?.content
+internal fun Args.inteiro(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
+internal fun Args.sim(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?: false
+
+/** Item da lista de tarefas. `status`: pending, in_progress ou completed. */
+data class Passo(val step: String, val status: String)
+
+/** As ferramentas do modelo sobre um projeto. Quem decide se podem rodar é a Sessao. */
+class Ferramentas(val projeto: Projeto, private val aoListar: (List<Passo>) -> Unit = {}) {
+    val vistos = Vistos()
+    @Volatile var fotos = Fotos()
+
+    companion object {
+        private const val LEITURA = 40_000
+        private val IMAGENS = mapOf("png" to "png", "jpg" to "jpeg", "jpeg" to "jpeg", "webp" to "webp", "gif" to "gif")
+        private val ESTADOS = listOf("pending", "in_progress", "completed")
+
+        /** Confere os argumentos do modelo contra o esquema antes de usar qualquer um deles. */
+        fun valida(nome: String, bruto: String): Args {
+            val f = requireNotNull(Dados.ferramentas[nome]) { "unknown tool: $nome" }
+            if (f.livre != null) return buildJsonObject { put(f.livre, bruto) }
+            val dados = try { Json.parseToJsonElement(bruto.ifEmpty { "{}" }) as? JsonObject } catch (_: Exception) { null } ?: throw IllegalArgumentException("the arguments are not valid JSON")
+            return JsonObject(f.tipos.mapNotNull { (k, tipo) ->
+                val v = dados[k]
+                if (v == null || v is JsonNull) { require(k !in f.obrigatorios) { "missing argument $k" }; return@mapNotNull null }
+                require(when (tipo) { "integer" -> v is JsonPrimitive && !v.isString && v.intOrNull != null; "boolean" -> v is JsonPrimitive && !v.isString && v.booleanOrNull != null; "array" -> v is JsonArray; else -> v is JsonPrimitive && v.isString }) { "argument $k must be $tipo" }
+                k to v
+            }.toMap())
+        }
+
+        fun caminhos(nome: String, a: Args): List<String> = when (nome) {
+            "apply_patch" -> Patch.le(a.texto("patch")!!).flatMap { listOfNotNull(it.path, it.destino) }
+            "move_file", "copy_file" -> listOf(a.texto("from")!!, a.texto("to")!!)
+            "list_dir" -> listOf(a.texto("path").orEmpty().ifEmpty { "." })
+            else -> listOfNotNull(a.texto("path")?.ifEmpty { "." })
+        }
+    }
+
+    /** Texto, ou uma lista quando é imagem ou PDF. Lança IllegalArgumentException ou IOException com o que o modelo deve ler. */
+    suspend fun roda(nome: String, a: Args, aoSair: (String) -> Unit = {}): JsonElement = when (nome) {
+        "read_file" -> le(a)
+        "list_dir" -> JsonPrimitive(Arvore.mostra(arquivo(a, "path"), a.inteiro("depth") ?: 2))
+        "find_files" -> {
+            val g = Glob(a.texto("glob")!!)
+            val achados = arquivos().filter(g::casa)
+            JsonPrimitive(achados.take(500).joinToString("\n").ifEmpty { "No files." } + if (achados.size > 500) "\n[${achados.size - 500} more; narrow the glob]" else "")
+        }
+        "search" -> busca(a)
+        "apply_patch" -> JsonPrimitive(remenda(a.texto("patch")!!))
+        "edit_file" -> JsonPrimitive(edita(a))
+        "write_file" -> JsonPrimitive(escreve(a))
+        "move_file", "copy_file" -> JsonPrimitive(leva(a, move = nome == "move_file"))
+        "delete_file" -> JsonPrimitive(apaga(a))
+        "shell" -> {
+            val saida = Shell.roda(a.texto("command")!!, projeto.raiz, a.inteiro("timeout_s") ?: 120) { aoSair(projeto.esconde(it)) }
+            val corte = saida.lastIndexOf("\n[")
+            JsonPrimitive(projeto.resume(limpa(saida.substring(0, corte))) + saida.substring(corte))
+        }
+        "update_plan" -> JsonPrimitive(planeja(a))
+        else -> throw IllegalArgumentException("unknown tool: $nome")
+    }
+
+    private fun arquivo(a: Args, k: String) = projeto.arquivo(a.texto(k).orEmpty())
+    private fun leTexto(f: File): String {
+        val bytes = f.readBytes()
+        return try { require(bytes.none { it == 0.toByte() }); bytes.decodeToString(throwOnInvalidSequence = true) } catch (_: Exception) { throw IllegalArgumentException("$f is not UTF-8 text") }
+    }
+    private suspend fun arquivos(): List<String> = kotlinx.coroutines.currentCoroutineContext().let { c -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Arvore.arquivos(projeto.raiz) { if (c[kotlinx.coroutines.Job]?.isActive == false) throw kotlinx.coroutines.CancellationException() } } }
+
+    private fun le(a: Args): JsonElement {
+        val f = arquivo(a, "path")
+        require(f.exists()) { "$f does not exist" }
+        require(!f.isDirectory) { "$f is a directory; use list_dir" }
+        require(!projeto.ehSegredo(f.path)) { "$f holds the user's secrets and is not readable here. Ask the user if you need to know what it defines." }
+        vistos.esquece(f)
+        val fim = f.extension.lowercase()
+        IMAGENS[fim]?.let { tipo ->
+            require(f.length() <= 15_000_000) { "image larger than 15 MB" }
+            return buildJsonArray { addJsonObject { put("type", "input_image"); put("image_url", "data:image/$tipo;base64,${Base64.getEncoder().encodeToString(f.readBytes())}") } }
+        }
+        if (fim == "pdf") {
+            require(f.length() <= 30_000_000) { "PDF larger than 30 MB" }
+            return buildJsonArray { addJsonObject { put("type", "input_file"); put("filename", f.name); put("file_data", "data:application/pdf;base64,${Base64.getEncoder().encodeToString(f.readBytes())}") } }
+        }
+        require(f.length() <= 20_000_000) { "file larger than 20 MB; read a part with shell" }
+        val texto = leTexto(f)
+        val linhas = texto.split('\n').map { it.removeSuffix("\r") }
+        val ini = maxOf(a.inteiro("offset") ?: 1, 1) - 1
+        val limite = maxOf(a.inteiro("limit") ?: 1000, 1)
+        var trecho = projeto.esconde(linhas.drop(ini).take(limite).joinToString("\n"))
+        val cortado = trecho.length > LEITURA
+        if (cortado) trecho = trecho.take(LEITURA)
+        val ate = if (cortado) ini + trecho.count { it == '\n' } + 1 else minOf(ini + limite, linhas.size)
+        vistos.viu(f, texto.encodeToByteArray())
+        return JsonPrimitive(trecho + if (ini > 0 || ate < linhas.size || cortado) "\n[lines ${ini + 1}-$ate of ${linhas.size}${if (cortado) "; cut by size, continue with offset" else ""}]" else "")
+    }
+
+    private suspend fun busca(a: Args): JsonElement {
+        val onde = a.texto("path")?.takeIf { it.isNotEmpty() }?.let(projeto::arquivo)
+        val um = onde?.isFile == true
+        require(onde == null || onde.exists()) { "$onde does not exist" }
+        val prefixo = onde?.takeIf { it != projeto.raiz }?.let { "${it.relativeTo(projeto.raiz).invariantSeparatorsPath}/" }.orEmpty()
+        val glob = a.texto("glob")?.takeIf { it.isNotEmpty() }?.let(::Glob)
+        var lista = if (um) listOf(onde.path) else arquivos().filter { it.startsWith(prefixo) && glob?.casa(it) != false }
+        val todos = lista.size
+        lista = lista.filter { !projeto.ehSegredo(it) }
+        val texto = Busca.procura(projeto.raiz, Busca.Pedido(a.texto("pattern")!!, lista, a.sim("ignore_case"), a.inteiro("context") ?: 0, qualquerTamanho = um))
+        return JsonPrimitive(projeto.resume(texto) + if (lista.size < todos) "\n[${todos - lista.size} files not searched: they hold the user's secrets]" else "")
+    }
+
+    private fun grava(f: File, texto: String) {
+        val velha = vistos.mudou(f) // o trecho encaixou, mas o resto do arquivo o modelo ainda não viu
+        f.parentFile.mkdirs()
+        val bytes = texto.encodeToByteArray()
+        f.writeBytes(bytes)
+        if (!velha) vistos.viu(f, bytes)
+    }
+    private fun exigeEmDia(f: File, oque: String) = require(!vistos.mudou(f)) { "$f changed on disk after you last read it, so it was not $oque. Read it again first." }
+    private fun semSegredo(f: File) = require(!projeto.ehSegredo(f.path)) { "$f holds the user's secrets: ask the user to change it" }
+
+    private fun edita(a: Args): String {
+        val f = arquivo(a, "path")
+        semSegredo(f)
+        val velho = a.texto("old_text")!!
+        require(velho.isNotEmpty()) { "old_text is empty; use write_file to create a file" }
+        require(f.isFile) { "$f does not exist" }
+        val texto = leTexto(f)
+        val nl = { s: String -> s.replace("\r\n", "\n").let { if ("\r\n" in texto) it.replace("\n", "\r\n") else it } } // o modelo só vê \n
+        val partes = texto.split(nl(velho))
+        val n = partes.size - 1
+        require(n > 0) { "old_text not found; ${Patch.dica(texto, velho)}" }
+        require(n == 1 || a.sim("replace_all")) { "old_text appears $n times; include more context or use replace_all" }
+        fotos.guarda(f)
+        grava(f, partes.joinToString(nl(a.texto("new_text")!!)))
+        return "${a.texto("path")}: $n replacement(s)."
+    }
+
+    private fun escreve(a: Args): String {
+        val f = arquivo(a, "path")
+        semSegredo(f)
+        require(!f.isDirectory) { "$f is a directory" }
+        val existia = f.exists()
+        var texto = a.texto("content")!!
+        if (existia) {
+            exigeEmDia(f, "overwritten")
+            require(vistos.tem(f)) { "$f already exists and you have not read its current version; read it first, or use edit_file" }
+            if ("\r\n" in runCatching { leTexto(f) }.getOrDefault("")) texto = texto.replace("\r\n", "\n").replace("\n", "\r\n")
+        }
+        fotos.guarda(f)
+        grava(f, texto)
+        return "${a.texto("path")} ${if (existia) "overwritten" else "created"}."
+    }
+
+    private fun remenda(texto: String): String {
+        // Primeiro calcula tudo; só então grava. Um trecho que não encaixa não deixa o patch pela metade.
+        val novo = LinkedHashMap<File, String?>()
+        val agora = { f: File -> if (f in novo) novo[f] else if (f.exists()) leTexto(f) else null }
+        val feitos = mutableListOf<String>()
+        val levados = mutableListOf<Pair<File, File>>()
+        for (op in Patch.le(texto)) {
+            val f = projeto.arquivo(op.path)
+            val destino = op.destino?.let(projeto::arquivo)
+            listOfNotNull(f, destino).forEach(::semSegredo)
+            val antes = agora(f)
+            when (op.acao) {
+                "Add" -> {
+                    require(antes == null) { "${op.path} already exists; use Update File" }
+                    novo[f] = op.conteudo.joinToString("\n") + if (op.conteudo.isNotEmpty()) "\n" else ""
+                    feitos += "A ${op.path}"
+                }
+                "Delete" -> {
+                    require(f.isFile) { "${op.path} is not a file" }
+                    exigeEmDia(f, "deleted, and nothing in this patch was applied")
+                    novo[f] = null
+                    feitos += "D ${op.path}"
+                }
+                else -> {
+                    requireNotNull(antes) { "${op.path} does not exist" }
+                    val depois = try { Patch.aplica(antes, op.partes) } catch (e: IllegalArgumentException) { throw IllegalArgumentException("${op.path}: ${e.message}. Nothing was changed.") }
+                    if (destino != null) {
+                        require(agora(destino) == null) { "${op.destino} already exists" }
+                        if (vistos.mudou(f)) levados += f to destino
+                        novo[f] = null
+                    }
+                    novo[destino ?: f] = depois
+                    feitos += "M ${op.path}" + (op.destino?.let { " -> $it" } ?: "")
+                }
+            }
+        }
+        novo.keys.forEach(fotos::guarda)
+        for ((f, t) in novo) if (t != null) grava(f, t)
+        for ((f, t) in novo) if (t == null) f.delete()
+        for ((de, para) in levados) vistos.leva(de, para) // continua desatualizado no nome novo
+        return "Applied:\n${feitos.joinToString("\n")}"
+    }
+
+    private fun leva(a: Args, move: Boolean): String {
+        val (de, para) = arquivo(a, "from") to arquivo(a, "to")
+        require(de.exists()) { "$de does not exist" }
+        require(!para.exists()) { "$para already exists" }
+        listOf(de, para).forEach(::semSegredo)
+        if (de.isDirectory) require(!para.toPath().startsWith(de.toPath())) { "cannot put $de inside itself" }
+        for (f in if (de.isDirectory) de.walkTopDown().filter { it.isFile }.toList() else listOf(de)) { if (move) fotos.guarda(f); fotos.guarda(if (f == de) para else para.resolve(f.relativeTo(de))) }
+        para.parentFile.mkdirs()
+        if (move) java.nio.file.Files.move(de.toPath(), para.toPath()) else de.copyRecursively(para)
+        vistos.leva(de, para)
+        return if (move) "${a.texto("from")} -> ${a.texto("to")}" else "${a.texto("from")} copied to ${a.texto("to")}"
+    }
+
+    private fun apaga(a: Args): String {
+        val f = arquivo(a, "path")
+        semSegredo(f)
+        if (f.isFile) { exigeEmDia(f, "deleted"); fotos.guarda(f) }
+        java.nio.file.Files.delete(f.toPath()) // pasta, só vazia: o resto passa pelo shell, com o freio
+        return "${a.texto("path")} deleted."
+    }
+
+    private fun planeja(a: Args): String {
+        val passos = passosDe(a) ?: throw IllegalArgumentException("each step needs \"step\" and \"status\" (${ESTADOS.joinToString()})")
+        aoListar(passos)
+        return "Plan updated." + if (soFaltaUm(passos)) " Only the step in progress is left: when it is done, write the final answer, which completes it. Do not call update_plan again for that." else ""
+    }
+}
+
+internal fun passosDe(a: Args): List<Passo>? = (a["steps"] as? JsonArray)?.map { p ->
+    val o = p as? JsonObject ?: return null
+    Passo(o.texto("step") ?: return null, o.texto("status")?.takeIf { it in listOf("pending", "in_progress", "completed") } ?: return null)
+}?.takeIf { it.isNotEmpty() }
+internal fun soFaltaUm(p: List<Passo>?) = p.orEmpty().filter { it.status != "completed" }.let { it.size == 1 && it[0].status == "in_progress" }

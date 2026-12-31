@@ -64,7 +64,7 @@ export function dentro(alvo, raiz) {
 }
 
 // ponytail: cinto de segurança por texto, não uma barreira; um comando disfarçado passa. Barreira de verdade é sandbox.
-const PERIGOS = [
+export const PERIGOS = [
   /\brm\s+(-\S+\s+)*(-\w*[rf]|--recursive|--force)/i,
   /\b(remove-item|ri|rm|del|erase|rd|rmdir)\b[^|;\n]*\s(-r\w*|\/s)\b/i,
   /\bgit\b[^|;\n]*\s(reset\s[^|;\n]*--hard|clean\s[^|;\n]*-\w*f|checkout\s[^|;\n]*(--\s|\.(\s|$))|restore\s|(checkout|switch)\b[^|;\n]*(\s-f\b|--force\b|--discard-changes)|branch\s[^|;\n]*-D\b|stash\s+(drop|clear))/,

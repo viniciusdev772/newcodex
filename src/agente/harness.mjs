@@ -25,7 +25,7 @@ const regraDe = (pasta) => ['AGENTS.md', 'CLAUDE.md'].map((n) => path.join(pasta
  * Quem segue um AGENTS.md velho contra o código quebra o projeto: a primeira frase, medida em 320 execuções, levou de 4% para 91% as
  * escolhas que seguem o código (arXiv 2610.30571). O resto a limita a convenções: regra de trabalho, pedido da pessoa e migração valem.
  */
-const CODIGO_VALE = `When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code. This is only about how the code is written: rules about how to work, a stated move to a new convention, and whatever the user asks for still apply.`;
+export const CODIGO_VALE = `When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code. This is only about how the code is written: rules about how to work, a stated move to a new convention, and whatever the user asks for still apply.`;
 
 /** Os arquivos de regras do projeto, da raiz do repositório até a pasta atual. */
 function doProjeto(pasta = process.cwd()) {
