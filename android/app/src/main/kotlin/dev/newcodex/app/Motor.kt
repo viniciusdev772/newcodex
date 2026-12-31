@@ -24,6 +24,7 @@ class RetratoDoAgente(val nome: String, val estado: Ajudante.Estado, val fazendo
 class Mudanca(val arquivo: String, val linhas: List<LinhaDoDiff>, val mais: Int, val menos: Int)
 /** O que o agente perguntou com opções, ou o plano que ele quer aprovar. */
 class Consulta(val perguntas: List<Questao>, val resposta: CompletableDeferred<List<String?>> = CompletableDeferred())
+class PedidoDeSenha(val comando: String, val linha: String, val resposta: CompletableDeferred<String?> = CompletableDeferred())
 class PlanoPronto(val texto: String, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
 class Pergunta(val acao: Acao, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
 
@@ -43,7 +44,7 @@ class Motor(private val app: App, val projeto: String) {
     var planejando by mutableStateOf(false); private set
     var ramo by mutableStateOf<String?>(null); private set
     /** Espera por você, de qualquer jeito. */
-    val esperaVoce get() = pergunta != null || consulta != null || planoPronto != null
+    val esperaVoce get() = pergunta != null || consulta != null || planoPronto != null || senha != null
     var mudancas by mutableStateOf<List<Mudanca>>(emptyList()); private set
     var abrindo by mutableStateOf(true); private set
     var dolares by mutableStateOf(0.0); private set
@@ -51,7 +52,11 @@ class Motor(private val app: App, val projeto: String) {
     private var tarefa: Job? = null
     private var provedores = HashMap<String, Provedor>()
     val mcp = Mcp({ app.ambiente }, pasta.canonicalFile)
+    val oficina = Oficina({ app.ambiente }, pasta.canonicalFile)
     private var mcpLido = 0
+    var senha by mutableStateOf<PedidoDeSenha?>(null); private set
+    fun respondeSenha(t: String?) { senha?.resposta?.complete(t) }
+    fun mudouConselheiro() { sessao?.conselheiro = app.conselheiro?.let { it to null } }
     var time by mutableStateOf<List<RetratoDoAgente>>(emptyList()); private set
     /** Pedidos que esperam a vez, um depois do outro. */
     val filaDePedidos = mutableStateListOf<String>()
@@ -68,10 +73,10 @@ class Motor(private val app: App, val projeto: String) {
         app.escopo.launch {
             val id = arquivo?.name?.removeSuffix(".jsonl") ?: "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo) { m -> provedor(m) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" } }) { m -> provedor(m) }
                 s to blocosDe(s.historico.lista())
             }
-            s.permissao = app.permissao; planejando = false
+            s.permissao = app.permissao; planejando = false; s.conselheiro = app.conselheiro?.let { it to null }
             ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
             sessao = s
             blocos.addAll(prontos)
@@ -139,6 +144,19 @@ class Motor(private val app: App, val projeto: String) {
     }
     fun emTime(t: String) { if (app.modelo?.agente != null) blocos += DeAviso(app.getString(R.string.so_nossos), erro = true) else if (!trabalhando) envia(t, rotulo = "/team $t", emTime = true) else envia(t) }
 
+    /** Outros modelos leem a mudança; o principal confere cada achado no código antes de contar. */
+    fun revisaCom(modelos: List<Modelo>, foco: String) {
+        val s = sessao ?: return; val modelo = app.modelo ?: return
+        if (trabalhando) return
+        if (modelo.agente != null) { blocos += DeAviso(app.getString(R.string.so_nossos), erro = true); return }
+        blocos += DaPessoa("/review with ${modelos.joinToString { Agente.nomeDe(it.slug) }}${if (foco.isBlank()) "" else " · $foco"}")
+        roda {
+            agora = app.getString(R.string.revisando)
+            val pedido = try { s.revisa(modelos.map { it to null }, foco) } catch (_: SemMudancas) { blocos += DeAviso(app.getString(R.string.sem_mudancas)); return@roda }
+            if (pedido == null) blocos += DeAviso(app.getString(R.string.revisao_limpa)) else s.turno(JsonPrimitive(pedido), modelo, app.esforco)
+        }
+    }
+
     private fun roda(faz: suspend () -> Unit) {
         sono?.cancel()
         trabalhando = true; agora = ""; mudancas = emptyList(); pasta.setLastModified(System.currentTimeMillis())
@@ -153,7 +171,7 @@ class Motor(private val app: App, val projeto: String) {
                     drena()
                     (blocos.lastOrNull { it is DoAgente } as DoAgente?)?.pronto = true
                     blocos.filterIsInstance<DaAcao>().filter { it.estado == Estado.RODANDO }.forEach { it.estado = Estado.FALHOU }
-                    pergunta = null; consulta = null; planoPronto = null; agora = ""
+                    pergunta = null; consulta = null; planoPronto = null; senha = null; agora = ""
                     ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
                     mudancas = withContext(Dispatchers.IO) { medeMudancas() }
                     trabalhando = false
@@ -168,8 +186,8 @@ class Motor(private val app: App, val projeto: String) {
     private var sono: Job? = null
     /** Encerra os programas dos agentes de fora. Fora da thread principal. */
     /** O projeto foi apagado: nada dele continua. Fora da thread principal. */
-    fun fecha() { sessao?.fecha(); fechaConexoes(); mcp.fecha() }
-    fun dormem() { sessao?.dormem(); synchronized(this) { provedores.values.toList() }.forEach { it.dorme() } }
+    fun fecha() { sessao?.fecha(); fechaConexoes(); mcp.fecha(); oficina.fecha() }
+    fun dormem() { sessao?.dormem(); oficina.dorme(); synchronized(this) { provedores.values.toList() }.forEach { it.dorme() } }
     fun compacta() {
         val s = sessao ?: return; val m = app.modelo ?: return
         m.agente?.let { a -> if (!trabalhando) blocos += DeAviso(app.getString(R.string.agente_compacta, a.nome)); return } // a conversa é dele
@@ -259,6 +277,7 @@ class Motor(private val app: App, val projeto: String) {
         override fun tentaDeNovo(erro: IOException, emMs: Long) = naTela { agora = app.getString(R.string.tentando, (emMs + 999) / 1000) }
         override fun compactou(antes: Int, depois: Int) = naTela { blocos += DeAviso(app.getString(R.string.compactou)) }
         override suspend fun responde(perguntas: List<Questao>) = espera(Consulta(perguntas), { consulta = it }) { it.resposta.await() }.also { r -> naTela { blocos += DaPessoa(perguntas.mapIndexed { i, q -> "${q.pergunta}\n${r[i] ?: app.getString(R.string.voce_decide)}" }.joinToString("\n\n")) } }
+        override suspend fun senha(comando: String, linha: String): String? = espera(PedidoDeSenha(comando, linha), { senha = it }) { it.resposta.await() }
         override suspend fun aprovaPlano(plano: String): Resposta = espera(PlanoPronto(plano), { planoPronto = it }) { it.resposta.await() }.also { r -> naTela { blocos += DoAgente(plano).apply { pronto = true }; if (r !is Resposta.Nao) planejando = false else if (r.porque.isNotEmpty()) blocos += DaPessoa(r.porque) } }
         private suspend fun <T : Any, R> espera(x: T, poe: (T?) -> Unit, aguarda: suspend (T) -> R): R = withContext(Dispatchers.Main) {
             drena(); poe(x); Trabalho.atualiza(app)
@@ -276,6 +295,8 @@ class Motor(private val app: App, val projeto: String) {
     private inner class Maos : Aparelho {
         override val ambiente get() = app.ambiente
         override suspend fun pagina(raiz: File, a: Args) = app.navegador.abre(raiz, a)
+        override suspend fun joga(raiz: File, a: Args, anda: (String) -> Unit) = app.navegador.joga(raiz, a, anda)
+        override suspend fun desenha(raiz: File, a: Args) = app.navegador.desenha(raiz, a)
         override val github get() = app.gitHub
     }
 

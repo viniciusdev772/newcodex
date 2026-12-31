@@ -13,14 +13,26 @@ import { CREDENCIAL, REGRAS } from '../src/ferramentas/memoria.mjs';
 import { AJUDA, frontmatter } from '../src/ferramentas/skills.mjs';
 import { COMANDO_LENTO, EXPLICAR, INICIAR, NUCLEO, PERFIL, PERFIS, REVISAR, perfil, perfilDe } from '../src/agente/prompts.mjs';
 import { FERRAMENTAS, PERIGOS, espaco, limpa, perigoso } from '../src/ferramentas/ferramentas.mjs';
+import { ACONSELHAR } from '../src/agente/conselheiro.mjs';
+import { COBRAR, CONFERIR as CONFERIR_REVISAO, REVISOR } from '../src/agente/revisores.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
 import { VERSAO } from '../src/versao.mjs';
 
 const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'background_command', 'update_plan', 'ask_user', 'present_plan', 'remember', 'recall', 'forget', 'use_skill',
-  'list_models', 'spawn_agents', 'message_agent', 'wait_agents', 'stop_agent', 'ask_lead'];
-/** Ferramentas que só existem no computador: a linha do prompt que manda usar uma delas sai, como já acontece com os subagentes. */
-const FORA = ['run_program'];
+  'list_models', 'spawn_agents', 'message_agent', 'wait_agents', 'stop_agent', 'ask_lead',
+  'run_program', 'run_before', 'terminal', 'search_sessions', 'code', 'rename_symbol', 'debug', 'debug_control', 'generate_image', 'render_image', 'play_game', 'ask_advisor', 'report_findings', 'talk_to_agent', 'list_mcp_resources', 'read_mcp_resource'];
+/** As que ficam atrás de uma busca, nos provedores que sabem fazer isso: só custam quando usadas. O texto de cada grupo é o de agente.mjs. */
+const RARAS = {
+  before: ['Run a check on the code as it was before this request: is a failure old, does a new test really catch the bug.', ['run_before']],
+  interactive: ['Run a program that asks questions or needs a real terminal, and answer it: installers, REPLs, debuggers, git rebase -i.', ['terminal']],
+  debugger: ['Real values from a running program: trace expressions at chosen lines in one call, or stop at a line, an exception or a hang, for Node, Python and other languages.', ['debug', 'debug_control']],
+  images: ['Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', ['generate_image', 'render_image']],
+  code: ['Language server: go to a definition, find every use, types, outline and errors of a file, and rename a symbol everywhere.', ['code', 'rename_symbol']],
+  advisor: ['A second model the user chose, to consult on a decision that is expensive to get wrong: the approach before big work, a failure two attempts did not fix, a risky change before finishing.', ['ask_advisor']],
+  game: ['Play a browser game with real input and see it: images, state, errors, frame times.', ['play_game']],
+  mcp_resources: ['Resources offered by the MCP servers.', ['list_mcp_resources', 'read_mcp_resource']],
+};
 
 /** Troca que falha alto: se o prompt de src/ mudar, o build para aqui em vez de levar o texto errado para o celular. */
 function troca(texto, de, para) {
@@ -28,9 +40,10 @@ function troca(texto, de, para) {
   return texto.replace(de, () => para);
 }
 
-let nucleo = NUCLEO.split('\n').filter((l) => !FORA.some((n) => l.includes(n))).join('\n');
+let nucleo = NUCLEO;
 nucleo = troca(nucleo, "working in the user's terminal, on their real files.", "working on the user's Android phone, on their real files.");
-nucleo = troca(nucleo, '\n- Use update_plan only', '\n- Request independent reads and searches together in one step.\n- Use update_plan only');
+// Em duas linhas: sem o Linux ligado não há run_program, e só a segunda sai.
+nucleo = troca(nucleo, 'together in one step. For the same tool', 'together in one step.\n- For the same tool');
 nucleo = troca(nucleo, 'in plain text for a terminal.', 'in simple Markdown for a phone screen: short paragraphs, no wide tables.');
 nucleo = troca(nucleo, '\n- Before changing code,', '\n- The user may also want help that has nothing to do with code: questions, writing, planning, research, numbers. Do it with the same care; save a file only when a file is the result.\n- Before changing code,');
 nucleo = troca(nucleo, '\n# Answer', '\n- After creating or changing a web page or game, open it with check_page and look at the result before you answer.\n\n# Answer');
@@ -48,6 +61,9 @@ const revisar = troca(REVISAR, '(git diff, git diff --staged and untracked files
 
 F.spawn_agents.descricao = troca(F.spawn_agents.descricao, 'Start subagents', 'Start sub-agents');
 F.spawn_agents.parametros.agents.items.properties.role.description = troca(F.spawn_agents.parametros.agents.items.properties.role.description, 'Both have all your tools, and can start their own agents', 'Both have all your tools but these');
+F.play_game.descricao = troca(troca(F.play_game.descricao, 'in Chrome or Edge', "in the phone's own browser"), 'with real keyboard and mouse events', 'with real key and touch events (mouse steps are dispatched by script, so event.isTrusted is false for them)');
+delete F.play_game.parametros.window; delete F.play_game.parametros.isolate;
+F.code.descricao = F.code.descricao.trim();
 // Só do celular: lá não há Git nem navegador que o shell possa chamar.
 const P = { type: 'string' }; const N = { type: 'integer' };
 const lista = (valores) => ({ type: 'string', enum: valores });
@@ -67,8 +83,10 @@ const TODAS = Object.keys(F);
 const doApp = Object.fromEntries(Object.entries(F).map(([n, f]) => [n, { ...FERRAMENTAS[n], ...f }]));
 const original = { ...FERRAMENTAS };
 Object.assign(FERRAMENTAS, doApp); // espaco() e achata() leem daqui
-const conjunto = espaco('workspace', 'Read, search, edit and run things in the user project.', TODAS);
-const { planas } = achata([conjunto]);
+const deBusca = Object.values(RARAS).flatMap(([, l]) => l);
+const conjunto = espaco('workspace', 'Read, search, edit and run things in the user project.', TODAS.filter((n) => !deBusca.includes(n)));
+const raras = Object.entries(RARAS).map(([n, [d, l]]) => espaco(n, d, l));
+const { planas } = achata([conjunto, ...raras]);
 for (const n of TODAS) if (!original[n]) delete FERRAMENTAS[n];
 Object.assign(FERRAMENTAS, original);
 
@@ -83,7 +101,7 @@ const dados = {
   perigos: PERIGOS.map((r) => ({ expressao: r.source, i: r.flags.includes('i'), m: r.flags.includes('m') })),
   ferramentas: Object.fromEntries(Object.entries(F).map(([n, f]) => [n, { le: Boolean(f.le), edita: Boolean(f.edita), livre: f.livre ?? null,
     obrigatorios: f.obrigatorios ?? [], tipos: Object.fromEntries(Object.entries(f.parametros ?? {}).map(([k, v]) => [k, v.type])) }])),
-  chatgpt: conjunto, openrouter: planas,
+  chatgpt: conjunto, raras, openrouter: planas, aconselhar: ACONSELHAR, revisor: REVISOR, cobrarRevisor: COBRAR, conferirRevisao: CONFERIR_REVISAO,
 };
 const grava = (arquivo, o) => { fs.mkdirSync(path.dirname(arquivo), { recursive: true }); fs.writeFileSync(arquivo, JSON.stringify(o)); };
 const [, , saida, provas] = process.argv;

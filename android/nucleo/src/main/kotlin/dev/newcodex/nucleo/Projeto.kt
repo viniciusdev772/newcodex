@@ -94,6 +94,8 @@ class Vistos {
 class Fotos {
     private val antes = LinkedHashMap<File, ByteArray?>()
     @Synchronized fun guarda(f: File) { if (f !in antes && !f.isDirectory) antes[f] = if (f.isFile) f.readBytes() else null }
+    /** Como cada arquivo era antes do pedido; null: não existia. */
+    @Synchronized fun antes(): Map<File, ByteArray?> = LinkedHashMap(antes)
     @Synchronized fun mudados(): Map<File, ByteArray?> = antes.filter { (f, b) -> if (b == null) f.isFile else !f.isFile || !f.readBytes().contentEquals(b) }
     @Synchronized fun desfaz() { for ((f, b) in antes) if (b == null) f.delete() else { f.parentFile.mkdirs(); f.writeBytes(b) }; antes.clear() }
 }

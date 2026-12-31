@@ -39,7 +39,7 @@ class ClaudeDoPlanoTest {
         assertEquals(listOf("write_file", "apply_patch"), pediu.toList()); assertTrue(s.dito(), "conteudo de a" in s.dito())
         assertEquals("um processo só do começo ao fim", 1, abertos().size)
         val o = abertos()[0]; val args = o["args"]!!.jsonArray.map { it.jsonPrimitive.content }
-        assertEquals("WebSearch", args[args.indexOf("--tools") + 1]); assertEquals("dontAsk", args[args.indexOf("--permission-mode") + 1]); assertEquals("claude-opus-5-6", args[args.indexOf("--model") + 1])
+        assertEquals("WebSearch,ToolSearch", args[args.indexOf("--tools") + 1]); assertEquals("dontAsk", args[args.indexOf("--permission-mode") + 1]); assertEquals("claude-opus-5-6", args[args.indexOf("--model") + 1])
         assertEquals(JsonNull, o["chave"]); assertEquals("""{"disableAllHooks":true}""", o["ajustes"].toString())
         assertTrue("o resto do contexto vai no fim do resultado", "tokens left before" in s.dito())
         s.fotos.desfaz(); assertFalse(raiz.resolve("b.md").exists())
@@ -98,7 +98,7 @@ class ClaudeDoPlanoTest {
             assertEquals("Tudo pronto.", s.dito()); assertEquals("conteudo", pasta.resolve("novo.md").readText()); assertTrue(pasta.resolve("feito.md").exists())
             assertEquals(listOf("shell", "write_file"), pediu.toList())
             val nomes = vieram[0]["tools"]!!.jsonArray.map { it.jsonObject.texto("name")!! }
-            assertEquals("das dele, só a busca na web e o marcador das ferramentas adiadas", setOf("WebSearch", "DeferredToolPlaceholder"), nomes.filterNot { it.startsWith("mcp__newcodex__") }.toSet())
+            assertEquals("das dele, só as duas buscas e o marcador das ferramentas adiadas", emptySet<String>(), nomes.filterNot { it.startsWith("mcp__newcodex__") }.toSet() - setOf("WebSearch", "ToolSearch", "DeferredToolPlaceholder"))
             assertTrue(vieram[0]["system"].toString(), "You are NewCodex" in vieram[0]["system"].toString())
             s.diz("mais uma"); assertTrue("mais uma" in vieram.last()["messages"].toString())
         }

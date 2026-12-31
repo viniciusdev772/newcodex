@@ -295,4 +295,24 @@
     <string name="mcp_ligado">Connected, %1$d tools</string>
     <string name="mcp_ligando">connecting the MCP servers</string>
     <string name="mcp_falhou">The MCP server %1$s did not connect: %2$s</string>
+    <string name="programou">Ran a program</string>
+    <string name="procurou_conversas">Searched conversations</string>
+    <string name="consultou_codigo">Looked up code</string>
+    <string name="renomeou">Renamed</string>
+    <string name="depurou">Debugged</string>
+    <string name="desenhou">Drew</string>
+    <string name="jogou">Played</string>
+    <string name="consultou_modelo">Asked the advisor</string>
+    <string name="q_jogar">Play this to test it?</string>
+    <string name="q_imagem">Generate this image? It uses your ChatGPT quota.</string>
+    <string name="c_review_with">Other models review the change</string>
+    <string name="c_advisor">A second model weighs in on hard decisions</string>
+    <string name="conselheiro_dica">The main model can ask this one for its opinion on hard decisions, up to 3 times per request. It gets your request and what changed in the code.</string>
+    <string name="revisores_dica">Pick up to 4. Each reads the uncommitted changes and points out problems; your model checks each one before telling you. The code goes to their companies.</string>
+    <string name="nenhum">None</string>
+    <string name="revisar_com">Review with %1$d</string>
+    <string name="revisando">the other models are reviewing</string>
+    <string name="revisao_limpa">No reviewer found a problem.</string>
+    <string name="senha_titulo">A program is asking for a password</string>
+    <string name="senha_dica">It goes straight to the program. The model does not see it, and it is not kept.</string>
 </resources>

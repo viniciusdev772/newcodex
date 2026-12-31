@@ -7,22 +7,25 @@ import kotlinx.coroutines.*
 /** Onde os comandos rodam: o shell do Android ou um Linux (Linux.kt). */
 interface Ambiente {
     /** O programa e os argumentos que rodam `comando` em `pasta`. */
-    fun programa(comando: String, pasta: File): List<String>
+    /** `mais`: outras pastas que o comando precisa enxergar, no mesmo endereço. */
+    fun programa(comando: String, pasta: File, mais: List<File> = emptyList()): List<String>
     fun variaveis(): Map<String, String> = emptyMap()
     /** O que o modelo precisa saber de lá. */
     fun paraModelo(): String
+    /** Onde a oficina (Oficina.kt) mora, e que nome isso tem para os comandos. null: aqui não há como ter o Node. */
+    fun oficina(): Pair<File, String>? = null
     /** Uma pasta de rascunho nova: onde ela está para o app e que nome tem para os comandos. */
     fun rascunho(): Pair<File, String> = java.nio.file.Files.createTempDirectory("newcodex-").toFile().let { it to it.path }
 }
 
 object DoAndroid : Ambiente {
     val sh = listOf("/system/bin/sh", "/bin/sh").first { File(it).exists() }
-    override fun programa(comando: String, pasta: File) = listOf(sh, "-c", comando)
+    override fun programa(comando: String, pasta: File, mais: List<File>) = listOf(sh, "-c", comando)
     override fun paraModelo() = "# Shell\nCommands run with Android's own sh. Only the system's tools exist (toybox: ls, grep, sed, find, tar...): no node, python, compiler, package manager or git program; for Git use the git tools. When the work needs more, tell the user they can turn on the Linux environment in the app's menu."
 }
 
 /** Um comando rodando. Não depende de corrotina: um servidor continua depois do pedido que o abriu. */
-class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boolean = false, private val aoSair: (String) -> Unit = {}) {
+class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boolean = false, mais: List<File> = emptyList(), private val aoSair: (String) -> Unit = {}) {
     companion object {
         private const val GUARDADO = 4_000_000
         private val setsid = listOf("/system/bin/setsid", "/usr/bin/setsid", "/bin/setsid").firstOrNull { File(it).exists() }
@@ -37,7 +40,7 @@ class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boole
     @Volatile private var grupo: String? = null
     private var tirados = 0L
     @Volatile var motivo: String? = null; private set
-    private val p: Process = ProcessBuilder(emGrupo(ambiente.programa(texto, pasta)))
+    private val p: Process = ProcessBuilder(emGrupo(ambiente.programa(texto, pasta, mais)))
         .directory(pasta).redirectErrorStream(true).apply { if (!entrada) redirectInput(File("/dev/null")); environment().putAll(ambiente.variaveis()) }.start()
     private val leitor = Thread {
         try {

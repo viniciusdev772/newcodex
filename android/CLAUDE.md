@@ -18,6 +18,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `prompts.mjs`: `NUCLEO`, `PERFIS`, `REVISAR`, `EXPLICAR`, `INICIAR`, `COMANDO_LENTO` | muda no próximo build |
 | `prompts.mjs`: `PAROU_NO_FILTRO`, `PERGUNTAR`, `ENXUGAR` | não é usado |
 | `PLANEJAR`, `IMPLEMENTAR`, `AGENTE`, `LIDER`, `CONFERIR`, `abreObjetivo`, `RESUMIR`, regras de memória e de skills | muda no próximo build |
+| `programa`, `terminal`, `pty`, `emulador`, `codigo`, `lsp/`, `depura/`, `imagem` | muda no próximo build, código e tudo: é o da oficina |
 | descrição ou parâmetros de uma ferramenta de `NOMES` | muda no próximo build; a execução é em `Ferramentas.kt` |
 | `PERIGOS` | muda no próximo build |
 | `harness.mjs`, `claudecode.mjs`, `equipe.mjs`, `patch.mjs`, `openrouter.mjs`, `compacta.mjs`, `acp/`: a lógica | **não muda**: porte à mão |
@@ -38,6 +39,8 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Rede.kt` | ChatGPT (WebSocket e HTTP) e OpenRouter | `rede.mjs`, `openrouter.mjs` |
 | `ClaudeDoPlano.kt` | Claude pela assinatura, com o Claude Code só de motor | `claudecode.mjs` |
 | `Convidado.kt` | Codex, Gemini e OpenCode por ACP, com as ferramentas deles | `acp/` |
+| `Oficina.kt`, `oficina.mjs` | as ferramentas que rodam o próprio código de `src/` no Node do Linux; `empacota-oficina.mjs` junta os módulos a cada build | `programa`, `terminal`, `codigo`, `lsp/`, `depura/`, `imagem` |
+| `Conversas.kt`, `Revisao.kt`, `Jogo.kt` | busca em conversas antigas, achados do `/review with`, passos do `play_game` | `conversas.mjs`, `revisores.mjs`, `joga.mjs` |
 | `Ponte.kt` | servidor MCP local por onde o Claude chama as nossas ferramentas; `Falante` é um programa que conversa por linhas | `acp/ponte.mjs` |
 | `Mcp.kt` | cliente dos servidores MCP da pessoa | `mcp/mcp.mjs` |
 | `Linux.kt`, `Shell.kt` | o Alpine pelo proot, e rodar comandos nele ou no shell do Android | só daqui |
@@ -59,7 +62,7 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê, `App.kt` guarda contas,
 ## Receitas
 
 - **Texto que a pessoa lê**: em `app/src/main/res/values/`, `values-en/` e `values-es/textos.xml`, nas três línguas.
-- **Ferramenta que já existe em `src/`**: nome em `NOMES` (`exporta.mjs`), execução em `Ferramentas.faz`, frases em `Frases.kt`. Se o prompt tinha uma linha cortada por `FORA`, tire-a de lá.
+- **Ferramenta que já existe em `src/`**: nome em `NOMES` (`exporta.mjs`), frases em `Frases.kt` e execução num destes: `Ferramentas.faz`, se só mexe em arquivos; a oficina, se o módulo de `src/` funciona sozinho no Node (ponha-a em `DE`, em `oficina.mjs`, e em `Oficina.FERRAMENTAS`); `Sessao.dasNovas`, se precisa do laço. Se ela muda algo ou roda comandos, veja `analisa` e `comandoDe`. Se depende de algo estar ligado, `Sessao.quais`.
 - **Ferramenta só do celular**: descrição em inglês no `Object.assign(F, …)` de `exporta.mjs`, e o resto igual.
 - **Comando `/`**: em `COMANDOS` e no `when` de `TelaConversa.kt`, em inglês; os que levam texto são lidos em `manda`.
 - **Provedor novo**: implemente `Provedor`, com os eventos da Responses API, e ligue-o em `Motor.novo`, `Modelo` e `App.catalogo`.

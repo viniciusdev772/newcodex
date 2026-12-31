@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
     val c = LocalContext.current
     var texto by rememberSaveable { mutableStateOf("") }
     val imagens = remember { mutableStateListOf<String>() }
-    var ajustes by remember { mutableStateOf(false) }
+    var ajustes by remember { mutableStateOf(false) }; var escolhe by remember { mutableStateOf<Escolhe?>(null) }; var foco by remember { mutableStateOf("") }
     val licenca = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Principal.rascunho) { Principal.rascunho?.let { texto = if (texto.isBlank()) it else "$texto\n$it"; Principal.rascunho = null } }
     fun manda(t: String, i: List<String> = emptyList()) {
@@ -60,6 +60,8 @@ import kotlinx.coroutines.withContext
         // Os comandos que levam um texto.
         val resto = t.substringAfter(' ', "").trim()
         when (t.substringBefore(' ')) {
+            "/review" -> if (resto.startsWith("with")) { foco = resto.removePrefix("with").trim(); escolhe = Escolhe.REVISORES; texto = ""; return }
+            "/advisor" -> { escolhe = Escolhe.CONSELHEIRO; texto = ""; return }
             "/goal" -> { m.objetivo(resto); texto = ""; return }
             "/team" -> if (resto.isNotEmpty()) { m.emTime(resto); texto = ""; return }
             "/queue" -> if (resto.isNotEmpty()) { m.enfileira(resto); texto = ""; return }
@@ -75,6 +77,7 @@ import kotlinx.coroutines.withContext
             texto = ""
             when (qual) {
                 "plan" -> m.planeja(!m.planejando); "new" -> m.abre(null); "compact" -> m.compacta(); "undo" -> revisa(); "model" -> ajustes = true; "files" -> arquivos(); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
+                "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
                 "goal", "team", "queue" -> texto = "/$qual "; "mcp" -> mcp()
                 "review" -> comando(m, Dados.revisar, "/review") { ajustes = true }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = true }; "init" -> comando(m, Dados.iniciar, "/init") { ajustes = true }
             }
@@ -84,14 +87,16 @@ import kotlinx.coroutines.withContext
     m.pergunta?.let { p -> key(p) { Aprovacao(p, m) } }
     m.consulta?.let { q -> key(q) { Perguntas(q, m) } }
     m.planoPronto?.let { p -> key(p) { PlanoParaAprovar(p, m) } }
+    m.senha?.let { p -> key(p) { Senha(p, m) } }
+    escolhe?.let { q -> EscolheModelos(q, { escolhe = null }) { l -> escolhe = null; if (q == Escolhe.REVISORES) m.revisaCom(l, foco) else c.app.aconselhaCom(l.firstOrNull()) } }
     if (ajustes) Ajustes(m) { ajustes = false }
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
-private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
+private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("/$n", Modifier.width(96.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
+        Text("/$n", Modifier.width(104.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
     }
 }
 
@@ -235,6 +240,37 @@ private fun reduz(c: Context, uri: Uri): String {
                 Column { if (!a.perigo) Leve(stringResource(R.string.sempre)) { m.responde(Resposta.Sempre) }; Leve(stringResource(R.string.recusar_dizer)) { dizendo = true } }
             }
         }
+    }
+}
+
+private enum class Escolhe { CONSELHEIRO, REVISORES }
+/** Um conselheiro, ou até quatro revisores, entre os modelos das contas da pessoa. O código do projeto vai para quem for escolhido. */
+@OptIn(ExperimentalMaterial3Api::class) @Composable private fun EscolheModelos(qual: Escolhe, fecha: () -> Unit, pronto: (List<Modelo>) -> Unit) {
+    val app = LocalContext.current.app; var procura by remember { mutableStateOf("") }; val marcados = remember { mutableStateListOf<Modelo>() }
+    val modelos by produceState<List<Modelo>?>(null) { value = withContext(Dispatchers.IO) { app.catalogo() } }
+    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { Column {
+        Text(stringResource(if (qual == Escolhe.CONSELHEIRO) R.string.conselheiro_dica else R.string.revisores_dica), Modifier.padding(20.dp, 4.dp), fontSize = 15.sp, lineHeight = 21.sp, color = cores.fraco)
+        OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(20.dp, 8.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true)
+        LazyColumn(Modifier.weight(1f, false).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (qual == Escolhe.CONSELHEIRO) item { Escolha(stringResource(R.string.nenhum), "", app.conselheiro == null) { pronto(emptyList()) } }
+            val l = modelos
+            if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
+            else items(l.filter { procura.isBlank() || procura.trim().lowercase() in Agente.nomeDe(it.slug).lowercase() }, key = { it.slug }) { x ->
+                Escolha(Agente.nomeDe(x.slug), if (x.doOpenRouter) "OpenRouter" else if (x.doClaude) stringResource(R.string.claude_plano) else "ChatGPT", if (qual == Escolhe.CONSELHEIRO) app.conselheiro?.slug == x.slug else x in marcados) { if (qual == Escolhe.CONSELHEIRO) pronto(listOf(x)) else if (!marcados.remove(x) && marcados.size < 4) marcados += x } }
+        }
+        if (qual == Escolhe.REVISORES) Cheio(stringResource(R.string.revisar_com, marcados.size), marcados.isNotEmpty(), Modifier.fillMaxWidth().padding(20.dp, 8.dp, 20.dp, 16.dp)) { pronto(marcados.toList()) }
+    } }
+}
+
+/** Uma senha pedida por um programa: vai direto para ele, e o modelo não a vê. */
+@Suppress("DEPRECATION") @Composable private fun Senha(p: PedidoDeSenha, m: Motor) {
+    var t by remember { mutableStateOf("") }
+    Folheto {
+        Text(stringResource(R.string.senha_titulo), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+        Caixa(p.comando); if (p.linha.isNotBlank()) Text(p.linha, style = Mono)
+        Text(stringResource(R.string.senha_dica), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco)
+        OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Borda(stringResource(R.string.recusar), true, Modifier.weight(1f)) { m.respondeSenha(null) }; Cheio(stringResource(R.string.enviar), t.isNotEmpty(), Modifier.weight(1f)) { m.respondeSenha(t) } }
     }
 }
 

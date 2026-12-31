@@ -50,9 +50,14 @@ class App : Application() {
             modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null))
         }
         esforco = p.getString("esforco", null)
+        conselheiro = p.getString("conselheiro", null)?.split('\n')?.takeIf { it.size == 6 }?.let { (s, c, e, d, i) -> Modelo(s, c.toIntOrNull() ?: 128_000, e.split(',').filter { x -> x.isNotEmpty() }, d.ifEmpty { null }, i == "true") }
         permissao = Permissao.entries.firstOrNull { it.name == p.getString("permissao", null) } ?: Permissao.PERGUNTA
         projeto = p.getString("projeto", null)?.takeIf { pastaDe(it).isDirectory } ?: projetos().firstOrNull()
     }
+
+    /** O modelo que opina quando o principal pede (ask_advisor). null: nenhum. */
+    var conselheiro by mutableStateOf<Modelo?>(null); private set
+    fun aconselhaCom(m: Modelo?) { conselheiro = m; prefs.edit { putString("conselheiro", m?.let { listOf(it.slug, it.contexto, it.esforcos.joinToString(","), it.padrao.orEmpty(), it.imagens, it.verbosidade.orEmpty()).joinToString("\n") }) }; motores.values.forEach { it.mudouConselheiro() } }
 
     val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || agentes(linuxVez).isNotEmpty())
 

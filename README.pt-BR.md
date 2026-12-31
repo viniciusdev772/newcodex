@@ -574,7 +574,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `cli.mjs` | argumentos, login e modo `exec` |
 | `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm e pelo GitHub |
 | `idioma.mjs`, `idiomas/` | idioma da tela: detecção, busca e um dicionário por idioma |
-| [`android/`](https://github.com/viniciusdev772/newcodex/tree/main/android) (fora de `src/`) | o app para Android: laço próprio e telas em Kotlin, mais o Claude Code e agentes ACP no próprio celular, com os prompts e as ferramentas tirados de `src/` a cada build |
+| [`android/`](https://github.com/viniciusdev772/newcodex/tree/main/android) (fora de `src/`) | o app para Android: laço próprio e telas em Kotlin, mais o Claude Code e agentes ACP no próprio celular e parte de `src/` rodando no Linux dele, com os prompts e as ferramentas tirados de `src/` a cada build |
 | `hub/` | `newcodex hub`: `hub.mjs` (o servidor local e os terminais), `ligacao.mjs` (o lado de cada NewCodex e a ferramenta `hub`), `pagina.html`, `.css` e `.js` (o quadro) |
 | `sintaxe.mjs` | lê a sintaxe do código, sobre o highlight.js |
 | **`acp/`** | **outros agentes**: `convidados.mjs` (quem são e o que pedem para fazer), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (como perguntam de volta), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |

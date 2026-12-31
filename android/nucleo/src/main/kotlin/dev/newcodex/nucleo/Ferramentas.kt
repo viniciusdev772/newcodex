@@ -16,6 +16,10 @@ data class Passo(val step: String, val status: String)
 interface Aparelho {
     /** Abre a página do projeto num navegador de verdade: imagem, erros e o que o script devolveu. */
     suspend fun pagina(raiz: File, a: Args): JsonElement = throw IllegalArgumentException("check_page is not available here")
+    /** Joga uma página do projeto, ou de um servidor local, com os passos de Jogo.kt. */
+    suspend fun joga(raiz: File, a: Args, anda: (String) -> Unit): JsonElement = throw IllegalArgumentException("play_game is not available here")
+    /** Desenha um .svg ou .html em PNG; o endereço de um arquivo, se foi pedido, é `saida`. */
+    suspend fun desenha(raiz: File, a: Args): ByteArray = throw IllegalArgumentException("render_image is not available here")
     val github: GitHub? get() = null
     /** Lido a cada comando: a pessoa pode ligar o Linux no meio da conversa. */
     val ambiente: Ambiente get() = DoAndroid
@@ -50,7 +54,13 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
             "apply_patch" -> Patch.le(a.texto("patch")!!).flatMap { listOfNotNull(it.path, it.destino) }
             "move_file", "copy_file" -> listOf(a.texto("from")!!, a.texto("to")!!)
             "git_write" -> (a["paths"] as? JsonArray)?.map { textoDe(it) }.orEmpty()
-            "github_api", "web_fetch" -> emptyList()
+            "github_api", "web_fetch", "read_mcp_resource", "search_sessions" -> emptyList()
+            "play_game" -> listOfNotNull(a.texto("path")?.substringBefore('?')?.substringBefore('#'))
+            "render_image" -> listOfNotNull(a.texto("path"), a.texto("output"))
+            "generate_image" -> listOf(a.texto("path")!!) + (a["references"] as? JsonArray).orEmpty().map { textoDe(it) }
+            "ask_advisor" -> (a["files"] as? JsonArray).orEmpty().map { textoDe(it) }
+            "terminal" -> listOfNotNull(a.texto("cwd").takeIf { a.texto("action") == "start" })
+            "debug", "debug_control" -> (a["breakpoints"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.texto("file") }
             "list_dir" -> listOf(a.texto("path").orEmpty().ifEmpty { "." })
             else -> listOfNotNull(a.texto("path")?.ifEmpty { "." })
         }

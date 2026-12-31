@@ -8,7 +8,7 @@ import dev.newcodex.nucleo.*
 fun verbo(c: Context, nome: String): String = c.getString(when (nome) {
     !in Dados.ferramentas -> R.string.usou
     "read_file" -> R.string.leu; "list_dir" -> R.string.listou; "find_files" -> R.string.achou; "search" -> R.string.buscou; "apply_patch", "edit_file" -> R.string.editou; "write_file" -> R.string.criou
-    "git_read", "git_write" -> R.string.git; "github_api" -> R.string.github; "web_fetch" -> R.string.abriu; "remember" -> R.string.lembrou; "recall" -> R.string.consultou; "forget" -> R.string.esqueceu; "use_skill" -> R.string.usou_skill; "spawn_agents" -> R.string.delegou; "message_agent" -> R.string.disse_a; "wait_agents" -> R.string.esperou; "stop_agent" -> R.string.parou_agente; "ask_lead" -> R.string.perguntou_lider; "list_models" -> R.string.viu_modelos; "background_command" -> R.string.acompanhou; "check_page" -> R.string.testou
+    "git_read", "git_write" -> R.string.git; "github_api" -> R.string.github; "web_fetch" -> R.string.abriu; "remember" -> R.string.lembrou; "recall" -> R.string.consultou; "forget" -> R.string.esqueceu; "use_skill" -> R.string.usou_skill; "spawn_agents" -> R.string.delegou; "message_agent" -> R.string.disse_a; "wait_agents" -> R.string.esperou; "stop_agent" -> R.string.parou_agente; "ask_lead" -> R.string.perguntou_lider; "list_models" -> R.string.viu_modelos; "run_program" -> R.string.programou; "terminal" -> R.string.terminal; "search_sessions" -> R.string.procurou_conversas; "code" -> R.string.consultou_codigo; "rename_symbol" -> R.string.renomeou; "debug", "debug_control" -> R.string.depurou; "generate_image", "render_image" -> R.string.desenhou; "play_game" -> R.string.jogou; "ask_advisor" -> R.string.consultou_modelo; "talk_to_agent" -> R.string.disse_a; "list_mcp_resources", "read_mcp_resource" -> R.string.leu; "background_command" -> R.string.acompanhou; "check_page" -> R.string.testou
     "move_file" -> R.string.moveu; "copy_file" -> R.string.copiou; "delete_file" -> R.string.apagou; else -> R.string.rodou
 })
 /** Uma ferramenta que só um agente de fora tem: o nome dela e o que veio, sem interpretar. */
@@ -18,6 +18,10 @@ fun alvo(nome: String, a: Args): String = when (nome) {
     !in Dados.ferramentas -> nome + a.values.firstOrNull { it is kotlinx.serialization.json.JsonPrimitive }?.let { " " + (it as kotlinx.serialization.json.JsonPrimitive).content }.orEmpty()
     "apply_patch" -> runCatching { Patch.le(a.texto("patch").orEmpty()).map { it.path }.distinct() }.getOrDefault(emptyList()).let { p -> p.firstOrNull().orEmpty().substringAfterLast('/') + if (p.size > 1) " +${p.size - 1}" else "" }
     "move_file", "copy_file" -> "${a.texto("from")} → ${a.texto("to")}"
+    "run_program" -> a.texto("code").orEmpty(); "run_before" -> a.texto("command").orEmpty(); "debug" -> a.texto("command").orEmpty(); "debug_control" -> a.texto("action").orEmpty()
+    "terminal" -> a.texto("command") ?: listOfNotNull(a.texto("id"), a.texto("text"), (a["keys"] as? kotlinx.serialization.json.JsonArray)?.joinToString("+") { textoDe(it) }).joinToString(" ")
+    "search_sessions" -> a.texto("query") ?: a.texto("id").orEmpty(); "code", "rename_symbol" -> listOfNotNull(a.texto("symbol"), a.texto("new_name")).joinToString(" → ").ifEmpty { a.texto("path").orEmpty() }; "ask_advisor" -> a.texto("question").orEmpty(); "talk_to_agent" -> "${a.texto("agent")}: ${a.texto("message")}"
+    "read_mcp_resource" -> a.texto("uri").orEmpty(); "list_mcp_resources" -> ""; "report_findings" -> ""; "play_game" -> a.texto("path") ?: a.texto("url").orEmpty()
     "find_files" -> a.texto("glob").orEmpty(); "search" -> a.texto("pattern").orEmpty(); "shell" -> a.texto("command").orEmpty()
     "remember", "recall", "forget", "use_skill" -> a.texto("name").orEmpty()
     "spawn_agents" -> agentes(a).joinToString(", ") { it.first }; "message_agent", "stop_agent" -> a.texto("name").orEmpty(); "wait_agents" -> (a["names"] as? kotlinx.serialization.json.JsonArray)?.joinToString(", ") { textoDe(it) }.orEmpty(); "ask_lead" -> a.texto("question").orEmpty(); "list_models" -> a.texto("query").orEmpty(); "background_command" -> a.texto("id").orEmpty()
@@ -35,7 +39,7 @@ private fun contagem(nome: String, a: Args): Pair<Int, Int>? = when (nome) {
 }
 fun medida(nome: String, a: Args): String = contagem(nome, a)?.let { (m, n) -> listOfNotNull("+$m".takeIf { m > 0 }, "−$n".takeIf { n > 0 }).joinToString(" ") }.orEmpty()
 
-fun titulo(c: Context, a: Acao): String = c.getString(when (a.nome) { !in Dados.ferramentas -> R.string.q_acao; "shell" -> R.string.q_rodar; "delete_file" -> R.string.q_apagar; "read_file", "list_dir", "search", "find_files" -> R.string.q_ler; "git_write" -> R.string.q_git; "remember" -> R.string.q_lembrar; "forget" -> R.string.q_esquecer; "spawn_agents" -> R.string.q_delegar; "github_api" -> R.string.q_github; "web_fetch" -> R.string.q_web; "check_page" -> R.string.q_pagina; else -> R.string.q_editar })
+fun titulo(c: Context, a: Acao): String = c.getString(when (a.nome) { !in Dados.ferramentas -> R.string.q_acao; "shell" -> R.string.q_rodar; "delete_file" -> R.string.q_apagar; "read_file", "list_dir", "search", "find_files" -> R.string.q_ler; "git_write" -> R.string.q_git; "remember" -> R.string.q_lembrar; "forget" -> R.string.q_esquecer; "spawn_agents" -> R.string.q_delegar; "github_api" -> R.string.q_github; "web_fetch" -> R.string.q_web; "check_page" -> R.string.q_pagina; "run_before", "debug", "debug_control", "terminal" -> R.string.q_rodar; "play_game" -> R.string.q_jogar; "generate_image" -> R.string.q_imagem; "render_image" -> R.string.q_pagina; "read_mcp_resource" -> R.string.q_ler; "rename_symbol" -> R.string.q_editar; else -> R.string.q_editar })
 
 /** Tudo o que vai acontecer, para ler antes de aprovar. Nada aqui é cortado em silêncio. */
 fun frase(@Suppress("UNUSED_PARAMETER") c: Context, nome: String, a: Args): String = limpa(when (nome) {
@@ -48,6 +52,9 @@ fun frase(@Suppress("UNUSED_PARAMETER") c: Context, nome: String, a: Args): Stri
     "github_api" -> "${a.texto("method")} ${a.texto("path")}\n${a.texto("body").orEmpty()}".trim()
     "remember" -> "${a.texto("name")} (${a.texto("scope") ?: "project"})\n${a.texto("description")}\n\n${a.texto("content")}"
     "spawn_agents" -> agentes(a).joinToString("\n\n") { "${it.first}\n${it.second}" }
+    "rename_symbol" -> a.texto("changes") ?: alvo(nome, a)
+    "generate_image" -> "${a.texto("path")}\n\n${a.texto("prompt")}"
+    "debug", "debug_control", "play_game" -> a.entries.joinToString("\n") { (k, v) -> "$k: ${if (v is kotlinx.serialization.json.JsonPrimitive) v.content else if (v is kotlinx.serialization.json.JsonArray) v.joinToString("") { "\n  $it" } else v}" }
     "check_page" -> "${a.texto("path")}\n${a.texto("script").orEmpty()}".trim()
     else -> alvo(nome, a)
 }).replace(Regex("\\s{60,}")) { "\n… ${it.value.length} …\n" } // um vão enorme empurraria para fora da tela o que importa
