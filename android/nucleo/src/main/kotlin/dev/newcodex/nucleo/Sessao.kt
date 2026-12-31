@@ -871,7 +871,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
 
     private suspend fun doTime(a: Acao): JsonElement = JsonPrimitive(when (a.nome) {
         "list_models" -> { val busca = a.args.texto("query").orEmpty().lowercase().split(' ').filter { it.isNotEmpty() }
-            fun de(m: Modelo) = if (m.doOpenRouter) "OpenRouter, pay per use" else if (m.doClaude) "Claude subscription, included in the plan" else "ChatGPT plan, included in the plan"
+            fun de(m: Modelo) = if (m.doOpenRouter) "OpenRouter, pay per use" else if (m.doClaude) "Claude subscription, included in the plan" else if (m.doOpenCode) "the user's ${Agente.modeloDe(m.slug).substringBefore('/')} account, through OpenCode" else "ChatGPT plan, included in the plan"
             catalogo?.invoke().orEmpty().filter { m -> if (busca.isEmpty()) !m.doOpenRouter else busca.all { it in "${m.slug} ${de(m)}".lowercase() } }.take(40).joinToString("\n") { m -> "- ${m.slug}${if (m.slug == atual!!.first.slug) " (yours)" else ""}: ${de(m)}; ${m.contexto / 1000}k context${if (m.esforcos.isEmpty()) "" else "; effort ${m.esforcos.joinToString("/")}"}" }.ifEmpty { "No model matches." } + if (busca.isEmpty()) "\nOpenRouter models only come up in a search." else "" }
         "spawn_agents" -> { val l = (a.args["agents"] as JsonArray).map { it as? JsonObject ?: throw IllegalArgumentException("each agent is an object") }
             val pede = l.any { it.texto("model").let { m -> m != null && m != "null" } }

@@ -22,9 +22,11 @@ data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String
     val doOpenRouter get() = '/' in slug && !slug.startsWith("@")
     /** Claude pela assinatura da pessoa, com o Claude Code do Linux por motor. */
     val doClaude get() = slug.endsWith("@plan")
-    val doChatGpt get() = !doOpenRouter && !doClaude && agente == null
+    /** De uma conta do OpenCode, com ele por motor (DoOpenCode.kt): "@opencode/provedor/modelo". */
+    val doOpenCode get() = slug == "@opencode" || slug.startsWith("@opencode/")
+    val doChatGpt get() = !doOpenRouter && !doClaude && !doOpenCode && agente == null
     /** Um agente de fora, e não um modelo de um provedor nosso (Convidado.kt). */
-    val agente get() = Agente.de(slug)
+    val agente get() = if (doOpenCode) null else Agente.de(slug)
     companion object {
         fun emTexto(l: Map<String, List<Modelo>>) = buildJsonObject { l.forEach { (k, v) -> putJsonArray(k) { for (m in v) addJsonObject { put("slug", m.slug); put("contexto", m.contexto); putJsonArray("esforcos") { m.esforcos.forEach { add(it) } }; put("padrao", m.padrao); put("imagens", m.imagens) } } } }.toString()
         fun listasDe(o: JsonElement): Map<String, List<Modelo>> = o.jsonObject.mapValues { (_, v) -> v.jsonArray.map { it.jsonObject }.map { Modelo(it.texto("slug")!!, it.inteiro("contexto") ?: 128_000, it["esforcos"]!!.jsonArray.map(::textoDe), it.texto("padrao"), it.sim("imagens")) } }

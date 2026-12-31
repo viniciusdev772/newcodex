@@ -76,7 +76,7 @@ object Dados {
 
     /** Perfil exato; senão, o mais novo da mesma família. Como perfilDe() de src/agente/prompts.mjs. */
     fun perfilDe(modelo: String): String {
-        val slug = modelo.removePrefix("~").let { if (it.startsWith("openai/")) it.removePrefix("openai/") else modelo }
+        val slug = (if (modelo.startsWith("@opencode/")) modelo.substringAfterLast('/') else modelo).removePrefix("~").let { if (it.startsWith("openai/")) it.removePrefix("openai/") else modelo }
         val nome = when {
             slug in perfis -> slug
             slug.startsWith("gpt-5") -> "gpt-5.6"

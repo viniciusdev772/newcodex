@@ -3,7 +3,7 @@
     <string name="a_dica">Cada agente é um programa no Linux do app, com a conta dele. O que ele quiser editar ou rodar passa pela sua permissão.</string>
     <string name="a_claude">Vira modelo do app, com a sua assinatura do Claude.</string>
     <string name="a_codex">O agente da OpenAI, com a sua assinatura do ChatGPT.</string>
-    <string name="a_opencode">Usa vários planos: ChatGPT, OpenCode Go, Copilot, SuperGrok e outros. Tem modelos grátis.</string>
+    <string name="a_opencode">Vira modelo do app, com os seus planos: ChatGPT, OpenCode Go, Copilot, SuperGrok e outros. Tem modelos grátis.</string>
     <string name="a_gemini">O agente do Google, com uma chave de API.</string>
     <string name="a_atualizar">Atualizar programa</string>
     <string name="a_tirar">Desinstalar</string>

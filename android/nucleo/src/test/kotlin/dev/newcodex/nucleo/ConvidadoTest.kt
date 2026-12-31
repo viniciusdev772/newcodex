@@ -71,36 +71,4 @@ class ConvidadoTest {
             java.net.Socket("127.0.0.1", URI(p.url).port).use { s -> s.getOutputStream().write("POST ${URI(p.url).path} HTTP/1.1\r\nHost: 127.0.0.1:${URI(p.url).port}\r\nOrigin: https://mau.test\r\nContent-Length: 2\r\n\r\n{}".encodeToByteArray()); assertTrue(s.getInputStream().bufferedReader().readLine().contains("404")) }
         }
     }
-
-    /** O OpenCode de verdade, por ACP: com a configuração do app, ele pede licença antes de escrever e de rodar. */
-    @Test fun `o OpenCode publicado pede licenca`() {
-        val base = System.getenv("NEWCODEX_CLAUDE"); assumeTrue(base != null)
-        val l = Linux(File(base, "linux"), File(base), "x86_64", File(System.getenv("NEWCODEX_PROOT") ?: "/usr/bin/proot"), dono = false)
-        val real = Agente.TODOS.first { it.id == "opencode" }; assumeTrue(real.em(l))
-        pasta = File(base, "proj-api2").apply { deleteRecursively(); mkdirs() }.canonicalFile
-        val passos = listOf("write" to """{"filePath":"$pasta/novo.txt","content":"conteudo\n"}""", "bash" to """{"command":"echo oi > feito.txt","description":"x"}""")
-        mockwebserver3.MockWebServer().use { api ->
-            api.dispatcher = object : mockwebserver3.Dispatcher() { override fun dispatch(request: mockwebserver3.RecordedRequest): mockwebserver3.MockResponse {
-                val m = Json.parseToJsonElement(request.body?.utf8().orEmpty()).jsonObject; val n = m["messages"]!!.jsonArray.count { it.jsonObject.texto("role") == "tool" }
-                val p = if ((m["tools"] as? JsonArray).isNullOrEmpty()) null else passos.getOrNull(n)
-                fun ev(delta: String, fim: String) = "data: {\"id\":\"x\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"f\",\"choices\":[{\"index\":0,\"delta\":$delta,\"finish_reason\":$fim}]}\n\n"
-                return mockwebserver3.MockResponse.Builder().setHeader("content-type", "text/event-stream").body((if (p != null) ev("""{"role":"assistant","tool_calls":[{"index":0,"id":"c$n","type":"function","function":{"name":"${p.first}","arguments":${JsonPrimitive(p.second)}}}]}""", "null") + ev("{}", "\"tool_calls\"") else ev("""{"role":"assistant","content":"Pronto."}""", "null") + ev("{}", "\"stop\"")) + "data: [DONE]\n\n").build()
-            } }
-            api.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
-            pasta.resolve("opencode.json").writeText("""{"model":"falso/f","small_model":"falso/f","provider":{"falso":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"http://127.0.0.1:${api.port}/v1","apiKey":"x"},"models":{"f":{"name":"f","tool_call":true}}}}}""")
-            val s = sessao(l); s.diz(real, "faz")
-            println(eventos.joinToString("\n")); println(s.historico.lista().last().texto)
-            assertEquals("conteudo\n", pasta.resolve("novo.txt").readText())
-            assertEquals(2, eventos.count { it.startsWith("aprova") })
-            s.fotos.desfaz(); assertFalse(pasta.resolve("novo.txt").exists())
-        }
-    }
-}
-
-class FalanteTest {
-    @Test fun `escrever para quem ja morreu diz por que ele morreu`() {
-        val f = Falante(DoAndroid, "echo sem licenca >&2; exit 3", File("."), {}, {}); Thread.sleep(400)
-        val e = (1..50).firstNotNullOf { runCatching { f.escreve(JsonObject(emptyMap())) }.exceptionOrNull() }
-        assertEquals("it closed (exit code 3: sem licenca)", e.message)
-    }
 }

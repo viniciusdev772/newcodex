@@ -73,7 +73,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     /** Depois de um pedido que terminou bem, com a pessoa olhando: o que ele ensinou e o que pode vir depois. O trabalho novo tem preferência. */
     private fun depois() {
         val s = sessao ?: return; val m = app.modelo ?: return
-        if (m.agente != null || m.slug.endsWith(":free")) return // grátis tem limite por dia
+        if (m.agente != null || m.slug.endsWith(":free") || m.slug.endsWith("-free")) return // grátis tem limite por dia
         segundoPlano = app.escopo.launch {
             if (app.sugerir && app.naFrente(this@Motor)) s.sugere(m).let { if (!trabalhando && app.sugerir) sugestoes = it }
             if (app.aprender) try { s.aprende(m)?.first?.let(::contaLicoes) } catch (_: IOException) { /* sem rede ou sem cota: fica para a próxima */ }
@@ -114,7 +114,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         app.escopo.launch {
             val id = conversa
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve))) { m -> provedor(m) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" && it.id != "opencode" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve))) { m -> provedor(m) }
                 s to blocosDe(s.historico.lista())
             }
             s.permissao = app.permissao; planejando = false; s.conselheiro = app.conselheiro?.let { it to null }; s.teto = app.teto; s.limiteDaPessoa = app.limiteDeContexto
@@ -128,8 +128,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         }
     }
 
-    @Synchronized private fun provedor(m: Modelo): Provedor = provedores.getOrPut(if (m.doOpenRouter) "openrouter" else if (m.doClaude) "claude" else "chatgpt") { novo(m) }
-    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }) else ChatGpt(medidor = app.medidor) { app.chatGpt.token(it) }
+    @Synchronized private fun provedor(m: Modelo): Provedor = provedores.getOrPut(if (m.doOpenRouter) "openrouter" else if (m.doClaude) "claude" else if (m.doOpenCode) "opencode" else "chatgpt") { novo(m) }
+    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }) else if (m.doOpenCode) DoOpenCode(app.openCode, pasta.canonicalFile) else ChatGpt(medidor = app.medidor) { app.chatGpt.token(it) }
     fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
     private fun fechaConexoes() { val velhos = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; velhos.forEach { it.fecha() } }
     val terminal get() = lugar.terminal
@@ -218,7 +218,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             var fim = app.getString(R.string.pronto)
             try { faz() } catch (e: CancellationException) { blocos += DeAviso(app.getString(R.string.parado)); fim = "" } catch (e: Exception) {
                 fim = emPalavras(e)
-                blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin && e !is HookRecusou, entra = e is PedeLogin && app.modelo?.agente?.temContas == true)
+                blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin && e !is HookRecusou, entra = e is PedeLogin && app.modelo?.let { Agente.motorDe(it) }?.temContas == true)
             } finally {
                 withContext(NonCancellable) {
                     drena()
@@ -367,7 +367,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     private companion object {
         fun imagemDe(e: JsonElement?): String? = (e as? JsonArray)?.firstNotNullOfOrNull { it.jsonObject.texto("image_url") }?.substringAfter("base64,", "")?.ifEmpty { null }
         /** Um comando "/" manda um texto longo; na conversa aparece só o nome dele. */
-        val RECADOS = mapOf("agente_compactou" to R.string.compactou, "agente_limite" to R.string.a_limite, "hook_diz" to R.string.x_hook_diz, "hook_falhou" to R.string.x_hook_falhou, "hook_falhou_barrou" to R.string.x_hook_falhou_barrou, "hook_encerrei" to R.string.x_hook_encerrei, "hook_continuar" to R.string.x_hook_continuar, "hook_compacta" to R.string.x_hook_compacta,
+        val RECADOS = mapOf("agente_limite" to R.string.a_limite, "hook_diz" to R.string.x_hook_diz, "hook_falhou" to R.string.x_hook_falhou, "hook_falhou_barrou" to R.string.x_hook_falhou_barrou, "hook_encerrei" to R.string.x_hook_encerrei, "hook_continuar" to R.string.x_hook_continuar, "hook_compacta" to R.string.x_hook_compacta,
             "regra_segurou" to R.string.x_regra_segurou, "regra_voltou" to R.string.x_regra_voltou, "regra_exige" to R.string.x_regra_exige, "regra_desisti" to R.string.x_regra_desisti)
         val ROTULOS = mapOf(Dados.revisar to "/review", Dados.explicar to "/explain", Dados.iniciar to "/init")
         fun ruim(nome: String, saida: String) = nome == "shell" && !saida.endsWith("[exit code 0]") && !saida.endsWith("You are told when it ends.]")

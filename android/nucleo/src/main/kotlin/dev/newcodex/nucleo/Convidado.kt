@@ -64,15 +64,15 @@ class Agente(val id: String, val nome: String, val mb: Int, val instala: String,
                 { "external-sandbox" }),
             Agente("gemini", "Gemini CLI", 125, "$NPM @google/gemini-cli", "usr/local/bin/gemini", "exec gemini --acp",
                 "printf 'Gemini API key (aistudio.google.com/apikey): '; read -r k; mkdir -p ~/.gemini; printf 'GEMINI_API_KEY=%s\\n' \"\$k\" > ~/.gemini/.env; [ -f ~/.gemini/settings.json ] || echo '{\"security\":{\"auth\":{\"selectedType\":\"gemini-api-key\"}}}' > ~/.gemini/settings.json; echo OK", "npm uninstall -g @google/gemini-cli"),
-            // Sem isto ele edita e roda comandos sem perguntar.
-            Agente("opencode", "OpenCode", 840, "$NPM --allow-scripts=opencode-ai opencode-ai", "usr/local/bin/opencode", "export OPENCODE_CONFIG_CONTENT='{\"permission\":{\"edit\":\"ask\",\"bash\":\"ask\",\"webfetch\":\"ask\",\"external_directory\":\"ask\",\"newcodex_*\":\"allow\"},\"autoupdate\":false}'; exec opencode acp", null, "npm uninstall -g opencode-ai") { planeja -> if (planeja) "plan" else "build" },
+            // Só serve de motor para os modelos das contas dele (DoOpenCode.kt).
+            Agente("opencode", "OpenCode", 840, "$NPM --allow-scripts=opencode-ai opencode-ai", "usr/local/bin/opencode", "", null, "npm uninstall -g opencode-ai"),
         )
         fun de(slug: String?): Agente? = if (slug?.startsWith("@") == true) TODOS.firstOrNull { it.id == slug.drop(1).substringBefore('/') } else null
         /** O modelo dele, no nome que ele usa. "": o que ele escolher. */
         fun modeloDe(slug: String) = slug.substringAfter('/', "")
         /** O programa do Linux de que este modelo precisa, ou null. */
-        fun motorDe(m: Modelo): Agente? = if (m.doClaude) TODOS.first { it.id == "claude" } else m.agente
-        fun nomeDe(slug: String): String = de(slug)?.let { a -> modeloDe(slug).let { m -> if (m.isEmpty()) a.nome else "${a.nome} · ${m.substringAfterLast('/')}" } } ?: when (slug) { "claude-opus-5-6@plan" -> "Claude Opus 5.6"; "claude-sonnet-5-6@plan" -> "Claude Sonnet 5.6"; else -> slug }
+        fun motorDe(m: Modelo): Agente? = if (m.doClaude) TODOS.first { it.id == "claude" } else if (m.doOpenCode) TODOS.first { it.id == "opencode" } else m.agente
+        fun nomeDe(slug: String): String = de(slug)?.let { a -> modeloDe(slug).let { m -> if (m.isEmpty()) a.nome else if (a.id == "opencode") m.substringAfterLast('/') else "${a.nome} · ${m.substringAfterLast('/')}" } } ?: when (slug) { "claude-opus-5-6@plan" -> "Claude Opus 5.6"; "claude-sonnet-5-6@plan" -> "Claude Sonnet 5.6"; else -> slug }
     }
 }
 
@@ -248,8 +248,6 @@ class Acp internal constructor(private val nome: String, private val ambiente: A
                 u.obj("cost")?.takeIf { it.txt("currency") == "USD" }?.let { c -> (c["amount"] as? JsonPrimitive)?.doubleOrNull }?.let { agora -> val antes = custo; custo = agora; if (antes != null && agora > antes) v.o.gastou(agora - antes) }
             }
             "session_info_update" -> u.obj("_meta")?.let { x ->
-                x.obj("opencode/retry")?.let { r -> val quando = r.txt("nextRetryAt")?.let { t -> runCatching { java.time.OffsetDateTime.parse(t).toInstant().toEpochMilli() }.getOrNull() }; v.o.tentaDeNovo(limpa(r.obj("error")?.txt("message").orEmpty()).take(300), maxOf(0, (quando ?: 0) - System.currentTimeMillis())) }
-                if (x.obj("opencode/compaction")?.txt("status") == "completed") v.o.aviso("agente_compactou")
             }
         }
     }

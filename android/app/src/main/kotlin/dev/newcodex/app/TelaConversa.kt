@@ -242,7 +242,7 @@ private enum class Escolhe { CONSELHEIRO, REVISORES }
             val l = modelos
             if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
             else items(l.filter { procura.isBlank() || procura.trim().lowercase() in Agente.nomeDe(it.slug).lowercase() }, key = { it.slug }) { x ->
-                Escolha(Agente.nomeDe(x.slug), if (x.doOpenRouter) "OpenRouter" else if (x.doClaude) stringResource(R.string.claude_plano) else "ChatGPT", if (qual == Escolhe.CONSELHEIRO) app.conselheiro?.slug == x.slug else x in marcados) { if (qual == Escolhe.CONSELHEIRO) pronto(listOf(x)) else if (!marcados.remove(x) && marcados.size < 4) marcados += x } }
+                Escolha(Agente.nomeDe(x.slug), if (x.doOpenRouter) "OpenRouter" else if (x.doClaude) stringResource(R.string.claude_plano) else if (x.doOpenCode) deQuem(x) else "ChatGPT", if (qual == Escolhe.CONSELHEIRO) app.conselheiro?.slug == x.slug else x in marcados) { if (qual == Escolhe.CONSELHEIRO) pronto(listOf(x)) else if (!marcados.remove(x) && marcados.size < 4) marcados += x } }
         }
         if (qual == Escolhe.REVISORES) Cheio(stringResource(R.string.revisar_com, marcados.size), marcados.isNotEmpty(), Modifier.fillMaxWidth().padding(20.dp, 8.dp, 20.dp, 16.dp)) { pronto(marcados.toList()) }
     } }
@@ -309,6 +309,7 @@ enum class Ajuste { MODELO, PERMISSAO }
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun Ajustes(m: Motor, qual: Ajuste, fecha: () -> Unit) {
     val app = LocalContext.current.app
     var procura by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { if (app.modelosDele["opencode"] == null) app.olhaOpenCode() }
     val modelos by produceState<List<Modelo>?>(null) {
         value = withContext(Dispatchers.IO) {
             val todos = ArrayList<Modelo>()
@@ -328,8 +329,8 @@ enum class Ajuste { MODELO, PERMISSAO }
             item { Titulo(R.string.modelo); OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true); Spacer(Modifier.height(8.dp)) }
             if (erro.isNotEmpty()) item { Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim, fontSize = 15.sp) }
             val busca = procura.trim().lowercase()
-            items(app.agentes(app.linuxVez).flatMap { a -> a.comoModelos() + if (a.id == "claude") emptyList() else app.modelosDele[a.id].orEmpty() }.filter { busca.isEmpty() || busca in (Agente.nomeDe(it.slug) + " " + it.slug).lowercase() }, key = { it.slug }) { x -> val dele = Agente.modeloDe(x.slug)
-                Escolha(Agente.nomeDe(x.slug), if (x.doClaude) stringResource(R.string.claude_plano) else if (dele.isEmpty()) stringResource(R.string.agente_local) else if ('/' in dele) dele.substringBefore('/') else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }
+            items(app.agentes(app.linuxVez).flatMap { a -> val l = if (a.id == "claude") emptyList() else app.modelosDele[a.id].orEmpty(); if (a.id == "opencode" && l.isNotEmpty()) l else a.comoModelos() + l }.filter { busca.isEmpty() || busca in (Agente.nomeDe(it.slug) + " " + it.slug).lowercase() }, key = { it.slug }) { x -> val dele = Agente.modeloDe(x.slug)
+                Escolha(Agente.nomeDe(x.slug), if (x.doClaude) stringResource(R.string.claude_plano) else if (x.doOpenCode) deQuem(x) else if (dele.isEmpty()) stringResource(R.string.agente_local) else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }
             val l = modelos
             if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
             else items(l.filter { procura.isBlank() || procura.trim().lowercase() in it.slug.lowercase() }, key = { it.slug }) { x -> Escolha(x.slug, if (x.doOpenRouter) "OpenRouter" else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }
@@ -337,6 +338,8 @@ enum class Ajuste { MODELO, PERMISSAO }
     }
 }
 @Composable private fun Titulo(t: Int) = Text(stringResource(t), Modifier.padding(20.dp, 16.dp, 20.dp, 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+/** De que conta do OpenCode sai este modelo. */
+private fun deQuem(m: Modelo) = Agente.modeloDe(m.slug).substringBefore('/').let { if (it.isEmpty()) "OpenCode" else "OpenCode · $it" }
 @Composable private fun Escolha(t: String, d: String, sim: Boolean, aoTocar: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = aoTocar).heightIn(min = 56.dp).padding(20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Text(t, fontSize = 16.sp); Text(d, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }
     if (sim) Icone(Icones.ok, cores.azul, 20.dp)
