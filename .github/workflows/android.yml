@@ -1,0 +1,26 @@
+# O núcleo do app Android. À parte do publica.yml: não segura o npm nem quem usa "atualizar": "main".
+# src/ também dispara: é de lá que saem os prompts e as ferramentas dele (android/exporta.mjs).
+name: Android
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'src/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', 'src/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  nucleo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: ./gradlew :nucleo:test
+        working-directory: android

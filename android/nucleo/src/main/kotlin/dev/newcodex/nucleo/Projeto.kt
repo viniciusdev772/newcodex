@@ -1,0 +1,95 @@
+package dev.newcodex.nucleo
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
+
+/** A pasta do projeto e o que o NewCodex guarda dela (`saidas`: resultados longos e transcrições, que o modelo pode reler). */
+class Projeto(pasta: File, val saidas: File) {
+    val raiz: File = pasta.canonicalFile
+    private val segredos = Segredos(raiz)
+
+    fun arquivo(caminho: String): File = raiz.toPath().resolve(caminho.ifEmpty { "." }).normalize().toFile()
+
+    private fun contem(base: Path, alvo: Path) = alvo.startsWith(base)
+
+    /** Primeiro pelo texto, depois pelo disco: uma ligação dentro do projeto pode apontar para fora. */
+    private fun dentroDe(base: File, alvo: File): Boolean {
+        if (!contem(base.toPath(), alvo.toPath())) return false
+        var existe = alvo.toPath()
+        while (!Files.exists(existe, java.nio.file.LinkOption.NOFOLLOW_LINKS)) existe = existe.parent ?: return false
+        return try { contem(base.toPath().toRealPath(), existe.toRealPath()) } catch (_: java.io.IOException) { false }
+    }
+    fun dentro(caminho: String) = dentroDe(raiz, arquivo(caminho))
+    fun nossa(caminho: String) = dentroDe(saidas.canonicalFile, arquivo(caminho))
+
+    fun esconde(texto: String) = segredos.esconde(texto)
+    fun ehSegredo(caminho: String) = Segredos.ehEnv(arquivo(caminho).name)
+
+    /** Começo e fim; o texto inteiro fica em arquivo, e o modelo sabe onde. */
+    fun resume(texto: String, limite: Int = 20_000): String {
+        val limpo = esconde(texto) // antes do corte: meio segredo já não seria reconhecido
+        if (limpo.length <= limite) return limpo
+        saidas.mkdirs()
+        val f = File.createTempFile("saida-", ".txt", saidas).apply { writeText(limpo) }
+        return "${limpo.take(limite / 2)}\n[... ${limpo.length - limite} characters omitted. Full output: $f (use read_file with offset, or search it) ...]\n${limpo.takeLast(limite / 2)}"
+    }
+
+    /** As regras do projeto: AGENTS.md ou, na falta dele, CLAUDE.md. */
+    fun regras(): String? = listOf("AGENTS.md", "CLAUDE.md").map { raiz.resolve(it) }.firstOrNull { it.isFile && dentroDe(raiz, it) }?.let {
+        "# Project instructions\n${Dados.codigoVale}\n\n<project_instructions file=\"$it\">\n${esconde(it.readText()).take(32_000).trimEnd()}\n</project_instructions>"
+    }
+}
+
+/**
+ * Os valores dos .env não vão ao modelo: os arquivos não abrem para ele, e um valor que apareça noutro lugar vira <SECRET:NOME>.
+ * ponytail: mais simples que o cofre do computador, que deixa o modelo escrever a marca de volta; aqui ele só não vê.
+ */
+internal class Segredos(private val raiz: File) {
+    private var visto = ""
+    private var pares: List<Pair<String, String>> = emptyList()
+
+    private fun atualiza() {
+        val arquivos = raiz.listFiles { f -> f.isFile && ehEnv(f.name) }.orEmpty().sortedBy { it.name }
+        val agora = arquivos.joinToString { "${it.name}:${it.lastModified()}:${it.length()}" }
+        if (agora == visto) return
+        visto = agora
+        pares = arquivos.flatMap { f ->
+            f.readLines().mapNotNull { l ->
+                val (nome, valor) = l.trim().removePrefix("export ").split('=', limit = 2).takeIf { it.size == 2 && !l.trimStart().startsWith("#") } ?: return@mapNotNull null
+                val v = valor.trim().let { if (it.length > 1 && it[0] in "\"'" && it.last() == it[0]) it.substring(1, it.length - 1) else it.substringBefore(" #").trimEnd() }
+                if (v.length < 8 || nome.isBlank()) null else v to "<SECRET:${nome.trim()}>" // valor curto demais ("true", "3000") esconderia texto comum
+            }
+        }.sortedByDescending { it.first.length }
+    }
+
+    @Synchronized fun esconde(texto: String): String {
+        atualiza()
+        return pares.fold(texto) { t, (valor, marca) -> if (valor in t) t.replace(valor, marca) else t }
+    }
+
+    companion object {
+        private val EXEMPLOS = listOf("example", "sample", "template", "dist", "defaults", "schema")
+        fun ehEnv(nome: String) = nome.lowercase().let { n -> (n == ".env" || n == ".envrc" || n.startsWith(".env.") || n.endsWith(".env")) && n.split('.').none { it in EXEMPLOS } }
+    }
+}
+
+/** O que o modelo leu ou escreveu, para não apagar conteúdo que ele nunca viu. */
+class Vistos {
+    private val mapa = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun resumo(b: ByteArray) = java.util.Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(b))
+    fun viu(f: File, bytes: ByteArray) { mapa[f.path] = resumo(bytes) }
+    fun tem(f: File) = mapa.containsKey(f.path)
+    fun esquece(f: File) { mapa.remove(f.path) }
+    fun mudou(f: File) = mapa[f.path]?.let { f.isFile && resumo(f.readBytes()) != it } ?: false
+    fun leva(de: File, para: File) { for ((k, v) in mapa.toMap()) if (k == de.path || k.startsWith(de.path + File.separator)) mapa[para.path + k.substring(de.path.length)] = v }
+}
+
+/** O conteúdo de antes de cada arquivo que as ferramentas mudaram no pedido: serve ao "desfazer" e à tela de revisão. O que um comando de shell mudar fica de fora. */
+class Fotos {
+    private val antes = LinkedHashMap<File, ByteArray?>()
+    @Synchronized fun guarda(f: File) { if (f !in antes && !f.isDirectory) antes[f] = if (f.isFile) f.readBytes() else null }
+    @Synchronized fun mudados(): Map<File, ByteArray?> = antes.filter { (f, b) -> if (b == null) f.isFile else !f.isFile || !f.readBytes().contentEquals(b) }
+    @Synchronized fun desfaz() { for ((f, b) in antes) if (b == null) f.delete() else { f.parentFile.mkdirs(); f.writeBytes(b) }; antes.clear() }
+}

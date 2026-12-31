@@ -1,0 +1,68 @@
+package dev.newcodex.nucleo
+
+import kotlinx.serialization.json.*
+
+/** O que o build tirou de src/ (exporta.mjs): prompts, ferramentas e a lista de comandos perigosos. */
+object Dados {
+    class Ferramenta(val le: Boolean, val edita: Boolean, val livre: String?, val obrigatorios: List<String>, val tipos: Map<String, String>)
+
+    private val raiz = Json.parseToJsonElement(Dados::class.java.getResourceAsStream("/dados.json")!!.readBytes().decodeToString()).jsonObject
+    private fun t(nome: String) = raiz.getValue(nome).jsonPrimitive.content
+
+    val versao = t("versao")
+    val nucleo = t("nucleo")
+    val perfil = t("perfil")
+    val resumir = t("resumir")
+    val codigoVale = t("codigoVale")
+    val perfis: Map<String, String> = raiz.getValue("perfis").jsonObject.mapValues { it.value.jsonPrimitive.content }
+
+    /** As ferramentas já em texto, como vão na requisição: são iguais em toda chamada, e montá-las de novo seria trabalho à toa. */
+    val paraChatGpt = raiz.getValue("chatgpt").toString()
+    val paraOpenRouter = raiz.getValue("openrouter").jsonArray.joinToString(",")
+
+    val ferramentas: Map<String, Ferramenta> = raiz.getValue("ferramentas").jsonObject.mapValues { (_, v) ->
+        val o = v.jsonObject
+        Ferramenta(o.getValue("le").jsonPrimitive.boolean, o.getValue("edita").jsonPrimitive.boolean, o["livre"]?.jsonPrimitive?.contentOrNull,
+            o.getValue("obrigatorios").jsonArray.map { it.jsonPrimitive.content }, o.getValue("tipos").jsonObject.mapValues { it.value.jsonPrimitive.content })
+    }
+
+    private val perigos = raiz.getValue("perigos").jsonArray.map { p ->
+        val o = p.jsonObject
+        Regex(o.getValue("expressao").jsonPrimitive.content, buildSet {
+            if (o.getValue("i").jsonPrimitive.boolean) add(RegexOption.IGNORE_CASE)
+            if (o.getValue("m").jsonPrimitive.boolean) add(RegexOption.MULTILINE)
+        })
+    }
+
+    /** A mesma lista do computador. É segurança, a única exceção a "sem palpite por regex", e só decide se a pessoa é perguntada. */
+    fun perigoso(comando: String) = perigos.any { it.containsMatchIn(comando) }
+
+    /** Perfil exato; senão, o mais novo da mesma família. Como perfilDe() de src/agente/prompts.mjs. */
+    fun perfilDe(modelo: String): String {
+        val slug = modelo.removePrefix("~").let { if (it.startsWith("openai/")) it.removePrefix("openai/") else modelo }
+        val nome = when {
+            slug in perfis -> slug
+            slug.startsWith("gpt-5") -> "gpt-5.6"
+            "claude-" in slug -> if ("sonnet" in slug) "claude-sonnet-5-6" else "claude-opus-5-6"
+            else -> {
+                val familia = listOf("astra", "sol", "terra", "luna").filter { it in slug }.minByOrNull { slug.indexOf(it) }
+                perfis.keys.firstOrNull { familia != null && it.endsWith(familia) } ?: "gpt-6.3-astra"
+            }
+        }
+        return "$perfil\n\n${perfis.getValue(nome)}"
+    }
+}
+
+/** Tira escapes de terminal e caracteres de controle: um arquivo não pode esconder da pessoa o que ela vai aprovar. */
+fun limpa(texto: String): String {
+    val sem = if ('\u001b' in texto || '\u009b' in texto) ESCAPES.replace(texto, "") else texto
+    return buildString(sem.length) {
+        for ((i, c) in sem.withIndex()) when {
+            c == '\r' && sem.getOrNull(i + 1) == '\n' -> {}
+            c == '\t' || c == '\n' -> append(c)
+            c < ' ' || c in '\u007f'..'\u009f' || c in '\u202a'..'\u202e' || c in '\u2066'..'\u2069' -> append('\ufffd')
+            else -> append(c)
+        }
+    }
+}
+private val ESCAPES = Regex("[\\u001b\\u009b](?:\\][^\\u0007\\u001b]*(?:\\u0007|\\u001b\\\\)|[\\[\\]()#;?]*(?:\\d{1,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-nq-uy=><~])")

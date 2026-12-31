@@ -1,0 +1,250 @@
+package dev.newcodex.nucleo
+
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.*
+
+enum class Permissao { PERGUNTA, AUTOMATICO, SEM_PERGUNTAS }
+sealed interface Resposta {
+    data object Sim : Resposta
+    /** Vale para esta ferramenta até o fim da conversa, menos no que é perigoso. */
+    data object Sempre : Resposta
+    data class Nao(val porque: String = "") : Resposta
+}
+/** O que a pessoa vê antes de decidir. `perigo`: pergunta mesmo no automático. */
+class Acao(val id: String, val nome: String, val args: Args, val perigo: Boolean, val fora: List<String>)
+data class Uso(val entrada: Int, val cache: Int, val saida: Int, val total: Int, val dolares: Double)
+
+/** O que a tela precisa saber. O laço não conhece o Android: a tela implementa isto. Pode ser chamada de qualquer thread. */
+interface Tela {
+    fun texto(pedaco: String) {}
+    fun raciocinio(pedaco: String) {}
+    /** O que chegou pela metade não vale: a chamada vai ser refeita. */
+    fun descarta() {}
+    fun comecou(a: Acao) {}
+    fun saida(id: String, pedaco: String) {}
+    fun acabou(id: String, resultado: JsonElement, falhou: Boolean) {}
+    fun plano(passos: List<Passo>) {}
+    fun uso(u: Uso) {}
+    fun tentaDeNovo(erro: IOException, emMs: Long) {}
+    fun compactou(antes: Int, depois: Int) {}
+    suspend fun aprova(a: Acao): Resposta
+}
+
+class AgenteParou(mensagem: String) : IOException(mensagem)
+
+/** Uma conversa sobre um projeto. Um pedido por vez; cancelar a corrotina interrompe tudo, e a conversa continua de onde parou. */
+class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, private val tela: Tela, private val provedor: (Modelo) -> Provedor) {
+    val historico = Historico(arquivo)
+    private val ferramentas = Ferramentas(projeto) { plano = it; tela.plano(it) }
+    @Volatile var permissao = Permissao.PERGUNTA
+    @Volatile private var plano: List<Passo>? = null
+    private val liberadas = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val recados = java.util.concurrent.ConcurrentLinkedQueue<JsonElement>()
+    private val umaPergunta = Mutex()
+    private var web = true
+    private var contado = 0 to 0 // tokens que o servidor contou, e até que item
+    private var aposCompactar = 0
+    private var piso = 0
+    /** As mudanças do último pedido, para rever e desfazer. */
+    val fotos get() = ferramentas.fotos
+
+    val contexto get() = contado.first + historico.desde(minOf(contado.second, historico.tamanho)).sumOf(::estima)
+
+    /** Escrito enquanto ele trabalha: entra no próximo passo. */
+    fun recado(conteudo: JsonElement) { recados += conteudo }
+
+    private fun guarda(vararg i: Item) = historico.guarda(*i)
+    /** O que a pessoa escreveu, sem os valores dos .env. O resultado das ferramentas já chega sem eles. */
+    private fun daPessoa(c: JsonElement): Item {
+        val limpo = when (c) {
+            is JsonPrimitive -> JsonPrimitive(projeto.esconde(c.content))
+            is JsonArray -> JsonArray(c.map { p -> p.jsonObject.texto("text")?.let { t -> JsonObject(p.jsonObject + ("text" to JsonPrimitive(projeto.esconde(t)))) } ?: p })
+            else -> throw IllegalArgumentException("a message is a text or a list of parts")
+        }
+        return Item(buildJsonObject { put("type", "message"); put("role", "user"); put("content", limpo) })
+    }
+
+    private fun prepara(modelo: Modelo) {
+        val dev = historico.lista().filter { it.papel == "developer" }
+        if (dev.none { it.texto.startsWith(Dados.nucleo.take(40)) }) guarda(Item.aviso(listOfNotNull(Dados.nucleo, projeto.regras(), "# Environment\n${ambiente()}").joinToString("\n\n")))
+        val quer = Dados.perfilDe(modelo.slug)
+        if (dev.lastOrNull { it.texto.startsWith(Dados.perfil) }?.texto != quer) guarda(Item.aviso(quer))
+    }
+    private fun ambiente() = "OS: Android. Shell: sh (toybox). Directory: ${projeto.raiz}. Date: ${LocalDate.now()}.\n\nFiles:\n" + runCatching { Arvore.mostra(projeto.raiz, 2, 80) }.getOrDefault("(cannot list)")
+
+    suspend fun turno(pedido: JsonElement, modelo: Modelo, esforco: String? = null) = withContext(Dispatchers.Default) {
+        ferramentas.fotos = Fotos()
+        plano = null
+        prepara(modelo)
+        guarda(daPessoa(pedido))
+        historico.registro.tarefa = historico.registro.ultimoPedido // na compactação, é a este pedido que ele volta
+        val repete = Repeticao()
+        var encheu = false
+        while (true) {
+            prepara(modelo)
+            if (contexto >= limite(modelo) && historico.tamanho > aposCompactar) compacta(modelo, esforco)
+            val itens = try { insiste(modelo, esforco) } catch (e: ErroApi) {
+                if (e.tipo != ErroApi.Tipo.CONTEXTO || encheu) throw e
+                encheu = true // a estimativa errou para menos: compacta e tenta uma vez
+                compacta(modelo, esforco)
+                continue
+            }
+            val chamadas = itens.filter { it.ehChamada }
+            executa(chamadas, repete)
+            var chegou = false
+            while (true) { val r = recados.poll() ?: break; chegou = true; guarda(daPessoa(r)) }
+            if (chamadas.isNotEmpty() || chegou) continue
+            plano?.takeIf(::soFaltaUm)?.let { p -> p.map { it.copy(status = "completed") }.let { plano = it; historico.registro.plano = it; tela.plano(it) } }
+            return@withContext
+        }
+    }
+
+    // ---------- modelo ----------
+
+    /** Só guarda a resposta que chegou inteira. */
+    private suspend fun responde(modelo: Modelo, esforco: String?, extra: List<Item> = emptyList(), mudo: Boolean = false): Pair<List<Item>, Uso> {
+        val itens = mutableListOf<Item>()
+        var uso: Uso? = null
+        provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web, semFerramentas = mudo && modelo.doOpenRouter)) { e ->
+            when (e.texto("type")) {
+                "response.output_text.delta" -> if (!mudo) tela.texto(e.texto("delta").orEmpty())
+                "response.reasoning_summary_text.delta" -> if (!mudo) tela.raciocinio(e.texto("delta").orEmpty())
+                "response.output_item.done" -> itens += Item(e.obj("item")!!)
+                "response.completed" -> uso = usoDe(e.obj("response")?.obj("usage"))
+                "response.failed" -> throw ChatGpt.erro(e.obj("response")?.obj("error") ?: JsonObject(emptyMap()))
+                "response.incomplete" -> throw ErroApi(ErroApi.Tipo.OUTRO, "incomplete response: ${e.obj("response")?.obj("incomplete_details")?.texto("reason") ?: "no reason given"}")
+            }
+        }
+        val u = uso ?: throw ErroApi(ErroApi.Tipo.OUTRO, "the connection ended before the answer", temporario = true)
+        tela.uso(u)
+        return itens to u
+    }
+    private fun usoDe(u: JsonObject?) = Uso(u?.inteiro("input_tokens") ?: 0, u?.obj("input_tokens_details")?.inteiro("cached_tokens") ?: 0, u?.inteiro("output_tokens") ?: 0, u?.inteiro("total_tokens") ?: 0, (u?.get("cost") as? JsonPrimitive)?.doubleOrNull ?: 0.0)
+
+    private suspend fun insiste(modelo: Modelo, esforco: String?): List<Item> {
+        val (itens, uso) = comPaciencia(modelo) { responde(modelo, esforco) }
+        guarda(*itens.toTypedArray())
+        if (uso.total > 0) contado = uso.total to historico.tamanho
+        return itens
+    }
+
+    /** Pedir de novo não gasta cota: queda de rede (túnel, elevador, troca de Wi-Fi) não pode custar o trabalho. */
+    private suspend fun <T> comPaciencia(modelo: Modelo, faz: suspend () -> T): T {
+        val inicio = System.currentTimeMillis()
+        var n = 0
+        while (true) {
+            n++
+            try { return faz() } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                tela.descarta()
+                provedor(modelo).esquece()
+                if (e is ErroApi) {
+                    if (e.codigo == "previous_response_not_found" && n < 5) continue // manda tudo de novo, sem esperar
+                    if (web && "web_search" in e.message.orEmpty()) { web = false; continue } // conta sem busca na web: segue sem ela
+                    if (!e.temporario || n >= 12) throw e
+                } else if (System.currentTimeMillis() - inicio > 60 * 60_000) throw e
+                val ms = maxOf((e as? ErroApi)?.espera ?: 0, minOf(60_000, 1000L shl minOf(n - 1, 6)))
+                tela.tentaDeNovo(e, ms)
+                delay(ms)
+            }
+        }
+    }
+
+    // ---------- compactação ----------
+
+    /** Se a última compactação já deixou a conversa perto do limite, dá espaço para trabalhar antes da próxima. */
+    private fun limite(m: Modelo) = minOf(m.contexto * 0.95, maxOf(m.contexto * 0.9, if (piso > 0) piso + 30_000.0 else 0.0))
+
+    suspend fun compacta(modelo: Modelo, esforco: String? = null) {
+        val antes = contexto
+        val registro = historico.registro
+        registro.vezes++
+        projeto.saidas.mkdirs()
+        val velho = historico.lista().toList()
+        val transcricao = projeto.saidas.resolve("$id.antes-${registro.vezes}.md").apply { writeText(projeto.esconde(transcreve(velho))) }
+        var resumo: Item? = null
+        var escrito = ""
+        try {
+            val extra = if (modelo.doOpenRouter) Item.aviso(Dados.resumir) else Item(buildJsonObject { put("type", "compaction_trigger") })
+            val (itens, _) = comPaciencia(modelo) { responde(modelo, esforco, listOf(extra), mudo = true) }
+            if (modelo.doOpenRouter) escrito = itens.lastOrNull { it.tipo == "message" }?.texto.orEmpty().trim() else resumo = itens.firstOrNull { it.tipo == "compaction" }
+        } catch (e: IOException) { currentCoroutineContext().ensureActive() } // sem o resumo do modelo, vale a ficha, que é exata
+        provedor(modelo).esquece()
+        historico.troca(listOfNotNull(resumo))
+        contado = 0 to 0
+        prepara(modelo)
+        guarda(Item.aviso(registro.ficha(transcricao.path, velho) + if (escrito.isEmpty()) "" else "\n\n## The summary you wrote right before this point\n$escrito"))
+        aposCompactar = historico.tamanho
+        piso = contexto
+        tela.compactou(antes, piso)
+    }
+
+    // ---------- ferramentas ----------
+
+    private class Analise(val acao: Acao, val livre: Boolean)
+
+    private fun analisa(c: Item): Analise {
+        val args = Ferramentas.valida(c.nome, c.bruto)
+        val f = Dados.ferramentas.getValue(c.nome)
+        val fora = Ferramentas.caminhos(c.nome, args).filter { !projeto.dentro(it) && !(f.le && projeto.nossa(it)) }
+        val perigo = (c.nome == "shell" && Dados.perigoso(args.texto("command")!!)) || (f.edita && fora.isNotEmpty())
+        return Analise(Acao(c.chamada, c.nome, args, perigo, fora), f.le && fora.isEmpty())
+    }
+
+    /** Leituras vizinhas rodam juntas; o que muda algo roda sozinho, na ordem. Toda chamada recebe um resultado, mesmo interrompida: sem ele o servidor recusaria a conversa. */
+    private suspend fun executa(chamadas: List<Item>, repete: Repeticao) {
+        val livre = { c: Item -> try { analisa(c).livre } catch (_: IllegalArgumentException) { false } }
+        var i = 0
+        try {
+            while (i < chamadas.size) {
+                var fim = i + 1
+                if (livre(chamadas[i])) while (fim < chamadas.size && livre(chamadas[fim])) fim++
+                val grupo = chamadas.subList(i, fim)
+                val saidas = coroutineScope { grupo.map { c -> async { usa(c) } }.awaitAll() }
+                guarda(*grupo.mapIndexed { k, c -> Item.saida(c, saidas[k]) }.toTypedArray())
+                i = fim
+                grupo.forEachIndexed { k, c -> repete.registra(c, saidas[k]) }
+            }
+        } finally {
+            if (i < chamadas.size) guarda(*chamadas.drop(i).map { Item.saida(it, JsonPrimitive("Interrupted by the user before it finished.")) }.toTypedArray())
+        }
+    }
+
+    /** O único caminho para uma ferramenta: validação, lugar, perigo, permissão e só então a execução. */
+    private suspend fun usa(c: Item): JsonElement {
+        val acao = try { analisa(c) } catch (e: IllegalArgumentException) { return JsonPrimitive("Error: ${e.message}").also { tela.acabou(c.chamada, it, true) } }
+        val a = acao.acao
+        tela.comecou(a)
+        val pede = { permissao != Permissao.SEM_PERGUNTAS && (a.perigo || !(acao.livre || permissao == Permissao.AUTOMATICO || a.nome in liberadas)) }
+        if (pede()) umaPergunta.withLock {
+            if (!pede()) return@withLock null
+            when (val r = tela.aprova(a)) {
+                Resposta.Sim -> null
+                Resposta.Sempre -> { if (!a.perigo) liberadas += a.nome; null }
+                is Resposta.Nao -> JsonPrimitive(Registro.NEGADO + " Do not look for another route to the same effect." + if (r.porque.isBlank()) "" else " They said: ${r.porque}")
+            }
+        }?.let { tela.acabou(a.id, it, true); return it }
+        val (saida, falhou) = try { ferramentas.roda(a.nome, a.args) { tela.saida(a.id, it) } to false } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            JsonPrimitive("Error: ${if (e is java.nio.file.NoSuchFileException) "${e.file} does not exist" else if (e is java.nio.file.DirectoryNotEmptyException) "${e.file} is not empty" else e.message ?: e.toString()}") to true
+        }
+        tela.acabou(a.id, saida, falhou)
+        return saida
+    }
+
+    /** A mesma ação com o mesmo resultado, 8 vezes: para em vez de gastar a cota. É um fato medido, não um palpite. */
+    private class Repeticao {
+        private var ultima = ""
+        private var vezes = 0
+        fun registra(c: Item, saida: JsonElement) {
+            val agora = "${c.nome}\u0000${c.bruto}\u0000$saida"
+            vezes = if (agora == ultima) vezes + 1 else 1
+            ultima = agora
+            if (vezes >= 8) throw AgenteParou("the agent repeated the same action 8 times with the same result")
+        }
+    }
+}

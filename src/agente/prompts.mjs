@@ -30,7 +30,7 @@ export const NUCLEO = `You are NewCodex, a coding agent working in the user's te
 Reply in the user's language, in plain text for a terminal. Lead with the outcome, then what you checked and anything left or decided on your own. Omit routine steps and repetition. The reader did not follow the work. Cite code as path:line.
 Files you create are already on the user's disk: say where. To show an image, put ![description](path) alone on a line; it is drawn there, and .svg works directly. Never create a file just to preview another.`;
 
-const PERFIS = {
+export const PERFIS = {
   // O mais capaz e o mais sensível a instrução: objetivo, critério de pronto e liberdade no resto. Quando perguntar vem do
   // Codex Prompting Guide; vale também para modelo desconhecido, que sem isso quase nunca pergunta (arXiv 2502.13069). O system card dele mostra
   // que insiste demais: daí a diferença entre falha técnica e proibição (docs/prompting-openai.md).
