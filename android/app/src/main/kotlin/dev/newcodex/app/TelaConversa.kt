@@ -118,7 +118,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
             val linha = listOfNotNull(app.nomeDe(m.projeto).takeIf { app.listaVez >= 0 && !app.estante.ehSolta(m.projeto) }, m.ramo, if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
             if (linha.isNotEmpty()) Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (m.projeto != NOVO) Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { fecha -> if (remember { Ver.paginaDe(app.pastaDe(m.projeto)) != null || m.servidor() != null }) Item(R.string.n_ver_pagina) { fecha(); Ver.abre(c, m) }; Item(R.string.arquivos) { fecha(); arquivos() }; Item(R.string.git_github) { fecha(); github() }; Item(R.string.terminal) { fecha(); terminal() }; HorizontalDivider()
+        if (m.projeto != NOVO) Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { fecha -> Item(R.string.b_abrir) { fecha(); Ver.abre(c, m) }; Item(R.string.arquivos) { fecha(); arquivos() }; Item(R.string.git_github) { fecha(); github() }; Item(R.string.terminal) { fecha(); terminal() }; HorizontalDivider()
             if (dita) Item(R.string.g_renomear) { fecha(); nomeia = true }; Item(R.string.exportar) { fecha(); app.escopo.launch { exporta(app, m.projeto)?.let { c.startActivity(Intent.createChooser(it, null)) } } } }
     }
     if (nomeia) Nomeia(stringResource(R.string.g_renomear), titulo.orEmpty(), { nomeia = false }) { n -> nomeia = false; app.escopo.launch { withContext(Dispatchers.IO) { app.estante.renomeia(m.projeto, m.conversa, n) }; app.mudouLista() } }
@@ -182,7 +182,10 @@ private fun oQueFaz(p: Permissao) = when (p) { Permissao.PERGUNTA -> R.string.p_
 fun reduz(c: Context, uri: Uri): String {
     val b: Bitmap = if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, uri)) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val m = maxOf(i.size.width, i.size.height); if (m > 1600) d.setTargetSize(maxOf(1, i.size.width * 1600 / m), maxOf(1, i.size.height * 1600 / m)) }
         else c.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) }.let { val m = maxOf(it.width, it.height); if (m > 1600) Bitmap.createScaledBitmap(it, maxOf(1, it.width * 1600 / m), maxOf(1, it.height * 1600 / m), true) else it }
-    return "data:image/jpeg;base64," + Base64.encodeToString(ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray(), Base64.NO_WRAP)
+    return emDados(b)
+}
+fun emDados(b: Bitmap): String { val m = maxOf(b.width, b.height); val x = if (m > 1600) Bitmap.createScaledBitmap(b, maxOf(1, b.width * 1600 / m), maxOf(1, b.height * 1600 / m), true) else b
+    return "data:image/jpeg;base64," + Base64.encodeToString(ByteArrayOutputStream().also { x.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray(), Base64.NO_WRAP)
 }
 
 // ---------- aprovar ----------

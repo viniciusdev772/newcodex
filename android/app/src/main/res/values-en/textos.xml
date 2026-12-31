@@ -433,4 +433,35 @@
     <string name="n_plano">Plan</string>
     <string name="peca">Write your request</string>
     <string name="n_ensinar">Create AGENTS.md</string>
+    <string name="b_abrir">Open in browser</string>
+    <string name="b_rodar">Run the project</string>
+    <string name="b_subindo">Starting the server…</string>
+    <string name="b_parou">The server stopped</string>
+    <string name="b_parar">Stop server</string>
+    <string name="b_reiniciar">Restart server</string>
+    <string name="b_endereco">Address or port</string>
+    <string name="b_ir">Forward</string>
+    <string name="b_tamanho">Screen size</string>
+    <string name="b_celular">Phone</string>
+    <string name="b_tablet">Tablet</string>
+    <string name="b_computador">Computer</string>
+    <string name="b_console">Console</string>
+    <string name="b_console_vazio">The page has said nothing.</string>
+    <string name="b_servidor">Server</string>
+    <string name="b_mostrar">Show the agent</string>
+    <string name="b_nesta">"On this screen (%1$s), "</string>
+    <string name="b_chrome">Open in Chrome or another</string>
+    <string name="b_copiar">Copy address</string>
+    <string name="b_limpar">Clear site data</string>
+    <string name="b_sem_servidor">Open without a server</string>
+    <string name="b_sem_servidor_d">Only the project HTML, straight from the files</string>
+    <string name="b_instala">Installs the dependencies first</string>
+    <string name="b_linux">This needs the app Linux. Turn it on in Settings.</string>
+    <string name="b_nenhum">I found no known command to run this project.</string>
+    <string name="b_pedir">Ask the agent to fix it</string>
+    <string name="b_pedir_rodar">Ask the agent to run it</string>
+    <string name="b_rode">Find out how to run this project, start the server in the background and tell me the address.</string>
+    <string name="b_nao_subiu">The server did not start with `%1$s`. Find the cause and fix it:</string>
+    <string name="b_memoria">The page used too much memory and was closed.</string>
+    <plurals name="b_erros"><item quantity="one">%1$d error</item><item quantity="other">%1$d errors</item></plurals>
 </resources>

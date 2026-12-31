@@ -433,4 +433,35 @@
     <string name="n_plano">Plano</string>
     <string name="peca">Escreva seu pedido</string>
     <string name="n_ensinar">Criar AGENTS.md</string>
+    <string name="b_abrir">Abrir no navegador</string>
+    <string name="b_rodar">Rodar o projeto</string>
+    <string name="b_subindo">Subindo o servidor…</string>
+    <string name="b_parou">O servidor parou</string>
+    <string name="b_parar">Parar servidor</string>
+    <string name="b_reiniciar">Reiniciar servidor</string>
+    <string name="b_endereco">Endereço ou porta</string>
+    <string name="b_ir">Avançar</string>
+    <string name="b_tamanho">Tamanho da tela</string>
+    <string name="b_celular">Celular</string>
+    <string name="b_tablet">Tablet</string>
+    <string name="b_computador">Computador</string>
+    <string name="b_console">Console</string>
+    <string name="b_console_vazio">A página não disse nada.</string>
+    <string name="b_servidor">Servidor</string>
+    <string name="b_mostrar">Mostrar ao agente</string>
+    <string name="b_nesta">"Nesta tela (%1$s), "</string>
+    <string name="b_chrome">Abrir no Chrome ou outro</string>
+    <string name="b_copiar">Copiar endereço</string>
+    <string name="b_limpar">Limpar dados do site</string>
+    <string name="b_sem_servidor">Abrir sem servidor</string>
+    <string name="b_sem_servidor_d">Só o HTML do projeto, direto dos arquivos</string>
+    <string name="b_instala">Instala as dependências antes</string>
+    <string name="b_linux">Isto precisa do Linux do app. Ligue em Configurações.</string>
+    <string name="b_nenhum">Não achei um comando conhecido para rodar este projeto.</string>
+    <string name="b_pedir">Pedir ao agente que corrija</string>
+    <string name="b_pedir_rodar">Pedir ao agente que rode</string>
+    <string name="b_rode">Descubra como rodar este projeto, suba o servidor em segundo plano e me diga o endereço.</string>
+    <string name="b_nao_subiu">O servidor não subiu com `%1$s`. Descubra a causa e corrija:</string>
+    <string name="b_memoria">A página usou memória demais e foi fechada.</string>
+    <plurals name="b_erros"><item quantity="one">%1$d erro</item><item quantity="many">%1$d erros</item><item quantity="other">%1$d erros</item></plurals>
 </resources>

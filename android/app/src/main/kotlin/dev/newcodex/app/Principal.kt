@@ -53,9 +53,8 @@ class Principal : ComponentActivity() {
         setContent { Folha { Raiz() } }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); pegaErros(intent) }
-    /** A tela Ver devolve os erros da página: viram um rascunho, que a pessoa envia se quiser. Só ela está fora do link público. */
-    private fun pegaErros(i: Intent) { if (i.action == Ver.CORRIGE) { rascunho = i.getStringExtra("erros"); i.action = null }
-        i.getStringExtra(Trabalho.CONVERSA)?.let { k -> i.removeExtra(Trabalho.CONVERSA); val p = k.substringBefore('/'); if (app.pastaDe(p).isDirectory && p in app.projetos()) { app.abreConversa(p, k.substringAfter('/')); chamada++ } } }
+    /** Uma notificação diz de que conversa fala. */
+    private fun pegaErros(i: Intent) { i.getStringExtra(Trabalho.CONVERSA)?.let { k -> i.removeExtra(Trabalho.CONVERSA); val p = k.substringBefore('/'); if (app.pastaDe(p).isDirectory && p in app.projetos()) { app.abreConversa(p, k.substringAfter('/')); chamada++ } } }
     override fun onStart() { super.onStart(); app.aVista = true; app.viu(); Trabalho.atualiza(app) }
     override fun onStop() { super.onStop(); app.aVista = false; app.guardaRascunhos(); Trabalho.atualiza(app) }
 

@@ -200,7 +200,7 @@ class App : Application() {
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
         motoresDe(nome).forEach(::larga); aFrente.remove(nome); novas.removeAll { it.startsWith("$nome/") }
-        lugares.remove(nome)?.let { l -> if (l.terminal.rodando) l.terminal.para(); Thread { l.mcp.fecha() }.start() }
+        lugares.remove(nome)?.let { l -> if (l.terminal.rodando) l.terminal.para(); l.servidor.para(); Thread { l.mcp.fecha() }.start() }
         estante.esquece(nome)
         filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively()
         for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
@@ -211,7 +211,10 @@ class App : Application() {
     // ---------- conversas ----------
 
     /** O que é do projeto, e não de uma conversa: o terminal e os servidores MCP, que custam memória demais para abrir um por conversa. */
-    class Lugar(app: App, pasta: File) { val terminal by lazy { Terminal(app, pasta) }; val mcp = Mcp({ app.ambiente }, pasta); val vezDoMcp = Mutex(); var mcpLido = 0 }
+    class Lugar(app: App, pasta: File) { val terminal by lazy { Terminal(app, pasta) }; val servidor = ServidorLocal(app, pasta, app.filesDir.resolve("saidas").resolve(pasta.name).resolve("dev-server.log"))
+        /** Os endereços locais que respondem agora, o melhor palpite primeiro. */
+        var locais by mutableStateOf(emptyList<String>())
+         val mcp = Mcp({ app.ambiente }, pasta); val vezDoMcp = Mutex(); var mcpLido = 0 }
     private val lugares = HashMap<String, Lugar>()
     fun lugar(p: String) = lugares.getOrPut(p) { Lugar(this, pastaDe(p).apply { mkdirs() }.canonicalFile) }
 
@@ -257,7 +260,13 @@ class App : Application() {
     fun rascunhoDe(p: String): String = prefs.getString("rascunho:$p", null)?.also { prefs.edit { remove("rascunho:$p") } }.orEmpty()
     fun guardaRascunhos() { prefs.edit { for (m in aFrente.values) if (m.rascunho.isBlank()) remove("rascunho:${m.projeto}") else putString("rascunho:${m.projeto}", m.rascunho) } }
 
-    val temLigado get() = motores.any { it.ligados().isNotEmpty() } || lugares.values.any { it.terminal.rodando }
+    /** Quem anunciou um endereço (o terminal, os comandos do agente, o servidor da pessoa) e ainda atende nele. */
+    suspend fun olhaLocais(p: String) {
+        val l = lugar(p); val ditos = (if (l.terminal.rodando) listOf(l.terminal.linhas.last().saida) else emptyList()) + motoresDe(p).flatMap { it.ligados() }.map { it.c.tudo() } + l.servidor.tudo()
+        val vivos = withContext(Dispatchers.IO) { ditos.flatMap { t -> Locais.enderecos(if (t.length > 60_000) t.take(30_000) + "\n" + t.takeLast(30_000) else t) }.reversed().distinctBy(Locais::porta).filter { Locais.responde(Locais.porta(it)) } }
+        if (vivos != l.locais) l.locais = vivos
+    }
+    val temLigado get() = motores.any { it.ligados().isNotEmpty() } || lugares.values.any { it.terminal.rodando || it.servidor.rodando }
     val trabalhando get() = motores.filter { it.trabalhando }
     val esperando get() = motores.filter { it.esperaVoce }
 }
