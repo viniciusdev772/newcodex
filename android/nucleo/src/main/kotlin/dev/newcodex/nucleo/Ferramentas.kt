@@ -12,8 +12,16 @@ internal fun Args.sim(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?:
 /** Item da lista de tarefas. `status`: pending, in_progress ou completed. */
 data class Passo(val step: String, val status: String)
 
+/** O que só o aparelho sabe fazer. */
+interface Aparelho {
+    /** Abre a página do projeto num navegador de verdade: imagem, erros e o que o script devolveu. */
+    suspend fun pagina(raiz: File, a: Args): JsonElement = throw IllegalArgumentException("check_page is not available here")
+    val github: GitHub? get() = null
+}
+
 /** As ferramentas do modelo sobre um projeto. Quem decide se podem rodar é a Sessao. */
-class Ferramentas(val projeto: Projeto, private val aoListar: (List<Passo>) -> Unit = {}) {
+class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object : Aparelho {}, private val web: Web = Web(), private val aoListar: (List<Passo>) -> Unit = {}) {
+    private val git = Repositorio(projeto.raiz) { aparelho.github }
     val vistos = Vistos()
     @Volatile var fotos = Fotos()
 
@@ -38,6 +46,8 @@ class Ferramentas(val projeto: Projeto, private val aoListar: (List<Passo>) -> U
         fun caminhos(nome: String, a: Args): List<String> = when (nome) {
             "apply_patch" -> Patch.le(a.texto("patch")!!).flatMap { listOfNotNull(it.path, it.destino) }
             "move_file", "copy_file" -> listOf(a.texto("from")!!, a.texto("to")!!)
+            "git_write" -> (a["paths"] as? JsonArray)?.map { textoDe(it) }.orEmpty()
+            "github_api", "web_fetch" -> emptyList()
             "list_dir" -> listOf(a.texto("path").orEmpty().ifEmpty { "." })
             else -> listOfNotNull(a.texto("path")?.ifEmpty { "." })
         }
@@ -64,9 +74,16 @@ class Ferramentas(val projeto: Projeto, private val aoListar: (List<Passo>) -> U
             JsonPrimitive(projeto.resume(limpa(saida.substring(0, corte))) + saida.substring(corte))
         }
         "update_plan" -> JsonPrimitive(planeja(a))
+        "git_read" -> JsonPrimitive(projeto.resume(limpa(emOutra { git.le(a) })))
+        "git_write" -> JsonPrimitive(projeto.esconde(emOutra { git.muda(a) }))
+        "github_api" -> JsonPrimitive(projeto.resume(limpa(web.github(a, aparelho.github)), 40_000))
+        "web_fetch" -> JsonPrimitive(projeto.esconde(web.le(a)))
+        "check_page" -> aparelho.pagina(projeto.raiz, a)
         else -> throw IllegalArgumentException("unknown tool: $nome")
     }
 
+    /** O Git bloqueia a thread; cancelar a interrompe. */
+    private suspend fun <T> emOutra(faz: () -> T): T = kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO, faz)
     private fun arquivo(a: Args, k: String) = projeto.arquivo(a.texto(k).orEmpty())
     private fun leTexto(f: File): String {
         val bytes = f.readBytes()

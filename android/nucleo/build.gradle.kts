@@ -9,6 +9,7 @@ dependencies {
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.google.re2j:re2j:1.9")
+    implementation("org.eclipse.jgit:org.eclipse.jgit:5.13.5.202508271544-r") // a última que roda no Java do Android 8; ainda recebe correções de segurança
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
 }

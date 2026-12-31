@@ -115,4 +115,44 @@
     <plurals name="mudados"><item quantity="one">%1$d file changed</item><item quantity="other">%1$d files changed</item></plurals>
     <plurals name="imagens"><item quantity="one">%1$d image</item><item quantity="other">%1$d images</item></plurals>
     <plurals name="erros"><item quantity="one">Ask to fix %1$d error</item><item quantity="other">Ask to fix %1$d errors</item></plurals>
+    <string name="geral">General</string>
+    <string name="git">Git</string>
+    <string name="github">GitHub</string>
+    <string name="abriu">Opened</string>
+    <string name="testou">Tested</string>
+    <string name="q_git">Change the repository?</string>
+    <string name="q_github">Do this on GitHub?</string>
+    <string name="q_web">Open this address?</string>
+    <string name="q_pagina">Open the page to test it?</string>
+    <string name="voce_decide">You decide</string>
+    <string name="sua_resposta">Or write your own answer</string>
+    <string name="plano_pronto">The plan is ready</string>
+    <string name="mudar_plano">What should change in the plan?</string>
+    <string name="pedir_mudanca">Ask for changes</string>
+    <string name="implementar">Implement</string>
+    <string name="precisa_de_voce">%1$s needs you</string>
+    <string name="planejando">Plan mode</string>
+    <string name="modo_plano">Plan mode</string>
+    <string name="c_plan">Only investigates and shows a plan before changing anything</string>
+    <string name="c_review">Looks for problems in uncommitted changes</string>
+    <string name="c_explain">Explains the latest changes</string>
+    <string name="c_init">Creates the project\'s AGENTS.md</string>
+    <string name="c_compact">Summarizes the conversation to free space</string>
+    <string name="c_undo">Reviews and undoes the last request\'s changes</string>
+    <string name="arquivos">Files</string>
+    <string name="pasta_vazia">Nothing here yet.</string>
+    <string name="salvar">Save</string>
+    <string name="nao_abre">This file is not text or is too large to open here.</string>
+    <string name="sem_salvar">Leave without saving your changes?</string>
+    <string name="descartar">Discard</string>
+    <string name="instrucoes">Your instructions</string>
+    <string name="instrucoes_dica">Write how you want the agent to work in every project. For example: \"Keep answers short. Prefer plain JavaScript.\" It applies from the next conversation on.</string>
+    <string name="clonar">Get from GitHub</string>
+    <string name="dono_nome">owner/name or https address</string>
+    <string name="baixar">Download</string>
+    <string name="baixando">Downloading %1$s</string>
+    <string name="com_github">Connect GitHub</string>
+    <string name="com_github_d">Create a token on the page that opens and paste it here. For commits and pull requests, give it write access to Contents and Pull requests.</string>
+    <string name="chave_ruim_gh">GitHub did not accept that token.</string>
+    <string name="ideia0">Explain a topic to me and quiz me on it</string>
 </resources>

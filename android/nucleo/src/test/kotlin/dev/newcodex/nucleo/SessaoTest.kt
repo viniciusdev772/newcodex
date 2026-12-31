@@ -93,6 +93,23 @@ class SessaoTest {
         s.roda("x"); assertEquals(emptyList<String>(), pediu)
     }
 
+    @Test fun `modo plano so le ate aprovar, e a pergunta volta respondida`() {
+        srv.enqueue(sse(eventos(chama("1", "write_file", """{"path":"n","content":"x"}"""), chama("2", "ask_user", """{"questions":[{"question":"Cor?","options":[{"label":"Azul"},{"label":"Verde"}]}]}"""))))
+        srv.enqueue(sse(eventos(chama("3", "present_plan", """{"plan":"fazer n"}"""))))
+        srv.enqueue(sse(eventos(chama("4", "write_file", """{"path":"n","content":"x"}"""))))
+        srv.enqueue(sse(eventos(fala("ok"))))
+        val tela = object : Tela {
+            override suspend fun aprova(a: Acao) = Resposta.Sim
+            override suspend fun responde(perguntas: List<Questao>) = listOf("Verde")
+            override suspend fun aprovaPlano(plano: String) = Resposta.Sim.also { assertEquals("fazer n", plano); assertFalse(raiz.resolve("n").exists()) }
+        }
+        val s = sessao(tela); s.planejando = true; s.roda("x")
+        assertFalse(s.planejando); assertEquals("x", raiz.resolve("n").readText())
+        assertTrue(Dados.planejar in recebido().toString().let { Json.parseToJsonElement(it).jsonObject.getValue("input").jsonArray.map { i -> i.jsonObject.texto("content") } })
+        val r = saidas(recebido()); assertTrue("plan mode is on" in r.getValue("1")); assertEquals("Cor?\n-> Verde", r["2"])
+        assertTrue(Dados.implementar in recebido().getValue("input").toString())
+    }
+
     @Test fun `cai, insiste e nao repete o que chegou pela metade`() {
         srv.enqueue(MockResponse.Builder().code(503).body("""{"error":{"message":"cheio","code":503}}""").build())
         srv.enqueue(MockResponse.Builder().body("data: {\"type\":\"response.output_item.done\",\"item\":${fala("metade")}}\n\n").build())

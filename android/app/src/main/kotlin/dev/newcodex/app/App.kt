@@ -26,6 +26,11 @@ class App : Application() {
     val guarda by lazy { Cofre(this) }
     val chatGpt by lazy { ContaChatGpt(guarda) }
     val openRouter by lazy { ContaOpenRouter(guarda) }
+    val suasRegras: File get() = filesDir.resolve("AGENTS.md")
+    val navegador by lazy { Navegador(this) }
+    var gitHub: GitHub?
+        get() = guarda.le("github")?.split('\n')?.let { GitHub(it[0], it[1].toLong(), it[2]) }
+        set(c) = guarda.grava("github", c?.let { "${it.login}\n${it.id}\n${it.token}" })
     private val prefs by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
     private val motores = HashMap<String, Motor>()
 
@@ -68,6 +73,13 @@ class App : Application() {
         return generateSequence(1) { it + 1 }.map { if (it == 1) limpo else "$limpo $it" }.first { !pastaDe(it).exists() }
     }
     fun cria(quer: String): String = nomeLivre(quer).also { pastaDe(it).mkdirs(); abre(it) }
+    /** Baixa um repositório como projeto novo. */
+    suspend fun clona(quer: String, anda: (String) -> Unit) {
+        val url = Repositorio.enderecoDe(quer)
+        val nome = nomeLivre(url.removeSuffix(".git").substringAfterLast('/')); val pasta = pastaDe(nome)
+        try { kotlinx.coroutines.runInterruptible(Dispatchers.IO) { Repositorio.clona(url, pasta, gitHub, anda) } } catch (e: Throwable) { pasta.deleteRecursively(); throw e }
+        abre(nome)
+    }
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
         motores.remove(nome)?.para()

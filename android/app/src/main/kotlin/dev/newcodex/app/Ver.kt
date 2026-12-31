@@ -81,7 +81,7 @@ class Ver : ComponentActivity() {
         private val TIPOS = mapOf("html" to "text/html", "htm" to "text/html", "js" to "text/javascript", "mjs" to "text/javascript", "css" to "text/css", "json" to "application/json", "svg" to "image/svg+xml", "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "gif" to "image/gif", "webp" to "image/webp",
             "wasm" to "application/wasm", "mp3" to "audio/mpeg", "ogg" to "audio/ogg", "wav" to "audio/wav", "mp4" to "video/mp4", "woff2" to "font/woff2", "woff" to "font/woff", "ttf" to "font/ttf", "ico" to "image/x-icon", "txt" to "text/plain", "glb" to "model/gltf-binary")
         private fun nada() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
-        private fun arquivo(raiz: File, caminho: String): WebResourceResponse {
+        internal fun arquivo(raiz: File, caminho: String): WebResourceResponse {
             val f = raiz.resolve(caminho.trimStart('/')).canonicalFile.let { if (it.isDirectory) it.resolve("index.html") else it }
             if (!f.toPath().startsWith(raiz.canonicalFile.toPath()) || !f.isFile || Segredos.ehEnv(f.name)) return nada()
             val tipo = TIPOS[f.extension.lowercase()] ?: "application/octet-stream"

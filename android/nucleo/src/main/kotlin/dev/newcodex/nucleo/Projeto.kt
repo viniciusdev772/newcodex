@@ -6,7 +6,7 @@ import java.nio.file.Path
 import java.security.MessageDigest
 
 /** A pasta do projeto e o que o NewCodex guarda dela (`saidas`: resultados longos e transcrições, que o modelo pode reler). */
-class Projeto(pasta: File, val saidas: File) {
+class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = null) {
     val raiz: File = pasta.canonicalFile
     private val segredos = Segredos(raiz)
 
@@ -36,8 +36,11 @@ class Projeto(pasta: File, val saidas: File) {
         return "${limpo.take(limite / 2)}\n[... ${limpo.length - limite} characters omitted. Full output: $f (use read_file with offset, or search it) ...]\n${limpo.takeLast(limite / 2)}"
     }
 
-    /** As regras do projeto: AGENTS.md ou, na falta dele, CLAUDE.md. */
-    fun regras(): String? = listOf("AGENTS.md", "CLAUDE.md").map { raiz.resolve(it) }.firstOrNull { it.isFile && dentroDe(raiz, it) }?.let {
+    /** O que a pessoa pediu para todos os projetos e as regras deste: AGENTS.md ou, na falta dele, CLAUDE.md. */
+    fun regras(): String? = listOfNotNull(
+        suasRegras?.takeIf { it.isFile && it.length() > 0 }?.let { "# The user's instructions for every project\n<user_instructions file=\"$it\">\n${esconde(it.readText()).take(32_000).trimEnd()}\n</user_instructions>" }, doProjeto(),
+    ).joinToString("\n\n").ifEmpty { null }
+    private fun doProjeto(): String? = listOf("AGENTS.md", "CLAUDE.md").map { raiz.resolve(it) }.firstOrNull { it.isFile && dentroDe(raiz, it) }?.let {
         "# Project instructions\n${Dados.codigoVale}\n\n<project_instructions file=\"$it\">\n${esconde(it.readText()).take(32_000).trimEnd()}\n</project_instructions>"
     }
 }

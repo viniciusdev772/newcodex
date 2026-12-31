@@ -115,4 +115,44 @@
     <plurals name="mudados"><item quantity="one">%1$d arquivo mudado</item><item quantity="many">%1$d arquivos mudados</item><item quantity="other">%1$d arquivos mudados</item></plurals>
     <plurals name="imagens"><item quantity="one">%1$d imagem</item><item quantity="many">%1$d imagens</item><item quantity="other">%1$d imagens</item></plurals>
     <plurals name="erros"><item quantity="one">Pedir correção de %1$d erro</item><item quantity="many">Pedir correção de %1$d erros</item><item quantity="other">Pedir correção de %1$d erros</item></plurals>
+    <string name="geral">Geral</string>
+    <string name="git">Git</string>
+    <string name="github">GitHub</string>
+    <string name="abriu">Abriu</string>
+    <string name="testou">Testou</string>
+    <string name="q_git">Mudar o repositório?</string>
+    <string name="q_github">Fazer isto no GitHub?</string>
+    <string name="q_web">Abrir este endereço?</string>
+    <string name="q_pagina">Abrir a página para testar?</string>
+    <string name="voce_decide">Você decide</string>
+    <string name="sua_resposta">Ou escreva a sua resposta</string>
+    <string name="plano_pronto">O plano está pronto</string>
+    <string name="mudar_plano">O que mudar no plano?</string>
+    <string name="pedir_mudanca">Pedir mudança</string>
+    <string name="implementar">Implementar</string>
+    <string name="precisa_de_voce">%1$s precisa de você</string>
+    <string name="planejando">Modo plano</string>
+    <string name="modo_plano">Modo plano</string>
+    <string name="c_plan">Só investiga e mostra um plano antes de mudar algo</string>
+    <string name="c_review">Procura problemas no que ainda não tem commit</string>
+    <string name="c_explain">Explica as últimas mudanças</string>
+    <string name="c_init">Cria o AGENTS.md do projeto</string>
+    <string name="c_compact">Resume a conversa para liberar espaço</string>
+    <string name="c_undo">Revê e desfaz as mudanças do último pedido</string>
+    <string name="arquivos">Arquivos</string>
+    <string name="pasta_vazia">Nada aqui ainda.</string>
+    <string name="salvar">Salvar</string>
+    <string name="nao_abre">Este arquivo não é texto ou é grande demais para abrir aqui.</string>
+    <string name="sem_salvar">Sair sem salvar o que você mudou?</string>
+    <string name="descartar">Descartar</string>
+    <string name="instrucoes">Suas instruções</string>
+    <string name="instrucoes_dica">Escreva como quer que o agente trabalhe em todos os projetos. Por exemplo: \"Responda curto. Prefira JavaScript puro.\" Vale a partir da próxima conversa.</string>
+    <string name="clonar">Baixar do GitHub</string>
+    <string name="dono_nome">dono/nome ou endereço https</string>
+    <string name="baixar">Baixar</string>
+    <string name="baixando">Baixando %1$s</string>
+    <string name="com_github">Conectar o GitHub</string>
+    <string name="com_github_d">Crie um token na página que abre e cole aqui. Para commits e pull requests, dê a ele Contents e Pull requests com escrita.</string>
+    <string name="chave_ruim_gh">O GitHub não aceitou esse token.</string>
+    <string name="ideia0">Me explique um assunto e me faça perguntas para eu fixar</string>
 </resources>
