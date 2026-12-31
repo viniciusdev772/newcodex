@@ -315,4 +315,12 @@
     <string name="revisao_limpa">No reviewer found a problem.</string>
     <string name="senha_titulo">A program is asking for a password</string>
     <string name="senha_dica">It goes straight to the program. The model does not see it, and it is not kept.</string>
+    <string name="md_detalhes">Details</string>
+    <string name="md_feito">done</string>
+    <string name="md_copiado">Copied</string>
+    <string name="md_nota">Note</string>
+    <string name="md_dica">Tip</string>
+    <string name="md_importante">Important</string>
+    <string name="md_aviso">Warning</string>
+    <string name="md_cuidado">Caution</string>
 </resources>

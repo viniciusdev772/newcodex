@@ -54,7 +54,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
-    var tela by remember { mutableStateOf(Tela.CONVERSA) }
+    var tela by remember { mutableStateOf(Tela.CONVERSA) }; var arquivo by remember { mutableStateOf<File?>(null) }
     if (!app.conectado && tela != Tela.LINUX && tela != Tela.TERMINAL) { TelaContas({ tela = Tela.LINUX }, null); return }
     // Sem criar nada, já dá para conversar: há sempre um lugar.
     LaunchedEffect(app.projeto) { if (app.projeto == null) app.cria(app.getString(R.string.geral)) }
@@ -65,7 +65,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
     when (tela) {
         Tela.CONTAS -> TelaContas({ tela = Tela.LINUX }) { tela = Tela.CONVERSA }
         Tela.REVISAR -> if (nome != null) TelaRevisar(app.motor(nome)) { tela = Tela.CONVERSA }
-        Tela.ARQUIVOS -> if (nome != null) TelaArquivos(app.pastaDe(nome)) { tela = Tela.CONVERSA }
+        Tela.ARQUIVOS -> if (nome != null) TelaArquivos(app.pastaDe(nome), arquivo) { tela = Tela.CONVERSA }
         Tela.REPOS -> { val antes = remember { app.projeto }; LaunchedEffect(app.projeto) { if (app.projeto != antes) tela = Tela.CONVERSA }; TelaRepos({ tela = Tela.CONTAS }) { tela = Tela.CONVERSA } }
         Tela.GITHUB -> if (nome != null) TelaGitHub(app.motor(nome), { tela = Tela.REVISAR }) { tela = Tela.CONVERSA }
         Tela.SABERES -> if (nome != null) TelaSaberes(app.motor(nome), { tela = Tela.LOJA }) { tela = Tela.CONVERSA }
@@ -74,9 +74,9 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         Tela.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { tela = Tela.LINUX }) { tela = Tela.CONVERSA }
         Tela.MCP -> if (nome != null) TelaMcp(app.motor(nome)) { tela = Tela.CONVERSA }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { tela = Tela.CONVERSA }
-        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha) { fecha(); tela = it } } }, drawerState = gaveta) {
+        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
             BackHandler(gaveta.isOpen) { fecha() }
-            if (nome != null) key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { if (app.motor(nome).mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }) { tela = Tela.LINUX } }
+            if (nome != null) key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { if (app.motor(nome).mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }) { tela = Tela.LINUX } }
         }
     }
 }

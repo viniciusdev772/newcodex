@@ -28,10 +28,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Os arquivos do projeto: ver e mudar à mão. O agente percebe o que mudou por fora antes de escrever por cima. */
-@Composable fun TelaArquivos(raiz: File, volta: () -> Unit) {
-    var onde by remember { mutableStateOf(raiz) }
+/** `inicio`: aberta por um caminho citado na conversa; voltar dele volta para ela. */
+@Composable fun TelaArquivos(pasta: File, inicio: File? = null, volta: () -> Unit) {
+    val raiz = remember(pasta) { pasta.canonicalFile }; var onde by remember { mutableStateOf(inicio ?: raiz) }
     var sobe: () -> Unit = { if (onde == raiz) volta() else onde = onde.parentFile!! }
-    if (onde.isFile) { TelaTexto(onde, onde.relativeTo(raiz).path) { onde = onde.parentFile!! }; return }
+    if (onde.isFile) { TelaTexto(onde, onde.relativeTo(raiz).path) { if (onde == inicio) volta() else onde = onde.parentFile!! }; return }
     BackHandler { sobe() }
     val itens by produceState<List<File>?>(null, onde) { value = withContext(Dispatchers.IO) { onde.listFiles().orEmpty().filter { it.name != ".git" }.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })) } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
