@@ -6,7 +6,8 @@ import java.nio.file.Path
 import java.security.MessageDigest
 
 /** A pasta do projeto e o que o NewCodex guarda dela (`saidas`: resultados longos e transcrições, que o modelo pode reler). */
-class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = null) {
+/** `outras`: pastas do app que o modelo pode ler, como a das skills instaladas. */
+class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = null, private val outras: List<File> = emptyList()) {
     val raiz: File = pasta.canonicalFile
     private val segredos = Segredos(raiz)
 
@@ -22,7 +23,7 @@ class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = nul
         return try { contem(base.toPath().toRealPath(), existe.toRealPath()) } catch (_: java.io.IOException) { false }
     }
     fun dentro(caminho: String) = dentroDe(raiz, arquivo(caminho))
-    fun nossa(caminho: String) = dentroDe(saidas.canonicalFile, arquivo(caminho))
+    fun nossa(caminho: String) = arquivo(caminho).let { f -> (outras + saidas).any { dentroDe(it.canonicalFile, f) } }
 
     fun esconde(texto: String) = segredos.esconde(texto)
     fun ehSegredo(caminho: String) = Segredos.ehEnv(arquivo(caminho).name)

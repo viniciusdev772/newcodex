@@ -20,7 +20,7 @@ interface Aparelho {
 }
 
 /** As ferramentas do modelo sobre um projeto. Quem decide se podem rodar é a Sessao. */
-class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object : Aparelho {}, private val web: Web = Web(), private val aoListar: (List<Passo>) -> Unit = {}) {
+class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object : Aparelho {}, private val memoria: Memoria? = null, val skills: Skills? = null, private val web: Web = Web(), private val aoListar: (List<Passo>) -> Unit = {}) {
     private val git = Repositorio(projeto.raiz) { aparelho.github }
     val vistos = Vistos()
     @Volatile var fotos = Fotos()
@@ -54,7 +54,8 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
     }
 
     /** Texto, ou uma lista quando é imagem ou PDF. Lança IllegalArgumentException ou IOException com o que o modelo deve ler. */
-    suspend fun roda(nome: String, a: Args, aoSair: (String) -> Unit = {}): JsonElement = when (nome) {
+    suspend fun roda(nome: String, a: Args, aoSair: (String) -> Unit = {}): JsonElement = try { faz(nome, a, aoSair) } finally { if (Dados.ferramentas[nome]?.le != true) andados = null }
+    private suspend fun faz(nome: String, a: Args, aoSair: (String) -> Unit): JsonElement = when (nome) {
         "read_file" -> le(a)
         "list_dir" -> JsonPrimitive(Arvore.mostra(arquivo(a, "path"), a.inteiro("depth") ?: 2))
         "find_files" -> {
@@ -78,10 +79,15 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
         "git_write" -> JsonPrimitive(projeto.esconde(emOutra { git.muda(a) }))
         "github_api" -> JsonPrimitive(projeto.resume(limpa(web.github(a, aparelho.github)), 40_000))
         "web_fetch" -> JsonPrimitive(projeto.esconde(web.le(a)))
+        "remember" -> JsonPrimitive(semMemoria().guarda(a))
+        "recall" -> JsonPrimitive(projeto.esconde(semMemoria().le(a.texto("name")!!)))
+        "forget" -> JsonPrimitive(semMemoria().esquece(a.texto("name")!!))
+        "use_skill" -> JsonPrimitive(projeto.esconde((skills ?: throw IllegalArgumentException("no skills here")).carrega(a.texto("name")!!, a.texto("arguments").orEmpty())))
         "check_page" -> aparelho.pagina(projeto.raiz, a)
         else -> throw IllegalArgumentException("unknown tool: $nome")
     }
 
+    private fun semMemoria() = memoria ?: throw IllegalArgumentException("memory is not available here")
     /** O Git bloqueia a thread; cancelar a interrompe. */
     private suspend fun <T> emOutra(faz: () -> T): T = kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO, faz)
     private fun arquivo(a: Args, k: String) = projeto.arquivo(a.texto(k).orEmpty())
@@ -89,7 +95,10 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
         val bytes = f.readBytes()
         return try { require(bytes.none { it == 0.toByte() }); bytes.decodeToString(throwOnInvalidSequence = true) } catch (_: Exception) { throw IllegalArgumentException("$f is not UTF-8 text") }
     }
-    private suspend fun arquivos(): List<String> = kotlinx.coroutines.currentCoroutineContext().let { c -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Arvore.arquivos(projeto.raiz) { if (c[kotlinx.coroutines.Job]?.isActive == false) throw kotlinx.coroutines.CancellationException() } } }
+    /** Andar por um repositório grande custa; várias buscas seguidas usam a mesma lista, que cai quando algo muda. */
+    @Volatile private var andados: Pair<Long, List<String>>? = null
+    private suspend fun arquivos(): List<String> = andados?.takeIf { System.nanoTime() - it.first < 5_000_000_000 }?.second ?: anda().also { andados = System.nanoTime() to it }
+    private suspend fun anda(): List<String> = kotlinx.coroutines.currentCoroutineContext().let { c -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Arvore.arquivos(projeto.raiz) { if (c[kotlinx.coroutines.Job]?.isActive == false) throw kotlinx.coroutines.CancellationException() } } }
 
     private fun le(a: Args): JsonElement {
         val f = arquivo(a, "path")

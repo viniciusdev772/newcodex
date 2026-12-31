@@ -28,12 +28,16 @@ class Trabalho : Service() {
         // Primeiro plano sempre, mesmo que já não haja nada: quem foi chamado assim tem 5 segundos para aparecer.
         ServiceCompat.startForeground(this, FIXA, monta(app), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
         if (acordado == null) acordado = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "newcodex:trabalho").apply { setReferenceCounted(false) }
-        acordado?.acquire(6 * 60 * 60_000L)
         instancia = this
         confere()
         return START_NOT_STICKY
     }
-    private fun confere() { if (!precisa(app)) { instancia = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
+    private fun confere() {
+        // Esperando você responder não há o que calcular: solta o processador, e o celular dorme.
+        val rodando = entrando || app.temDownload || app.trabalhando.any { !it.esperaVoce }
+        if (rodando) acordado?.acquire(6 * 60 * 60_000L) else acordado?.takeIf { it.isHeld }?.release()
+        if (!precisa(app)) { instancia = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
+    }
     override fun onDestroy() { if (instancia === this) instancia = null; acordado?.takeIf { it.isHeld }?.release(); super.onDestroy() }
 
     companion object {
@@ -46,7 +50,9 @@ class Trabalho : Service() {
         @Volatile var entrando = false
         /** Quem para o serviço é ele mesmo: pará-lo por fora antes de ele aparecer derruba o app. */
         private var instancia: Trabalho? = null
-        private fun precisa(app: App) = entrando || app.trabalhando.isNotEmpty()
+        fun confere() { instancia?.confere() }
+        fun avisa(app: App, titulo: String, texto: String) { if (!app.aVista) canais(app).notify(FIM, base(app, "avisos").setContentTitle(titulo).setContentText(texto).setAutoCancel(true).build()) }
+        private fun precisa(app: App) = entrando || app.temDownload || app.trabalhando.isNotEmpty()
 
         private fun canais(c: Context) = c.getSystemService(NotificationManager::class.java).apply {
             createNotificationChannel(NotificationChannel("trabalho", c.getString(R.string.canal_trabalho), NotificationManager.IMPORTANCE_LOW))
@@ -59,7 +65,7 @@ class Trabalho : Service() {
         private fun monta(app: App): Notification {
             canais(app)
             val em = app.trabalhando.firstOrNull()
-            return base(app, "trabalho").setContentTitle(if (em == null) app.getString(R.string.entrando) else app.getString(R.string.trabalhando_em, em.projeto)).setOngoing(true)
+            return base(app, "trabalho").setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(R.string.entrando) else app.getString(R.string.trabalhando_em, em.projeto)).setOngoing(true)
                 .apply { if (em != null) addAction(0, app.getString(R.string.parar), manda(app, PARA)) }.build()
         }
 
@@ -67,6 +73,7 @@ class Trabalho : Service() {
 
         /** Mostra ou tira a pergunta da barra de notificações. O que é perigoso só se aprova com o app aberto, vendo o comando inteiro. */
         fun atualiza(app: App) {
+            instancia?.confere()
             val nm = canais(app)
             val m = app.trabalhando.firstOrNull { it.esperaVoce }
             if (m == null || app.aVista) { nm.cancel(PERGUNTA); return }
@@ -84,7 +91,7 @@ class Trabalho : Service() {
         fun acabou(app: App, m: Motor, texto: String) {
             instancia?.confere()
             atualiza(app)
-            if (!app.aVista && texto.isNotEmpty()) canais(app).notify(FIM, base(app, "avisos").setContentTitle(m.projeto).setContentText(texto).setAutoCancel(true).build())
+            if (texto.isNotEmpty()) avisa(app, m.projeto, texto)
         }
         fun acabouLogin(app: App) { entrando = false; instancia?.confere() }
     }

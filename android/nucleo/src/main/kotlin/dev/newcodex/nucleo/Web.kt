@@ -90,16 +90,4 @@ class Web(http: OkHttpClient = clienteHttp, private val soPublico: Boolean = tru
         }
         return runCatching { limpo(Json.parseToJsonElement(t)).toString() }.getOrDefault(t)
     }
-
-    /** Confere um token e diz de quem é. */
-    suspend fun entraNoGitHub(token: String): GitHub {
-        val t = token.trim().also { require(it.isNotEmpty() && it.all { c -> c in '!'..'~' }) { "invalid token" } }
-        return clienteHttp.usa(Request.Builder().url("https://api.github.com/user").header("authorization", "Bearer $t").header("user-agent", AGENTE).build()) { r ->
-            val o = r.json()
-            GitHub(o.texto("login") ?: throw ErroApi(ErroApi.Tipo.DESCONECTADO, "GitHub refused the token (HTTP ${r.code})"), (o["id"] as? JsonPrimitive)?.longOrNull ?: 0, t)
-        }
-    }
-    suspend fun repositorios(conta: GitHub): List<String> = clienteHttp.usa(Request.Builder().url("https://api.github.com/user/repos?sort=pushed&per_page=100").header("authorization", "Bearer ${conta.token}").header("user-agent", AGENTE).build()) { r ->
-        (runCatching { Json.parseToJsonElement(r.body.string()) }.getOrNull() as? JsonArray).orEmpty().mapNotNull { it.jsonObject.texto("full_name") }
-    }
 }

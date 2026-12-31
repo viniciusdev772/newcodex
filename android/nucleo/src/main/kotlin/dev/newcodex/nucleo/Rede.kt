@@ -23,7 +23,7 @@ data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String
 }
 
 /** O que muda entre uma chamada e outra. `extra`: itens só desta. */
-class Chamada(val modelo: Modelo, val esforco: String?, val cache: String, val historico: Historico, val extra: List<Item> = emptyList(), val web: Boolean = true, val semFerramentas: Boolean = false)
+class Chamada(val modelo: Modelo, val esforco: String?, val cache: String, val historico: Historico, val extra: List<Item> = emptyList(), val web: Boolean = true, val semFerramentas: Boolean = false, val so: Set<String>? = null)
 
 /** Fala com um provedor e entrega os eventos da Responses API, na ordem. */
 interface Provedor {
@@ -126,7 +126,7 @@ class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: Str
     }
 
     override suspend fun pede(c: Chamada, evento: suspend (JsonObject) -> Unit) {
-        val ferramentas = "[${Dados.paraChatGpt}${if (c.web) ",{\"type\":\"web_search\"}" else ""}]"
+        val ferramentas = "[${Dados.ferramentasPara(false, c.so)}${if (c.web) ",{\"type\":\"web_search\"}" else ""}]"
         val cabeca = comeco(c, ferramentas) + ",\"prompt_cache_key\":${aspas(c.cache)}"
         if (falhas < 2) {
             val f = try { liga().also { falhas = 0 } } catch (e: IOException) { currentCoroutineContext().ensureActive(); if (e is ErroApi) throw e; falhas++; null } // rede que bloqueia WebSocket: segue por HTTP
@@ -266,7 +266,7 @@ class OpenRouter(private val http: OkHttpClient = clienteHttp, private val api: 
         val t = tradutor?.takeIf { it.first == c.modelo && it.second == qual }?.third ?: Tradutor(c.modelo).also { tradutor = Triple(c.modelo, qual, it) }
         val prontos = t.traduz(c.historico.lista())
         val pedacos = buildList {
-            add(comeco(c, "[${Dados.paraOpenRouter}${if (c.web) ",{\"type\":\"openrouter:web_search\"}" else ""}]"))
+            add(comeco(c, "[${Dados.ferramentasPara(true, c.so)}${if (c.web) ",{\"type\":\"openrouter:web_search\"}" else ""}]"))
             add(",\"stream\":true,\"session_id\":${aspas(c.cache)}") // mantém a conversa no mesmo provedor, onde está o cache
             if (c.modelo.slug.removePrefix("~").startsWith("anthropic/")) add(",\"cache_control\":{\"type\":\"ephemeral\"}")
             add(",\"input\":[")

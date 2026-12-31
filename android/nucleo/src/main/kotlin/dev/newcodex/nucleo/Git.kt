@@ -22,7 +22,7 @@ import org.eclipse.jgit.util.FS
 import org.eclipse.jgit.util.SystemReader
 
 /** A conta do GitHub que a pessoa conectou. O token só vai para github.com, por HTTPS. */
-class GitHub(val login: String, val id: Long, val token: String) {
+class GitHub(val login: String, val id: Long, val token: String, val vence: String = "") {
     /** O endereço que o GitHub dá para não expor o e-mail de ninguém. */
     val email get() = "$id+$login@users.noreply.github.com"
 }
@@ -44,6 +44,8 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
                 override fun getCurrentTime() = padrao.currentTime
                 override fun getTimezone(`when`: Long) = padrao.getTimezone(`when`)
             })
+            // Memória de celular: guarda pouco em cache, e um arquivo grande é lido aos pedaços em vez de inteiro.
+            org.eclipse.jgit.storage.file.WindowCacheConfig().apply { packedGitLimit = 8L shl 20; deltaBaseCacheLimit = 4 shl 20; streamFileThreshold = 4 shl 20 }.install()
         }
         private fun ehGitHub(url: String?) = url != null && runCatching { URIish(url) }.getOrNull()?.let { it.scheme == "https" && it.host.equals("github.com", true) } == true
         private fun <C : TransportCommand<C, *>> C.com(conta: GitHub?, url: String?): C = apply { setTimeout(60); if (conta != null && ehGitHub(url)) setCredentialsProvider(UsernamePasswordCredentialsProvider("x-access-token", conta.token)) }
@@ -54,21 +56,37 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
             require(url.startsWith("https://")) { "only https addresses" }
             url
         }
-        fun clona(url: String, pasta: File, conta: GitHub?, anda: (String) -> Unit = {}) {
+        /** Quantos commits vêm ao baixar: o bastante para ver o que mudou há pouco. O resto, `full_history` busca. */
+        const val HISTORIA = 30
+        fun clona(url: String, pasta: File, conta: GitHub?, anda: (Int) -> Unit = {}) {
             prepara
             val monitor = object : BatchingProgressMonitor() {
                 override fun onUpdate(taskName: String, workCurr: Int) {}
                 override fun onEndTask(taskName: String, workCurr: Int) {}
-                override fun onUpdate(taskName: String, workCurr: Int, workTotal: Int, percentDone: Int) = anda("$percentDone%")
+                override fun onUpdate(taskName: String, workCurr: Int, workTotal: Int, percentDone: Int) { if (taskName.startsWith("Receiving")) anda(percentDone) }
                 override fun onEndTask(taskName: String, workCurr: Int, workTotal: Int, percentDone: Int) {}
                 override fun isCancelled() = Thread.currentThread().isInterrupted
             }
-            Git.cloneRepository().setURI(url).setDirectory(pasta).setProgressMonitor(monitor).com(conta, url).call().close()
+            Git.cloneRepository().setURI(url).setDirectory(pasta).setProgressMonitor(monitor).setDepth(HISTORIA).com(conta, url).call().close()
         }
 
         /** O ramo atual, sem abrir o repositório: a tela pergunta isso toda hora. */
         fun ramoDe(raiz: File): String? = runCatching { raiz.resolve(".git/HEAD").readText().trim() }.getOrNull()?.let { if (it.startsWith("ref: refs/heads/")) it.removePrefix("ref: refs/heads/") else it.take(7) }
     }
+
+    /** "dono/nome", quando o projeto veio do GitHub. */
+    fun noGitHub(): String? = runCatching { git { g -> url(g.repository)?.takeIf(::ehGitHub)?.let { URIish(it).path.trim('/').removeSuffix(".git") } } }.getOrNull()
+    private val raso get() = raiz.resolve(".git/shallow").isFile
+
+    class Situacao(val ramo: String, val frente: Int, val tras: Int, val mudados: List<String>, val ramos: List<String>, val temCommit: Boolean)
+    fun situacao(): Situacao = git { g ->
+        val r = g.repository; val s = g.status().call(); val t = BranchTrackingStatus.of(r, r.branch.orEmpty())
+        val longe = g.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.ALL).call().map { it.name }.filter { !it.endsWith("/HEAD") }.map { it.removePrefix("refs/heads/").removePrefix("refs/remotes/origin/") }
+        Situacao(r.branch.orEmpty(), t?.aheadCount ?: 0, t?.behindCount ?: 0, (s.added + s.changed + s.modified + s.removed + s.missing + s.untracked + s.conflicting).distinct().sorted(), longe.distinct().sorted(), r.resolve("HEAD") != null)
+    }
+    /** O começo da conversa: onde se está, para o modelo não gastar uma chamada perguntando. */
+    fun resumo(): String? = runCatching { le(kotlinx.serialization.json.buildJsonObject { put("what", kotlinx.serialization.json.JsonPrimitive("status")) }).lines().let { l -> (l.take(30) + if (l.size > 30) listOf("[${l.size - 30} more]") else emptyList()).joinToString("\n") } }.getOrNull()
+        ?.let { "Git status when the session started (changes here belong to the user):\n$it" + (noGitHub()?.let { r -> "\nGitHub repository: $r" } ?: "") + if (raso) "\nOnly the latest commits were downloaded." else "" }
 
     private fun <T> git(faz: (Git) -> T): T {
         prepara
@@ -112,10 +130,19 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
             "log" -> {
                 if (r.resolve("HEAD") == null) return@git "No commits yet."
                 val data = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
-                g.log().setMaxCount((a.inteiro("count") ?: 20).coerceIn(1, 200)).apply { if (onde != null) addPath(onde) }.call().joinToString("\n") { "${it.name.take(9)} ${data.format(Instant.ofEpochSecond(it.commitTime.toLong()))} ${it.authorIdent.name}: ${it.shortMessage}" }
+                g.log().setMaxCount((a.inteiro("count") ?: 20).coerceIn(1, 200)).apply { if (onde != null) addPath(onde) }.call().joinToString("\n") { "${it.name.take(9)} ${data.format(Instant.ofEpochSecond(it.commitTime.toLong()))} ${it.authorIdent.name}: ${it.shortMessage}" } + if (raso) "\n[Only the latest commits were downloaded; git_write with full_history gets the rest.]" else ""
+            }
+            "show" -> {
+                val id = r.resolve(a.texto("commit") ?: "HEAD") ?: throw IllegalArgumentException("commit not found")
+                org.eclipse.jgit.revwalk.RevWalk(r).use { w ->
+                    val c = w.parseCommit(id)
+                    val saida = ByteArrayOutputStream()
+                    DiffFormatter(saida).use { f -> f.setRepository(r); if (onde != null) f.pathFilter = PathFilter.create(onde); f.format(c.parents.firstOrNull()?.let { runCatching { w.parseCommit(it) }.getOrNull() }?.tree, c.tree) }
+                    "${c.name}\n${c.authorIdent.name}, ${Instant.ofEpochSecond(c.commitTime.toLong())}\n\n${c.fullMessage.trim()}\n\n" + saida.toString("UTF-8")
+                }
             }
             "branches" -> g.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.ALL).call().joinToString("\n") { (if (it.name == r.fullBranch) "* " else "  ") + it.name.removePrefix("refs/heads/").removePrefix("refs/") }.ifEmpty { "No branches yet." }
-            else -> throw IllegalArgumentException("what must be status, diff, log or branches")
+            else -> throw IllegalArgumentException("what must be status, diff, log, show or branches")
         }
     }
 
@@ -135,10 +162,22 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
                     "Switched to $n."
                 }
                 "fetch" -> { val f = g.fetch().setRemoveDeletedRefs(true).com(conta(), url(r)).call(); f.trackingRefUpdates.joinToString("\n") { "${it.localName.removePrefix("refs/remotes/")}: ${it.result}" }.ifEmpty { "Already up to date." } }
+                "full_history" -> if (!raso) "The whole history is already here." else { g.fetch().setUnshallow(true).com(conta(), url(r)).call(); "Downloaded the older commits." }
                 "pull" -> {
+                    if (raso) {
+                        g.fetch().com(conta(), url(r)).call()
+                        val la = r.resolve("refs/remotes/origin/${r.branch}"); val ca = r.resolve("HEAD")
+                        // Sem o ponto em que os dois se separaram, juntar daria conflito em tudo.
+                        if (la != null && ca != null && !org.eclipse.jgit.revwalk.RevWalk(r).use { w -> w.revFilter = org.eclipse.jgit.revwalk.filter.RevFilter.MERGE_BASE; w.markStart(w.parseCommit(la)); w.markStart(w.parseCommit(ca)); w.next() != null }) g.fetch().setUnshallow(true).com(conta(), url(r)).call()
+                    }
                     val p = g.pull().com(conta(), url(r)).call()
                     val m = p.mergeResult
                     if (m?.conflicts != null) "Merged with conflicts, to be fixed in the files and then committed:\n${m.conflicts.keys.joinToString("\n")}" else if (p.isSuccessful) "Pulled: ${m?.mergeStatus ?: "ok"}." else throw IllegalArgumentException("pull failed: ${m?.mergeStatus}${m?.failingPaths?.let { " because of local changes in ${it.keys.joinToString()}" } ?: ""}")
+                }
+                "pr" -> { // só as telas usam: traz o código de um pull request para um ramo local
+                    val n = a.inteiro("number") ?: throw IllegalArgumentException("missing argument number")
+                    g.fetch().setRefSpecs(org.eclipse.jgit.transport.RefSpec("+refs/pull/$n/head:refs/heads/pr-$n")).setDepth(HISTORIA).com(conta(), url(r)).call()
+                    g.checkout().setName("pr-$n").call(); "Switched to pr-$n."
                 }
                 "push" -> {
                     val ramo = r.branch

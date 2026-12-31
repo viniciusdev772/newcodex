@@ -19,7 +19,7 @@ const MAX_BYTES = 25_000;
 const ROTULO = String.raw`([Pp]ass(word|wd)|PASS(WORD|WD)|[Ss]enha|SENHA|[Ss]ecret|SECRET|[Tt]oken|TOKEN|[Aa][Pp][Ii][_-]?[Kk][Ee][Yy]|API_?KEY)["']?`;
 const SEGREDO = String.raw`["']?[^\s"'<$*{]{6,}`;
 // ponytail: acha o formato comum das credenciais, não qualquer segredo escrito por extenso.
-const CREDENCIAL = new RegExp([
+export const CREDENCIAL = new RegExp([
   String.raw`\bsk-[\w-]{16,}`, String.raw`\bgh[pousr]_[A-Za-z0-9]{20,}`, String.raw`\bgithub_pat_\w{20,}`,
   String.raw`\b(AKIA|ASIA)[0-9A-Z]{16}\b`, String.raw`\bAIza[\w-]{35}`, String.raw`\bxox[abprs]-[\w-]{10,}`,
   String.raw`\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{5,}`, String.raw`BEGIN [A-Z ]*PRIVATE KEY`,
@@ -28,7 +28,7 @@ const CREDENCIAL = new RegExp([
   String.raw`${ROTULO}\s*=\s*${SEGREDO}`, String.raw`${ROTULO}\s*:\s*${SEGREDO}["']?[,;.]?[ \t]*$`,
 ].join('|'), 'm');
 
-const REGRAS = `# Memory
+export const REGRAS = `# Memory
 Notes kept from earlier sessions. recall reads one, remember saves or updates one, forget drops a wrong one.
 - Save when the user corrects how you work, says not to do something again, asks you to remember, or shows a lasting preference. What they want only for this task is not one. Do not save what the code or git already say.
 - Update an existing memory instead of adding a near-duplicate.

@@ -38,6 +38,11 @@ class IgualdadeTest {
         val (texto, patch) = p.jsonArray.take(2).map { it.t() }
         assertEquals(patch, p.jsonArray[2].jsonPrimitive.contentOrNull, try { Patch.aplica(texto, Patch.le(patch)[0].partes) } catch (_: IllegalArgumentException) { null })
     }
+    @Test fun `cabeca das skills e lembrancas`() = js.getValue("cabecas").jsonArray.forEach { p ->
+        val (t, nome, descricao, corpo) = p.jsonArray.map { it.jsonPrimitive.contentOrNull }
+        val c = try { Cabeca.de(t!!) } catch (_: IllegalArgumentException) { null }
+        assertEquals(t, listOf(nome, descricao, corpo), listOf(c?.nome, c?.descricao, c?.corpo))
+    }
     @Test fun globs() = js.getValue("globs").jsonArray.forEach { g ->
         val casa = Glob(g.jsonArray[0].t())
         assertEquals(g.jsonArray[0].t(), g.jsonArray[1].jsonArray.map { it.t() }, js.getValue("nomes").jsonArray.map { it.t() }.filter(casa::casa))

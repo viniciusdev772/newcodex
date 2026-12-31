@@ -43,6 +43,45 @@ class GitTest {
         raiz.resolve("c.js").writeText("c4\n"); r.muda(a("action" to "commit", "message" to "junta")); r.muda(a("action" to "push"))
     }
 
+    @Test fun `clone raso trabalha, junta e envia`() {
+        fun sh(dir: java.io.File, c: String) = ProcessBuilder("sh", "-c", c).directory(dir).redirectErrorStream(true).start().let { p -> p.inputStream.readBytes().decodeToString().also { assertEquals(it, 0, p.waitFor()) } }
+        val g = "git -c user.name=a -c user.email=a@a"
+        val origem = pasta.newFolder("origem")
+        sh(origem, "git init -q -b main; echo 0 > base; git add .; $g commit -qm c0; for i in $(seq 1 60); do echo \$i > f; git add .; $g commit -qm c\$i; done; git branch antigo HEAD~50; git config receive.denyCurrentBranch ignore")
+        val aqui = pasta.root.resolve("aqui"); val anda = mutableListOf<Int>()
+        Repositorio.clona(origem.toURI().toString(), aqui, null) { anda += it }
+        val r = Repositorio(aqui) { null }
+        val log = r.le(JsonObject(a("what" to "log") + ("count" to JsonPrimitive(200)))).lines()
+        assertEquals("so os ultimos commits vieram", Repositorio.HISTORIA + 1, log.size)
+        assertTrue("full_history" in log.last())
+        aqui.resolve("novo").writeText("x"); r.muda(a("action" to "branch", "name" to "meu")); r.muda(a("action" to "commit", "message" to "meu")); r.muda(a("action" to "push"))
+        assertTrue("meu" in sh(origem, "git log -1 --format=%s meu"))
+        // Os dois lados andam; o ponto em comum esta no que ja veio.
+        r.muda(a("action" to "switch", "name" to "main")); aqui.resolve("local").writeText("l"); r.muda(a("action" to "commit", "message" to "local"))
+        sh(origem, "git checkout -q main 2>/dev/null; echo z > longe; git add .; $g commit -qm longe")
+        assertTrue(r.muda(a("action" to "pull")).startsWith("Pulled")); assertTrue(aqui.resolve("longe").exists() && aqui.resolve("local").exists())
+        r.muda(a("action" to "push")); assertTrue(r.situacao().let { it.frente == 0 && it.tras == 0 && it.mudados.isEmpty() && "antigo" in it.ramos })
+        assertTrue("longe" in r.le(a("what" to "show", "commit" to "origin/main^2")) + r.le(a("what" to "show", "commit" to "origin/main^1")))
+        r.muda(a("action" to "full_history")); assertTrue(r.le(JsonObject(a("what" to "log") + ("count" to JsonPrimitive(200)))).lines().size > 60)
+        assertTrue(r.resumo()!!.startsWith("Git status when"))
+    }
+
+    @Test fun `memoria e skills`() {
+        val m = Memoria(pasta.newFolder("mp"), pasta.newFolder("mg"))
+        fun g(nome: String, conteudo: String, escopo: String = "project") = m.guarda(a("name" to nome, "description" to "linha \"um\"\ndois", "content" to conteudo, "type" to "feedback", "scope" to escopo))
+        assertEquals("Saved project memory commit-style.", g("commit-style", "curto")); assertEquals("Updated project memory commit-style.", g("Commit-Style", "mais curto"))
+        g("lingua", "pt", "general")
+        assertTrue(m.indice(), "- commit-style (feedback): linha \"um\" dois" in m.indice() && "## General" in m.indice()); assertTrue("mais curto" in m.le("commit-style"))
+        for (ruim in listOf("../x" to "a", "memory" to "a", "ok" to "token = ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaa")) assertThrows(IllegalArgumentException::class.java) { g(ruim.first, ruim.second) }
+        m.esquece("lingua"); assertEquals(1, m.lista().size)
+        val raiz = pasta.newFolder("proj"); val pessoais = pasta.newFolder("sk")
+        fun poe(onde: java.io.File, nome: String, texto: String) = onde.resolve(nome).apply { mkdirs() }.resolve("SKILL.md").writeText(texto)
+        poe(raiz.resolve(".claude/skills"), "a", "---\nname: revisa\ndescription: do projeto\n---\nfaça \$ARGUMENTS"); poe(pessoais.resolve("repo/skills"), "b", "---\nname: revisa\ndescription: pessoal\n---\n"); poe(pessoais, "c", "---\nname: desenho\ndescription: d\n---\ncorpo")
+        val s = Skills(raiz, pessoais)
+        assertEquals(listOf("revisa" to "do projeto", "desenho" to "d"), s.lista.map { it.nome to it.descricao })
+        assertTrue("faça agora" in s.carrega("revisa", "agora")); assertEquals(listOf("desenho"), s.citadas("use \$desenho, e não \$revisar nem \$HOME"))
+    }
+
     @Test fun `endereco para clonar`() {
         assertEquals("https://github.com/a/b.git", Repositorio.enderecoDe(" a/b ")); assertEquals("https://x.org/a/b", Repositorio.enderecoDe("https://x.org/a/b/"))
         for (ruim in listOf("http://x/a", "git@github.com:a/b", "file:///a", "/etc/x")) assertThrows(IllegalArgumentException::class.java) { Repositorio.enderecoDe(ruim) }

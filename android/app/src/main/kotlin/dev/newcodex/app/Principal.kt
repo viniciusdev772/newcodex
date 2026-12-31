@@ -50,7 +50,7 @@ class Principal : ComponentActivity() {
     companion object { var rascunho by mutableStateOf<String?>(null) }
 }
 
-private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS }
+private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
@@ -66,10 +66,13 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS }
         Tela.CONTAS -> TelaContas { tela = Tela.CONVERSA }
         Tela.REVISAR -> if (nome != null) TelaRevisar(app.motor(nome)) { tela = Tela.CONVERSA }
         Tela.ARQUIVOS -> if (nome != null) TelaArquivos(app.pastaDe(nome)) { tela = Tela.CONVERSA }
+        Tela.REPOS -> { val antes = remember { app.projeto }; LaunchedEffect(app.projeto) { if (app.projeto != antes) tela = Tela.CONVERSA }; TelaRepos({ tela = Tela.CONTAS }) { tela = Tela.CONVERSA } }
+        Tela.GITHUB -> if (nome != null) TelaGitHub(app.motor(nome), { tela = Tela.REVISAR }) { tela = Tela.CONVERSA }
+        Tela.SABERES -> if (nome != null) TelaSaberes(app.motor(nome)) { tela = Tela.CONVERSA }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { tela = Tela.CONVERSA }
-        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha, { fecha(); tela = Tela.ARQUIVOS }, { fecha(); tela = Tela.REGRAS }) { fecha(); tela = Tela.CONTAS } } }, drawerState = gaveta) {
+        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha, { fecha(); tela = it }) { fecha(); tela = Tela.CONTAS } } }, drawerState = gaveta) {
             BackHandler(gaveta.isOpen) { fecha() }
-            if (nome != null) key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { if (app.motor(nome).mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { tela = Tela.ARQUIVOS }) }
+            if (nome != null) key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { if (app.motor(nome).mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }) { tela = Tela.SABERES } }
         }
     }
 }
@@ -90,10 +93,9 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS }
     Leve(stringResource(R.string.importar)) { escolhe.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
 }
 
-@Composable private fun Gaveta(fecha: () -> Unit, arquivos: () -> Unit, regras: () -> Unit, contas: () -> Unit) {
+@Composable private fun Gaveta(fecha: () -> Unit, vai: (Tela) -> Unit, contas: () -> Unit) {
     val c = LocalContext.current; val app = c.app
     var criando by remember { mutableStateOf(false) }
-    var clonando by remember { mutableStateOf(false) }
     var apagando by remember { mutableStateOf<String?>(null) }
     val atual = app.projeto
     val conversas by produceState(emptyList<Pair<File, String>>(), atual, atual?.let { app.motor(it).conversa }) { value = withContext(Dispatchers.IO) { atual?.let { app.conversasDe(it) }.orEmpty().take(30).mapNotNull { f -> runCatching { tituloDe(f) }.getOrNull()?.let { f to it } } } }
@@ -106,32 +108,20 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS }
                 val m = app.motor(p)
                 item(key = "nova") { Opcao(stringResource(R.string.nova_conversa), dentro = true, cor = cores.azul, vale = !m.trabalhando) { m.abre(null); fecha() } }
                 items(conversas, key = { it.first.path }) { (f, t) -> Opcao(t, dentro = true, forte = f.name == "${m.conversa}.jsonl", cor = cores.fraco, vale = !m.trabalhando) { if (f.name != "${m.conversa}.jsonl") m.abre(f); fecha() } }
-                item(key = "arquivos") { Opcao(stringResource(R.string.arquivos), dentro = true, aoTocar = arquivos) }
+                item(key = "arquivos") { Opcao(stringResource(R.string.arquivos), dentro = true) { vai(Tela.ARQUIVOS) } }
+                item(key = "github") { Opcao(stringResource(R.string.git_github), dentro = true) { vai(Tela.GITHUB) } }
                 item(key = "envia") { Opcao(stringResource(R.string.exportar), dentro = true) { app.escopo.launch { exporta(app, p)?.let { c.startActivity(Intent.createChooser(it, null)) } } } }
                 item(key = "apaga") { Opcao(stringResource(R.string.apagar_projeto), dentro = true, cor = cores.ruim) { apagando = p } }
             }
         }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { Box(Modifier.padding(horizontal = 8.dp)) { Importa(fecha) } }
-        item { Opcao(stringResource(R.string.clonar)) { clonando = true } }
-        item { Opcao(stringResource(R.string.instrucoes), aoTocar = regras) }
+        item { Opcao(stringResource(R.string.clonar), cor = cores.azul) { vai(Tela.REPOS) } }
+        item { Opcao(stringResource(R.string.saberes)) { vai(Tela.SABERES) } }
+        item { Opcao(stringResource(R.string.instrucoes)) { vai(Tela.REGRAS) } }
         item { Opcao(stringResource(R.string.contas), aoTocar = contas) }
     }
-    if (clonando) Clona({ clonando = false }) { clonando = false; fecha() }
     apagando?.let { p -> Certeza(stringResource(R.string.apagar_certeza, p), stringResource(R.string.apagar), { apagando = null }) { app.apaga(p); apagando = null; fecha() } }
-}
-
-@Composable private fun Clona(fecha: () -> Unit, pronto: () -> Unit) {
-    val app = LocalContext.current.app; val escopo = rememberCoroutineScope()
-    var qual by remember { mutableStateOf("") }; var andando by remember { mutableStateOf<Job?>(null) }; var quanto by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }
-    val meus by produceState(emptyList<String>()) { value = app.gitHub?.let { runCatching { dev.newcodex.nucleo.Web().repositorios(it) }.getOrNull() }.orEmpty() }
-    AlertDialog({ if (andando == null) fecha() }, { TextButton({ erro = ""; andando = escopo.launch { try { app.clona(qual) { quanto = it }; pronto() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = e.message ?: e.toString() } finally { andando = null } } }, enabled = qual.isNotBlank() && andando == null) { Text(stringResource(R.string.baixar)) } },
-        dismissButton = { TextButton({ andando?.cancel(); fecha() }) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.clonar), fontSize = 20.sp) }, text = { Column {
-            OutlinedTextField(qual, { qual = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.dono_nome)) })
-            if (andando != null) Text(stringResource(R.string.baixando, quanto), Modifier.padding(top = 12.dp), color = cores.fraco)
-            if (erro.isNotEmpty()) Text(erro, Modifier.padding(top = 12.dp), color = cores.ruim)
-            if (andando == null) LazyColumn(Modifier.heightIn(max = 260.dp).padding(top = 8.dp)) { items(meus.filter { qual.isBlank() || (qual.lowercase() in it.lowercase() && qual != it) }) { r -> Text(r, Modifier.fillMaxWidth().clickable { qual = r }.padding(vertical = 12.dp), fontSize = 15.sp, color = cores.azul) } }
-        } })
 }
 
 @Composable private fun Opcao(texto: String, forte: Boolean = false, dentro: Boolean = false, cor: androidx.compose.ui.graphics.Color = cores.texto, vale: Boolean = true, aoTocar: () -> Unit) =
@@ -189,10 +179,10 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS }
         if (volta != null) {
             Spacer(Modifier.height(20.dp))
             val gh = app.gitHub; var token by remember { mutableStateOf<String?>(null) }; val t = token
-            if (gh != null) Conectada("GitHub", gh.login) { app.gitHub = null; app.contas++ } else {
-                Borda(stringResource(R.string.com_github), livre, Modifier.fillMaxWidth()) { token = ""; runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens/new"))) } }; Nota(R.string.com_github_d)
+            if (gh != null) Conectada("GitHub", gh.login + if (gh.vence.isEmpty()) "" else " · " + stringResource(R.string.vence, gh.vence)) { app.gitHub = null; app.contas++ } else {
+                Borda(stringResource(R.string.com_github), livre, Modifier.fillMaxWidth()) { token = ""; abreNoNavegador(c, dev.newcodex.nucleo.GitHubApi.CRIA_TOKEN) }; Nota(R.string.com_github_d)
                 if (t != null) { OutlinedTextField(t, { token = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("github_pat_…") })
-                    Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { val g = dev.newcodex.nucleo.Web().entraNoGitHub(t); app.gitHub = g; token = null; app.contas++ } catch (e: Exception) { erro = if (e is IllegalArgumentException || e is dev.newcodex.nucleo.ErroApi) app.getString(R.string.chave_ruim_gh) else app.getString(R.string.erro_rede, e.message) } } } }
+                    Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { val g = app.gitHubApi.entra(t); app.gitHub = g; token = null; app.contas++ } catch (e: Exception) { erro = if (e is IllegalArgumentException || e is dev.newcodex.nucleo.ErroApi) app.getString(R.string.chave_ruim_gh) else app.getString(R.string.erro_rede, e.message) } } } }
             }
         }
         if (!livre) { Spacer(Modifier.height(20.dp)); Text(stringResource(R.string.esperando), style = Corpo); Leve(stringResource(R.string.cancelar)) { esperando?.cancel() } }

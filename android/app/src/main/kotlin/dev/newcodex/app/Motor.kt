@@ -61,7 +61,7 @@ class Motor(private val app: App, val projeto: String) {
         app.escopo.launch {
             val id = arquivo?.name?.removeSuffix(".jsonl") ?: "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras), conversas.resolve("$id.jsonl"), Olho(), Maos()) { m -> provedor(m.doOpenRouter) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = { m -> novo(m.doOpenRouter) }) { m -> provedor(m.doOpenRouter) }
                 s to blocosDe(s.historico.lista())
             }
             s.permissao = app.permissao; planejando = false
@@ -74,7 +74,9 @@ class Motor(private val app: App, val projeto: String) {
     }
     val conversa get() = sessao?.id
 
-    @Synchronized private fun provedor(openRouter: Boolean): Provedor = provedores.getOrPut(openRouter) { if (openRouter) OpenRouter { app.openRouter.chave } else ChatGpt { app.chatGpt.token(it) } }
+    @Synchronized private fun provedor(openRouter: Boolean): Provedor = provedores.getOrPut(openRouter) { novo(openRouter) }
+    private fun novo(openRouter: Boolean): Provedor = if (openRouter) OpenRouter { app.openRouter.chave } else ChatGpt { app.chatGpt.token(it) }
+    fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
     @Synchronized private fun fechaConexoes() { provedores.values.forEach { it.fecha() }; provedores.clear() }
     fun mudouPermissao(p: Permissao) {
         sessao?.permissao = p
@@ -173,7 +175,7 @@ class Motor(private val app: App, val projeto: String) {
             if (oque is String && ultimo is StringBuilder) ultimo.append(oque) else fila += if (oque is String) StringBuilder(oque) else oque
             !marcado.also { marcado = true }
         }
-        if (marca) app.escopo.launch(Dispatchers.Main) { delay(40); drena() }
+        if (marca) app.escopo.launch(Dispatchers.Main) { delay(40L + ((blocos.lastOrNull() as? DoAgente)?.texto?.length ?: 0) / 150); drena() } // resposta comprida: menos redesenhos, menos bateria
     }
     private fun drena() {
         val prontos = synchronized(fila) { marcado = false; fila.toList().also { fila.clear() } }

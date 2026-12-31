@@ -7,13 +7,16 @@ import '../src/agente/agente.mjs'; // primeiro: é ele que junta as ferramentas,
 import { CODIGO_VALE } from '../src/agente/harness.mjs';
 import { RESUMIR, Registro, estima, transcreve } from '../src/agente/compacta.mjs';
 import { MODO, PLANEJAR, IMPLEMENTAR } from '../src/agente/plano.mjs';
+import { AGENTE } from '../src/agente/equipe.mjs';
+import { CREDENCIAL, REGRAS } from '../src/ferramentas/memoria.mjs';
+import { AJUDA, frontmatter } from '../src/ferramentas/skills.mjs';
 import { EXPLICAR, INICIAR, NUCLEO, PERFIL, PERFIS, REVISAR, perfil } from '../src/agente/prompts.mjs';
 import { FERRAMENTAS, PERIGOS, espaco, limpa, perigoso } from '../src/ferramentas/ferramentas.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
 import { VERSAO } from '../src/versao.mjs';
 
-const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'update_plan', 'ask_user', 'present_plan'];
+const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'update_plan', 'ask_user', 'present_plan', 'remember', 'recall', 'forget', 'use_skill'];
 /** Ferramentas que só existem no computador: a linha do prompt que manda usar uma delas sai, como já acontece com os subagentes. */
 const FORA = ['run_program', 'background_command'];
 
@@ -45,12 +48,14 @@ const revisar = troca(REVISAR, '(git diff, git diff --staged and untracked files
 const P = { type: 'string' }; const N = { type: 'integer' };
 const lista = (valores) => ({ type: 'string', enum: valores });
 Object.assign(F, {
-  git_read: { le: true, descricao: 'Look at the Git repository of the project: status, diff of uncommitted changes against the last commit, log, or branches.',
-    parametros: { what: lista(['status', 'diff', 'log', 'branches']), path: { ...P, description: 'Limit to this file or directory' }, count: { ...N, description: 'For log, default 20' } }, obrigatorios: ['what'] },
-  git_write: { descricao: 'Change the Git repository of the project. commit takes every change, or only those in paths, and never adds a new .env file. branch creates and switches. pull fetches and merges. push sends the current branch, never forced. discard throws away uncommitted changes in paths. Commit or push only when the user asked for it.',
-    parametros: { action: lista(['init', 'commit', 'branch', 'switch', 'fetch', 'pull', 'push', 'discard']), message: P, name: { ...P, description: 'Branch name' }, paths: { type: 'array', items: P } }, obrigatorios: ['action'] },
+  git_read: { le: true, descricao: 'Look at the Git repository of the project: status, diff of uncommitted changes against the last commit, log, one commit (show), or branches.',
+    parametros: { what: lista(['status', 'diff', 'log', 'show', 'branches']), path: { ...P, description: 'Limit to this file or directory' }, count: { ...N, description: 'For log, default 20' }, commit: { ...P, description: 'For show: hash or branch' } }, obrigatorios: ['what'] },
+  git_write: { descricao: 'Change the Git repository of the project. commit takes every change, or only those in paths, and never adds a new .env file. branch creates and switches. pull fetches and merges. full_history downloads the older commits: repositories come with only the latest ones. push sends the current branch, never forced. discard throws away uncommitted changes in paths. Commit or push only when the user asked for it.',
+    parametros: { action: lista(['init', 'commit', 'branch', 'switch', 'fetch', 'pull', 'push', 'full_history', 'discard']), message: P, name: { ...P, description: 'Branch name' }, paths: { type: 'array', items: P } }, obrigatorios: ['action'] },
   github_api: { descricao: 'Call the GitHub REST API with the account the user connected: issues, pull requests, checks, files of other repositories. GET runs without asking.',
     parametros: { method: lista(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']), path: { ...P, description: 'e.g. /repos/owner/name/pulls?state=open' }, body: { ...P, description: 'JSON text' } }, obrigatorios: ['method', 'path'] },
+  explore: { descricao: 'Send up to 4 read-only agents to research the project at the same time, each with its own question, and get their reports. For heavy reading where only the conclusion matters; do small lookups yourself. Each one spends quota and knows nothing of this conversation: say in its task everything it needs.',
+    parametros: { agents: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'One or two words, in the language of the user' }, task: { type: 'string', description: 'The question, what is already known (path:line) and what the report must answer' } }, required: ['name', 'task'], additionalProperties: false } } }, obrigatorios: ['agents'] },
   web_fetch: { descricao: 'Read a public web page or text file by its address. HTML comes back as plain text.', parametros: { url: P, offset: { ...N, description: 'Character to start from, for a long page' } }, obrigatorios: ['url'] },
   check_page: { descricao: 'Open an HTML page of the project in a real browser on the phone, without showing it, and get a screenshot, the console errors and the result of script. Use it to see and test what you made: script runs in the page after wait_ms and can click, call functions and return a value (await is allowed).',
     parametros: { path: { ...P, description: 'e.g. index.html' }, script: { ...P, description: 'JavaScript function body; what it returns comes back' }, wait_ms: { ...N, description: 'Default 1000, max 20000' }, wide: { type: 'boolean', description: 'Desktop size instead of phone' } }, obrigatorios: ['path'] },
@@ -65,7 +70,10 @@ const { planas } = achata([conjunto]);
 for (const n of TODAS) if (!original[n]) delete FERRAMENTAS[n];
 Object.assign(FERRAMENTAS, original);
 
+const agente = AGENTE.split('\n').filter((l) => !/ask_lead|Start agents|If your role is explore/.test(l)).join('\n') + '\n- You only read: report what should change instead of changing it.';
+if (agente.split('\n').length !== AGENTE.split('\n').length - 2) throw new Error('exporta.mjs: o texto do subagente em src/ mudou; confira o que sai dele aqui');
 const dados = {
+  agente, memoria: REGRAS, credencial: CREDENCIAL.source, skills: AJUDA,
   versao: VERSAO, nucleo, perfil: PERFIL, perfis: PERFIS, resumir: RESUMIR, codigoVale: CODIGO_VALE, modo: MODO, planejar, implementar: IMPLEMENTAR, revisar, explicar: EXPLICAR, iniciar: INICIAR,
   perigos: PERIGOS.map((r) => ({ expressao: r.source, i: r.flags.includes('i'), m: r.flags.includes('m') })),
   ferramentas: Object.fromEntries(Object.entries(F).map(([n, f]) => [n, { le: Boolean(f.le), edita: Boolean(f.edita), livre: f.livre ?? null,
@@ -110,7 +118,9 @@ if (provas) {
   const tenta = (f) => { try { return f(); } catch { return null; } };
   const globs = ['**/*.js', '*.js', 'src/**', 'src/**/*.{js,ts}', '**/a?.md', 'src/[ab]/*.js', 'docs/*', '**', 'src/**/teste/*.js'];
   const nomes = ['a.js', 'src/a.js', 'src/a/b.js', 'src/a/teste/c.js', 'src/c/d.ts', 'docs/ab.md', 'docs/x/y.md', 'ab.md', 'src/teste/z.js'];
+  const cabecas = ['---\nname: a\ndescription: "com \\"aspas\\" e: dois"\n---\ncorpo', "---\nname: 'b''c' # nota\ndescription: >\n  uma linha\n  e outra\n\n  fim\nmetadata:\n  x: 1\n---\n\ntexto\n", '---\ndescription: |\n  um\n  dois\nname: z\n---\n', 'sem cabeça', '---\nname: solto\ndescription: começa aqui\n  e continua\n---\nx', '---\nnão fecha'];
   grava(provas, {
+    cabecas: cabecas.map((t) => { try { const { campos, corpo } = frontmatter(t); return [t, campos?.name ?? null, campos?.description ?? null, corpo]; } catch { return [t, null, null, null]; } }),
     conversa,
     openrouter: Object.fromEntries(['x/y', 'openai/gpt-6-sol'].flatMap((slug) => [[slug, paraLa(conversa, { slug, imagens: true })], [`${slug}#cega`, paraLa(conversa, { slug, imagens: false })]])),
     estima: conversa.map((i) => estima([i])), transcricao: transcreve(conversa), ficha: registro.ficha('/t.md', conversa),
