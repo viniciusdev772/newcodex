@@ -55,7 +55,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
     var tela by remember { mutableStateOf(Tela.CONVERSA) }
-    if (!app.conectado) { TelaContas(null); return }
+    if (!app.conectado && tela != Tela.LINUX && tela != Tela.TERMINAL) { TelaContas({ tela = Tela.LINUX }, null); return }
     // Sem criar nada, já dá para conversar: há sempre um lugar.
     LaunchedEffect(app.projeto) { if (app.projeto == null) app.cria(app.getString(R.string.geral)) }
     val nome = app.projeto
@@ -63,14 +63,14 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
     val escopo = rememberCoroutineScope()
     val fecha: () -> Unit = { escopo.launch { gaveta.close() } }
     when (tela) {
-        Tela.CONTAS -> TelaContas { tela = Tela.CONVERSA }
+        Tela.CONTAS -> TelaContas({ tela = Tela.LINUX }) { tela = Tela.CONVERSA }
         Tela.REVISAR -> if (nome != null) TelaRevisar(app.motor(nome)) { tela = Tela.CONVERSA }
         Tela.ARQUIVOS -> if (nome != null) TelaArquivos(app.pastaDe(nome)) { tela = Tela.CONVERSA }
         Tela.REPOS -> { val antes = remember { app.projeto }; LaunchedEffect(app.projeto) { if (app.projeto != antes) tela = Tela.CONVERSA }; TelaRepos({ tela = Tela.CONTAS }) { tela = Tela.CONVERSA } }
         Tela.GITHUB -> if (nome != null) TelaGitHub(app.motor(nome), { tela = Tela.REVISAR }) { tela = Tela.CONVERSA }
         Tela.SABERES -> if (nome != null) TelaSaberes(app.motor(nome), { tela = Tela.LOJA }) { tela = Tela.CONVERSA }
         Tela.LOJA -> TelaLoja { tela = Tela.SABERES }
-        Tela.LINUX -> TelaLinux({ tela = Tela.TERMINAL }) { tela = Tela.CONVERSA }
+        Tela.LINUX -> TelaLinux({ comando -> if (nome != null) { if (comando != null) app.motor(nome).terminal.roda(comando); tela = Tela.TERMINAL } }) { tela = Tela.CONVERSA }
         Tela.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { tela = Tela.LINUX }) { tela = Tela.CONVERSA }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { tela = Tela.CONVERSA }
         Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha) { fecha(); tela = it } } }, drawerState = gaveta) {
@@ -155,7 +155,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
 
 // ---------- contas ----------
 
-@Composable private fun TelaContas(volta: (() -> Unit)?) {
+@Composable private fun TelaContas(linux: () -> Unit, volta: (() -> Unit)?) {
     val c = LocalContext.current; val app = c.app
     var esperando by remember { mutableStateOf<Job?>(null) }
     var erro by remember { mutableStateOf("") }
@@ -201,6 +201,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
                     Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { val g = app.gitHubApi.entra(t); app.gitHub = g; token = null; app.contas++ } catch (e: Exception) { erro = if (e is IllegalArgumentException || e is dev.newcodex.nucleo.ErroApi) app.getString(R.string.chave_ruim_gh) else app.getString(R.string.erro_rede, e.message) } } } }
             }
         }
+        Spacer(Modifier.height(20.dp)); Borda(stringResource(R.string.com_agente), livre, Modifier.fillMaxWidth(), linux); Nota(R.string.com_agente_d)
         if (!livre) { Spacer(Modifier.height(20.dp)); Text(stringResource(R.string.esperando), style = Corpo); Leve(stringResource(R.string.cancelar)) { esperando?.cancel() } }
         if (erro.isNotEmpty()) { Spacer(Modifier.height(16.dp)); Text(erro, style = Corpo, color = cores.ruim) }
     }

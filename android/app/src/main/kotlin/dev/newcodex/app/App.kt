@@ -53,7 +53,7 @@ class App : Application() {
         projeto = p.getString("projeto", null)?.takeIf { pastaDe(it).isDirectory } ?: projetos().firstOrNull()
     }
 
-    val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null)
+    val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || agentes(linuxVez).isNotEmpty())
 
     fun escolhe(m: Modelo) {
         modelo = m; esforco = m.padrao
@@ -129,7 +129,18 @@ class App : Application() {
     fun instalaNoLinux(p: Linux.Companion.Pacote) = noLinux(p.id) { instalaApk(p) }
     private suspend fun instalaApk(p: Linux.Companion.Pacote) { val r = roda("apk add --no-cache ${p.apk}", 1800); if (!r.endsWith("exit code 0")) throw java.io.IOException(r.takeLast(1500)) }
     private suspend fun roda(c: String, segundos: Int): String = withContext(Dispatchers.IO) { val x = Comando(linux, c, filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile); if (!x.espera(segundos * 1000L)) x.para("timed out"); limpa(x.tudo()) + "\n" + (x.fim ?: "timed out") }
-    fun apagaLinux() = noLinux("apaga") { withContext(Dispatchers.IO) { linux.remove() } }
+    fun apagaLinux() = noLinux("apaga") { withContext(Dispatchers.IO) { motores.values.toList().forEach { it.dormem() }; linux.remove() } }
+
+    // ---------- agentes de fora ----------
+
+    /** Os que estão instalados no Linux. `vez`: linuxVez, para a tela reler. */
+    fun agentes(@Suppress("UNUSED_PARAMETER") vez: Int): List<Agente> = if (linux.instalado) Agente.TODOS.filter { it.em(linux) } else emptyList()
+    /** Instala e prova: abrir a versão mostra se o programa roda neste aparelho. */
+    fun instalaAgente(a: Agente) = noLinux(a.id) {
+        val r = roda(a.instala, 3600); if (!r.endsWith("exit code 0")) throw java.io.IOException(r.takeLast(1500))
+        val v = roda(a.confere, 120); if (!v.endsWith("exit code 0")) throw java.io.IOException(getString(R.string.agente_nao_abre, a.nome) + "\n\n" + v.takeLast(1500))
+        if (modelo == null) escolhe(a.comoModelos().first())
+    }
 
     // ---------- o que ele sabe ----------
 
@@ -150,7 +161,7 @@ class App : Application() {
 
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
-        motores.remove(nome)?.let { m -> m.para(); m.ligados().forEach(m::paraLigado); if (m.terminal.rodando) m.terminal.para() }
+        motores.remove(nome)?.let { m -> m.para(); m.ligados().forEach(m::paraLigado); Thread { m.dormem() }.start(); if (m.terminal.rodando) m.terminal.para() }
         filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively()
         for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
         if (projeto == nome) projetos().firstOrNull().let { projeto = it; prefs.edit { putString("projeto", it) } }
