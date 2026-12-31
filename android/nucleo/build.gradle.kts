@@ -1,4 +1,4 @@
-plugins { kotlin("jvm") version "2.4.21" }
+plugins { kotlin("jvm") }
 
 // Só Kotlin e JVM, sem Android: o laço inteiro é testado aqui, sem emulador.
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17; allWarningsAsErrors = true } }
@@ -14,7 +14,7 @@ dependencies {
 }
 
 // Os prompts e as ferramentas saem de src/ a cada build: nunca uma cópia à mão. Precisa do Node 24 e de `npm ci` na raiz.
-val exporta by tasks.registering(Exec::class) {
+val exporta = tasks.register<Exec>("exporta") {
     val raiz = rootDir.parentFile
     val (dados, provas) = listOf("dados/dados.json", "provas/igualdade.json").map { layout.buildDirectory.file("exportado/$it") }
     inputs.dir(raiz.resolve("src")); inputs.file(rootDir.resolve("exporta.mjs")); inputs.file(raiz.resolve("package.json"))

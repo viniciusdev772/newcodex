@@ -1,0 +1,236 @@
+package dev.newcodex.app
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import android.speech.RecognizerIntent
+import android.util.Base64
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.newcodex.nucleo.*
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit) {
+    val c = LocalContext.current
+    var texto by rememberSaveable { mutableStateOf("") }
+    val imagens = remember { mutableStateListOf<String>() }
+    var ajustes by remember { mutableStateOf(false) }
+    val licenca = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Principal.rascunho) { Principal.rascunho?.let { texto = if (texto.isBlank()) it else "$texto\n$it"; Principal.rascunho = null } }
+    fun manda(t: String, i: List<String> = emptyList()) {
+        if (c.app.modelo == null) { ajustes = true; return }
+        if (Build.VERSION.SDK_INT >= 33) licenca.launch(Manifest.permission.POST_NOTIFICATIONS) // só aparece se ainda não respondeu
+        m.envia(t, i)
+        if (t == texto.trim()) { texto = ""; imagens.clear() }
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Topo(m, gaveta)
+        Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Vazio(::manda) else Conversa(m, revisa) }
+        Escrita(m, texto, { texto = it }, imagens, { ajustes = true }) { manda(texto.trim(), imagens.toList()) }
+    }
+    m.pergunta?.let { p -> key(p) { Aprovacao(p, m) } }
+    if (ajustes) Ajustes { ajustes = false }
+}
+
+@Composable private fun Topo(m: Motor, gaveta: () -> Unit) {
+    val c = LocalContext.current
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(gaveta) { Icone(Icones.menu, dito = stringResource(R.string.menu)) }
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(m.projeto, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val n = m.mudancas.size
+            val gasto = if (m.dolares > 0) stringResource(R.string.gasto, String.format(java.util.Locale.getDefault(), if (m.dolares < 0.01) "%.4f" else "%.2f", m.dolares)) else null
+            val linha = listOfNotNull(if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
+            if (linha.isNotEmpty()) Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1)
+        }
+        TextButton({ if (Ver.paginaDe(c.app.pastaDe(m.projeto)) == null) Toast.makeText(c, R.string.sem_pagina, Toast.LENGTH_LONG).show() else c.startActivity(Intent(c, Ver::class.java).putExtra("projeto", m.projeto)) }, Modifier.height(48.dp)) {
+            Icone(Icones.play, tamanho = 20.dp); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.ver), fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable private fun Vazio(manda: (String) -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.Center) {
+    Text(stringResource(R.string.vazio_titulo), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(16.dp))
+    for (i in listOf(R.string.ideia1, R.string.ideia2, R.string.ideia3)) { val t = stringResource(i)
+        Box(Modifier.fillMaxWidth().clickable { manda(t) }.heightIn(min = 56.dp).padding(vertical = 12.dp), Alignment.CenterStart) { Text(t, style = Corpo, color = cores.azul) }
+        HorizontalDivider()
+    }
+}
+
+@Composable private fun Conversa(m: Motor, revisa: () -> Unit) {
+    val lista = rememberLazyListState()
+    // Colada no fim enquanto a pessoa não arrasta; se ela sobe para ler, o texto novo não a puxa de volta.
+    var colada by remember(m.conversa) { mutableStateOf(true) }
+    val arrastando by lista.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(arrastando, lista.isScrollInProgress) { if (arrastando) colada = false; if (!lista.isScrollInProgress && !lista.canScrollForward) colada = true }
+    LaunchedEffect(m.conversa) { snapshotFlow { Triple(m.blocos.size, (m.blocos.lastOrNull() as? DoAgente)?.texto?.length, m.trabalhando) to (m.mudancas.size to m.agora.isEmpty()) }.collect { if (m.blocos.lastOrNull() is DaPessoa) colada = true; if (colada) { withFrameNanos {}; lista.scrollToItem(maxOf(0, lista.layoutInfo.totalItemsCount - 1), 1_000_000) } } }
+    LazyColumn(Modifier.fillMaxSize(), lista, contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 16.dp)) {
+        items(m.blocos, key = { it.id }, contentType = { it::class }) { b -> when (b) {
+            is DaPessoa -> Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.CenterEnd) {
+                Column(Modifier.padding(start = 48.dp).background(cores.caixa, RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp)).padding(16.dp, 12.dp)) {
+                    if (b.imagens > 0) Text(pluralStringResource(R.plurals.imagens, b.imagens, b.imagens), fontSize = 14.sp, color = cores.fraco)
+                    if (b.texto.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer { Text(b.texto, style = Corpo) }
+                }
+            }
+            is DoAgente -> if (b.texto.isNotBlank()) Markdown(b.texto.trim(), Modifier.fillMaxWidth().padding(vertical = 10.dp))
+            is DaAcao -> LinhaDeAcao(b)
+            is DeAviso -> Column(Modifier.padding(vertical = 10.dp)) { Text(b.texto, style = Corpo.copy(fontSize = 15.sp, lineHeight = 22.sp), color = if (b.erro) cores.ruim else cores.fraco); if (b.refaz && !m.trabalhando && b === m.blocos.last()) Leve(stringResource(R.string.tentar)) { m.continua() } }
+        } }
+        if (m.plano.isNotEmpty() && m.trabalhando) item(key = "plano") { Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) { for (p in m.plano) Row { Box(Modifier.width(32.dp).padding(top = 2.dp)) { if (p.status == "completed") Icone(Icones.ok, cores.bom, 20.dp) else Text(if (p.status == "in_progress") "›" else "·", color = cores.azul, modifier = Modifier.padding(start = 6.dp)) }; Text(p.step, fontSize = 15.sp, lineHeight = 22.sp, color = if (p.status == "in_progress") cores.texto else cores.fraco) } } }
+        if (m.trabalhando) item(key = "agora") { Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(14.dp)); Text(m.agora.ifEmpty { stringResource(R.string.pensando) }, fontSize = 14.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        else if (m.mudancas.isNotEmpty()) item(key = "revisa") { val n = m.mudancas.size; OutlinedButton(revisa, Modifier.padding(top = 10.dp).height(48.dp)) { Text(pluralStringResource(R.plurals.revisar, n, n), fontSize = 15.sp) } }
+    }
+}
+
+@Composable private fun LinhaDeAcao(b: DaAcao) {
+    val c = LocalContext.current
+    val alvo = remember(b) { alvo(b.nome, b.args) }; val medida = remember(b) { medida(b.nome, b.args) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clickable { b.aberto = !b.aberto }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            when (b.estado) { Estado.RODANDO -> CircularProgressIndicator(Modifier.padding(2.dp).size(16.dp), strokeWidth = 2.dp); Estado.FEITO -> Icone(Icones.ok, cores.bom, 20.dp); Estado.FALHOU -> Icone(Icones.x, cores.ruim, 20.dp) }
+            Spacer(Modifier.width(12.dp))
+            Text(verbo(c, b.nome), fontSize = 15.sp); Spacer(Modifier.width(6.dp))
+            Text(alvo, Modifier.weight(1f), fontSize = 14.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (medida.isNotEmpty()) Text(medida, Modifier.padding(start = 8.dp), fontSize = 13.sp, color = cores.fraco)
+        }
+        if (b.aberto) {
+            val muda = Dados.ferramentas[b.nome]?.edita == true || b.nome == "shell"
+            val t = remember(b, b.saida) { (if (muda) frase(c, b.nome, b.args).take(8000) + if (b.saida.isEmpty()) "" else "\n\n" else "") + b.saida.take(8000) }
+            Box(Modifier.heightIn(max = 320.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).verticalScroll(rememberScrollState())) { androidx.compose.foundation.text.selection.SelectionContainer { Caixa(t) } }
+        }
+    }
+}
+
+// ---------- escrever ----------
+
+@Composable private fun Escrita(m: Motor, texto: String, muda: (String) -> Unit, imagens: MutableList<String>, ajustes: () -> Unit, envia: () -> Unit) {
+    val c = LocalContext.current; val app = c.app; val escopo = rememberCoroutineScope()
+    val foto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) escopo.launch { runCatching { withContext(Dispatchers.IO) { reduz(c, uri) } }.onSuccess { imagens += it }.onFailure { Toast.makeText(c, it.message, Toast.LENGTH_LONG).show() } } }
+    val voz = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { muda(if (texto.isBlank()) it else "${texto.trimEnd()} $it") } }
+    val tem = texto.isNotBlank() || imagens.isNotEmpty()
+    Column(Modifier.padding(12.dp, 4.dp, 12.dp, 8.dp)) {
+        if (imagens.isNotEmpty()) TextButton({ imagens.clear() }) { Text(pluralStringResource(R.plurals.imagens, imagens.size, imagens.size)); Spacer(Modifier.width(6.dp)); Icone(Icones.x, tamanho = 16.dp, dito = stringResource(R.string.cancelar)) }
+        Row(Modifier.fillMaxWidth().background(cores.caixa, RoundedCornerShape(28.dp)).border(1.dp, cores.linha, RoundedCornerShape(28.dp)).padding(4.dp), verticalAlignment = Alignment.Bottom) {
+            IconButton({ if (app.modelo?.imagens == false) Toast.makeText(c, R.string.com_imagens, Toast.LENGTH_SHORT).show() else foto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icone(Icones.mais, cores.fraco, dito = stringResource(R.string.anexar)) }
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 12.dp, horizontal = 4.dp), Alignment.CenterStart) {
+                if (texto.isEmpty()) Text(stringResource(if (m.trabalhando) R.string.recado else R.string.peca), style = Corpo, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicTextField(texto, muda, Modifier.fillMaxWidth(), textStyle = Corpo.copy(color = cores.texto), cursorBrush = SolidColor(cores.azul), maxLines = 6, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
+            }
+            val (icone, dito) = if (tem) Icones.sobe to R.string.enviar else if (m.trabalhando) Icones.para to R.string.parar else Icones.mic to R.string.falar
+            Box(Modifier.size(48.dp).clip(CircleShape).background(cores.azul).clickable(!m.abrindo) {
+                if (tem) envia() else if (m.trabalhando) m.para() else try { voz.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) } catch (_: android.content.ActivityNotFoundException) { Toast.makeText(c, R.string.sem_voz, Toast.LENGTH_LONG).show() }
+            }, Alignment.Center) { Icone(icone, cores.noAzul, dito = stringResource(dito)) }
+        }
+        Row(Modifier.fillMaxWidth().clickable(onClick = ajustes).heightIn(min = 40.dp).padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(app.modelo?.let { it.slug.substringAfter('/') + (app.esforco?.let { e -> " · $e" } ?: "") } ?: stringResource(R.string.escolha_modelo), Modifier.weight(1f, false), fontSize = 13.sp, color = if (app.modelo == null) cores.azul else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(nomeDa(app.permissao)), Modifier.padding(start = 12.dp), fontSize = 13.sp, color = if (app.permissao == Permissao.SEM_PERGUNTAS) cores.ruim else cores.fraco)
+        }
+    }
+}
+private fun nomeDa(p: Permissao) = when (p) { Permissao.PERGUNTA -> R.string.p_pergunta; Permissao.AUTOMATICO -> R.string.p_auto; Permissao.SEM_PERGUNTAS -> R.string.p_livre }
+private fun oQueFaz(p: Permissao) = when (p) { Permissao.PERGUNTA -> R.string.p_pergunta_d; Permissao.AUTOMATICO -> R.string.p_auto_d; Permissao.SEM_PERGUNTAS -> R.string.p_livre_d }
+
+/** Uma foto de celular tem 12 megapixels: 1600 pixels bastam para o modelo e gastam bem menos. */
+private fun reduz(c: Context, uri: Uri): String {
+    val b: Bitmap = if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, uri)) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val m = maxOf(i.size.width, i.size.height); if (m > 1600) d.setTargetSize(maxOf(1, i.size.width * 1600 / m), maxOf(1, i.size.height * 1600 / m)) }
+        else c.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) }.let { val m = maxOf(it.width, it.height); if (m > 1600) Bitmap.createScaledBitmap(it, maxOf(1, it.width * 1600 / m), maxOf(1, it.height * 1600 / m), true) else it }
+    return "data:image/jpeg;base64," + Base64.encodeToString(ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray(), Base64.NO_WRAP)
+}
+
+// ---------- aprovar ----------
+
+@OptIn(ExperimentalMaterial3Api::class) @Composable private fun Aprovacao(p: Pergunta, m: Motor) {
+    val c = LocalContext.current; val a = p.acao
+    var dizendo by remember { mutableStateOf(false) }; var dito by remember { mutableStateOf("") }
+    // Tocar fora não responde: nem aprova nem recusa sem querer.
+    val folha = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden })
+    ModalBottomSheet({}, sheetState = folha, containerColor = cores.fundo, dragHandle = null, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+        Column(Modifier.padding(20.dp, 24.dp, 20.dp, 12.dp), Arrangement.spacedBy(16.dp)) {
+            Text(titulo(c, a), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
+            val t = remember(a) { frase(c, a.nome, a.args) }
+            Box(Modifier.weight(1f, false).heightIn(max = 360.dp).clip(RoundedCornerShape(12.dp)).background(cores.caixa).verticalScroll(rememberScrollState())) { Text(t, Modifier.fillMaxWidth().padding(14.dp), style = Mono) }
+            if (a.fora.isNotEmpty()) Text(stringResource(R.string.q_fora, a.fora.joinToString()), fontSize = 15.sp, lineHeight = 22.sp, color = cores.ruim)
+            if (a.perigo) Text(stringResource(R.string.q_perigo), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
+            if (dizendo) {
+                OutlinedTextField(dito, { dito = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.diga)) })
+                Cheio(stringResource(R.string.enviar), dito.isNotBlank(), Modifier.fillMaxWidth()) { m.responde(Resposta.Nao(dito.trim())) }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Borda(stringResource(R.string.recusar), true, Modifier.weight(1f)) { m.responde(Resposta.Nao()) }
+                    if (a.perigo) Cheio(stringResource(R.string.permitir), true, Modifier.weight(1f), cores.ruim, cores.fundo) { m.responde(Resposta.Sim) } else Cheio(stringResource(R.string.permitir), true, Modifier.weight(1f)) { m.responde(Resposta.Sim) }
+                }
+                Column { if (!a.perigo) Leve(stringResource(R.string.sempre)) { m.responde(Resposta.Sempre) }; Leve(stringResource(R.string.recusar_dizer)) { dizendo = true } }
+            }
+        }
+    }
+}
+
+// ---------- modelo, esforço e permissão ----------
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun Ajustes(fecha: () -> Unit) {
+    val app = LocalContext.current.app
+    var procura by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }
+    val modelos by produceState<List<Modelo>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            val todos = ArrayList<Modelo>()
+            if (app.chatGpt.email != null) try { todos += ChatGpt { app.chatGpt.token(it) }.modelos() } catch (e: Exception) { erro = app.getString(R.string.erro_rede, e.message) }
+            if (app.openRouter.chave != null) try { todos += OpenRouter { app.openRouter.chave }.modelos() } catch (e: Exception) { erro = app.getString(R.string.erro_rede, e.message) }
+            todos
+        }
+    }
+    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) {
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item { Titulo(R.string.permissao) }
+            items(Permissao.entries) { p -> Escolha(stringResource(nomeDa(p)), stringResource(oQueFaz(p)), app.permissao == p) { app.permite(p) } }
+            app.modelo?.esforcos?.takeIf { it.size > 1 }?.let { e -> item { Titulo(R.string.esforco); FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for (x in e) FilterChip(app.esforco == x, { app.esforca(x) }, { Text(x) }) } } }
+            item { Titulo(R.string.modelo); OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true); Spacer(Modifier.height(8.dp)) }
+            if (erro.isNotEmpty()) item { Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim, fontSize = 15.sp) }
+            val l = modelos
+            if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
+            else items(l.filter { procura.isBlank() || procura.trim().lowercase() in it.slug.lowercase() }, key = { it.slug }) { x -> Escolha(x.slug, if (x.doOpenRouter) "OpenRouter" else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }
+        }
+    }
+}
+@Composable private fun Titulo(t: Int) = Text(stringResource(t), Modifier.padding(20.dp, 16.dp, 20.dp, 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+@Composable private fun Escolha(t: String, d: String, sim: Boolean, aoTocar: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = aoTocar).heightIn(min = 56.dp).padding(20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { Text(t, fontSize = 16.sp); Text(d, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }
+    if (sim) Icone(Icones.ok, cores.azul, 20.dp)
+}

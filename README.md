@@ -575,7 +575,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `cli.mjs` | arguments, sign-in and `exec` mode |
 | `atualiza.mjs`, `versao.mjs` | automatic update from npm and GitHub |
 | `idioma.mjs`, `idiomas/` | language of the screen: detection, lookup and one dictionary per language |
-| [`android/`](https://github.com/viniciusdev772/newcodex/tree/main/android) (outside `src/`) | the Android app, in progress: the agent loop in Kotlin, with the prompts and tools taken from `src/` on every build |
+| [`android/`](https://github.com/viniciusdev772/newcodex/tree/main/android) (outside `src/`) | the Android app: its own loop and screens in Kotlin, with the prompts and tools taken from `src/` on every build |
 | `hub/` | `newcodex hub`: `hub.mjs` (the local server and the terminals), `ligacao.mjs` (the side of each NewCodex and the `hub` tool), `pagina.html`, `.css` and `.js` (the board) |
 | `sintaxe.mjs` | reads the syntax of the code, on top of highlight.js |
 | **`acp/`** | **other agents**: `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |

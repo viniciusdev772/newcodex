@@ -46,7 +46,7 @@ class Projeto(pasta: File, val saidas: File) {
  * Os valores dos .env não vão ao modelo: os arquivos não abrem para ele, e um valor que apareça noutro lugar vira <SECRET:NOME>.
  * ponytail: mais simples que o cofre do computador, que deixa o modelo escrever a marca de volta; aqui ele só não vê.
  */
-internal class Segredos(private val raiz: File) {
+class Segredos internal constructor(private val raiz: File) {
     private var visto = ""
     private var pares: List<Pair<String, String>> = emptyList()
 
@@ -64,7 +64,7 @@ internal class Segredos(private val raiz: File) {
         }.sortedByDescending { it.first.length }
     }
 
-    @Synchronized fun esconde(texto: String): String {
+    @Synchronized internal fun esconde(texto: String): String {
         atualiza()
         return pares.fold(texto) { t, (valor, marca) -> if (valor in t) t.replace(valor, marca) else t }
     }
