@@ -1,1 +1,2 @@
-<paths><cache-path name="enviar" path="enviar/" /></paths>
+<paths><cache-path name="enviar" path="enviar/" />    <files-path name="projetos" path="projetos/" />
+</paths>

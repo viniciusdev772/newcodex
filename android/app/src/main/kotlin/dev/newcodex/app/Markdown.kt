@@ -172,9 +172,10 @@ private fun Double.em() = androidx.compose.ui.unit.TextUnit(toFloat(), androidx.
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) { Text(pintado, style = Mono, softWrap = false) }
     }
 }
-private fun pinta(b: Marca.Codigo, c: Cores) = buildAnnotatedString { append(b.t); for (f in Realce.faixas(b.t, b.lingua)) addStyle(when (f.tipo) {
+private fun pinta(b: Marca.Codigo, c: Cores) = buildAnnotatedString { append(b.t); for (f in Realce.faixas(b.t, b.lingua)) addStyle(corDe(f.tipo, c), f.de, f.ate) }
+fun corDe(t: Realce.Tipo, c: Cores) = when (t) {
     Realce.Tipo.COMENTARIO -> SpanStyle(color = c.fraco, fontStyle = FontStyle.Italic); Realce.Tipo.TEXTO, Realce.Tipo.MAIS -> SpanStyle(color = c.bom); Realce.Tipo.NUMERO -> SpanStyle(color = c.numero); Realce.Tipo.PALAVRA -> SpanStyle(color = c.palavra)
-    Realce.Tipo.FUNCAO, Realce.Tipo.CHAVE -> SpanStyle(color = c.azul); Realce.Tipo.MENOS -> SpanStyle(color = c.ruim) }, f.de, f.ate) }
+    Realce.Tipo.FUNCAO, Realce.Tipo.CHAVE -> SpanStyle(color = c.azul); Realce.Tipo.MENOS -> SpanStyle(color = c.ruim) }
 
 /** Uma imagem do projeto aparece. Uma da internet é só um link: baixá-la sozinho contaria a quem a hospeda que você leu isto. */
 @Composable private fun Figura(i: Trecho.Imagem) {
