@@ -2,7 +2,7 @@
 
 Lido em 30/12/2026: o [Agent Client Protocol][acp] versões 1 e 2, o [registro de agentes][reg], e do Claude Code o [modo sem tela][hl], as [opções][cli], as [permissões][perm] e as [regras de uso][legal].
 
-**Nada aqui foi medido com o Claude Code, o Gemini ou o Zed reais.** Os testes usam programas de mentira que seguem o formato documentado (`testes/acp/`).
+**Nada aqui foi medido com o Claude Code, o Gemini ou o Zed reais, salvo onde está dito.** Os testes usam programas de mentira que seguem o formato documentado (`testes/acp/`).
 
 ## Escolhas
 
@@ -37,6 +37,7 @@ O convidado pede → `traduz` (`src/acp/convidados.mjs`) acha a chamada nossa ig
 | `DISABLE_AUTO_COMPACT`, `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | O NewCodex já faz isso |
 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | Uma ferramenta demorada iria para segundo plano, e ele seguiria sem o resultado |
 | `--permission-mode dontAsk` com só as nossas liberadas | A aprovação é a do NewCodex |
+| `disableAllHooks` em `--settings` | `--setting-sources user` também liga os plugins da pessoa, e os hooks deles punham texto na conversa e rodavam a cada pedido. Medido em 30/12/2026 com o Claude Code 2.1.358, com um prompt curto e vários plugins: 3.540 tokens de entrada com os hooks, 908 sem. Os hooks do NewCodex continuam valendo |
 | `--resume` depois de Esc ou de trocar modelo, esforço ou ferramentas | Continua a conversa; o histórico reescrito (compactar, `/undo`) começa outra, com a transcrição |
 
 **Os termos.** O binário não é modificado, o login é da pessoa e não passa pelo NewCodex. A Anthropic também diz que terceiros não podem rotear pedidos pelas credenciais de planos em nome dos usuários: usar o programa da própria pessoa como motor é uma leitura nossa do que ela permite. Quem publica deve ler as [regras][legal].

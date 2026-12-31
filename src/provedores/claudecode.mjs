@@ -142,6 +142,8 @@ export class ClaudeCode {
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--model', slug.split('@')[0], ...(esforco ? ['--effort', esforco] : []), '--tools', dele, '--allowedTools', [PREFIXO.slice(0, -2), dele].filter(Boolean).join(','),
       '--permission-mode', 'dontAsk', '--setting-sources', 'user', '--disable-slash-commands', '--strict-mcp-config',
+      // Os hooks dela no Claude Code, e os dos plugins de lá, mandavam texto ao modelo sem ela ver. Aqui valem os do NewCodex (/hooks).
+      '--settings', grava('ajustes.json', JSON.stringify({ disableAllHooks: true })),
       '--mcp-config', grava('mcp.json', JSON.stringify({ mcpServers: nossas.length ? { newcodex: { type: 'http', url: this.#porta.url, timeout: ESPERA } } : {} })),
       '--system-prompt-file', path.join(this.#pasta, 'sistema.md'), ...(umaVez ? ['--no-session-persistence'] : []), ...(retoma ? ['--resume', retoma] : [])];
     const proc = this.#proc = abre(programa(), args, { env: ambiente() });

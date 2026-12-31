@@ -70,6 +70,7 @@ test('um pedido inteiro: ler em paralelo, escrever, responder, num processo só 
   assert.equal(um.args[um.args.indexOf('--tools') + 1], 'WebSearch,ToolSearch', 'das ferramentas dele, só as de busca');
   assert.equal(um.args[um.args.indexOf('--model') + 1], 'claude-opus-5-6');
   assert.ok(!um.args.some((a) => /skip-permissions|bypassPermissions|127\.0\.0\.1/.test(a)));
+  assert.deepEqual(um.ajustes, { disableAllHooks: true }, 'os hooks e plugins do Claude Code da pessoa não entram na conversa');
   assert.ok(s.contexto > 100);
 });
 
