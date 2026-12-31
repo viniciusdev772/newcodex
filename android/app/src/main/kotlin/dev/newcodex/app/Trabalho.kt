@@ -68,8 +68,14 @@ class Trabalho : Service() {
         /** Mostra ou tira a pergunta da barra de notificações. O que é perigoso só se aprova com o app aberto, vendo o comando inteiro. */
         fun atualiza(app: App) {
             val nm = canais(app)
-            val p = app.comPergunta()?.pergunta
-            if (p == null || app.aVista) { nm.cancel(PERGUNTA); return }
+            val m = app.trabalhando.firstOrNull { it.esperaVoce }
+            if (m == null || app.aVista) { nm.cancel(PERGUNTA); return }
+            val p = m.pergunta
+            if (p == null) {
+                val dito = m.consulta?.perguntas?.joinToString("\n") { it.pergunta } ?: app.getString(R.string.plano_pronto)
+                nm.notify(PERGUNTA, base(app, "avisos").setContentTitle(app.getString(R.string.precisa_de_voce, m.projeto)).setContentText(dito).setStyle(NotificationCompat.BigTextStyle().bigText(dito)).setAutoCancel(true).build())
+                return
+            }
             val texto = frase(app, p.acao.nome, p.acao.args)
             nm.notify(PERGUNTA, base(app, "avisos").setContentTitle(titulo(app, p.acao)).setContentText(texto).setStyle(NotificationCompat.BigTextStyle().bigText(texto)).setAutoCancel(true)
                 .apply { if (!p.acao.perigo) { addAction(0, app.getString(R.string.permitir), manda(app, SIM, p.acao.id)); addAction(0, app.getString(R.string.recusar), manda(app, NAO, p.acao.id)) } }.build())

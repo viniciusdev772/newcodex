@@ -16,6 +16,7 @@ class Registro {
     private val abertas = HashMap<String, Pair<String, String>>()
     var plano: List<Passo>? = null
     var tarefa: Int? = null
+    var aprovado: String? = null
     var vezes = 0
     val ultimoPedido get() = pedidos.size - 1
 
@@ -65,6 +66,7 @@ class Registro {
         if (saida.startsWith("Error:") || saida.startsWith("Interrupted")) return
         val p = a.texto("path").orEmpty()
         when (nome) {
+            "ask_user" -> if ("\n-> " in saida) notas.poe(corta("The user answered: $saida", 4000), 60) // uma resposta é uma decisão
             "read_file" -> { lidos.remove(p); lidos += p; if (lidos.size > 80) lidos.remove(lidos.first()) }
             "update_plan" -> { plano = passosDe(a); a.texto("note")?.takeIf { it.isNotEmpty() && it !in notas }?.let { notas.poe(corta(it, 600), 60) } }
             "edit_file" -> muda(p, editado(p))
@@ -106,6 +108,7 @@ class Registro {
         secao("Files changed (oldest first)", marca(mudados.map { (p, c) -> "$p: $c" }))
         secao("Files read", if (lidos.isEmpty()) emptyList() else listOf(lidos.joinToString(", ")))
         secao("Latest commands", comandos.map { (c, f) -> "- $c -> $f" })
+        secao("Plan the user approved", listOfNotNull(aprovado))
         secao("Task list", plano.orEmpty().map { "- [${it.status}] ${it.step}" })
         secao("Your latest answers", respostas.map { "---\n$it" })
         secao("Your last steps before this point, verbatim (long outputs cut)", listOf(ultimosPassos(historico)).filter { it.isNotEmpty() })
@@ -126,6 +129,7 @@ class Registro {
         put("comandos", JsonArray(comandos.map { (c, f) -> JsonArray(listOf(JsonPrimitive(c), JsonPrimitive(f))) }))
         plano?.let { p -> put("plano", JsonArray(p.map { JsonArray(listOf(JsonPrimitive(it.step), JsonPrimitive(it.status))) })) }
         tarefa?.let { put("tarefa", it) }
+        aprovado?.let { put("aprovado", it) }
         put("vezes", vezes)
     }
     internal fun recebe(o: JsonObject) {
@@ -134,6 +138,7 @@ class Registro {
         pedidos += lista("pedidos"); lidos += lista("lidos"); negados += lista("negados"); respostas += lista("respostas"); notas += lista("notas")
         mudados += pares("mudados"); comandos += pares("comandos")
         if ("plano" in o) plano = pares("plano").map { Passo(it.first, it.second) }
+        aprovado = o.texto("aprovado")
         tarefa = o.inteiro("tarefa"); vezes = o.inteiro("vezes") ?: 0
     }
 }

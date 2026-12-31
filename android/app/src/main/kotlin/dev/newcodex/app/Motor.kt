@@ -17,10 +17,13 @@ import kotlinx.serialization.json.*
 class DaPessoa(val texto: String, val imagens: Int = 0) : Bloco()
 class DoAgente(inicial: String = "") : Bloco() { var texto by mutableStateOf(inicial); var pronto by mutableStateOf(false) }
 enum class Estado { RODANDO, FEITO, FALHOU }
-class DaAcao(val chamada: String, val nome: String, val args: Args) : Bloco() { var estado by mutableStateOf(Estado.RODANDO); var saida by mutableStateOf(""); var aberto by mutableStateOf(false) }
+class DaAcao(val chamada: String, val nome: String, val args: Args) : Bloco() { var estado by mutableStateOf(Estado.RODANDO); var saida by mutableStateOf(""); var aberto by mutableStateOf(false); var imagem by mutableStateOf<String?>(null) }
 class DeAviso(val texto: String, val erro: Boolean = false, val refaz: Boolean = false) : Bloco()
 
 class Mudanca(val arquivo: String, val linhas: List<LinhaDoDiff>, val mais: Int, val menos: Int)
+/** O que o agente perguntou com opções, ou o plano que ele quer aprovar. */
+class Consulta(val perguntas: List<Questao>, val resposta: CompletableDeferred<List<String?>> = CompletableDeferred())
+class PlanoPronto(val texto: String, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
 class Pergunta(val acao: Acao, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
 
 /** Uma conversa sobre um projeto, do jeito que a tela a vê. Todo estado muda na thread principal. */
@@ -33,6 +36,13 @@ class Motor(private val app: App, val projeto: String) {
     var agora by mutableStateOf(""); private set
     var plano by mutableStateOf<List<Passo>>(emptyList()); private set
     var pergunta by mutableStateOf<Pergunta?>(null); private set
+    var consulta by mutableStateOf<Consulta?>(null); private set
+    var planoPronto by mutableStateOf<PlanoPronto?>(null); private set
+    /** Só investiga e apresenta um plano, até você aprovar. */
+    var planejando by mutableStateOf(false); private set
+    var ramo by mutableStateOf<String?>(null); private set
+    /** Espera por você, de qualquer jeito. */
+    val esperaVoce get() = pergunta != null || consulta != null || planoPronto != null
     var mudancas by mutableStateOf<List<Mudanca>>(emptyList()); private set
     var abrindo by mutableStateOf(true); private set
     var dolares by mutableStateOf(0.0); private set
@@ -51,10 +61,11 @@ class Motor(private val app: App, val projeto: String) {
         app.escopo.launch {
             val id = arquivo?.name?.removeSuffix(".jsonl") ?: "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto)), conversas.resolve("$id.jsonl"), Olho()) { m -> provedor(m.doOpenRouter) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras), conversas.resolve("$id.jsonl"), Olho(), Maos()) { m -> provedor(m.doOpenRouter) }
                 s to blocosDe(s.historico.lista())
             }
-            s.permissao = app.permissao
+            s.permissao = app.permissao; planejando = false
+            ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
             sessao = s
             blocos.addAll(prontos)
             plano = s.historico.registro.plano.orEmpty().takeIf { p -> p.any { it.status != "completed" } }.orEmpty()
@@ -72,10 +83,10 @@ class Motor(private val app: App, val projeto: String) {
     }
 
     /** `imagens` em data: URL. Enquanto ele trabalha, a mensagem entra no próximo passo. */
-    fun envia(texto: String, imagens: List<String> = emptyList()) {
+    fun envia(texto: String, imagens: List<String> = emptyList(), rotulo: String = texto) {
         val s = sessao ?: return
         val modelo = app.modelo ?: return
-        blocos += DaPessoa(texto, imagens.size)
+        blocos += DaPessoa(rotulo, imagens.size)
         val conteudo: JsonElement = if (imagens.isEmpty()) JsonPrimitive(texto) else buildJsonArray {
             if (texto.isNotEmpty()) addJsonObject { put("type", "input_text"); put("text", texto) }
             for (i in imagens) addJsonObject { put("type", "input_image"); put("image_url", i) }
@@ -100,7 +111,8 @@ class Motor(private val app: App, val projeto: String) {
                     drena()
                     (blocos.lastOrNull { it is DoAgente } as DoAgente?)?.pronto = true
                     blocos.filterIsInstance<DaAcao>().filter { it.estado == Estado.RODANDO }.forEach { it.estado = Estado.FALHOU }
-                    pergunta = null; agora = ""
+                    pergunta = null; consulta = null; planoPronto = null; agora = ""
+                    ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
                     mudancas = withContext(Dispatchers.IO) { medeMudancas() }
                     trabalhando = false
                     Trabalho.acabou(app, this@Motor, fim)
@@ -108,6 +120,14 @@ class Motor(private val app: App, val projeto: String) {
             }
         }
     }
+    fun compacta() {
+        val s = sessao ?: return; val m = app.modelo ?: return
+        if (!trabalhando && blocos.isNotEmpty()) roda { s.compacta(m, app.esforco) }
+    }
+    val temModelo get() = app.modelo != null
+    fun planeja(sim: Boolean) { planejando = sim; sessao?.planejando = sim }
+    fun respondeConsulta(r: List<String?>) { consulta?.resposta?.complete(r) }
+    fun respondePlano(r: Resposta) { planoPronto?.resposta?.complete(r) }
     fun para() { tarefa?.cancel() }
     fun continua() = envia(app.getString(R.string.continue_))
     fun responde(r: Resposta) { pergunta?.resposta?.complete(r); pergunta = null; Trabalho.atualiza(app) }
@@ -175,13 +195,19 @@ class Motor(private val app: App, val projeto: String) {
         override fun saida(id: String, pedaco: String) = naTela { acao(id)?.let { it.saida = (it.saida + pedaco).takeLast(20_000) } }
         override fun acabou(id: String, resultado: JsonElement, falhou: Boolean) = naTela {
             val texto = textoDe(resultado)
-            acao(id)?.let { it.estado = if (falhou || ruim(it.nome, texto)) Estado.FALHOU else Estado.FEITO; it.saida = texto.take(20_000) }
+            acao(id)?.let { it.estado = if (falhou || ruim(it.nome, texto)) Estado.FALHOU else Estado.FEITO; it.saida = texto.take(20_000); it.imagem = imagemDe(resultado) }
         }
         private fun acao(id: String) = blocos.lastOrNull { it is DaAcao && it.chamada == id } as DaAcao?
         override fun plano(passos: List<Passo>) = naTela { plano = passos }
         override fun uso(u: Uso) = naTela { dolares += u.dolares }
         override fun tentaDeNovo(erro: IOException, emMs: Long) = naTela { agora = app.getString(R.string.tentando, (emMs + 999) / 1000) }
         override fun compactou(antes: Int, depois: Int) = naTela { blocos += DeAviso(app.getString(R.string.compactou)) }
+        override suspend fun responde(perguntas: List<Questao>) = espera(Consulta(perguntas), { consulta = it }) { it.resposta.await() }.also { r -> naTela { blocos += DaPessoa(perguntas.mapIndexed { i, q -> "${q.pergunta}\n${r[i] ?: app.getString(R.string.voce_decide)}" }.joinToString("\n\n")) } }
+        override suspend fun aprovaPlano(plano: String): Resposta = espera(PlanoPronto(plano), { planoPronto = it }) { it.resposta.await() }.also { r -> naTela { blocos += DoAgente(plano).apply { pronto = true }; if (r !is Resposta.Nao) planejando = false else if (r.porque.isNotEmpty()) blocos += DaPessoa(r.porque) } }
+        private suspend fun <T : Any, R> espera(x: T, poe: (T?) -> Unit, aguarda: suspend (T) -> R): R = withContext(Dispatchers.Main) {
+            drena(); poe(x); Trabalho.atualiza(app)
+            try { aguarda(x) } finally { poe(null); Trabalho.atualiza(app) }
+        }
         override suspend fun aprova(a: Acao): Resposta = withContext(Dispatchers.Main) {
             drena()
             val p = Pergunta(a)
@@ -191,7 +217,15 @@ class Motor(private val app: App, val projeto: String) {
         }
     }
 
+    private inner class Maos : Aparelho {
+        override suspend fun pagina(raiz: File, a: Args) = app.navegador.abre(raiz, a)
+        override val github get() = app.gitHub
+    }
+
     private companion object {
+        fun imagemDe(e: JsonElement?): String? = (e as? JsonArray)?.firstNotNullOfOrNull { it.jsonObject.texto("image_url") }?.substringAfter("base64,", "")?.ifEmpty { null }
+        /** Um comando "/" manda um texto longo; na conversa aparece só o nome dele. */
+        val ROTULOS = mapOf(Dados.revisar to "/review", Dados.explicar to "/explain", Dados.iniciar to "/init")
         fun ruim(nome: String, saida: String) = nome == "shell" && !saida.endsWith("[exit code 0]")
 
         /** A conversa guardada de volta em blocos. */
@@ -200,10 +234,11 @@ class Motor(private val app: App, val projeto: String) {
             val abertas = HashMap<String, DaAcao>()
             for (i in itens) when {
                 i.tipo == "message" && i.papel == "user" -> { val partes = i.json["content"] as? JsonArray; val n = partes?.count { it.jsonObject.texto("type") == "input_image" } ?: 0
-                    saida += DaPessoa(if (partes == null) i.texto else partes.mapNotNull { it.jsonObject.texto("text") }.joinToString("\n"), n) }
+                    saida += DaPessoa(if (partes == null) ROTULOS[i.texto] ?: i.texto else partes.mapNotNull { it.jsonObject.texto("text") }.joinToString("\n"), n) }
                 i.tipo == "message" && i.papel == "assistant" -> saida += DoAgente(i.texto).apply { pronto = true }
-                i.ehChamada && i.nome != "update_plan" -> runCatching { Ferramentas.valida(i.nome, i.bruto) }.getOrNull()?.let { a -> DaAcao(i.chamada, i.nome, a).also { saida += it; abertas[i.chamada] = it } }
-                i.tipo.endsWith("_call_output") -> abertas.remove(i.chamada)?.let { b -> val t = i.texto; b.saida = t.take(20_000); b.estado = if (t.startsWith("Error:") || t.startsWith(Registro.NEGADO) || t.startsWith("Interrupted") || ruim(b.nome, t)) Estado.FALHOU else Estado.FEITO }
+                i.ehChamada && i.nome == "present_plan" -> runCatching { Ferramentas.valida(i.nome, i.bruto) }.getOrNull()?.let { saida += DoAgente(it.texto("plan").orEmpty()).apply { pronto = true } }
+                i.ehChamada && i.nome != "update_plan" && i.nome != "ask_user" -> runCatching { Ferramentas.valida(i.nome, i.bruto) }.getOrNull()?.let { a -> DaAcao(i.chamada, i.nome, a).also { saida += it; abertas[i.chamada] = it } }
+                i.tipo.endsWith("_call_output") -> abertas.remove(i.chamada)?.let { b -> val t = i.texto; b.imagem = imagemDe(i.json["output"]); b.saida = t.take(20_000); b.estado = if (t.startsWith("Error:") || t.startsWith(Registro.NEGADO) || t.startsWith("Interrupted") || ruim(b.nome, t)) Estado.FALHOU else Estado.FEITO }
             }
             return saida
         }

@@ -26,6 +26,7 @@ class IgualdadeTest {
         val r = Registro()
         conversa.forEach(r::anota)
         r.tarefa = 0
+        r.aprovado = "o plano"
         assertEquals(js.getValue("ficha").t(), r.ficha("/t.md", conversa))
         val deVolta = Registro().apply { recebe(Json.parseToJsonElement(r.paraJson().toString()).jsonObject) }
         assertEquals(r.ficha("/t.md", conversa), deVolta.ficha("/t.md", conversa))

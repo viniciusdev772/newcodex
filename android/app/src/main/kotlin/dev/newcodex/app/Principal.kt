@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,12 +50,14 @@ class Principal : ComponentActivity() {
     companion object { var rascunho by mutableStateOf<String?>(null) }
 }
 
-private enum class Tela { CONVERSA, REVISAR, CONTAS }
+private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
     var tela by remember { mutableStateOf(Tela.CONVERSA) }
     if (!app.conectado) { TelaContas(null); return }
+    // Sem criar nada, já dá para conversar: há sempre um lugar.
+    LaunchedEffect(app.projeto) { if (app.projeto == null) app.cria(app.getString(R.string.geral)) }
     val nome = app.projeto
     val gaveta = rememberDrawerState(DrawerValue.Closed)
     val escopo = rememberCoroutineScope()
@@ -62,21 +65,12 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS }
     when (tela) {
         Tela.CONTAS -> TelaContas { tela = Tela.CONVERSA }
         Tela.REVISAR -> if (nome != null) TelaRevisar(app.motor(nome)) { tela = Tela.CONVERSA }
-        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha) { fecha(); tela = Tela.CONTAS } } }, drawerState = gaveta) {
+        Tela.ARQUIVOS -> if (nome != null) TelaArquivos(app.pastaDe(nome)) { tela = Tela.CONVERSA }
+        Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { tela = Tela.CONVERSA }
+        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha, { fecha(); tela = Tela.ARQUIVOS }, { fecha(); tela = Tela.REGRAS }) { fecha(); tela = Tela.CONTAS } } }, drawerState = gaveta) {
             BackHandler(gaveta.isOpen) { fecha() }
-            if (nome == null) SemProjeto() else key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { tela = Tela.REVISAR }) }
+            if (nome != null) key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { if (app.motor(nome).mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { tela = Tela.ARQUIVOS }) }
         }
-    }
-}
-
-@Composable private fun SemProjeto() {
-    val app = LocalContext.current.app
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text(stringResource(R.string.novo_projeto), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(20.dp))
-        NovoProjeto({ app.cria(it) }, null)
-        Spacer(Modifier.height(8.dp))
-        Importa {}
     }
 }
 
@@ -96,9 +90,10 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS }
     Leve(stringResource(R.string.importar)) { escolhe.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
 }
 
-@Composable private fun Gaveta(fecha: () -> Unit, contas: () -> Unit) {
+@Composable private fun Gaveta(fecha: () -> Unit, arquivos: () -> Unit, regras: () -> Unit, contas: () -> Unit) {
     val c = LocalContext.current; val app = c.app
     var criando by remember { mutableStateOf(false) }
+    var clonando by remember { mutableStateOf(false) }
     var apagando by remember { mutableStateOf<String?>(null) }
     val atual = app.projeto
     val conversas by produceState(emptyList<Pair<File, String>>(), atual, atual?.let { app.motor(it).conversa }) { value = withContext(Dispatchers.IO) { atual?.let { app.conversasDe(it) }.orEmpty().take(30).mapNotNull { f -> runCatching { tituloDe(f) }.getOrNull()?.let { f to it } } } }
@@ -111,15 +106,32 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS }
                 val m = app.motor(p)
                 item(key = "nova") { Opcao(stringResource(R.string.nova_conversa), dentro = true, cor = cores.azul, vale = !m.trabalhando) { m.abre(null); fecha() } }
                 items(conversas, key = { it.first.path }) { (f, t) -> Opcao(t, dentro = true, forte = f.name == "${m.conversa}.jsonl", cor = cores.fraco, vale = !m.trabalhando) { if (f.name != "${m.conversa}.jsonl") m.abre(f); fecha() } }
+                item(key = "arquivos") { Opcao(stringResource(R.string.arquivos), dentro = true, aoTocar = arquivos) }
                 item(key = "envia") { Opcao(stringResource(R.string.exportar), dentro = true) { app.escopo.launch { exporta(app, p)?.let { c.startActivity(Intent.createChooser(it, null)) } } } }
                 item(key = "apaga") { Opcao(stringResource(R.string.apagar_projeto), dentro = true, cor = cores.ruim) { apagando = p } }
             }
         }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { Box(Modifier.padding(horizontal = 8.dp)) { Importa(fecha) } }
+        item { Opcao(stringResource(R.string.clonar)) { clonando = true } }
+        item { Opcao(stringResource(R.string.instrucoes), aoTocar = regras) }
         item { Opcao(stringResource(R.string.contas), aoTocar = contas) }
     }
+    if (clonando) Clona({ clonando = false }) { clonando = false; fecha() }
     apagando?.let { p -> Certeza(stringResource(R.string.apagar_certeza, p), stringResource(R.string.apagar), { apagando = null }) { app.apaga(p); apagando = null; fecha() } }
+}
+
+@Composable private fun Clona(fecha: () -> Unit, pronto: () -> Unit) {
+    val app = LocalContext.current.app; val escopo = rememberCoroutineScope()
+    var qual by remember { mutableStateOf("") }; var andando by remember { mutableStateOf<Job?>(null) }; var quanto by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }
+    val meus by produceState(emptyList<String>()) { value = app.gitHub?.let { runCatching { dev.newcodex.nucleo.Web().repositorios(it) }.getOrNull() }.orEmpty() }
+    AlertDialog({ if (andando == null) fecha() }, { TextButton({ erro = ""; andando = escopo.launch { try { app.clona(qual) { quanto = it }; pronto() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = e.message ?: e.toString() } finally { andando = null } } }, enabled = qual.isNotBlank() && andando == null) { Text(stringResource(R.string.baixar)) } },
+        dismissButton = { TextButton({ andando?.cancel(); fecha() }) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.clonar), fontSize = 20.sp) }, text = { Column {
+            OutlinedTextField(qual, { qual = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.dono_nome)) })
+            if (andando != null) Text(stringResource(R.string.baixando, quanto), Modifier.padding(top = 12.dp), color = cores.fraco)
+            if (erro.isNotEmpty()) Text(erro, Modifier.padding(top = 12.dp), color = cores.ruim)
+            if (andando == null) LazyColumn(Modifier.heightIn(max = 260.dp).padding(top = 8.dp)) { items(meus.filter { qual.isBlank() || (qual.lowercase() in it.lowercase() && qual != it) }) { r -> Text(r, Modifier.fillMaxWidth().clickable { qual = r }.padding(vertical = 12.dp), fontSize = 15.sp, color = cores.azul) } }
+        } })
 }
 
 @Composable private fun Opcao(texto: String, forte: Boolean = false, dentro: Boolean = false, cor: androidx.compose.ui.graphics.Color = cores.texto, vale: Boolean = true, aoTocar: () -> Unit) =
@@ -157,7 +169,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS }
         }
     }
     if (volta != null) BackHandler { volta() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp), verticalArrangement = if (volta == null) Arrangement.Center else Arrangement.Top) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = if (volta == null) Arrangement.Center else Arrangement.Top) {
         if (volta == null) {
             Text(stringResource(R.string.boas_titulo), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp)); Text(stringResource(R.string.boas_texto), style = Corpo, color = cores.fraco); Spacer(Modifier.height(32.dp))
@@ -174,6 +186,15 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS }
                 Leve(stringResource(R.string.concluir)) { try { app.openRouter.usa(k); chave = null; app.contas++ } catch (_: IllegalArgumentException) { erro = app.getString(R.string.chave_ruim) } }
             }
         } else Conectada("OpenRouter", stringResource(R.string.conectado)) { app.openRouter.sai(); app.contas++ }
+        if (volta != null) {
+            Spacer(Modifier.height(20.dp))
+            val gh = app.gitHub; var token by remember { mutableStateOf<String?>(null) }; val t = token
+            if (gh != null) Conectada("GitHub", gh.login) { app.gitHub = null; app.contas++ } else {
+                Borda(stringResource(R.string.com_github), livre, Modifier.fillMaxWidth()) { token = ""; runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens/new"))) } }; Nota(R.string.com_github_d)
+                if (t != null) { OutlinedTextField(t, { token = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("github_pat_…") })
+                    Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { val g = dev.newcodex.nucleo.Web().entraNoGitHub(t); app.gitHub = g; token = null; app.contas++ } catch (e: Exception) { erro = if (e is IllegalArgumentException || e is dev.newcodex.nucleo.ErroApi) app.getString(R.string.chave_ruim_gh) else app.getString(R.string.erro_rede, e.message) } } } }
+            }
+        }
         if (!livre) { Spacer(Modifier.height(20.dp)); Text(stringResource(R.string.esperando), style = Corpo); Leve(stringResource(R.string.cancelar)) { esperando?.cancel() } }
         if (erro.isNotEmpty()) { Spacer(Modifier.height(16.dp)); Text(erro, style = Corpo, color = cores.ruim) }
     }

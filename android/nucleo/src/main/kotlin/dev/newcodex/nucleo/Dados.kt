@@ -14,6 +14,12 @@ object Dados {
     val perfil = t("perfil")
     val resumir = t("resumir")
     val codigoVale = t("codigoVale")
+    val modo = t("modo")
+    val planejar = t("planejar")
+    val implementar = t("implementar")
+    val revisar = t("revisar")
+    val explicar = t("explicar")
+    val iniciar = t("iniciar")
     val perfis: Map<String, String> = raiz.getValue("perfis").jsonObject.mapValues { it.value.jsonPrimitive.content }
 
     /** As ferramentas já em texto, como vão na requisição: são iguais em toda chamada, e montá-las de novo seria trabalho à toa. */

@@ -6,13 +6,14 @@ import path from 'node:path';
 import '../src/agente/agente.mjs'; // primeiro: é ele que junta as ferramentas, e os módulos se importam em círculo
 import { CODIGO_VALE } from '../src/agente/harness.mjs';
 import { RESUMIR, Registro, estima, transcreve } from '../src/agente/compacta.mjs';
-import { NUCLEO, PERFIL, PERFIS, perfil } from '../src/agente/prompts.mjs';
+import { MODO, PLANEJAR, IMPLEMENTAR } from '../src/agente/plano.mjs';
+import { EXPLICAR, INICIAR, NUCLEO, PERFIL, PERFIS, REVISAR, perfil } from '../src/agente/prompts.mjs';
 import { FERRAMENTAS, PERIGOS, espaco, limpa, perigoso } from '../src/ferramentas/ferramentas.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
 import { VERSAO } from '../src/versao.mjs';
 
-const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'update_plan'];
+const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'update_plan', 'ask_user', 'present_plan'];
 /** Ferramentas que só existem no computador: a linha do prompt que manda usar uma delas sai, como já acontece com os subagentes. */
 const FORA = ['run_program', 'background_command'];
 
@@ -26,23 +27,46 @@ let nucleo = NUCLEO.split('\n').filter((l) => !FORA.some((n) => l.includes(n))).
 nucleo = troca(nucleo, "working in the user's terminal, on their real files.", "working on the user's Android phone, on their real files.");
 nucleo = troca(nucleo, '\n- Use update_plan only', '\n- Request independent reads and searches together in one step.\n- Use update_plan only');
 nucleo = troca(nucleo, 'in plain text for a terminal.', 'in simple Markdown for a phone screen: short paragraphs, no wide tables.');
+nucleo = troca(nucleo, '\n- Before changing code,', '\n- The user may also want help that has nothing to do with code: questions, writing, planning, research, numbers. Do it with the same care; save a file only when a file is the result.\n- Before changing code,');
+nucleo = troca(nucleo, '\n# Answer', '\n- After creating or changing a web page or game, open it with check_page and look at the result before you answer.\n\n# Answer');
 nucleo = nucleo.slice(0, nucleo.indexOf('\nFiles you create are already on'));
 
 // O que muda no celular: a expressão roda em RE2 (tempo linear, nunca trava) e o shell é o do Android.
 const F = structuredClone(Object.fromEntries(NOMES.map((n) => { const { descricao, parametros, obrigatorios, livre, le, edita } = FERRAMENTAS[n]; return [n, { descricao, parametros, obrigatorios, livre, le, edita }]; })));
 F.search.descricao = troca(F.search.descricao, 'a JavaScript regex', 'an RE2 regex (no lookaround or backreferences)');
-F.shell.descricao = "Run a command with Android's sh in the project directory. Only the system's own tools exist (toybox: ls, grep, sed, find, tar...): there is no git, node, python or package manager. No stdin. It is killed after timeout_s (default 120, max 3600).";
+F.shell.descricao = "Run a command with Android's sh in the project directory. Only the system's own tools exist (toybox: ls, grep, sed, find, tar...): there is no node, python or package manager, and git is only in the git tools. No stdin. It is killed after timeout_s (default 120, max 3600).";
 delete F.shell.parametros.background;
+F.present_plan.descricao = troca(F.present_plan.descricao, ', asks for changes, or hands it to a team of sub-agents', ' or asks for changes');
+F.ask_user.descricao = troca(F.ask_user.descricao, 'write their own answer, add a note or leave it to you', 'write their own answer or leave it to you');
+const planejar = troca(PLANEJAR, ' Say which parts are independent of each other and which files each one needs, since the user may hand them to a team.', '');
+const revisar = troca(REVISAR, '(git diff, git diff --staged and untracked files)', '(git_read with diff, and the untracked files in its status)');
+
+// Só do celular: lá não há Git nem navegador que o shell possa chamar.
+const P = { type: 'string' }; const N = { type: 'integer' };
+const lista = (valores) => ({ type: 'string', enum: valores });
+Object.assign(F, {
+  git_read: { le: true, descricao: 'Look at the Git repository of the project: status, diff of uncommitted changes against the last commit, log, or branches.',
+    parametros: { what: lista(['status', 'diff', 'log', 'branches']), path: { ...P, description: 'Limit to this file or directory' }, count: { ...N, description: 'For log, default 20' } }, obrigatorios: ['what'] },
+  git_write: { descricao: 'Change the Git repository of the project. commit takes every change, or only those in paths, and never adds a new .env file. branch creates and switches. pull fetches and merges. push sends the current branch, never forced. discard throws away uncommitted changes in paths. Commit or push only when the user asked for it.',
+    parametros: { action: lista(['init', 'commit', 'branch', 'switch', 'fetch', 'pull', 'push', 'discard']), message: P, name: { ...P, description: 'Branch name' }, paths: { type: 'array', items: P } }, obrigatorios: ['action'] },
+  github_api: { descricao: 'Call the GitHub REST API with the account the user connected: issues, pull requests, checks, files of other repositories. GET runs without asking.',
+    parametros: { method: lista(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']), path: { ...P, description: 'e.g. /repos/owner/name/pulls?state=open' }, body: { ...P, description: 'JSON text' } }, obrigatorios: ['method', 'path'] },
+  web_fetch: { descricao: 'Read a public web page or text file by its address. HTML comes back as plain text.', parametros: { url: P, offset: { ...N, description: 'Character to start from, for a long page' } }, obrigatorios: ['url'] },
+  check_page: { descricao: 'Open an HTML page of the project in a real browser on the phone, without showing it, and get a screenshot, the console errors and the result of script. Use it to see and test what you made: script runs in the page after wait_ms and can click, call functions and return a value (await is allowed).',
+    parametros: { path: { ...P, description: 'e.g. index.html' }, script: { ...P, description: 'JavaScript function body; what it returns comes back' }, wait_ms: { ...N, description: 'Default 1000, max 20000' }, wide: { type: 'boolean', description: 'Desktop size instead of phone' } }, obrigatorios: ['path'] },
+});
+const TODAS = Object.keys(F);
 
 const doApp = Object.fromEntries(Object.entries(F).map(([n, f]) => [n, { ...FERRAMENTAS[n], ...f }]));
 const original = { ...FERRAMENTAS };
 Object.assign(FERRAMENTAS, doApp); // espaco() e achata() leem daqui
-const conjunto = espaco('workspace', 'Read, search, edit and run things in the user project.', NOMES);
+const conjunto = espaco('workspace', 'Read, search, edit and run things in the user project.', TODAS);
 const { planas } = achata([conjunto]);
+for (const n of TODAS) if (!original[n]) delete FERRAMENTAS[n];
 Object.assign(FERRAMENTAS, original);
 
 const dados = {
-  versao: VERSAO, nucleo, perfil: PERFIL, perfis: PERFIS, resumir: RESUMIR, codigoVale: CODIGO_VALE,
+  versao: VERSAO, nucleo, perfil: PERFIL, perfis: PERFIS, resumir: RESUMIR, codigoVale: CODIGO_VALE, modo: MODO, planejar, implementar: IMPLEMENTAR, revisar, explicar: EXPLICAR, iniciar: INICIAR,
   perigos: PERIGOS.map((r) => ({ expressao: r.source, i: r.flags.includes('i'), m: r.flags.includes('m') })),
   ferramentas: Object.fromEntries(Object.entries(F).map(([n, f]) => [n, { le: Boolean(f.le), edita: Boolean(f.edita), livre: f.livre ?? null,
     obrigatorios: f.obrigatorios ?? [], tipos: Object.fromEntries(Object.entries(f.parametros ?? {}).map(([k, v]) => [k, v.type])) }])),
@@ -69,12 +93,14 @@ if (provas) {
     chama('7', 'edit_file', { path: 'n.txt', old_text: 'x', new_text: 'y' }), volta('7', 'n.txt: 1 replacement(s).'),
     chama('8', 'move_file', { from: 'n.txt', to: 'm.txt' }), volta('8', 'n.txt -> m.txt'),
     chama('9', 'update_plan', { note: 'decidi X', steps: [{ step: 'um', status: 'completed' }, { step: 'dois', status: 'in_progress' }] }), volta('9', 'Plan updated.'),
+    chama('10', 'ask_user', { questions: [] }), volta('10', 'Qual cor?\n-> Azul'),
     msg('assistant', [{ type: 'output_text', text: 'Pronto. '.repeat(300), annotations: [] }]),
     msg('user', [{ type: 'input_text', text: 'veja' }, { type: 'input_image', image_url: 'data:image/png;base64,AA' }]),
   ];
   const registro = new Registro();
   for (const i of conversa) registro.anota(i);
   registro.tarefa = 0;
+  registro.aprovado = 'o plano';
   const comandos = ['rm -rf /', 'rm -r x', 'rm x', 'ls -la', 'RM -F a', 'git push --force', 'git push', 'git reset --hard HEAD~1', 'git checkout -- .', 'git status', 'kill 123', 'kill -l', 'echo a\nkill 9', 'killall x',
     'reboot', 'dd if=/dev/zero of=a', 'find . -name a', 'sed -i s/a/b/ c', 'DROP TABLE x', 'npm publish', 'npm test', 'rmdir a', 'rm --recursive a', 'cat a; rm -fr b', 'git clean -fd', 'git stash drop', 'echo "rm -rf"'];
   const base = 'class A {\n  um() {\n    x = 1;\n  }\n  dois() {\n    x = 1;\n  }\n}\n';

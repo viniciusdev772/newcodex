@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Primeira versão (0.1.0):** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.2.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -25,7 +25,10 @@ Sem `NEWCODEX_CHAVE` (o arquivo `.jks`) e `NEWCODEX_SENHA`, o APK sai com a assi
 ## O que muda em relação ao computador
 
 - Provedores: assinatura do ChatGPT e OpenRouter.
-- O shell é o do Android (`sh` e toybox): sem Git, Node ou Python, por enquanto. O `.gitignore` é aplicado por nós.
-- Não há ainda subagentes, MCP, hooks, skills, `/rules`, `run_program`, comandos em segundo plano nem as cobranças antes de encerrar.
+- O shell é o do Android (`sh` e toybox): sem Node ou Python, por enquanto. O `.gitignore` é aplicado por nós.
+- Ferramentas que só existem aqui, descritas em `exporta.mjs`: `git_read` e `git_write` (JGit), `github_api`, `web_fetch` e `check_page`, com que o agente abre a página que fez numa tela virtual e recebe imagem, erros e o resultado de um script.
+- Também têm: modo plano, perguntas com opções, `/review`, `/explain`, `/init` e `/compact`, com os textos de `src/`, e as suas instruções para todos os projetos.
+- Não há ainda subagentes, MCP, hooks, skills, memória, `/rules`, `run_program`, comandos em segundo plano nem as cobranças antes de encerrar.
+- `git_write` nunca força um envio, não põe um `.env` novo num commit e não roda os hooks do repositório. O token do GitHub só vai a github.com e api.github.com.
 - Os `.env` não abrem para o modelo, e os valores deles (8 caracteres ou mais, na raiz do projeto) viram `<SECRET:NOME>` em todo resultado.
 - "Desfazer" cobre o que as ferramentas de arquivo mudaram, não o que um comando de shell mudou.

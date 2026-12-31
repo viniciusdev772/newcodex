@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -47,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit) {
+@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: () -> Unit) {
     val c = LocalContext.current
     var texto by rememberSaveable { mutableStateOf("") }
     val imagens = remember { mutableStateListOf<String>() }
@@ -63,10 +64,27 @@ import kotlinx.coroutines.withContext
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Topo(m, gaveta)
         Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Vazio(::manda) else Conversa(m, revisa) }
+        if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1)) { qual ->
+            texto = ""
+            when (qual) {
+                "plan" -> m.planeja(!m.planejando); "new" -> m.abre(null); "compact" -> m.compacta(); "undo" -> revisa(); "model" -> ajustes = true; "files" -> arquivos()
+                "review" -> comando(m, Dados.revisar, "/review") { ajustes = true }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = true }; "init" -> comando(m, Dados.iniciar, "/init") { ajustes = true }
+            }
+        }
         Escrita(m, texto, { texto = it }, imagens, { ajustes = true }) { manda(texto.trim(), imagens.toList()) }
     }
     m.pergunta?.let { p -> key(p) { Aprovacao(p, m) } }
-    if (ajustes) Ajustes { ajustes = false }
+    m.consulta?.let { q -> key(q) { Perguntas(q, m) } }
+    m.planoPronto?.let { p -> key(p) { PlanoParaAprovar(p, m) } }
+    if (ajustes) Ajustes(m) { ajustes = false }
+}
+
+private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
+private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_conversa, "review" to R.string.c_review, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "undo" to R.string.c_undo, "files" to R.string.arquivos, "model" to R.string.escolha_modelo)
+@Composable private fun Comandos(comeco: String, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+    for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("/$n", Modifier.width(96.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
+    }
 }
 
 @Composable private fun Topo(m: Motor, gaveta: () -> Unit) {
@@ -77,7 +95,7 @@ import kotlinx.coroutines.withContext
             Text(m.projeto, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val n = m.mudancas.size
             val gasto = if (m.dolares > 0) stringResource(R.string.gasto, String.format(java.util.Locale.getDefault(), if (m.dolares < 0.01) "%.4f" else "%.2f", m.dolares)) else null
-            val linha = listOfNotNull(if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
+            val linha = listOfNotNull(m.ramo, if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
             if (linha.isNotEmpty()) Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1)
         }
         TextButton({ if (Ver.paginaDe(c.app.pastaDe(m.projeto)) == null) Toast.makeText(c, R.string.sem_pagina, Toast.LENGTH_LONG).show() else c.startActivity(Intent(c, Ver::class.java).putExtra("projeto", m.projeto)) }, Modifier.height(48.dp)) {
@@ -89,7 +107,7 @@ import kotlinx.coroutines.withContext
 @Composable private fun Vazio(manda: (String) -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.Center) {
     Text(stringResource(R.string.vazio_titulo), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(16.dp))
-    for (i in listOf(R.string.ideia1, R.string.ideia2, R.string.ideia3)) { val t = stringResource(i)
+    for (i in listOf(R.string.ideia0, R.string.ideia1, R.string.ideia2, R.string.ideia3)) { val t = stringResource(i)
         Box(Modifier.fillMaxWidth().clickable { manda(t) }.heightIn(min = 56.dp).padding(vertical = 12.dp), Alignment.CenterStart) { Text(t, style = Corpo, color = cores.azul) }
         HorizontalDivider()
     }
@@ -134,6 +152,8 @@ import kotlinx.coroutines.withContext
         if (b.aberto) {
             val muda = Dados.ferramentas[b.nome]?.edita == true || b.nome == "shell"
             val t = remember(b, b.saida) { (if (muda) frase(c, b.nome, b.args).take(8000) + if (b.saida.isEmpty()) "" else "\n\n" else "") + b.saida.take(8000) }
+            val foto = remember(b.imagem) { b.imagem?.let { runCatching { val x = Base64.decode(it, Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(x, 0, x.size) }.getOrNull() } }
+            if (foto != null) androidx.compose.foundation.Image(foto.asImageBitmap(), null, Modifier.heightIn(max = 420.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, cores.linha, RoundedCornerShape(12.dp)))
             Box(Modifier.heightIn(max = 320.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).verticalScroll(rememberScrollState())) { androidx.compose.foundation.text.selection.SelectionContainer { Caixa(t) } }
         }
     }
@@ -161,7 +181,8 @@ import kotlinx.coroutines.withContext
         }
         Row(Modifier.fillMaxWidth().clickable(onClick = ajustes).heightIn(min = 40.dp).padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(app.modelo?.let { it.slug.substringAfter('/') + (app.esforco?.let { e -> " · $e" } ?: "") } ?: stringResource(R.string.escolha_modelo), Modifier.weight(1f, false), fontSize = 13.sp, color = if (app.modelo == null) cores.azul else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(nomeDa(app.permissao)), Modifier.padding(start = 12.dp), fontSize = 13.sp, color = if (app.permissao == Permissao.SEM_PERGUNTAS) cores.ruim else cores.fraco)
+            if (m.planejando) Text(stringResource(R.string.planejando), Modifier.padding(start = 12.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cores.azul)
+            else Text(stringResource(nomeDa(app.permissao)), Modifier.padding(start = 12.dp), fontSize = 13.sp, color = if (app.permissao == Permissao.SEM_PERGUNTAS) cores.ruim else cores.fraco)
         }
     }
 }
@@ -203,9 +224,51 @@ private fun reduz(c: Context, uri: Uri): String {
     }
 }
 
+/** Uma folha que não some sem querer: tocar fora não responde. */
+@OptIn(ExperimentalMaterial3Api::class) @Composable private fun Folheto(conteudo: @Composable ColumnScope.() -> Unit) =
+    ModalBottomSheet({}, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden }), containerColor = cores.fundo, dragHandle = null, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+        Column(Modifier.padding(20.dp, 24.dp, 20.dp, 12.dp), Arrangement.spacedBy(12.dp), content = conteudo)
+    }
+
+/** Uma pergunta por vez, com as opções dele e espaço para a sua. */
+@Composable private fun Perguntas(c: Consulta, m: Motor) {
+    var qual by remember { mutableIntStateOf(0) }; val respostas = remember { mutableStateListOf<String?>() }
+    var minha by remember { mutableStateOf("") }; val marcadas = remember { mutableStateListOf<String>() }
+    val q = c.perguntas[qual]
+    fun vai(r: String?) { respostas += r; minha = ""; marcadas.clear(); if (respostas.size == c.perguntas.size) m.respondeConsulta(respostas.toList()) else qual++ }
+    Folheto {
+        if (c.perguntas.size > 1) Text("${qual + 1}/${c.perguntas.size}", fontSize = 13.sp, color = cores.fraco)
+        Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
+            Text(q.pergunta, fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp))
+            for (o in q.opcoes) Row(Modifier.fillMaxWidth().clickable { if (q.varias) { if (!marcadas.remove(o.nome)) marcadas += o.nome } else vai(o.nome) }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(o.nome, fontSize = 16.sp, color = cores.azul); if (o.detalhe.isNotBlank()) Text(o.detalhe, fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco); if (o.previa.isNotBlank()) Caixa(o.previa, Modifier.padding(top = 6.dp)) }
+                if (o.nome in marcadas) Icone(Icones.ok, cores.azul, 20.dp)
+            }
+            OutlinedTextField(minha, { minha = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.sua_resposta)) })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Borda(stringResource(R.string.voce_decide), true, Modifier.weight(1f)) { vai(null) }
+            Cheio(stringResource(R.string.enviar), minha.isNotBlank() || marcadas.isNotEmpty(), Modifier.weight(1f)) { vai((marcadas + minha.trim()).filter { it.isNotEmpty() }.joinToString("; ")) }
+        }
+    }
+}
+
+@Composable private fun PlanoParaAprovar(p: PlanoPronto, m: Motor) {
+    var dito by remember { mutableStateOf("") }
+    Folheto {
+        Text(stringResource(R.string.plano_pronto), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) { Markdown(p.texto) }
+        OutlinedTextField(dito, { dito = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.mudar_plano)) })
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Borda(stringResource(R.string.pedir_mudanca), dito.isNotBlank(), Modifier.weight(1f)) { m.respondePlano(Resposta.Nao(dito.trim())) }
+            Cheio(stringResource(R.string.implementar), dito.isBlank(), Modifier.weight(1f)) { m.respondePlano(Resposta.Sim) }
+        }
+    }
+}
+
 // ---------- modelo, esforço e permissão ----------
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun Ajustes(fecha: () -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun Ajustes(m: Motor, fecha: () -> Unit) {
     val app = LocalContext.current.app
     var procura by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }
     val modelos by produceState<List<Modelo>?>(null) {
@@ -218,6 +281,7 @@ private fun reduz(c: Context, uri: Uri): String {
     }
     ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item { Row(Modifier.fillMaxWidth().clickable { m.planeja(!m.planejando) }.padding(20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(stringResource(R.string.modo_plano), fontSize = 16.sp); Text(stringResource(R.string.c_plan), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }; Switch(m.planejando, { m.planeja(it) }) } }
             item { Titulo(R.string.permissao) }
             items(Permissao.entries) { p -> Escolha(stringResource(nomeDa(p)), stringResource(oQueFaz(p)), app.permissao == p) { app.permite(p) } }
             app.modelo?.esforcos?.takeIf { it.size > 1 }?.let { e -> item { Titulo(R.string.esforco); FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for (x in e) FilterChip(app.esforco == x, { app.esforca(x) }, { Text(x) }) } } }

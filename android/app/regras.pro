@@ -1,3 +1,12 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# O JGit cria classes pelo nome (mensagens, tipos de objeto).
+-keep class org.eclipse.jgit.** { *; }
+-dontwarn org.slf4j.**
+-dontwarn org.eclipse.jgit.**
+-dontwarn java.lang.management.**
+-dontwarn javax.management.**
+-dontwarn java.lang.ProcessHandle
+-dontwarn com.googlecode.javaewah.**
+-dontwarn org.ietf.jgss.**

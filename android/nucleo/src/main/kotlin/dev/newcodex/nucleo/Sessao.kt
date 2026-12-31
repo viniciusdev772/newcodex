@@ -34,16 +34,23 @@ interface Tela {
     fun uso(u: Uso) {}
     fun tentaDeNovo(erro: IOException, emMs: Long) {}
     fun compactou(antes: Int, depois: Int) {}
+    /** Uma resposta por pergunta, na ordem; null deixa com o agente. */
+    suspend fun responde(perguntas: List<Questao>): List<String?> = perguntas.map { null }
+    suspend fun aprovaPlano(plano: String): Resposta = Resposta.Nao()
     suspend fun aprova(a: Acao): Resposta
 }
+
+data class Questao(val pergunta: String, val varias: Boolean, val opcoes: List<Opcao>) { data class Opcao(val nome: String, val detalhe: String, val previa: String) }
 
 class AgenteParou(mensagem: String) : IOException(mensagem)
 
 /** Uma conversa sobre um projeto. Um pedido por vez; cancelar a corrotina interrompe tudo, e a conversa continua de onde parou. */
-class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, private val tela: Tela, private val provedor: (Modelo) -> Provedor) {
+class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, private val tela: Tela, aparelho: Aparelho = object : Aparelho {}, private val provedor: (Modelo) -> Provedor) {
     val historico = Historico(arquivo)
-    private val ferramentas = Ferramentas(projeto) { plano = it; tela.plano(it) }
+    private val ferramentas = Ferramentas(projeto, aparelho) { plano = it; tela.plano(it) }
     @Volatile var permissao = Permissao.PERGUNTA
+    /** Só investiga até a pessoa aprovar um plano. */
+    @Volatile var planejando = false
     @Volatile private var plano: List<Passo>? = null
     private val liberadas = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val recados = java.util.concurrent.ConcurrentLinkedQueue<JsonElement>()
@@ -79,6 +86,9 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
         if (dev.none { it.texto.startsWith(Dados.nucleo.take(40)) }) guarda(Item.aviso(listOfNotNull(Dados.nucleo, projeto.regras(), "# Environment\n${ambiente()}").joinToString("\n\n")))
         val quer = Dados.perfilDe(modelo.slug)
         if (dev.lastOrNull { it.texto.startsWith(Dados.perfil) }?.texto != quer) guarda(Item.aviso(quer))
+        val modo = dev.lastOrNull { it.texto.startsWith(Dados.modo) }?.texto
+        val querModo = if (planejando) Dados.planejar else Dados.implementar
+        if (modo != querModo && (planejando || modo != null)) guarda(Item.aviso(querModo))
     }
     private fun ambiente() = "OS: Android. Shell: sh (toybox). Directory: ${projeto.raiz}. Date: ${LocalDate.now()}.\n\nFiles:\n" + runCatching { Arvore.mostra(projeto.raiz, 2, 80) }.getOrDefault("(cannot list)")
 
@@ -192,14 +202,18 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
 
     // ---------- ferramentas ----------
 
-    private class Analise(val acao: Acao, val livre: Boolean)
+    private class Analise(val acao: Acao, val livre: Boolean, val muda: Boolean)
+    private val conversas = setOf("ask_user", "present_plan")
 
     private fun analisa(c: Item): Analise {
         val args = Ferramentas.valida(c.nome, c.bruto)
         val f = Dados.ferramentas.getValue(c.nome)
         val fora = Ferramentas.caminhos(c.nome, args).filter { !projeto.dentro(it) && !(f.le && projeto.nossa(it)) }
-        val perigo = (c.nome == "shell" && Dados.perigoso(args.texto("command")!!)) || (f.edita && fora.isNotEmpty())
-        return Analise(Acao(c.chamada, c.nome, args, perigo, fora), f.le && fora.isEmpty())
+        val perigo = (c.nome == "shell" && Dados.perigoso(args.texto("command")!!)) || (f.edita && fora.isNotEmpty()) ||
+            (c.nome == "git_write" && args.texto("action") == "discard") || (c.nome == "github_api" && args.texto("method") == "DELETE")
+        val soLe = f.le || c.nome in conversas || (c.nome == "github_api" && args.texto("method") == "GET")
+        if (planejando) require(!f.edita) { "plan mode is on: nothing changes until the user approves a plan. Use present_plan." }
+        return Analise(Acao(c.chamada, c.nome, args, perigo, fora), soLe && fora.isEmpty(), !soLe)
     }
 
     /** Leituras vizinhas rodam juntas; o que muda algo roda sozinho, na ordem. Toda chamada recebe um resultado, mesmo interrompida: sem ele o servidor recusaria a conversa. */
@@ -225,8 +239,9 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
     private suspend fun usa(c: Item): JsonElement {
         val acao = try { analisa(c) } catch (e: IllegalArgumentException) { return JsonPrimitive("Error: ${e.message}").also { tela.acabou(c.chamada, it, true) } }
         val a = acao.acao
+        if (a.nome in conversas) return umaPergunta.withLock { JsonPrimitive(projeto.esconde(try { if (a.nome == "ask_user") pergunta(a.args) else mostraPlano(a.args) } catch (e: IllegalArgumentException) { "Error: ${e.message}" })) }
         tela.comecou(a)
-        val pede = { permissao != Permissao.SEM_PERGUNTAS && (a.perigo || !(acao.livre || permissao == Permissao.AUTOMATICO || a.nome in liberadas)) }
+        val pede = { permissao != Permissao.SEM_PERGUNTAS && (a.perigo || (planejando && acao.muda) || !(acao.livre || permissao == Permissao.AUTOMATICO || a.nome in liberadas)) }
         if (pede()) umaPergunta.withLock {
             if (!pede()) return@withLock null
             when (val r = tela.aprova(a)) {
@@ -240,6 +255,28 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
         }
         tela.acabou(a.id, saida, falhou)
         return saida
+    }
+
+    private suspend fun pergunta(a: Args): String {
+        val q = (a["questions"] as? JsonArray).orEmpty().map { p ->
+            val o = p as? JsonObject
+            val opcoes = (o?.get("options") as? JsonArray).orEmpty().mapNotNull { x -> (x as? JsonObject)?.let { Questao.Opcao(limpa(it.texto("label").orEmpty()), limpa(it.texto("detail").orEmpty()), limpa(it.texto("preview").orEmpty())) } }
+            val texto = o?.texto("question").orEmpty()
+            require(texto.isNotBlank()) { "each question needs \"question\"" }
+            require(opcoes.size in 2..6 && opcoes.all { it.nome.isNotBlank() }) { "each question needs 2 to 6 \"options\", each with a \"label\"" }
+            Questao(limpa(texto), o!!.sim("multiple"), opcoes)
+        }
+        require(q.size in 1..4) { "send 1 to 4 questions" }
+        val r = tela.responde(q)
+        return q.mapIndexed { i, x -> "${x.pergunta}\n-> ${r.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "You decide."}" }.joinToString("\n")
+    }
+    private suspend fun mostraPlano(a: Args): String {
+        if (!planejando) return "Plan mode is off. Carry out the request directly."
+        val texto = a.texto("plan")!!
+        return when (val r = tela.aprovaPlano(limpa(texto))) {
+            is Resposta.Nao -> "The user did not approve this plan. " + if (r.porque.isBlank()) "Ask what they want different, and stay in plan mode." else "They said: ${r.porque}\nRevise it and call present_plan again."
+            else -> { planejando = false; historico.registro.aprovado = texto; "The user approved the plan. Implement all of it now, then check the result." }
+        }
     }
 
     /** A mesma ação com o mesmo resultado, 8 vezes: para em vez de gastar a cota. É um fato medido, não um palpite. */
