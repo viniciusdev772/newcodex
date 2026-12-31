@@ -67,11 +67,11 @@ class SessaoTest {
         assertEquals(listOf("edit_file"), pediu)
         val primeiro = recebido()
         assertEquals("medium", primeiro.obj("reasoning")!!.texto("effort")); assertEquals("s1", primeiro.texto("session_id"))
-        assertEquals(listOf("developer", "developer", "user"), primeiro.getValue("input").jsonArray.map { it.jsonObject.texto("role") })
+        assertEquals(listOf("developer", "developer", "developer", "user"), primeiro.getValue("input").jsonArray.map { it.jsonObject.texto("role") })
         val segundo = recebido()
         assertEquals("um", saidas(segundo)["1"])
         // O começo da conversa é igual byte a byte: é disso que o cache do servidor depende.
-        assertEquals(primeiro.getValue("input").jsonArray.toList(), segundo.getValue("input").jsonArray.take(3))
+        assertEquals(primeiro.getValue("input").jsonArray.toList(), segundo.getValue("input").jsonArray.take(4))
         assertEquals("a.js: 1 replacement(s).", saidas(recebido())["3"])
         s.fotos.desfaz(); assertEquals("um", raiz.resolve("a.js").readText())
     }
@@ -149,7 +149,7 @@ class SessaoTest {
         val s = sessao(Falsa { Resposta.Sim })
         runBlocking {
             val t = launch { s.turno(JsonPrimitive("x"), modelo) }
-            while (s.historico.tamanho < 5) delay(20)
+            while (s.historico.tamanho < 6) delay(20)
             delay(200)
             withTimeout(5000) { t.cancelAndJoin() }
         }
@@ -191,7 +191,7 @@ class SessaoTest {
         val m = Modelo("gpt-6.3-astra", 100_000, listOf("medium"), "medium")
         s.roda("a", m); s.roda("b", m)
         assertEquals(listOf(null, "r1", "r2"), vieram.map { it.texto("previous_response_id") })
-        assertEquals(listOf(3, 1, 1), vieram.map { it.getValue("input").jsonArray.size })
+        assertEquals(listOf(4, 1, 1), vieram.map { it.getValue("input").jsonArray.size })
         assertEquals("Bearer tok", srv.takeRequest().headers["authorization"]); assertEquals("nada de nova conexão", 1, srv.requestCount)
         p.fecha()
     }

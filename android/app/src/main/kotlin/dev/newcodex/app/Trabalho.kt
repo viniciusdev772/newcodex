@@ -34,7 +34,7 @@ class Trabalho : Service() {
     }
     private fun confere() {
         // Esperando você responder não há o que calcular: solta o processador, e o celular dorme.
-        val rodando = entrando || app.temDownload || app.trabalhando.any { !it.esperaVoce }
+        val rodando = entrando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.trabalhando.any { !it.esperaVoce }
         if (rodando) acordado?.acquire(6 * 60 * 60_000L) else acordado?.takeIf { it.isHeld }?.release()
         if (!precisa(app)) { instancia = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
     }
@@ -52,7 +52,7 @@ class Trabalho : Service() {
         private var instancia: Trabalho? = null
         fun confere() { instancia?.confere() }
         fun avisa(app: App, titulo: String, texto: String) { if (!app.aVista) canais(app).notify(FIM, base(app, "avisos").setContentTitle(titulo).setContentText(texto).setAutoCancel(true).build()) }
-        private fun precisa(app: App) = entrando || app.temDownload || app.trabalhando.isNotEmpty()
+        private fun precisa(app: App) = entrando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.temLigado || app.trabalhando.isNotEmpty()
 
         private fun canais(c: Context) = c.getSystemService(NotificationManager::class.java).apply {
             createNotificationChannel(NotificationChannel("trabalho", c.getString(R.string.canal_trabalho), NotificationManager.IMPORTANCE_LOW))
@@ -65,7 +65,7 @@ class Trabalho : Service() {
         private fun monta(app: App): Notification {
             canais(app)
             val em = app.trabalhando.firstOrNull()
-            return base(app, "trabalho").setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(R.string.entrando) else app.getString(R.string.trabalhando_em, em.projeto)).setOngoing(true)
+            return base(app, "trabalho").setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else app.getString(R.string.trabalhando_em, em.projeto)).setOngoing(true)
                 .apply { if (em != null) addAction(0, app.getString(R.string.parar), manda(app, PARA)) }.build()
         }
 

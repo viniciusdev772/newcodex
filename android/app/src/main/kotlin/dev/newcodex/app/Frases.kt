@@ -4,9 +4,10 @@ import android.content.Context
 import dev.newcodex.nucleo.*
 
 /** A ação em poucas palavras: o verbo e o alvo. */
+/** "background_command" acompanha um comando já aberto. */
 fun verbo(c: Context, nome: String): String = c.getString(when (nome) {
     "read_file" -> R.string.leu; "list_dir" -> R.string.listou; "find_files" -> R.string.achou; "search" -> R.string.buscou; "apply_patch", "edit_file" -> R.string.editou; "write_file" -> R.string.criou
-    "git_read", "git_write" -> R.string.git; "github_api" -> R.string.github; "web_fetch" -> R.string.abriu; "remember" -> R.string.lembrou; "recall" -> R.string.consultou; "forget" -> R.string.esqueceu; "use_skill" -> R.string.usou_skill; "explore" -> R.string.explorou; "check_page" -> R.string.testou
+    "git_read", "git_write" -> R.string.git; "github_api" -> R.string.github; "web_fetch" -> R.string.abriu; "remember" -> R.string.lembrou; "recall" -> R.string.consultou; "forget" -> R.string.esqueceu; "use_skill" -> R.string.usou_skill; "explore" -> R.string.explorou; "background_command" -> R.string.acompanhou; "check_page" -> R.string.testou
     "move_file" -> R.string.moveu; "copy_file" -> R.string.copiou; "delete_file" -> R.string.apagou; else -> R.string.rodou
 })
 private fun agentes(a: Args) = (a["agents"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { x -> (x as? kotlinx.serialization.json.JsonObject)?.let { it.texto("name").orEmpty() to it.texto("task").orEmpty() } }.orEmpty()
@@ -15,7 +16,7 @@ fun alvo(nome: String, a: Args): String = when (nome) {
     "move_file", "copy_file" -> "${a.texto("from")} → ${a.texto("to")}"
     "find_files" -> a.texto("glob").orEmpty(); "search" -> a.texto("pattern").orEmpty(); "shell" -> a.texto("command").orEmpty()
     "remember", "recall", "forget", "use_skill" -> a.texto("name").orEmpty()
-    "explore" -> agentes(a).joinToString(", ") { it.first }
+    "explore" -> agentes(a).joinToString(", ") { it.first }; "background_command" -> a.texto("id").orEmpty()
     "git_read" -> listOfNotNull(a.texto("what"), a.texto("path")).joinToString(" ")
     "git_write" -> listOfNotNull(a.texto("action"), a.texto("name"), a.texto("message")).joinToString(" ")
     "github_api" -> "${a.texto("method")} ${a.texto("path")}"; "web_fetch" -> a.texto("url").orEmpty()
@@ -38,7 +39,7 @@ fun frase(@Suppress("UNUSED_PARAMETER") c: Context, nome: String, a: Args): Stri
     "apply_patch" -> a.texto("patch").orEmpty().removePrefix("*** Begin Patch\n").removeSuffix("\n*** End Patch")
     "edit_file" -> "${a.texto("path")}\n" + Diferenca.linhas(a.texto("old_text").orEmpty(), a.texto("new_text").orEmpty()).joinToString("\n") { "${it.tipo} ${it.texto}" }
     "write_file" -> "${a.texto("path")}\n\n${a.texto("content")}"
-    "git_write" -> listOfNotNull(a.texto("action"), a.texto("name"), a.texto("message"), (a["paths"] as? kotlinx.serialization.json.JsonArray)?.joinToString("\n") { textoDe(it) }).joinToString("\n")
+    "git_write" -> listOfNotNull(a.texto("action"), a.texto("name"), a.texto("url"), a.texto("message"), (a["paths"] as? kotlinx.serialization.json.JsonArray)?.joinToString("\n") { textoDe(it) }).joinToString("\n")
     "github_api" -> "${a.texto("method")} ${a.texto("path")}\n${a.texto("body").orEmpty()}".trim()
     "remember" -> "${a.texto("name")} (${a.texto("scope") ?: "project"})\n${a.texto("description")}\n\n${a.texto("content")}"
     "explore" -> agentes(a).joinToString("\n\n") { "${it.first}\n${it.second}" }

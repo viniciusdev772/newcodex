@@ -12,6 +12,7 @@ dependencies {
     implementation("org.eclipse.jgit:org.eclipse.jgit:6.4.0.202211300538-r") // não suba sem rodar confere-api.py: as seguintes chamam o que só existe do Android 13 em diante; o que esta chama, app/build.gradle.kts troca
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
+    testImplementation("org.ow2.asm:asm-commons:9.8")
 }
 
 // Os prompts e as ferramentas saem de src/ a cada build: nunca uma cópia à mão. Precisa do Node 24 e de `npm ci` na raiz.

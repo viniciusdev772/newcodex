@@ -4,40 +4,92 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 
-object Shell {
-    private const val GUARDADO = 10_000_000
-    private val sh = listOf("/system/bin/sh", "/bin/sh").first { File(it).exists() }
-    private val setsid = listOf("/system/bin/setsid", "/usr/bin/setsid", "/bin/setsid").firstOrNull { File(it).exists() }
+/** Onde os comandos rodam: o shell do Android ou um Linux (Linux.kt). */
+interface Ambiente {
+    /** O programa e os argumentos que rodam `comando` em `pasta`. */
+    fun programa(comando: String, pasta: File): List<String>
+    fun variaveis(): Map<String, String> = emptyMap()
+    /** O que o modelo precisa saber de lá. */
+    fun paraModelo(): String
+}
 
-    /** Roda e devolve a saída com o código. Cancelar a corrotina mata o comando e o que ele abriu. */
-    suspend fun roda(comando: String, pasta: File, segundos: Int = 120, aoSair: (String) -> Unit = {}): String = withContext(Dispatchers.IO) {
-        // Num grupo próprio, e com o número dele na primeira linha: assim dá para matar os filhos junto.
-        val args = if (setsid != null) listOf(setsid, sh, "-c", "echo $$; exec \"$0\" -c \"$1\"", sh, comando) else listOf(sh, "-c", comando)
-        val p = ProcessBuilder(args).directory(pasta).redirectErrorStream(true).redirectInput(File("/dev/null")).start()
-        val texto = StringBuilder()
-        var grupo: String? = null
-        val leitor = Thread {
-            try {
-                val r = p.inputStream.bufferedReader()
-                if (setsid != null) grupo = r.readLine()
-                val pedaco = CharArray(8192)
-                while (true) {
-                    val n = r.read(pedaco)
-                    if (n < 0) break
-                    val novo = String(pedaco, 0, n)
-                    synchronized(texto) { texto.append(novo); if (texto.length > GUARDADO) texto.delete(0, texto.length - GUARDADO / 2) } // guarda o fim
-                    aoSair(novo)
-                }
-            } catch (_: java.io.IOException) { /* fechado por nós */ }
-        }.apply { isDaemon = true; start() }
-        val mata = {
-            grupo?.toIntOrNull()?.let { ProcessBuilder(sh, "-c", "kill -9 -$it").redirectErrorStream(true).start().waitFor(2, TimeUnit.SECONDS) }
-            p.destroyForcibly()
-        }
-        val prazo = segundos.coerceIn(1, 3600)
-        val acabou = try { runInterruptible { p.waitFor(prazo.toLong(), TimeUnit.SECONDS) } } catch (e: CancellationException) { mata(); throw e }
-        if (!acabou) mata()
-        leitor.join(500) // o que ficou em segundo plano segura a saída para sempre: não dá para esperar por ele
-        "${synchronized(texto) { texto.toString() }}\n[${if (acabou) "exit code ${p.exitValue()}" else "timed out after ${prazo}s, process killed"}]"
+object DoAndroid : Ambiente {
+    val sh = listOf("/system/bin/sh", "/bin/sh").first { File(it).exists() }
+    override fun programa(comando: String, pasta: File) = listOf(sh, "-c", comando)
+    override fun paraModelo() = "# Shell\nCommands run with Android's own sh. Only the system's tools exist (toybox: ls, grep, sed, find, tar...): no node, python, compiler, package manager or git program; for Git use the git tools. When the work needs more, tell the user they can turn on the Linux environment in the app's menu."
+}
+
+/** Um comando rodando. Não depende de corrotina: um servidor continua depois do pedido que o abriu. */
+class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boolean = false, private val aoSair: (String) -> Unit = {}) {
+    companion object {
+        private const val GUARDADO = 4_000_000
+        private val setsid = listOf("/system/bin/setsid", "/usr/bin/setsid", "/bin/setsid").firstOrNull { File(it).exists() }
     }
+    val inicio = System.currentTimeMillis()
+    private val saida = StringBuilder()
+    @Volatile private var ultima = 0L
+    @Volatile private var grupo: String? = null
+    private var tirados = 0L
+    @Volatile var motivo: String? = null; private set
+    // Num grupo próprio, e com o número dele na primeira linha: assim dá para matar os filhos junto.
+    private val p: Process = ProcessBuilder(if (setsid != null) listOf(setsid, DoAndroid.sh, "-c", "echo $$; exec \"$0\" \"$@\"") + ambiente.programa(texto, pasta) else ambiente.programa(texto, pasta))
+        .directory(pasta).redirectErrorStream(true).apply { if (!entrada) redirectInput(File("/dev/null")); environment().putAll(ambiente.variaveis()) }.start()
+    private val leitor = Thread {
+        try {
+            val r = p.inputStream.bufferedReader()
+            if (setsid != null) grupo = r.readLine()
+            val pedaco = CharArray(8192)
+            while (true) {
+                val n = r.read(pedaco); if (n < 0) break
+                val novo = String(pedaco, 0, n)
+                synchronized(saida) { saida.append(novo); if (saida.length > GUARDADO) { tirados += saida.length - GUARDADO / 2; saida.delete(0, saida.length - GUARDADO / 2) } } // guarda o fim
+                ultima = System.currentTimeMillis()
+                aoSair(novo)
+            }
+        } catch (_: java.io.IOException) { /* fechado por nós */ }
+    }.apply { isDaemon = true; start() }
+
+    val vivo get() = p.isAlive
+    fun tudo(): String = synchronized(saida) { saida.toString() }
+    /** O que saiu desde `de` caracteres, e até onde foi agora. Uma saída enorme perde o começo: mostra o que há. */
+    fun desde(de: Long): Pair<String, Long> = synchronized(saida) { saida.substring((de - tirados).coerceIn(0, saida.length.toLong()).toInt()) to tirados + saida.length }
+    /** Só o medido: um programa que espera alguém digitar fica assim, e quem decide o que é isso é o modelo. */
+    fun silencio(): String = ((System.currentTimeMillis() - if (ultima == 0L) inicio else ultima) / 1000).let { s -> if (s < 10) "" else ", ${if (ultima == 0L) "no output yet, started" else "last output"} ${s}s ago" }
+    fun escreve(t: String) { runCatching { p.outputStream.write(t.encodeToByteArray()); p.outputStream.flush() } }
+    fun fechaEntrada() { runCatching { p.outputStream.close() } }
+
+    /** Espera acabar; false se o tempo passou antes. */
+    fun espera(ms: Long): Boolean = p.waitFor(ms, TimeUnit.MILLISECONDS).also { if (it) leitor.join(500) } // o que ficou em segundo plano segura a saída para sempre
+    fun para(porque: String) {
+        if (motivo == null && vivo) motivo = porque
+        grupo?.toIntOrNull()?.let { g -> runCatching { ProcessBuilder(DoAndroid.sh, "-c", "kill -9 -$g").redirectErrorStream(true).start().waitFor(2, TimeUnit.SECONDS) } }
+        p.destroyForcibly()
+    }
+    val fim: String? get() = if (vivo) null else motivo ?: "exit code ${p.exitValue()}"
+}
+
+/** Os comandos que ficaram rodando: servidor, build demorado, ou o que passou do prazo. */
+class Processos {
+    class Ligado(val id: String, val c: Comando) { internal var lido = 0L; internal var contado = false }
+    private val todos = java.util.concurrent.CopyOnWriteArrayList<Ligado>()
+    val rodando get() = todos.filter { it.c.vivo }
+    val cheio get() = rodando.size >= 8
+
+    fun poe(c: Comando, porque: String): String {
+        val l = Ligado("c${todos.size + 1}", c).also { it.lido = c.desde(0).second; todos += it }
+        return "[$porque in the background as ${l.id}. To wait for it, call the tool background_command with {\"id\":\"${l.id}\",\"wait_s\":600}; it also reads its output or stops it. Do not start it again. You are told when it ends.]"
+    }
+    fun le(id: String, esperaS: Int, para: Boolean): Pair<String, String> {
+        val l = todos.firstOrNull { it.id == id } ?: throw IllegalArgumentException("no background command \"$id\". ${resumo().ifEmpty { "None is running." }}")
+        if (para) l.c.para("stopped by you")
+        if (para || esperaS > 0) l.c.espera(if (para) 3000 else esperaS.coerceAtMost(28_800) * 1000L)
+        val (novo, ate) = l.c.desde(l.lido); l.lido = ate
+        val fim = l.c.fim; if (fim != null) l.contado = true
+        return novo to "[$id: ${fim ?: "still running, ${(System.currentTimeMillis() - l.c.inicio) / 1000}s so far${l.c.silencio()}"}]"
+    }
+    /** O que terminou e o modelo ainda não sabe. Sem a saída: numa mensagem do harness, o que um programa imprime ganharia peso de instrução. */
+    fun novidades(): String = todos.filter { !it.c.vivo && !it.contado }.onEach { it.contado = true }.joinToString("\n\n") { "Background command ${it.id} (${linha(it)}) ended: ${it.c.fim}. Read its output with background_command if you need it." }
+    fun resumo() = rodando.joinToString("\n") { "${it.id} (running): ${linha(it)}" }
+    fun paraTudo() = rodando.forEach { it.contado = true; it.c.para("stopped with the conversation") }
+    private fun linha(l: Ligado) = l.c.texto.split(' ', '\n', '\t').filter { it.isNotEmpty() }.joinToString(" ").take(200)
 }

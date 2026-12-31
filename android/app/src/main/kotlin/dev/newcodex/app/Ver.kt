@@ -31,10 +31,12 @@ class Ver : ComponentActivity() {
         enableEdgeToEdge()
         val projeto = intent.getStringExtra("projeto") ?: return finish()
         val pasta = app.pastaDe(projeto).canonicalFile
-        val pagina = paginaDe(pasta) ?: return finish()
+        val servidor = intent.getStringExtra("servidor")
+        val pagina = paginaDe(pasta) ?: if (servidor == null) return finish() else pasta
         val raiz = pagina.parentFile!!
         // Um endereço por projeto: o que um guarda no aparelho (localStorage) o outro não vê. ".invalid" nunca existe na internet.
-        val host = "p${java.util.UUID.nameUUIDFromBytes(projeto.encodeToByteArray())}.newcodex.invalid"
+        val host = if (servidor != null) "localhost" else "p${java.util.UUID.nameUUIDFromBytes(projeto.encodeToByteArray())}.newcodex.invalid"
+        val inicio = servidor ?: "https://$host/${pagina.name}"
         val erros = mutableStateListOf<String>()
         setContent {
             Folha {
@@ -42,7 +44,7 @@ class Ver : ComponentActivity() {
                     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(::finish) { Icone(Icones.volta, dito = stringResource(R.string.voltar)) }
                         Text(projeto, Modifier.weight(1f).padding(start = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        IconButton({ erros.clear(); web?.loadUrl("https://$host/${pagina.name}") }) { Icone(Icones.recarrega, dito = stringResource(R.string.recarregar)) }
+                        IconButton({ erros.clear(); web?.loadUrl(inicio) }) { Icone(Icones.recarrega, dito = stringResource(R.string.recarregar)) }
                     }
                     AndroidView({ c -> WebView(c).apply {
                         web = this
@@ -50,7 +52,7 @@ class Ver : ComponentActivity() {
                         settings.allowFileAccess = false; settings.allowContentAccess = false
                         settings.cacheMode = WebSettings.LOAD_NO_CACHE
                         webViewClient = object : WebViewClient() {
-                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = if (request.url.host == host) arquivo(raiz, request.url.path.orEmpty()) else null
+                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = if (request.url.host == host && servidor == null) arquivo(raiz, request.url.path.orEmpty()) else null
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 if (request.url.host == host) return false
                                 if (request.isForMainFrame && request.hasGesture() && request.url.scheme in listOf("https", "http")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
@@ -62,7 +64,7 @@ class Ver : ComponentActivity() {
                         webChromeClient = object : WebChromeClient() {
                             override fun onConsoleMessage(m: ConsoleMessage): Boolean { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && erros.size < 20) erros += "${m.message().take(500)} (${m.sourceId().substringAfter("$host/")}:${m.lineNumber()})"; return true }
                         }
-                        loadUrl("https://$host/${pagina.name}")
+                        loadUrl(inicio)
                     } }, Modifier.weight(1f).fillMaxWidth())
                     if (erros.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) { Cheio(pluralStringResource(R.plurals.erros, erros.size, erros.size), modifier = Modifier.fillMaxWidth()) {
                         startActivity(Intent(this@Ver, Principal::class.java).setAction(CORRIGE).putExtra("erros", getString(R.string.corrige) + "\n" + erros.distinct().joinToString("\n") { "- $it" })); finish()
