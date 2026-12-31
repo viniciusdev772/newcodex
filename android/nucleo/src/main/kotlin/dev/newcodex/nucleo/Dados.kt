@@ -20,11 +20,22 @@ object Dados {
     val revisar = t("revisar")
     val explicar = t("explicar")
     val iniciar = t("iniciar")
+    val agente = t("agente")
+    val memoria = t("memoria")
+    val skills = t("skills")
+    internal val credencial = t("credencial")
     val perfis: Map<String, String> = raiz.getValue("perfis").jsonObject.mapValues { it.value.jsonPrimitive.content }
 
     /** As ferramentas já em texto, como vão na requisição: são iguais em toda chamada, e montá-las de novo seria trabalho à toa. */
-    val paraChatGpt = raiz.getValue("chatgpt").toString()
-    val paraOpenRouter = raiz.getValue("openrouter").jsonArray.joinToString(",")
+    private val prontas = java.util.concurrent.ConcurrentHashMap<Pair<Boolean, Set<String>?>, String>()
+    /** `so`: apenas estas (um explorador não vê as que mudam algo); null, todas. */
+    fun ferramentasPara(openRouter: Boolean, so: Set<String>?): String = prontas.getOrPut(openRouter to so) {
+        val deste = { e: JsonElement -> so == null || e.jsonObject.getValue("name").jsonPrimitive.content in so }
+        if (openRouter) raiz.getValue("openrouter").jsonArray.filter(deste).joinToString(",")
+        else raiz.getValue("chatgpt").jsonObject.let { c -> JsonObject(c + ("tools" to JsonArray(c.getValue("tools").jsonArray.filter(deste)))) }.toString()
+    }
+    /** O prompt sem as linhas que mandam usar uma ferramenta que não está em `so`. */
+    fun nucleoCom(so: Set<String>?): String = if (so == null) nucleo else (ferramentas.keys - so).let { fora -> nucleo.lineSequence().filter { l -> fora.none { it in l } }.joinToString("\n") }
 
     val ferramentas: Map<String, Ferramenta> = raiz.getValue("ferramentas").jsonObject.mapValues { (_, v) ->
         val o = v.jsonObject

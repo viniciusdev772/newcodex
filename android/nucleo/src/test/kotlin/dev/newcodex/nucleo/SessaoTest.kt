@@ -110,6 +110,29 @@ class SessaoTest {
         assertTrue(Dados.implementar in recebido().getValue("input").toString())
     }
 
+    @Test fun `exploradores leem ao mesmo tempo, e so leem`() {
+        raiz.resolve("a.js").writeText("um")
+        val base = srv.url("/").toString().trimEnd('/')
+        srv.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val o = j(request.body!!.utf8()); val entrada = o.getValue("input").toString()
+                val nomes = o.getValue("tools").jsonArray.mapNotNull { it.jsonObject.texto("name") }
+                return when {
+                    "TAREFA" in entrada && "function_call_output" !in entrada -> { assertFalse("write_file" in nomes || "shell" in nomes); assertFalse("run_program" in entrada || "Use apply_patch" in entrada); sse(eventos(chama("e1", "read_file", """{"path":"a.js"}"""), chama("e2", "write_file", """{"path":"mau","content":"x"}"""))) }
+                    "TAREFA" in entrada && "You are a subagent" in entrada -> { assertTrue("unknown tool" in entrada); sse(eventos(fala("achei " + if ("TAREFA1" in entrada) "1" else "2"))) }
+                    "achei 1" in entrada -> sse(eventos(fala("fim")))
+                    else -> sse(eventos(chama("x", "explore", """{"agents":[{"name":"um","task":"TAREFA1"},{"name":"dois","task":"TAREFA2"}]}""")))
+                }
+            }
+        }
+        val tela = Falsa { assertEquals("explore", it.nome); Resposta.Sim }
+        val s = Sessao("s9", Projeto(raiz, pasta.root.resolve("saidas")), arquivo, tela, novoProvedor = { OpenRouter(http, base) { "k" } }) { p0 }.also { p0 = OpenRouter(http, base) { "k" } }
+        s.roda("pesquise")
+        assertEquals("## um\nachei 1\n\n## dois\nachei 2", s.historico.lista().first { it.tipo == "function_call_output" }.texto)
+        assertEquals("fim", s.historico.lista().last().texto); assertFalse(raiz.resolve("mau").exists())
+    }
+    private lateinit var p0: Provedor
+
     @Test fun `cai, insiste e nao repete o que chegou pela metade`() {
         srv.enqueue(MockResponse.Builder().code(503).body("""{"error":{"message":"cheio","code":503}}""").build())
         srv.enqueue(MockResponse.Builder().body("data: {\"type\":\"response.output_item.done\",\"item\":${fala("metade")}}\n\n").build())

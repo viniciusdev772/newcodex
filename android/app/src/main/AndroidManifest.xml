@@ -9,7 +9,7 @@
     </queries>
 
     <!-- allowBackup desligado: os projetos e a conversa não vão para a nuvem sem a pessoa saber. -->
-    <application android:name=".App" android:label="NewCodex" android:icon="@mipmap/icone" android:allowBackup="false" android:theme="@style/Tema" android:enableOnBackInvokedCallback="true" android:supportsRtl="true">
+    <application android:name=".App" android:label="NewCodex" android:icon="@mipmap/icone" android:allowBackup="false" android:largeHeap="true" android:theme="@style/Tema" android:enableOnBackInvokedCallback="true" android:supportsRtl="true">
         <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density">
             <intent-filter>

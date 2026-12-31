@@ -175,7 +175,7 @@ const deModos = new Map();
 /** O que a pessoa lê na lista. A descrição da embutida é para o modelo, em inglês. */
 export const descricaoDe = (s) => (s.origem === 'embutida' ? tr`como o NewCodex funciona: pergunte, ou peça para configurar` : s.descricao);
 
-const AJUDA = `# Skills
+export const AJUDA = `# Skills
 Instructions for specific kinds of task. When the request matches a skill's description, call use_skill with its name before doing the work, unless it is already loaded. Paths mentioned in a skill are relative to the skill's folder.
 `;
 

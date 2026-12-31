@@ -45,9 +45,12 @@ data class Questao(val pergunta: String, val varias: Boolean, val opcoes: List<O
 class AgenteParou(mensagem: String) : IOException(mensagem)
 
 /** Uma conversa sobre um projeto. Um pedido por vez; cancelar a corrotina interrompe tudo, e a conversa continua de onde parou. */
-class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, private val tela: Tela, aparelho: Aparelho = object : Aparelho {}, private val provedor: (Modelo) -> Provedor) {
+class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, private val tela: Tela, private val aparelho: Aparelho = object : Aparelho {}, private val memoria: Memoria? = null, private val skills: Skills? = null,
+    /** Só estas ferramentas: a sessão é de um explorador. */ private val so: Set<String>? = null,
+    /** Uma conexão à parte para cada explorador: a da conversa guarda onde ela parou, e não aceita duas chamadas juntas. */ private val novoProvedor: ((Modelo) -> Provedor)? = null,
+    private val provedor: (Modelo) -> Provedor) {
     val historico = Historico(arquivo)
-    private val ferramentas = Ferramentas(projeto, aparelho) { plano = it; tela.plano(it) }
+    private val ferramentas = Ferramentas(projeto, aparelho, memoria, skills) { plano = it; tela.plano(it) }
     @Volatile var permissao = Permissao.PERGUNTA
     /** Só investiga até a pessoa aprovar um plano. */
     @Volatile var planejando = false
@@ -81,22 +84,28 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
         return Item(buildJsonObject { put("type", "message"); put("role", "user"); put("content", limpo) })
     }
 
+    private var atual: Pair<Modelo, String?>? = null
+    /** Uma skill que a pessoa chamou com $nome entra logo depois do pedido. */
+    private fun chamadasPor(texto: String) { for (n in skills?.citadas(texto).orEmpty()) runCatching { skills!!.carrega(n, "") }.getOrNull()?.let { guarda(Item.aviso(projeto.esconde(it))) } }
+
     private fun prepara(modelo: Modelo) {
         val dev = historico.lista().filter { it.papel == "developer" }
-        if (dev.none { it.texto.startsWith(Dados.nucleo.take(40)) }) guarda(Item.aviso(listOfNotNull(Dados.nucleo, projeto.regras(), "# Environment\n${ambiente()}").joinToString("\n\n")))
+        if (dev.none { it.texto.startsWith(Dados.nucleo.take(40)) }) guarda(Item.aviso(listOfNotNull(Dados.nucleoCom(so), if (so != null) Dados.agente else null, projeto.regras(), skills?.catalogo()?.let(projeto::esconde), if (so == null) memoria?.indice()?.let(projeto::esconde) else null, "# Environment\n${ambiente()}").joinToString("\n\n")))
         val quer = Dados.perfilDe(modelo.slug)
         if (dev.lastOrNull { it.texto.startsWith(Dados.perfil) }?.texto != quer) guarda(Item.aviso(quer))
         val modo = dev.lastOrNull { it.texto.startsWith(Dados.modo) }?.texto
         val querModo = if (planejando) Dados.planejar else Dados.implementar
         if (modo != querModo && (planejando || modo != null)) guarda(Item.aviso(querModo))
     }
-    private fun ambiente() = "OS: Android. Shell: sh (toybox). Directory: ${projeto.raiz}. Date: ${LocalDate.now()}.\n\nFiles:\n" + runCatching { Arvore.mostra(projeto.raiz, 2, 80) }.getOrDefault("(cannot list)")
+    private fun ambiente() = "OS: Android. Shell: sh (toybox). Directory: ${projeto.raiz}. Date: ${LocalDate.now()}.\n\n${Repositorio(projeto.raiz) { null }.resumo()?.let { projeto.esconde(it) + "\n\n" }.orEmpty()}Files:\n" + runCatching { Arvore.mostra(projeto.raiz, 2, 80) }.getOrDefault("(cannot list)")
 
     suspend fun turno(pedido: JsonElement, modelo: Modelo, esforco: String? = null) = withContext(Dispatchers.Default) {
         ferramentas.fotos = Fotos()
         plano = null
         prepara(modelo)
         guarda(daPessoa(pedido))
+        chamadasPor(textoDe(pedido))
+        atual = modelo to esforco
         historico.registro.tarefa = historico.registro.ultimoPedido // na compactação, é a este pedido que ele volta
         val repete = Repeticao()
         var encheu = false
@@ -112,7 +121,7 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
             val chamadas = itens.filter { it.ehChamada }
             executa(chamadas, repete)
             var chegou = false
-            while (true) { val r = recados.poll() ?: break; chegou = true; guarda(daPessoa(r)) }
+            while (true) { val r = recados.poll() ?: break; chegou = true; guarda(daPessoa(r)); chamadasPor(textoDe(r)) }
             if (chamadas.isNotEmpty() || chegou) continue
             plano?.takeIf(::soFaltaUm)?.let { p -> p.map { it.copy(status = "completed") }.let { plano = it; historico.registro.plano = it; tela.plano(it) } }
             return@withContext
@@ -125,7 +134,7 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
     private suspend fun responde(modelo: Modelo, esforco: String?, extra: List<Item> = emptyList(), mudo: Boolean = false): Pair<List<Item>, Uso> {
         val itens = mutableListOf<Item>()
         var uso: Uso? = null
-        provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web, semFerramentas = mudo && modelo.doOpenRouter)) { e ->
+        provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web, semFerramentas = mudo && modelo.doOpenRouter, so = so)) { e ->
             when (e.texto("type")) {
                 "response.output_item.added" -> if (!mudo && e.obj("item")?.texto("type") == "message") tela.mensagem()
                 "response.output_text.delta" -> if (!mudo) tela.texto(e.texto("delta").orEmpty())
@@ -206,6 +215,7 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
     private val conversas = setOf("ask_user", "present_plan")
 
     private fun analisa(c: Item): Analise {
+        require(so == null || c.nome in so) { "unknown tool: ${c.nome}" }
         val args = Ferramentas.valida(c.nome, c.bruto)
         val f = Dados.ferramentas.getValue(c.nome)
         val fora = Ferramentas.caminhos(c.nome, args).filter { !projeto.dentro(it) && !(f.le && projeto.nossa(it)) }
@@ -250,11 +260,33 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
                 is Resposta.Nao -> JsonPrimitive(Registro.NEGADO + " Do not look for another route to the same effect." + if (r.porque.isBlank()) "" else " They said: ${r.porque}")
             }
         }?.let { tela.acabou(a.id, it, true); return it }
-        val (saida, falhou) = try { ferramentas.roda(a.nome, a.args) { tela.saida(a.id, it) } to false } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        val (saida, falhou) = try { (if (a.nome == "explore") explora(a) else ferramentas.roda(a.nome, a.args) { tela.saida(a.id, it) }) to false } catch (e: CancellationException) { throw e } catch (e: Exception) {
             JsonPrimitive("Error: ${if (e is java.nio.file.NoSuchFileException) "${e.file} does not exist" else if (e is java.nio.file.DirectoryNotEmptyException) "${e.file} is not empty" else e.message ?: e.toString()}") to true
         }
         tela.acabou(a.id, saida, falhou)
         return saida
+    }
+
+    /** Cada explorador é uma conversa só de leitura, que some quando ele responde. Um que falha não derruba os outros. */
+    private suspend fun explora(dona: Acao): JsonElement = coroutineScope {
+        val (modelo, esforco) = atual!!
+        val novo = requireNotNull(novoProvedor) { "agents are not available here" }
+        val pedidos = (dona.args["agents"] as JsonArray).map { p -> (p as? JsonObject).let { (it?.texto("name").orEmpty().ifBlank { "agent" }) to (it?.texto("task")?.takeIf { t -> t.isNotBlank() } ?: throw IllegalArgumentException("each agent needs \"name\" and \"task\"")) } }
+        require(pedidos.size in 1..4) { "send 1 to 4 agents" }
+        val feitos = pedidos.mapIndexed { i, (nome, tarefa) -> async {
+            val p = novo(modelo)
+            val dele = object : Tela {
+                override fun comecou(a: Acao) = tela.saida(dona.id, "$nome: ${a.nome} ${a.args.texto("path") ?: a.args.texto("pattern") ?: a.args.texto("glob") ?: ""}\n")
+                override fun uso(u: Uso) = tela.uso(u)
+                override suspend fun aprova(a: Acao): Resposta = Resposta.Nao("you only read, inside the project")
+            }
+            try {
+                val s = Sessao("$id-e${historico.tamanho}-$i", projeto, null, dele, aparelho, memoria, skills, EXPLORA) { p }
+                s.turno(JsonPrimitive(tarefa), modelo, esforco)
+                "## $nome\n" + s.historico.lista().lastOrNull { it.papel == "assistant" }?.texto.orEmpty()
+            } catch (e: IOException) { currentCoroutineContext().ensureActive(); "## $nome\nFailed: ${e.message}" } finally { p.fecha() }
+        } }.awaitAll()
+        JsonPrimitive(projeto.resume(feitos.joinToString("\n\n"), 60_000))
     }
 
     private suspend fun pergunta(a: Args): String {
@@ -278,6 +310,8 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
             else -> { planejando = false; historico.registro.aprovado = texto; "The user approved the plan. Implement all of it now, then check the result." }
         }
     }
+
+    private companion object { val EXPLORA = setOf("read_file", "list_dir", "find_files", "search", "git_read", "recall", "use_skill") }
 
     /** A mesma ação com o mesmo resultado, 8 vezes: para em vez de gastar a cota. É um fato medido, não um palpite. */
     private class Repeticao {

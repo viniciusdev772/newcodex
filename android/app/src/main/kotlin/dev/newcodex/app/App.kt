@@ -16,9 +16,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.*
 
 /** O que vive enquanto o processo vive: contas, projetos e as conversas abertas. A tela pode sumir; isto não. */
 class App : Application() {
@@ -29,8 +27,9 @@ class App : Application() {
     val suasRegras: File get() = filesDir.resolve("AGENTS.md")
     val navegador by lazy { Navegador(this) }
     var gitHub: GitHub?
-        get() = guarda.le("github")?.split('\n')?.let { GitHub(it[0], it[1].toLong(), it[2]) }
-        set(c) = guarda.grava("github", c?.let { "${it.login}\n${it.id}\n${it.token}" })
+        get() = guarda.le("github")?.split('\n')?.let { GitHub(it[0], it[1].toLong(), it[2], it.getOrElse(3) { "" }) }
+        set(c) = guarda.grava("github", c?.let { "${it.login}\n${it.id}\n${it.token}\n${it.vence}" })
+    val gitHubApi by lazy { GitHubApi({ gitHub }) }
     private val prefs by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
     private val motores = HashMap<String, Motor>()
 
@@ -73,16 +72,49 @@ class App : Application() {
         return generateSequence(1) { it + 1 }.map { if (it == 1) limpo else "$limpo $it" }.first { !pastaDe(it).exists() }
     }
     fun cria(quer: String): String = nomeLivre(quer).also { pastaDe(it).mkdirs(); abre(it) }
-    /** Baixa um repositório como projeto novo. */
-    suspend fun clona(quer: String, anda: (String) -> Unit) {
-        val url = Repositorio.enderecoDe(quer)
-        val nome = nomeLivre(url.removeSuffix(".git").substringAfterLast('/')); val pasta = pastaDe(nome)
-        try { kotlinx.coroutines.runInterruptible(Dispatchers.IO) { Repositorio.clona(url, pasta, gitHub, anda) } } catch (e: Throwable) { pasta.deleteRecursively(); throw e }
-        abre(nome)
+    // ---------- baixar ----------
+
+    /** Um download por vez. Continua com a tela fechada: um repositório grande leva minutos. */
+    class Download(val nome: String) { var quanto by mutableStateOf(0); var erro by mutableStateOf("") }
+    var baixando by mutableStateOf<Download?>(null); private set
+    private var download: Job? = null
+    val temDownload get() = baixando?.erro?.isEmpty() == true
+
+    fun baixa(quer: String) {
+        if (temDownload) return
+        val d = Download(quer.trim()); baixando = d
+        Trabalho.liga(this)
+        download = escopo.launch {
+            try {
+                val url = Repositorio.enderecoDe(quer)
+                val nome = nomeLivre(url.removeSuffix(".git").substringAfterLast('/')); val pasta = pastaDe(nome)
+                try { runInterruptible(Dispatchers.IO) { Repositorio.clona(url, pasta, gitHub) { q -> escopo.launch(Dispatchers.Main) { d.quanto = q } } } }
+                catch (e: Throwable) { withContext(NonCancellable + Dispatchers.IO) { pasta.deleteRecursively() }; throw e }
+                abre(nome); baixando = null
+                Trabalho.avisa(this@App, nome, getString(R.string.baixou))
+            } catch (e: CancellationException) { baixando = null } catch (e: Throwable) { if (!isActive) baixando = null else d.erro = if (e is OutOfMemoryError) getString(R.string.grande_demais) else e.message ?: e.toString() } finally { Trabalho.confere() }
+        }
     }
+    fun largaDownload() { download?.cancel(); if (!temDownload) baixando = null }
+
+    // ---------- o que ele sabe ----------
+
+    fun memoriaDe(p: String) = Memoria(filesDir.resolve("memoria").resolve("projetos").resolve(p), filesDir.resolve("memoria").resolve("geral"))
+    val pastaDeSkills: File get() = filesDir.resolve("skills")
+    fun skillsDe(p: String) = Skills(pastaDe(p), pastaDeSkills)
+    fun colecoes(@Suppress("UNUSED_PARAMETER") vez: Int): List<String> = pastaDeSkills.listFiles { f -> f.isDirectory }.orEmpty().map { it.name }.sorted()
+    /** Baixa um repositório de skills. Só fica se houver alguma nele. */
+    suspend fun instalaSkills(quer: String) = withContext(Dispatchers.IO) {
+        val url = Repositorio.enderecoDe(quer); val pasta = pastaDeSkills.resolve(url.removePrefix("https://").removePrefix("github.com/").removeSuffix(".git").map { if (it.isLetterOrDigit() || it in "-_.") it else '-' }.joinToString(""))
+        pasta.deleteRecursively()
+        try { runInterruptible { Repositorio.clona(url, pasta, gitHub) }; require(Skills(filesDir.resolve("nada"), pasta).lista.isNotEmpty()) { getString(R.string.sem_skills) } } catch (e: Throwable) { pasta.deleteRecursively(); throw e }
+    }
+    fun removeSkills(nome: String) { pastaDeSkills.resolve(nome).deleteRecursively() }
+
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
         motores.remove(nome)?.para()
+        filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively()
         for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
         if (projeto == nome) projetos().firstOrNull().let { projeto = it; prefs.edit { putString("projeto", it) } }
     }
