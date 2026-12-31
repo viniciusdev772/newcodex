@@ -47,7 +47,6 @@
     <string name="anexar">Anexar imagem</string>
     <string name="menu">Projetos e conversas</string>
     <string name="ver">Ver</string>
-    <string name="projetos">Projetos</string>
     <string name="novo_projeto">Novo projeto</string>
     <string name="nome">Nome</string>
     <string name="criar">Criar</string>
@@ -59,7 +58,6 @@
     <string name="apagar_certeza">Apagar %1$s, com os arquivos e as conversas? Não dá para voltar atrás.</string>
     <string name="apagar">Apagar</string>
     <string name="contas">Contas</string>
-    <string name="mais">Mais opções</string>
     <string name="sem_mudancas">Nada mudou</string>
     <string name="desfazer">Desfazer tudo</string>
     <string name="desfazer_certeza">Voltar estes arquivos ao que eram antes do último pedido?</string>
@@ -149,7 +147,6 @@
     <string name="instrucoes_dica">Escreva como quer que o agente trabalhe em todos os projetos. Por exemplo: \"Responda curto. Prefira JavaScript puro.\" Vale a partir da próxima conversa.</string>
     <string name="clonar">Baixar do GitHub</string>
     <string name="dono_nome">dono/nome ou endereço https</string>
-    <string name="baixar">Baixar</string>
     <string name="baixando">Baixando %1$s</string>
     <string name="com_github">Conectar o GitHub</string>
     <string name="com_github_d">Abre o GitHub com tudo preenchido. Marque \"All repositories\", gere o token, copie e cole aqui. Ele permite criar repositórios, commits, issues, pull requests, Actions e mais.</string>
@@ -208,9 +205,7 @@
     <string name="usou_skill">Usou a skill</string>
     <string name="q_lembrar">Guardar esta lembrança?</string>
     <string name="q_esquecer">Esquecer isto?</string>
-    <string name="projeto">Projeto</string>
     <string name="trocar_projeto">Trocar de projeto</string>
-    <string name="ver_todas">Ver todas as conversas</string>
     <string name="ver_menos">Ver menos</string>
     <string name="terminal">Terminal</string>
     <string name="comando">comando</string>
@@ -385,4 +380,27 @@
     <plurals name="arq_itens"><item quantity="one">%d item</item><item quantity="many">%d itens</item><item quantity="other">%d itens</item></plurals>
     <plurals name="arq_apagados"><item quantity="one">%d apagado</item><item quantity="many">%d apagados</item><item quantity="other">%d apagados</item></plurals>
     <plurals name="arq_apagar_varios"><item quantity="one">Apagar %d item?</item><item quantity="many">Apagar %d itens?</item><item quantity="other">Apagar %d itens?</item></plurals>
+    <string name="g_buscar">Buscar nas conversas</string>
+    <string name="g_config">Configurações</string>
+    <string name="g_agora">Agora</string>
+    <string name="g_fixado">Fixado</string>
+    <string name="g_fixar">Fixar no topo</string>
+    <string name="g_desafixar">Desafixar</string>
+    <string name="g_nova_em">Nova conversa em %1$s</string>
+    <string name="g_sem_conversas">Nenhuma conversa ainda.</string>
+    <string name="g_ver_mais">Ver mais %1$d</string>
+    <string name="g_adicionar">Adicionar projeto</string>
+    <string name="g_renomear">Renomear conversa</string>
+    <string name="g_apagar_certeza">Apagar a conversa \"%1$s\"? Os arquivos do projeto ficam. Não dá para voltar atrás.</string>
+    <string name="g_espera">Esperando você</string>
+    <string name="g_pronta">Terminou</string>
+    <string name="g_agora_mesmo">agora</string>
+    <string name="g_linux">Linux</string>
+    <string name="g_contas_d">ChatGPT, OpenRouter, GitHub e agentes</string>
+    <string name="g_instrucoes_d">Valem para todos os projetos</string>
+    <string name="g_saberes_d">O que o agente guardou, e skills para baixar</string>
+    <string name="g_mcp_d">Ferramentas de fora para o agente usar</string>
+    <string name="g_linux_d">Programas do ambiente onde os comandos rodam</string>
+    <string name="desfez_menos">Ficou como está, porque outra conversa mudou depois: %1$s</string>
+    <plurals name="trabalhando"><item quantity="one">%1$d conversa trabalhando</item><item quantity="many">%1$d conversas trabalhando</item><item quantity="other">%1$d conversas trabalhando</item></plurals>
 </resources>

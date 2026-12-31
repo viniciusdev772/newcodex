@@ -93,9 +93,17 @@ class Vistos {
 /** O conteúdo de antes de cada arquivo que as ferramentas mudaram no pedido: serve ao "desfazer" e à tela de revisão. O que um comando de shell mudar fica de fora. */
 class Fotos {
     private val antes = LinkedHashMap<File, ByteArray?>()
-    @Synchronized fun guarda(f: File) { if (f !in antes && !f.isDirectory) antes[f] = if (f.isFile) f.readBytes() else null }
+    @Synchronized fun guarda(f: File) { if (f.isDirectory) return; if (f !in antes) antes[f] = if (f.isFile) f.readBytes() else null; DONOS[f.path] = eu }
     /** Como cada arquivo era antes do pedido; null: não existia. */
     @Synchronized fun antes(): Map<File, ByteArray?> = LinkedHashMap(antes)
     @Synchronized fun mudados(): Map<File, ByteArray?> = antes.filter { (f, b) -> if (b == null) f.isFile else !f.isFile || !f.readBytes().contentEquals(b) }
-    @Synchronized fun desfaz() { for ((f, b) in antes) if (b == null) f.delete() else { f.parentFile.mkdirs(); f.writeBytes(b) }; antes.clear() }
+    /** Devolve o que ficou como está: outra conversa escreveu naquele arquivo depois desta, e desfazer apagaria o trabalho dela. */
+    @Synchronized fun desfaz(): List<File> {
+        val deOutra = antes.keys.filter { f -> DONOS[f.path].let { it != null && it !== eu } }
+        for ((f, b) in antes) { if (f in deOutra) continue; if (b == null) f.delete() else { f.parentFile.mkdirs(); f.writeBytes(b) }; DONOS.remove(f.path) }
+        antes.clear(); return deOutra
+    }
+    private val eu = Any()
+    /** Quem escreveu por último em cada arquivo, entre todas as conversas abertas. */
+    private companion object { val DONOS = java.util.concurrent.ConcurrentHashMap<String, Any>() }
 }

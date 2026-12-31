@@ -166,7 +166,7 @@ private sealed interface Pede { class Novo(val pasta: Boolean) : Pede; class Ren
     Box { IconButton({ aberto = true }) { Icone(icone, if (icone === Icones.pontos) cores.fraco else cores.texto, dito = dito) }; DropdownMenu(aberto, { aberto = false }, containerColor = cores.caixa) { itens { aberto = false } } } }
 @Composable fun Item(t: Int, sim: Boolean = false, fim: String = "", ruim: Boolean = false, faz: () -> Unit) = DropdownMenuItem({ Text(stringResource(t), fontSize = 16.sp, color = if (ruim) cores.ruim else cores.texto) }, faz, trailingIcon = if (fim.isNotEmpty()) ({ Text(fim, color = cores.azul) }) else if (sim) ({ Icone(Icones.ok, cores.azul, 18.dp) }) else null)
 
-@Composable private fun Nomeia(titulo: String, de: String, fecha: () -> Unit, pronto: (String) -> Unit) { var n by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(de, androidx.compose.ui.text.TextRange(0, de.substringBeforeLast('.', de).length))) }
+@Composable fun Nomeia(titulo: String, de: String, fecha: () -> Unit, pronto: (String) -> Unit) { var n by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(de, androidx.compose.ui.text.TextRange(0, de.substringBeforeLast('.', de).length))) }
     AlertDialog(fecha, { TextButton({ pronto(n.text) }, enabled = n.text.isNotBlank()) { Text(stringResource(R.string.concluir)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(titulo, fontSize = 19.sp) }, text = { OutlinedTextField(n, { n = it }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false)) }) }
 
 @Composable private fun Propriedades(f: File, projeto: File, fecha: () -> Unit) {

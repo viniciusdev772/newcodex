@@ -23,7 +23,7 @@ class Trabalho : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             PARA -> app.trabalhando.forEach { it.para() }
-            SIM, NAO -> app.comPergunta()?.takeIf { it.pergunta?.acao?.id == intent.getStringExtra("id") && it.pergunta?.acao?.perigo == false }?.responde(if (intent.action == SIM) Resposta.Sim else Resposta.Nao())
+            SIM, NAO -> app.esperando.firstOrNull { it.pergunta?.acao?.id == intent.getStringExtra("id") && it.pergunta?.acao?.perigo == false }?.responde(if (intent.action == SIM) Resposta.Sim else Resposta.Nao())
         }
         // Primeiro plano sempre, mesmo que já não haja nada: quem foi chamado assim tem 5 segundos para aparecer.
         ServiceCompat.startForeground(this, FIXA, monta(app), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
@@ -42,8 +42,9 @@ class Trabalho : Service() {
 
     companion object {
         private const val FIXA = 1
-        private const val PERGUNTA = 2
+        private const val PERGUNTA = 2 // com a chave da conversa: cada uma tem a sua
         private const val FIM = 3
+        const val CONVERSA = "conversa"
         private const val PARA = "para"
         private const val SIM = "sim"
         private const val NAO = "nao"
@@ -51,47 +52,52 @@ class Trabalho : Service() {
         /** Quem para o serviço é ele mesmo: pará-lo por fora antes de ele aparecer derruba o app. */
         private var instancia: Trabalho? = null
         fun confere() { instancia?.confere() }
-        fun avisa(app: App, titulo: String, texto: String) { if (!app.aVista) canais(app).notify(FIM, base(app, "avisos").setContentTitle(titulo).setContentText(texto).setAutoCancel(true).build()) }
+        fun avisa(app: App, titulo: String, texto: String, m: Motor? = null) { if (if (m == null) !app.aVista else !app.naFrente(m)) canais(app).notify(m?.chave, FIM, base(app, "avisos", m).setContentTitle(titulo).setContentText(texto).setAutoCancel(true).build()) }
+        fun tira(app: App, chave: String) { val nm = app.getSystemService(NotificationManager::class.java); nm.cancel(chave, FIM); nm.cancel(chave, PERGUNTA) }
         private fun precisa(app: App) = entrando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.temLigado || app.trabalhando.isNotEmpty()
 
         private fun canais(c: Context) = c.getSystemService(NotificationManager::class.java).apply {
             createNotificationChannel(NotificationChannel("trabalho", c.getString(R.string.canal_trabalho), NotificationManager.IMPORTANCE_LOW))
             createNotificationChannel(NotificationChannel("avisos", c.getString(R.string.canal_avisos), NotificationManager.IMPORTANCE_HIGH))
         }
-        private fun abre(c: Context) = PendingIntent.getActivity(c, 0, Intent(c, Principal::class.java), PendingIntent.FLAG_IMMUTABLE)
+        /** Abre a conversa de que a notificação fala. */
+        private fun abre(c: Context, m: Motor?) = PendingIntent.getActivity(c, m?.chave.hashCode(), Intent(c, Principal::class.java).apply { if (m != null) putExtra(CONVERSA, m.chave) }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         private fun manda(c: Context, acao: String, id: String = "") = PendingIntent.getService(c, (acao + id).hashCode(), Intent(c, Trabalho::class.java).setAction(acao).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        private fun base(c: Context, canal: String) = NotificationCompat.Builder(c, canal).setSmallIcon(R.drawable.aviso).setColor(0xFF1F56D8.toInt()).setContentIntent(abre(c))
+        private fun base(c: Context, canal: String, m: Motor? = null) = NotificationCompat.Builder(c, canal).setSmallIcon(R.drawable.aviso).setColor(0xFF1F56D8.toInt()).setContentIntent(abre(c, m))
 
         private fun monta(app: App): Notification {
             canais(app)
-            val em = app.trabalhando.firstOrNull()
-            return base(app, "trabalho").setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else app.getString(R.string.trabalhando_em, em.projeto)).setOngoing(true)
+            val quantos = app.trabalhando.size; val em = app.trabalhando.firstOrNull()
+            return base(app, "trabalho", em).setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else if (quantos > 1) app.resources.getQuantityString(R.plurals.trabalhando, quantos, quantos) else app.getString(R.string.trabalhando_em, em.projeto)).setOngoing(true)
                 .apply { if (em != null) addAction(0, app.getString(R.string.parar), manda(app, PARA)) }.build()
         }
 
-        fun liga(app: App) { app.getSystemService(NotificationManager::class.java).cancel(FIM); runCatching { ContextCompat.startForegroundService(app, Intent(app, Trabalho::class.java)) } }
+        fun liga(app: App) { runCatching { ContextCompat.startForegroundService(app, Intent(app, Trabalho::class.java)) } }
 
         /** Mostra ou tira a pergunta da barra de notificações. O que é perigoso só se aprova com o app aberto, vendo o comando inteiro. */
         fun atualiza(app: App) {
             instancia?.confere()
             val nm = canais(app)
-            val m = app.trabalhando.firstOrNull { it.esperaVoce }
-            if (m == null || app.aVista) { nm.cancel(PERGUNTA); return }
+            for (m in app.trabalhando) if (!m.esperaVoce || app.naFrente(m)) nm.cancel(m.chave, PERGUNTA) else pergunta(app, nm, m)
+        }
+        private fun pergunta(app: App, nm: NotificationManager, m: Motor) {
             val p = m.pergunta
             if (p == null) {
                 val dito = m.consulta?.perguntas?.joinToString("\n") { it.pergunta } ?: app.getString(R.string.plano_pronto)
-                nm.notify(PERGUNTA, base(app, "avisos").setContentTitle(app.getString(R.string.precisa_de_voce, m.projeto)).setContentText(dito).setStyle(NotificationCompat.BigTextStyle().bigText(dito)).setAutoCancel(true).build())
+                nm.notify(m.chave, PERGUNTA, base(app, "avisos", m).setContentTitle(app.getString(R.string.precisa_de_voce, m.projeto)).setContentText(dito).setStyle(NotificationCompat.BigTextStyle().bigText(dito)).setAutoCancel(true).build())
                 return
             }
             val texto = frase(app, p.acao.nome, p.acao.args)
-            nm.notify(PERGUNTA, base(app, "avisos").setContentTitle(titulo(app, p.acao)).setContentText(texto).setStyle(NotificationCompat.BigTextStyle().bigText(texto)).setAutoCancel(true)
+            nm.notify(m.chave, PERGUNTA, base(app, "avisos", m).setSubText(m.projeto).setContentTitle(titulo(app, p.acao)).setContentText(texto).setStyle(NotificationCompat.BigTextStyle().bigText(texto)).setAutoCancel(true)
                 .apply { if (!p.acao.perigo) { addAction(0, app.getString(R.string.permitir), manda(app, SIM, p.acao.id)); addAction(0, app.getString(R.string.recusar), manda(app, NAO, p.acao.id)) } }.build())
         }
 
         fun acabou(app: App, m: Motor, texto: String) {
             instancia?.confere()
-            atualiza(app)
-            if (texto.isNotEmpty()) avisa(app, m.projeto, texto)
+            canais(app).cancel(m.chave, PERGUNTA); atualiza(app)
+            if (texto.isEmpty() || app.motorDe(m.chave) !== m) return // parada pela pessoa, ou apagada
+            if (!app.naFrente(m) && m.chave !in app.novas) app.novas += m.chave
+            avisa(app, m.projeto, texto, m)
         }
         fun acabouLogin(app: App) { entrando = false; instancia?.confere() }
     }

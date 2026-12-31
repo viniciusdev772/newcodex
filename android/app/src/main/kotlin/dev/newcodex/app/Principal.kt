@@ -27,6 +27,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import dev.newcodex.nucleo.Estante
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.zip.ZipEntry
@@ -43,14 +54,15 @@ class Principal : ComponentActivity() {
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); pegaErros(intent) }
     /** A tela Ver devolve os erros da página: viram um rascunho, que a pessoa envia se quiser. Só ela está fora do link público. */
-    private fun pegaErros(i: Intent) { if (i.action == Ver.CORRIGE) { rascunho = i.getStringExtra("erros"); i.action = null } }
-    override fun onStart() { super.onStart(); app.aVista = true; Trabalho.atualiza(app) }
-    override fun onStop() { super.onStop(); app.aVista = false; Trabalho.atualiza(app) }
+    private fun pegaErros(i: Intent) { if (i.action == Ver.CORRIGE) { rascunho = i.getStringExtra("erros"); i.action = null }
+        i.getStringExtra(Trabalho.CONVERSA)?.let { k -> i.removeExtra(Trabalho.CONVERSA); val p = k.substringBefore('/'); if (app.pastaDe(p).isDirectory && p in app.projetos()) { app.abreConversa(p, k.substringAfter('/')); chamada++ } } }
+    override fun onStart() { super.onStart(); app.aVista = true; app.viu(); Trabalho.atualiza(app) }
+    override fun onStop() { super.onStop(); app.aVista = false; app.guardaRascunhos(); Trabalho.atualiza(app) }
 
-    companion object { var rascunho by mutableStateOf<String?>(null) }
+    companion object { var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
 }
 
-private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP }
+private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
@@ -62,89 +74,134 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
     val gaveta = rememberDrawerState(DrawerValue.Closed)
     val escopo = rememberCoroutineScope()
     val fecha: () -> Unit = { escopo.launch { gaveta.close() } }
+    // De onde a tela foi aberta: das Configurações volta-se para elas.
+    var base by remember { mutableStateOf(Tela.CONVERSA) }; val volta = { tela = base; base = Tela.CONVERSA }
+    LaunchedEffect(Principal.chamada) { if (Principal.chamada > 0) { base = Tela.CONVERSA; tela = Tela.CONVERSA; gaveta.snapTo(DrawerValue.Closed) } }
     when (tela) {
-        Tela.CONTAS -> TelaContas({ tela = Tela.LINUX }) { tela = Tela.CONVERSA }
+        Tela.CONFIG -> TelaConfig({ base = Tela.CONFIG; tela = it }) { tela = Tela.CONVERSA }
+        Tela.CONTAS -> TelaContas({ tela = Tela.LINUX }) { volta() }
         Tela.REVISAR -> if (nome != null) TelaRevisar(app.motor(nome)) { tela = Tela.CONVERSA }
         Tela.ARQUIVOS -> if (nome != null) TelaArquivos(app.pastaDe(nome), arquivo) { tela = Tela.CONVERSA }
         Tela.REPOS -> { val antes = remember { app.projeto }; LaunchedEffect(app.projeto) { if (app.projeto != antes) tela = Tela.CONVERSA }; TelaRepos({ tela = Tela.CONTAS }) { tela = Tela.CONVERSA } }
         Tela.GITHUB -> if (nome != null) TelaGitHub(app.motor(nome), { tela = Tela.REVISAR }) { tela = Tela.CONVERSA }
-        Tela.SABERES -> if (nome != null) TelaSaberes(app.motor(nome), { tela = Tela.LOJA }) { tela = Tela.CONVERSA }
+        Tela.SABERES -> if (nome != null) TelaSaberes(app.motor(nome), { tela = Tela.LOJA }) { volta() }
         Tela.LOJA -> TelaLoja { tela = Tela.SABERES }
-        Tela.LINUX -> TelaLinux({ comando -> if (nome != null) { if (comando != null) app.motor(nome).terminal.roda(comando); tela = Tela.TERMINAL } }) { tela = Tela.CONVERSA }
-        Tela.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { tela = Tela.LINUX }) { tela = Tela.CONVERSA }
-        Tela.MCP -> if (nome != null) TelaMcp(app.motor(nome)) { tela = Tela.CONVERSA }
-        Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { tela = Tela.CONVERSA }
-        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
+        Tela.LINUX -> TelaLinux({ comando -> if (nome != null) { if (comando != null) app.motor(nome).terminal.roda(comando); tela = Tela.TERMINAL } }) { volta() }
+        Tela.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { tela = Tela.LINUX }) { volta() }
+        Tela.MCP -> if (nome != null) TelaMcp(app.motor(nome)) { volta() }
+        Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { volta() }
+        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 340.dp)) { Gaveta(gaveta.isOpen || gaveta.targetValue == DrawerValue.Open, fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
             BackHandler(gaveta.isOpen) { fecha() }
-            if (nome != null) key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { if (app.motor(nome).mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }) { tela = Tela.LINUX } }
+            if (nome != null) { val m = app.motor(nome); LaunchedEffect(m, m.trabalhando) { if (app.aVista) app.viu() }
+                key(m) { TelaConversa(m, { escopo.launch { gaveta.open() } }, { if (m.mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }, { tela = Tela.REPOS }) { tela = Tela.LINUX } } }
         }
     }
 }
 
-@Composable private fun NovoProjeto(cria: (String) -> Unit, cancela: (() -> Unit)?) {
-    var nome by remember { mutableStateOf("") }
-    OutlinedTextField(nome, { nome = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.nome)) }, singleLine = true)
-    Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Cheio(stringResource(R.string.criar), nome.isNotBlank()) { cria(nome) }
-        if (cancela != null) Leve(stringResource(R.string.cancelar), cancela)
-    }
-}
-
-@Composable private fun Importa(depois: () -> Unit) {
-    val c = LocalContext.current; val app = c.app
+/** Os jeitos de ter um projeto: vazio, do GitHub ou de um .zip. O mesmo menu na gaveta e numa conversa nova. */
+@Composable fun MenuDeProjeto(fecha: () -> Unit, novo: () -> Unit, clona: () -> Unit, importa: () -> Unit) { Item(R.string.novo_projeto) { fecha(); novo() }; Item(R.string.clonar) { fecha(); clona() }; Item(R.string.importar) { fecha(); importa() } }
+/** Escolhe um .zip e faz dele um projeto. */
+@Composable fun trazZip(depois: () -> Unit = {}): () -> Unit {
+    val app = LocalContext.current.app
     val escolhe = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.escopo.launch { importa(app, uri)?.let { Toast.makeText(app, app.getString(R.string.importou_ruim, it), Toast.LENGTH_LONG).show() } ?: depois() } }
-    Leve(stringResource(R.string.importar)) { escolhe.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+    return { escolhe.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
 }
 
-/** De cima para baixo, na ordem do uso: conversar, as conversas deste projeto, o que se faz nele, os outros projetos e, no pé, o app. */
-@Composable private fun Gaveta(fecha: () -> Unit, vai: (Tela) -> Unit) {
+private sealed interface NaGaveta { class Nome(val c: Estante.Conversa) : NaGaveta; class Apaga(val c: Estante.Conversa) : NaGaveta; class ApagaProjeto(val p: String) : NaGaveta; data object Novo : NaGaveta }
+
+/**
+ * Só conversas, agrupadas pelo projeto delas: é para isso que se abre a gaveta. As ferramentas do projeto ficam no menu da conversa, e o que é
+ * do app, em Configurações.
+ */
+@Composable private fun Gaveta(aberta: Boolean, fecha: () -> Unit, vai: (Tela) -> Unit) {
     val c = LocalContext.current; val app = c.app
-    val atual = app.projeto; val m = atual?.let { app.motor(it) }
-    var todas by remember(atual) { mutableStateOf(false) }; var projetos by remember { mutableStateOf(false) }; var criando by remember { mutableStateOf(false) }; var apagando by remember { mutableStateOf<String?>(null) }
-    val conversas by produceState(emptyList<Pair<File, String>>(), atual, m?.conversa, m?.trabalhando) { value = withContext(Dispatchers.IO) { atual?.let { app.conversasDe(it) }.orEmpty().take(40).mapNotNull { f -> runCatching { tituloDe(f) }.getOrNull()?.let { f to it } } } }
+    val atual = app.projeto; val m = app.atual
+    var busca by remember { mutableStateOf<String?>(null) }; var pede by remember { mutableStateOf<NaGaveta?>(null) }
+    val virados = remember { mutableStateMapOf<String, Boolean>() }; val inteiros = remember { mutableStateListOf<String>() }
+    val traz = trazZip(fecha)
+    LaunchedEffect(aberta) { if (!aberta) busca = null }
+    val grupos by produceState(emptyList<Estante.Grupo>(), aberta, atual, m, app.listaVez, app.trabalhando.size) { value = withContext(Dispatchers.IO) { app.estante.le(app.projetos().associateWith { app.pastaDe(it).lastModified() }) } }
+    val b = busca
+    val achados by produceState<List<Estante.Achado>?>(null, b, grupos) { if (b.isNullOrBlank()) { value = null; return@produceState }; delay(200); value = withContext(Dispatchers.IO) { app.estante.procura(grupos, b) { !isActive } } }
+    fun abre(x: Estante.Conversa) { app.abreConversa(x.projeto, x.id); fecha() }
+    BackHandler(aberta && b != null) { busca = null }
     Column(Modifier.fillMaxHeight()) {
-        // O projeto em uso, e a troca dele.
-        Row(Modifier.fillMaxWidth().clickable { projetos = !projetos }.padding(20.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(stringResource(R.string.projeto), fontSize = 13.sp, color = cores.fraco); Text(atual.orEmpty(), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Icone(if (projetos) Icones.x else Icones.baixo, cores.fraco, 22.dp, stringResource(R.string.trocar_projeto))
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (b == null) { Text("NewCodex", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold); IconButton({ busca = "" }) { Icone(Icones.lupa, cores.fraco, dito = stringResource(R.string.g_buscar)) }; IconButton({ vai(Tela.CONFIG) }) { Icone(Icones.ajustes, cores.fraco, dito = stringResource(R.string.g_config)) } }
+            else { val foco = remember { FocusRequester() }; LaunchedEffect(Unit) { foco.requestFocus() }
+                BasicTextField(b, { busca = it }, Modifier.weight(1f).focusRequester(foco), textStyle = Corpo.copy(color = cores.texto), singleLine = true, cursorBrush = SolidColor(cores.azul), decorationBox = { x -> if (b.isEmpty()) Text(stringResource(R.string.g_buscar), style = Corpo, color = cores.fraco); x() })
+                IconButton({ busca = null }) { Icone(Icones.x, cores.fraco, dito = stringResource(R.string.fechar)) } }
         }
-        HorizontalDivider()
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
-            if (projetos) {
-                items(app.projetos().filter { it != atual }, key = { "p$it" }) { p -> Opcao(p, Icones.pasta) { app.abre(p); projetos = false; fecha() } }
-                item { if (criando) Column(Modifier.padding(20.dp, 8.dp)) { NovoProjeto({ app.cria(it); criando = false; projetos = false; fecha() }) { criando = false } } else Opcao(stringResource(R.string.novo_projeto), Icones.mais, cores.azul) { criando = true } }
-                item { Opcao(stringResource(R.string.clonar), Icones.ramo, cores.azul) { vai(Tela.REPOS) } }
-                item { Box(Modifier.padding(start = 44.dp)) { Importa(fecha) } }
-                if (atual != null) item { Opcao(stringResource(R.string.apagar_projeto), Icones.x, cores.ruim) { apagando = atual } }
-            } else if (m != null) {
-                item { Opcao(stringResource(R.string.nova_conversa), Icones.mais, cores.azul, vale = !m.trabalhando) { m.abre(null); fecha() } }
-                items(if (todas) conversas else conversas.take(5), key = { it.first.path }) { (f, t) -> val esta = f.name == "${m.conversa}.jsonl"; Opcao(t, null, if (esta) cores.texto else cores.fraco, forte = esta, vale = esta || !m.trabalhando) { if (!esta) m.abre(f); fecha() } }
-                if (conversas.size > 5) item { Opcao(stringResource(if (todas) R.string.ver_menos else R.string.ver_todas), null, cores.azul) { todas = !todas } }
-                item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-                item { Opcao(stringResource(R.string.arquivos), Icones.pasta) { vai(Tela.ARQUIVOS) } }
-                item { Opcao(stringResource(R.string.git_github), Icones.ramo) { vai(Tela.GITHUB) } }
-                item { Opcao(stringResource(R.string.terminal), Icones.terminal) { vai(Tela.TERMINAL) } }
-                item { Opcao(stringResource(R.string.exportar), Icones.sobe) { app.escopo.launch { exporta(app, m.projeto)?.let { c.startActivity(Intent.createChooser(it, null)) } } } }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (!b.isNullOrBlank()) {
+                val l = achados; if (l != null && l.isEmpty()) item { Text(stringResource(R.string.arq_nada), Modifier.padding(20.dp), style = Corpo, color = cores.fraco) }
+                items(l.orEmpty(), key = { it.conversa.chave }) { x -> LinhaDaConversa(x.conversa, x.conversa.chave == m?.chave, x.trecho.ifEmpty { x.conversa.projeto }, { abre(x.conversa) }) { pede = it } }
+                return@LazyColumn
             }
-        }
-        HorizontalDivider()
-        Column(Modifier.padding(vertical = 6.dp)) {
-            Opcao("Linux", Icones.chip) { vai(Tela.LINUX) }
-            Opcao(stringResource(R.string.mcp), Icones.ramo) { vai(Tela.MCP) }
-            Opcao(stringResource(R.string.saberes), Icones.estrela) { vai(Tela.SABERES) }
-            Opcao(stringResource(R.string.instrucoes), Icones.lapis) { vai(Tela.REGRAS) }
-            Opcao(stringResource(R.string.contas), Icones.pessoa) { vai(Tela.CONTAS) }
+            if (atual != null) item(key = "/nova") { Row(Modifier.fillMaxWidth().padding(16.dp, 4.dp, 16.dp, 12.dp).clip(RoundedCornerShape(14.dp)).background(cores.caixa).clickable { app.abreConversa(atual); fecha() }.heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Icone(Icones.mais, cores.azul, 22.dp); Text(stringResource(R.string.nova_conversa), Modifier.padding(start = 12.dp), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = cores.azul) } }
+            // O que pede atenção em qualquer projeto, sem procurar: esperando você, trabalhando, ou pronto e ainda não visto.
+            val vivas = grupos.flatMap { it.conversas }.filter { x -> x.chave != m?.chave && (x.chave in app.novas || app.motorDe(x.chave)?.let { it.trabalhando || it.esperaVoce } == true) }.sortedByDescending { app.motorDe(it.chave)?.esperaVoce == true }
+            if (vivas.isNotEmpty()) { item(key = "/agora") { Text(stringResource(R.string.g_agora), Modifier.padding(20.dp, 8.dp, 20.dp, 4.dp), fontSize = 13.sp, color = cores.fraco) }; items(vivas, key = { "/v/${it.chave}" }) { x -> LinhaDaConversa(x, false, x.projeto, { abre(x) }) { pede = it } } }
+            for (g in grupos) {
+                val abertoG = virados[g.projeto] ?: (g.projeto == atual || g.fixo)
+                item(key = "/p/${g.projeto}") { Row(Modifier.fillMaxWidth().clickable { virados[g.projeto] = !abertoG }.heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icone(if (abertoG) Icones.baixo else Icones.frente, cores.fraco, 18.dp); if (g.fixo) { Spacer(Modifier.width(4.dp)); Icone(Icones.alfinete, cores.fraco, 16.dp, stringResource(R.string.g_fixado)) }
+                    Text(g.projeto, Modifier.weight(1f).padding(horizontal = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!abertoG && g.conversas.isNotEmpty()) Text("${g.conversas.size}", fontSize = 13.sp, color = cores.fraco)
+                    IconButton({ app.abreConversa(g.projeto); fecha() }) { Icone(Icones.mais, cores.fraco, 20.dp, stringResource(R.string.g_nova_em, g.projeto)) }
+                    Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { some -> Item(if (g.fixo) R.string.g_desafixar else R.string.g_fixar) { some(); app.escopo.launch { withContext(Dispatchers.IO) { app.estante.fixa(g.projeto) }; app.mudouLista() } }; Item(R.string.exportar) { some(); app.escopo.launch { exporta(app, g.projeto)?.let { c.startActivity(Intent.createChooser(it, null)) } } }; Item(R.string.apagar_projeto, ruim = true) { some(); pede = NaGaveta.ApagaProjeto(g.projeto) } }
+                } }
+                if (abertoG) { val todas = g.projeto in inteiros; val quais = if (todas) g.conversas else g.conversas.filterIndexed { i, x -> i < POUCAS || x.fixa || x.chave == m?.chave }
+                    items(quais, key = { it.chave }) { x -> LinhaDaConversa(x, x.chave == m?.chave, null, { abre(x) }) { pede = it } }
+                    if (g.conversas.isEmpty()) item(key = "/n/${g.projeto}") { Text(stringResource(R.string.g_sem_conversas), Modifier.padding(40.dp, 6.dp, 20.dp, 12.dp), fontSize = 14.sp, color = cores.fraco) }
+                    if (todas || quais.size < g.conversas.size) item(key = "/t/${g.projeto}") { Text(if (todas) stringResource(R.string.ver_menos) else stringResource(R.string.g_ver_mais, g.conversas.size - quais.size), Modifier.fillMaxWidth().clickable { if (todas) inteiros -= g.projeto else inteiros += g.projeto }.padding(40.dp, 12.dp), fontSize = 14.sp, color = cores.azul) }
+                }
+            }
+            item(key = "/projeto") { Box(Modifier.padding(top = 8.dp)) { var menu by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().clickable { menu = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Icone(Icones.pasta, cores.fraco, 18.dp); Text(stringResource(R.string.g_adicionar), Modifier.padding(start = 8.dp), fontSize = 15.sp, color = cores.fraco) }
+                DropdownMenu(menu, { menu = false }, containerColor = cores.caixa) { MenuDeProjeto({ menu = false }, { pede = NaGaveta.Novo }, { vai(Tela.REPOS) }, traz) } } }
         }
     }
-    apagando?.let { p -> Certeza(stringResource(R.string.apagar_certeza, p), stringResource(R.string.apagar), { apagando = null }) { app.apaga(p); apagando = null; projetos = false; fecha() } }
+    when (val q = pede) {
+        null -> {}
+        NaGaveta.Novo -> Nomeia(stringResource(R.string.novo_projeto), "", { pede = null }) { pede = null; app.cria(it); fecha() }
+        is NaGaveta.Nome -> Nomeia(stringResource(R.string.g_renomear), q.c.titulo, { pede = null }) { n -> pede = null; app.escopo.launch { withContext(Dispatchers.IO) { app.estante.renomeia(q.c.projeto, q.c.id, n) }; app.mudouLista() } }
+        is NaGaveta.Apaga -> Certeza(stringResource(R.string.g_apagar_certeza, q.c.titulo), stringResource(R.string.apagar), { pede = null }) { pede = null; app.apagaConversa(q.c.projeto, q.c.id) }
+        is NaGaveta.ApagaProjeto -> Certeza(stringResource(R.string.apagar_certeza, q.p), stringResource(R.string.apagar), { pede = null }) { pede = null; app.apaga(q.p) }
+    }
 }
+private const val POUCAS = 5
 
-@Composable private fun Opcao(texto: String, icone: androidx.compose.ui.graphics.vector.ImageVector?, cor: androidx.compose.ui.graphics.Color = cores.texto, forte: Boolean = false, vale: Boolean = true, aoTocar: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable(vale, onClick = aoTocar).heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (icone != null) Icone(icone, if (cor == cores.texto) cores.fraco else cor, 22.dp) else Spacer(Modifier.width(22.dp))
-        Text(texto, Modifier.padding(start = 14.dp), color = if (vale) cor else cores.fraco, fontSize = 16.sp, fontWeight = if (forte) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class) @Composable private fun LinhaDaConversa(x: Estante.Conversa, esta: Boolean, embaixo: String?, abre: () -> Unit, pede: (NaGaveta) -> Unit) {
+    val app = LocalContext.current.app; val m = app.motorDe(x.chave); var menu by remember { mutableStateOf(false) }
+    Box { Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).background(if (esta) cores.caixa else cores.fundo).combinedClickable(onLongClick = { menu = true }, onClick = abre).heightIn(min = 46.dp).padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(22.dp), Alignment.CenterStart) { when {
+            m?.esperaVoce == true -> Bolinha(cores.ruim, stringResource(R.string.g_espera)); m?.trabalhando == true -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            x.chave in app.novas -> Bolinha(cores.azul, stringResource(R.string.g_pronta)); x.fixa -> Icone(Icones.alfinete, cores.fraco, 14.dp, stringResource(R.string.g_fixado))
+        } }
+        Column(Modifier.weight(1f)) { Text(x.titulo, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (esta) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val dito = if (m?.esperaVoce == true) stringResource(R.string.g_espera) else embaixo; if (dito != null) Text(dito, fontSize = 13.sp, lineHeight = 18.sp, color = if (m?.esperaVoce == true) cores.ruim else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Text(remember(x.quando, app.listaVez) { faz(app, x.quando) }, Modifier.padding(start = 8.dp), fontSize = 12.sp, color = cores.fraco, maxLines = 1)
     }
+        DropdownMenu(menu, { menu = false }, containerColor = cores.caixa) {
+            Item(R.string.arq_renomear) { menu = false; pede(NaGaveta.Nome(x)) }; Item(if (x.fixa) R.string.g_desafixar else R.string.g_fixar) { menu = false; app.escopo.launch { withContext(Dispatchers.IO) { app.estante.fixa(x.projeto, x.id) }; app.mudouLista() } }
+            if (m?.trabalhando == true) Item(R.string.parar) { menu = false; m.para() } else Item(R.string.apagar, ruim = true) { menu = false; pede(NaGaveta.Apaga(x)) }
+        }
+    }
+}
+@Composable fun Bolinha(cor: androidx.compose.ui.graphics.Color, dito: String) = Box(Modifier.size(9.dp).background(cor, androidx.compose.foundation.shape.CircleShape).semantics { contentDescription = dito })
+/** Há quanto tempo, no menor espaço: "agora", "5 min", "3 h", "2 d", e depois a data. */
+private fun faz(app: App, quando: Long): String { val min = (System.currentTimeMillis() - quando) / 60_000
+    return if (min < 1) app.getString(R.string.g_agora_mesmo) else if (min < 60) "$min min" else if (min < 24 * 60) "${min / 60} h" else if (min < 7 * 24 * 60) "${min / (24 * 60)} d" else android.text.format.DateUtils.formatDateTime(app, quando, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_ALL or android.text.format.DateUtils.FORMAT_NUMERIC_DATE) }
+
+/** O que é do app, e não de uma conversa. */
+@Composable private fun TelaConfig(vai: (Tela) -> Unit, volta: () -> Unit) {
+    BackHandler { volta() }
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.g_config), volta); HorizontalDivider()
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 8.dp)) { for ((t, i, d) in listOf(Triple(Tela.CONTAS, Icones.pessoa, R.string.contas to R.string.g_contas_d), Triple(Tela.REGRAS, Icones.lapis, R.string.instrucoes to R.string.g_instrucoes_d), Triple(Tela.SABERES, Icones.estrela, R.string.saberes to R.string.g_saberes_d), Triple(Tela.MCP, Icones.ramo, R.string.mcp to R.string.g_mcp_d), Triple(Tela.LINUX, Icones.chip, R.string.g_linux to R.string.g_linux_d)))
+            Row(Modifier.fillMaxWidth().clickable { vai(t) }.heightIn(min = 68.dp).padding(20.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) { Icone(i, cores.fraco); Column(Modifier.weight(1f).padding(horizontal = 16.dp)) { Text(stringResource(d.first), fontSize = 16.sp); Text(stringResource(d.second), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco) }; Icone(Icones.frente, cores.fraco, 18.dp) } }
+    }
+}
 
 @Composable fun Certeza(texto: String, sim: String, nao: () -> Unit, faz: () -> Unit) = AlertDialog(nao, { TextButton(faz) { Text(sim, color = cores.ruim) } }, dismissButton = { TextButton(nao) { Text(stringResource(R.string.cancelar)) } }, text = { Text(texto, style = Corpo, color = cores.texto) })
 
@@ -241,7 +298,7 @@ private suspend fun importa(app: App, uri: Uri): String? = withContext(Dispatche
     } catch (e: Exception) { pasta.deleteRecursively(); e.message ?: e.toString() }
 }
 
-private suspend fun exporta(app: App, nome: String): Intent? = withContext(Dispatchers.IO) {
+suspend fun exporta(app: App, nome: String): Intent? = withContext(Dispatchers.IO) {
     val pasta = app.pastaDe(nome); val saida = app.cacheDir.resolve("enviar").apply { deleteRecursively(); mkdirs() }.resolve("$nome.zip")
     // Os .env ficam: o arquivo vai para outra pessoa ou para a nuvem.
     ZipOutputStream(saida.outputStream().buffered()).use { z -> for (f in dev.newcodex.nucleo.Arvore.arquivos(pasta)) { if (dev.newcodex.nucleo.Segredos.ehEnv(f.substringAfterLast('/'))) continue; z.putNextEntry(ZipEntry(f)); pasta.resolve(f).inputStream().use { it.copyTo(z) }; z.closeEntry() } }

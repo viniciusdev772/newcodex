@@ -10,6 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import dev.newcodex.nucleo.*
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -32,7 +35,15 @@ class App : Application() {
         set(c) = guarda.grava("github", c?.let { "${it.login}\n${it.id}\n${it.token}\n${it.vence}" })
     val gitHubApi by lazy { GitHubApi({ gitHub }) }
     private val prefs by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
-    private val motores = HashMap<String, Motor>()
+    /** As conversas abertas, de todos os projetos, e a que está à frente em cada um. Várias trabalham ao mesmo tempo. */
+    private val motores = mutableStateListOf<Motor>()
+    private val aFrente = mutableStateMapOf<String, Motor>()
+    val estante by lazy { Estante(filesDir.resolve("conversas"), filesDir.resolve("estante.json")) }
+    /** Muda quando a lista de conversas muda: a gaveta relê. */
+    var listaVez by mutableStateOf(0); private set
+    fun mudouLista() { listaVez++ }
+    /** As que terminaram sem a pessoa ver. */
+    val novas = mutableStateListOf<String>()
 
     /** Muda quando se entra ou sai de uma conta: as telas releem. */
     var contas by mutableStateOf(0)
@@ -58,7 +69,7 @@ class App : Application() {
 
     /** O modelo que opina quando o principal pede (ask_advisor). null: nenhum. */
     var conselheiro by mutableStateOf<Modelo?>(null); private set
-    fun aconselhaCom(m: Modelo?) { conselheiro = m; prefs.edit { putString("conselheiro", m?.let { listOf(it.slug, it.contexto, it.esforcos.joinToString(","), it.padrao.orEmpty(), it.imagens, it.verbosidade.orEmpty()).joinToString("\n") }) }; motores.values.forEach { it.mudouConselheiro() } }
+    fun aconselhaCom(m: Modelo?) { conselheiro = m; prefs.edit { putString("conselheiro", m?.let { listOf(it.slug, it.contexto, it.esforcos.joinToString(","), it.padrao.orEmpty(), it.imagens, it.verbosidade.orEmpty()).joinToString("\n") }) }; motores.forEach { it.mudouConselheiro() } }
 
     val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || agentes(linuxVez).isNotEmpty())
 
@@ -67,7 +78,7 @@ class App : Application() {
         prefs.edit { putString("modelo", m.slug); putInt("contexto", m.contexto); putString("esforcos", m.esforcos.joinToString(",")); putString("padrao", m.padrao); putBoolean("imagens", m.imagens); putString("verbosidade", m.verbosidade); putString("esforco", m.padrao) }
     }
     fun esforca(e: String) { esforco = e; prefs.edit { putString("esforco", e) } }
-    fun permite(p: Permissao) { permissao = p; prefs.edit { putString("permissao", p.name) }; motores.values.forEach { it.mudouPermissao(p) } }
+    fun permite(p: Permissao) { permissao = p; prefs.edit { putString("permissao", p.name) }; motores.forEach { it.mudouPermissao(p) } }
 
     // ---------- projetos ----------
 
@@ -136,7 +147,7 @@ class App : Application() {
     fun instalaNoLinux(p: Linux.Companion.Pacote) = noLinux(p.id) { instalaApk(p) }
     private suspend fun instalaApk(p: Linux.Companion.Pacote) { val r = roda("apk add --no-cache ${p.apk}", 1800); if (!r.endsWith("exit code 0")) throw java.io.IOException(r.takeLast(1500)) }
     private suspend fun roda(c: String, segundos: Int): String = withContext(Dispatchers.IO) { val x = Comando(linux, c, filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile); if (!x.espera(segundos * 1000L)) x.para("timed out"); limpa(x.tudo()) + "\n" + (x.fim ?: "timed out") }
-    fun apagaLinux() = noLinux("apaga") { withContext(Dispatchers.IO) { motores.values.toList().forEach { it.dormem() }; linux.remove() } }
+    fun apagaLinux() = noLinux("apaga") { withContext(Dispatchers.IO) { motores.toList().forEach { it.dormem() }; linux.remove() } }
 
     /** Os modelos que as contas da pessoa alcançam. O time escolhe daqui; meia hora de validade. */
     private var catalogoLido = 0L to emptyList<Modelo>()
@@ -185,19 +196,59 @@ class App : Application() {
 
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
-        motores.remove(nome)?.let { m -> m.para(); m.ligados().forEach(m::paraLigado); Thread { m.fecha() }.start(); if (m.terminal.rodando) m.terminal.para() }
+        motoresDe(nome).forEach(::larga); aFrente.remove(nome); novas.removeAll { it.startsWith("$nome/") }
+        lugares.remove(nome)?.let { l -> if (l.terminal.rodando) l.terminal.para(); Thread { l.mcp.fecha() }.start() }
+        estante.esquece(nome)
         filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively()
         for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
+        mudouLista()
         if (projeto == nome) projetos().firstOrNull().let { projeto = it; prefs.edit { putString("projeto", it) } }
     }
-    fun conversasDe(nome: String): List<File> = filesDir.resolve("conversas").resolve(nome).listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().sortedByDescending { it.lastModified() }
 
-    fun motor(nome: String): Motor = motores.getOrPut(nome) { Motor(this, nome) }
-    val temLigado get() = motores.values.any { it.temLigado }
-    val trabalhando get() = motores.values.filter { it.trabalhando }
-    fun comPergunta() = motores.values.firstOrNull { it.pergunta != null }
+    // ---------- conversas ----------
+
+    /** O que é do projeto, e não de uma conversa: o terminal e os servidores MCP, que custam memória demais para abrir um por conversa. */
+    class Lugar(app: App, pasta: File) { val terminal by lazy { Terminal(app, pasta) }; val mcp = Mcp({ app.ambiente }, pasta); val vezDoMcp = Mutex(); var mcpLido = 0 }
+    private val lugares = HashMap<String, Lugar>()
+    fun lugar(p: String) = lugares.getOrPut(p) { Lugar(this, pastaDe(p).apply { mkdirs() }.canonicalFile) }
+
+    /** A conversa à frente no projeto; na primeira vez, a mais recente dele. */
+    fun motor(nome: String): Motor = aFrente[nome] ?: novoMotor(nome, filesDir.resolve("conversas").resolve(nome).listFiles { f -> f.name.endsWith(".jsonl") }?.maxByOrNull { it.lastModified() })
+    fun motoresDe(nome: String) = motores.filter { it.projeto == nome }
+    fun motorDe(chave: String) = motores.firstOrNull { it.chave == chave }
+    val atual get() = projeto?.let { aFrente[it] }
+    private fun novoMotor(p: String, f: File?): Motor {
+        val m = Motor(this, p, f); motores += m; aFrente[p] = m
+        // Uma conversa parada ocupa memória à toa: ficam as últimas, e o resto volta do disco quando for aberto.
+        motores.filter { it !== m && it.largavel && atual !== it }.sortedByDescending { it.usado }.drop(PARADAS).forEach { x -> if (aFrente[x.projeto] === x) aFrente.remove(x.projeto); larga(x) }
+        return m
+    }
+    private fun larga(m: Motor) { m.para(); m.ligados().forEach(m::paraLigado); motores -= m; Thread { m.fecha() }.start() }
+
+    /** `id` null: uma nova. Se já há uma em branco, é ela. As outras seguem trabalhando. */
+    fun abreConversa(p: String, id: String? = null) {
+        val ja = if (id == null) motoresDe(p).firstOrNull { it.vazia } else motorDe("$p/$id")
+        if (ja != null) aFrente[p] = ja else if (id == null) novoMotor(p, null) else estante.arquivoDe(p, id).let { f -> if (!f.isFile) return; novoMotor(p, f) }
+        abre(p); viu(); Trabalho.atualiza(this) // a que ficou para trás pode estar esperando uma resposta
+    }
+    /** A pessoa está olhando a conversa à frente: o aviso dela já não serve. */
+    fun viu() { val m = atual ?: return; m.usado = System.currentTimeMillis(); novas -= m.chave; Trabalho.tira(this, m.chave) }
+    /** Está na tela agora. */
+    fun naFrente(m: Motor) = aVista && atual === m
+    fun apagaConversa(p: String, id: String) {
+        motorDe("$p/$id")?.let { m -> if (m.trabalhando) return; if (aFrente[p] === m) aFrente.remove(p); larga(m) }
+        novas -= "$p/$id"; Trabalho.tira(this, "$p/$id"); estante.apaga(p, id); mudouLista()
+    }
+    /** O que ficou escrito quando o Android encerrou o app. */
+    fun rascunhoDe(p: String): String = prefs.getString("rascunho:$p", null)?.also { prefs.edit { remove("rascunho:$p") } }.orEmpty()
+    fun guardaRascunhos() { prefs.edit { for (m in aFrente.values) if (m.rascunho.isBlank()) remove("rascunho:${m.projeto}") else putString("rascunho:${m.projeto}", m.rascunho) } }
+
+    val temLigado get() = motores.any { it.ligados().isNotEmpty() } || lugares.values.any { it.terminal.rodando }
+    val trabalhando get() = motores.filter { it.trabalhando }
+    val esperando get() = motores.filter { it.esperaVoce }
 }
 
+private const val PARADAS = 3
 val Context.app get() = applicationContext as App
 
 /** Os logins, cifrados com uma chave que fica no Keystore do aparelho e não sai dele. */
