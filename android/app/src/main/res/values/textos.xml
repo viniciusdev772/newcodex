@@ -620,7 +620,7 @@
     <string name="f_huawei">Em Início de apps, desligue Gerenciar automaticamente no NewCodex e deixe as três opções ligadas.</string>
     <string name="f_inicio">Ligue o início automático do NewCodex e tire o app da economia de bateria.</string>
     <string name="u_titulo">Uso das assinaturas</string>
-    <string name="u_titulo_d">Limites de 5 horas e da semana</string>
+    <string name="u_titulo_d">Limites de 5 horas, da semana e do mês</string>
     <string name="u_c">Quanto da assinatura já foi</string>
     <string name="u_5h">5 horas</string>
     <string name="u_semana">Semana</string>

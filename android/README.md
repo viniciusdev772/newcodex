@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.17.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.18.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -106,6 +106,32 @@ Os modelos das contas do OpenCode são modelos do app, como os da assinatura do 
 - O `opencode.json` de um projeto é ignorado: quem clona um repositório não ganha a configuração dele.
 - Não há busca na web com esses modelos: ela era uma ferramenta dele.
 - O gasto de um passo só chega depois das ferramentas daquele passo; até lá, o tamanho da conversa é estimado.
+
+### Limites de cada conta
+
+O OpenCode não informa os limites das contas dele. Quem pergunta é `limites.mjs` (em `nucleo/src/main/resources/`), um programa que roda no Node do Linux, ao lado dele: lê o `auth.json` que o OpenCode guarda, sem mudar nada, pergunta **só a quem emitiu cada login** e devolve porcentagens, datas e saldos. As chaves não chegam ao app, nem a um arquivo ou registro. É a única coisa do app que lê esse arquivo; o login do Claude Code e o do Codex continuam sem ser lidos.
+
+| O que mostra | De quem |
+|---|---|
+| 5 horas, semana e mês | ChatGPT, OpenCode Go, Kimi, StepFun Step Plan |
+| 5 horas e semana | Z.AI e Zhipu (também o MCP do mês), MiniMax, Command Code |
+| outros períodos | GitHub Copilot (mês), SuperGrok (semana ou mês), Ollama Cloud, Chutes (dia), Synthetic, NanoGPT (dia e mês), Xiaomi Token Plan |
+| saldo e gasto | DeepSeek, OpenRouter, Moonshot, Vercel, Poe, Venice, Novita, Xiaomi, créditos do ChatGPT |
+
+- Os formatos vêm de projetos públicos (`opencode-quota`, `opencode-usage-report`, `dsh-llm-quota`) e da documentação de cada um. Vários endereços não são oficiais e podem mudar: quem responde algo estranho aparece com esse aviso, e nunca com um número inventado. Os 25 endereços foram chamados em 31/12/2026 com uma chave inválida, e todos a recusaram como se espera; só o do Copilot não pôde ser chamado daqui.
+- Um login vencido não é renovado: renovar por fora invalidaria o que o OpenCode guarda. Ele mesmo renova no próximo pedido.
+- Sem consulta possível (Anthropic, Google, Groq e chaves comuns da OpenAI, entre outros), a tela diz isso e mostra o que o próprio app gastou daquela conta (`Medidor`).
+- A tela pergunta ao abrir; na conversa, depois de um pedido, no máximo a cada 5 minutos, ou na hora em que um limite barra. Perto do fim (80% e 95%) a conversa avisa.
+
+## Imagens
+
+`generate_image` é nossa e vale para todo modelo que usa as nossas ferramentas, os do OpenCode incluídos. Quem gera se escolhe em Configurações:
+
+- **Codex**, com o plano do ChatGPT: `codex exec`, com a ferramenta `image_gen` dele (`../src/ferramentas/imagem.mjs`). Medido com o 0.180.0 real no Linux do app, contra um servidor de mentira: ele pede a imagem a `codex/images/generations` e a guarda em `~/.codex/generated_images`, de onde a nossa ferramenta a copia.
+- **OpenRouter**, com a chave da pessoa, pago por imagem (`Desenhista`, em `Limites.kt`). Funciona sem o Linux.
+- No automático, o Codex se houver alguém conectado; senão, o OpenRouter. O pedido de licença diz quem vai gerar.
+
+O login do ChatGPT feito no OpenCode ou no próprio app **não** gera imagens: a OpenAI só libera isso ao Codex. Quando o agente da conversa é o Codex, ele usa a ferramenta dele, e a imagem aparece na conversa. Um modelo que não vê imagens recebe um aviso no lugar delas.
 
 ## Agentes de fora
 

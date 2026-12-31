@@ -93,7 +93,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         Tela.HOOKS -> if (nome != null) TelaHooks(app.motor(nome)) { volta() }
         Tela.TRAVAS -> if (nome != null) TelaTravas(app.motor(nome)) { volta() }
         Tela.FUNDO -> TelaFundo { volta() }
-        Tela.USO -> TelaUso { volta() }
+        Tela.USO -> TelaUso({ tela = Tela.AGENTES }) { volta() }
         Tela.AGENTES -> TelaAgentes({ if (nome != null) { app.motor(nome).terminal.roda(it); tela = Tela.TERMINAL } }, { tela = Tela.LINUX }) { volta() }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { volta() }
         Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 340.dp)) { Gaveta(gaveta.isOpen || gaveta.targetValue == DrawerValue.Open, fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
@@ -217,9 +217,10 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
             Secao(R.string.n_conta); Cartao { LinhaDoCartao(Icones.pessoa, stringResource(R.string.contas), stringResource(R.string.g_contas_d)) { vai(Tela.CONTAS) }; Risca(); LinhaDoCartao(Icones.alvo, stringResource(R.string.u_titulo), stringResource(R.string.u_titulo_d)) { vai(Tela.USO) } }
             Secao(R.string.n_agente); Cartao { LinhaDoCartao(Icones.computador, stringResource(R.string.agentes), stringResource(R.string.a_titulo_d)) { vai(Tela.AGENTES) }; Risca(); LinhaDoCartao(Icones.lapis, stringResource(R.string.instrucoes), stringResource(R.string.g_instrucoes_d)) { vai(Tela.REGRAS) }; Risca(); LinhaDoCartao(Icones.estrela, stringResource(R.string.saberes), stringResource(R.string.g_saberes_d)) { vai(Tela.SABERES) }; Risca()
                 LinhaDoCartao(Icones.escudo, stringResource(R.string.x_regras), stringResource(R.string.x_regras_d)) { vai(Tela.TRAVAS) }; Risca(); LinhaDoCartao(Icones.barra, "Hooks", stringResource(R.string.x_hooks_d)) { vai(Tela.HOOKS) } }
-            val app = LocalContext.current.app; var limite by remember { mutableStateOf(false) }
+            val app = LocalContext.current.app; var limite by remember { mutableStateOf(false) }; var pinta by remember { mutableStateOf(false) }
             Secao(R.string.x_trabalho); Cartao { Chave(R.string.x_sugerir, R.string.x_sugerir_d, app.sugerir) { app.gosta(sugere = it) }; Risca(); Chave(R.string.x_aprender, R.string.x_aprender_d, app.aprender) { app.gosta(aprende = it) }; Risca()
-                LinhaDoCartao(Icones.alvo, stringResource(R.string.x_teto), stringResource(R.string.x_teto_d), app.teto?.toString() ?: stringResource(R.string.x_sem_limite)) { limite = true } }
+                LinhaDoCartao(Icones.alvo, stringResource(R.string.x_teto), stringResource(R.string.x_teto_d), app.teto?.toString() ?: stringResource(R.string.x_sem_limite)) { limite = true }; Risca()
+                LinhaDoCartao(Icones.estrela, stringResource(R.string.i_titulo), remember(app.imagensPor, app.codex, app.contas) { app.quemDesenha() }) { pinta = true } }; if (pinta) QuemDesenha { pinta = false }
             if (limite) Nomeia(stringResource(R.string.x_teto_como), app.teto?.toString() ?: "200k", { limite = false }) { t -> val v = dev.newcodex.nucleo.Teto.le(t); if (v != null || t.trim() == "off" || t.trim() == "0") { app.limita(gasto = v); limite = false } }
             Secao(R.string.n_ambiente); Cartao { LinhaDoCartao(Icones.celular, stringResource(R.string.f_titulo), stringResource(R.string.f_titulo_d)) { vai(Tela.FUNDO) }; Risca(); LinhaDoCartao(Icones.chip, stringResource(R.string.g_linux), stringResource(R.string.g_linux_d)) { vai(Tela.LINUX) }; Risca(); LinhaDoCartao(Icones.ramo, stringResource(R.string.mcp), stringResource(R.string.g_mcp_d)) { vai(Tela.MCP) } }
         }

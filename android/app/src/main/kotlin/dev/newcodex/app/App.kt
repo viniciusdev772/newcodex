@@ -58,7 +58,8 @@ class App : Application() {
     /** O que a primeira tela precisa já foi lido. O Keystore leva centenas de milésimos num celular lento. */
     var pronto by mutableStateOf(false); private set
     private fun aquece() {
-        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it }; runCatching { filesDir.resolve("cota-chatgpt.json").readText() }.getOrNull()?.let(Cota::le)?.let { cotaChatGpt = it }; leModelosDele() }
+        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it }; runCatching { filesDir.resolve("cota-chatgpt.json").readText() }.getOrNull()?.let(Cota::le)?.let { cotaChatGpt = it }; leModelosDele()
+            val nomes = prefs.getString("contasDele", null)?.lines()?.mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap().orEmpty(); val ditos = runCatching { Limites.le(filesDir.resolve("limites.json").readText()) }.getOrDefault(emptyList()); naTela { contasDele = nomes; limites.putAll(ditos.associateBy { it.id }) } }
             // Quem já usa o app não é apresentado a ele.
             if (!prefs.getBoolean("apresentado", false)) { if (runCatching { conectado }.getOrDefault(false)) prefs.edit { putBoolean("apresentado", true) } else etapa = 0 }
             pronto = true }
@@ -108,6 +109,40 @@ class App : Application() {
     private fun avisaDaCota(novas: List<Janela>, qual: String, deQuem: Motor) {
         for (j in novas) if (j.usado >= 80) { val k = "$qual/${j.id}/${j.volta}/${if (j.usado >= 95) 95 else 80}"; if (k !in avisadas) { avisadas = avisadas + k; deQuem.avisa(getString(R.string.u_aviso, nomeDaJanela(this, j.id), por(j.usado), qual) + j.volta?.let { " " + getString(R.string.u_volta, quandoVolta(this, it)) }.orEmpty()) } }
     }
+    /** O que cada conta ligada no OpenCode disse do plano dela, e como ela se chama. */
+    val limites = androidx.compose.runtime.mutableStateMapOf<String, Limite>()
+    var contasDele by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    var limitesOcupado by mutableStateOf(false); private set
+    var limitesErro by mutableStateOf<Exception?>(null); private set
+    private val medidores = java.util.concurrent.ConcurrentHashMap<String, Medidor>()
+    fun medidorDe(conta: String): Medidor? = if (conta.isEmpty()) null else medidores.getOrPut(conta) { Medidor(filesDir.resolve("uso-oc-${conta.filter { it.isLetterOrDigit() || it == '-' || it == '.' }}.json")) }
+    fun conheceContas(l: List<ProvedorDele>) {
+        conheceModelos("opencode", l.flatMap { it.modelos }); contasDele = l.filter { it.ligado && !it.gratis }.associate { it.id to it.nome }; limites.keys.retainAll(contasDele.keys)
+        prefs.edit { putString("contasDele", contasDele.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }; guardaLimites()
+    }
+    private fun guardaLimites() { val t = Limites.texto(limites.values.toList()); escritor.execute { filesDir.resolve("limites.json").writeText(t) } }
+    /** Pergunta de novo às contas `so`, ou a todas. Abre um programa no Linux, e por isso não repete a cada mensagem. `deQuem`: a conversa que recebe o aviso de que está acabando. */
+    fun olhaLimites(so: List<String> = emptyList(), forca: Boolean = false, deQuem: Motor? = null) {
+        val quais = so.ifEmpty { contasDele.keys.toList() }.filter { it in contasDele }
+        if (limitesOcupado || quais.isEmpty() || !linux.instalado || (!forca && quais.all { q -> limites[q]?.let { System.currentTimeMillis() - it.quando < 300_000 } == true })) return
+        limitesOcupado = true; limitesErro = null
+        escopo.launch { try {
+            for (l in Limites.consulta(ambiente, aqui, quais)) { val novo = l.depoisDe(limites[l.id]); limites[l.id] = novo; if (deQuem != null && l.erro == null) avisaDaCota(novo.janelas, contasDele[l.id] ?: l.id, deQuem) }
+            guardaLimites()
+        } catch (e: java.io.IOException) { limitesErro = e } finally { limitesOcupado = false } }
+    }
+
+    // ---------- imagens ----------
+
+    /** Quem gera imagens: "" (o app escolhe), "codex" ou um modelo do OpenRouter. */
+    var imagensPor by mutableStateOf(""); private set
+    fun desenhaCom(qual: String) { imagensPor = qual; prefs.edit { putString("imagensPor", qual) } }
+    /** Instalado e com alguém conectado. Só se olha se o arquivo do login existe. */
+    private val temCodexLigado get() = linux.instalado && Agente.TODOS.first { it.id == "codex" }.em(linux) && linux.raiz.resolve("root/.codex/auth.json").isFile
+    /** null: o Codex, com o plano do ChatGPT. */
+    val desenhista: Desenhista? get() { val q = imagensPor; return if (q == "codex" || openRouter.chave == null || (q.isEmpty() && temCodexLigado)) null else Desenhista(q.ifEmpty { Desenhista.PADRAO }) { openRouter.chave } }
+    fun quemDesenha(): String = desenhista?.let { getString(R.string.i_por_or, it.modelo) } ?: getString(if (temCodexLigado) R.string.i_por_codex else R.string.i_ninguem)
+
     val temClaude get() = agentes(linuxVez).any { it.id == "claude" }
     /** Pergunta ao Claude Code. Abri-lo leva alguns segundos, e por isso só quando a pessoa olha. */
     fun mede(forca: Boolean = false) {
@@ -143,6 +178,7 @@ class App : Application() {
         esforco = p.getString("esforco", null)
         conselheiro = p.getString("conselheiro", null)?.split('\n')?.takeIf { it.size == 6 }?.let { (s, c, e, d, i) -> Modelo(s, c.toIntOrNull() ?: 128_000, e.split(',').filter { x -> x.isNotEmpty() }, d.ifEmpty { null }, i == "true") }
         sugerir = p.getBoolean("sugerir", true); aprender = p.getBoolean("aprender", true); teto = p.getString("teto", null)?.let(Teto::le); limiteDeContexto = p.getInt("limiteDeContexto", 0).takeIf { it > 0 }
+        imagensPor = p.getString("imagensPor", "")!!
         permissao = Permissao.entries.firstOrNull { it.name == p.getString("permissao", null) } ?: Permissao.PERGUNTA
         projeto = p.getString("projeto", null)?.takeIf { pastaDe(it).isDirectory } ?: NOVO
     }
@@ -264,7 +300,7 @@ class App : Application() {
     private var olhandoOpenCode = false
     /** Os modelos que as contas dele alcançam, sem a pessoa precisar abrir a tela de contas. */
     fun olhaOpenCode() { if (olhandoOpenCode || Agente.TODOS.none { it.id == "opencode" && it in agentes(linuxVez) }) return; olhandoOpenCode = true
-        escopo.launch { try { val l = withContext(Dispatchers.Default) { ContasDoOpenCode.abre(ambiente, aqui).use { it.provedores() } }; conheceModelos("opencode", l.flatMap { it.modelos }) } catch (_: java.io.IOException) {} finally { olhandoOpenCode = false } } }
+        escopo.launch { try { val l = withContext(Dispatchers.Default) { ContasDoOpenCode.abre(ambiente, aqui).use { it.provedores() } }; conheceContas(l); olhaLimites() } catch (_: java.io.IOException) {} finally { olhandoOpenCode = false } } }
 
     /** A conta do ChatGPT no Codex. O login acontece no programa dele, por código; o app só mostra o endereço. */
     var codex by mutableStateOf<RetratoDele?>(null); private set

@@ -40,6 +40,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `ClaudeDoPlano.kt` | Claude pela assinatura, com o Claude Code só de motor | `claudecode.mjs` |
 | `DoOpenCode.kt` | os modelos das contas do OpenCode: ele só como motor, com as nossas ferramentas (um servidor para todas as conversas) | (só no app) |
 | `Convidado.kt` | Codex e Gemini por ACP, com as ferramentas deles e as nossas por MCP | `acp/` |
+| `Limites.kt`, `resources/limites.mjs` | os limites das contas do OpenCode, perguntados de dentro do Linux; e as imagens pelo OpenRouter | (só no app) |
 | `ContasDoOpenCode.kt` | entrar nos planos e provedores do OpenCode | (só no app) |
 | `Oficina.kt`, `oficina.mjs` | as ferramentas que rodam o próprio código de `src/` no Node do Linux; `empacota-oficina.mjs` junta os módulos a cada build | `programa`, `terminal`, `codigo`, `lsp/`, `depura/`, `imagem` |
 | `Conversas.kt`, `Revisao.kt`, `Jogo.kt` | busca em conversas antigas, achados do `/review with`, passos do `play_game` | `conversas.mjs`, `revisores.mjs`, `joga.mjs` |

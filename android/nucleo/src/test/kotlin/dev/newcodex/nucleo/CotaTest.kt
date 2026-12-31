@@ -42,7 +42,7 @@ class CotaTest {
     }
     @Test fun `conta o que o app usou do ChatGPT, e quando o limite volta`() {
         val f = tmp.root.resolve("uso.json"); val h = 3_600_000L; val agora = 1_800_000_000_000; val m = Medidor(f)
-        m.anota(100, agora - 9 * 24 * h); m.anota(1000, agora - 30 * h); m.anota(200, agora - 2 * h); m.anota(50, agora); assertEquals(250L, m.ultimas(5, agora).tokens); assertEquals(2, m.ultimas(5, agora).pedidos); assertEquals(1250L, m.ultimas(168, agora).tokens)
+        m.anota(100, agora - 40 * 24 * h); m.anota(1000, agora - 30 * h); m.anota(200, agora - 2 * h); m.anota(50, agora); assertEquals(250L, m.ultimas(5, agora).tokens); assertEquals(2, m.ultimas(5, agora).pedidos); assertEquals(1250L, m.ultimas(168, agora).tokens)
         m.acabou(agora + h, agora); Medidor(f).let { assertEquals(agora + h, it.limite); assertEquals(1250L, it.ultimas(168, agora).tokens); assertEquals(3, it.ultimas(24 * 30, agora).pedidos); it.anota(1, agora); assertNull("respondeu: o limite voltou", it.limite) }
         val srv = MockWebServer().apply { start() }; val g = Medidor(tmp.root.resolve("g.json")); val p = ChatGpt(OkHttpClient(), srv.url("/v1").toString(), g) { "t" }; fun pede() = runBlocking { p.pede(Chamada(Modelo("gpt", 1000, listOf("low"), "low"), "low", "s", Historico(null).apply { guarda(Item.aviso("oi")) })) {} }
         srv.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = if (request.method == "GET") MockResponse(code = 404) else MockResponse.Builder().body("data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"usage\":{\"input_tokens\":1000,\"input_tokens_details\":{\"cached_tokens\":900},\"output_tokens\":7,\"total_tokens\":1007}}}\n\n").build() } // sem WebSocket: segue por HTTP

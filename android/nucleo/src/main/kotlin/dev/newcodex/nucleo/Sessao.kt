@@ -86,7 +86,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private fun quais(): Set<String> = Dados.ferramentas.keys - buildSet {
         if (ajudante != null) { addAll(setOf("present_plan", "remember", "forget", "talk_to_agent")); addAll(DO_LIDER) } else { add("ask_lead"); if (novoProvedor == null) addAll(DO_LIDER) }
         if (ajudante?.revisa == null) add("report_findings")
-        if (oficina == null || aparelho.ambiente.oficina() == null) addAll(Oficina.FERRAMENTAS)
+        if (oficina == null || aparelho.ambiente.oficina() == null) addAll(if (aparelho.desenhista == null) Oficina.FERRAMENTAS else Oficina.FERRAMENTAS - "generate_image")
         if (dono.arquivo == null) add("search_sessions")
         if (conselheiro == null || novoProvedor == null) add("ask_advisor")
         if (convidados().isEmpty()) add("talk_to_agent")
@@ -523,7 +523,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private suspend fun naOficina(a: Acao): JsonElement {
         // O que muda arquivos tem foto antes, como nas outras.
         if (a.nome == "rename_symbol") for (f in (a.args["files"] as JsonArray)) fotos.guarda(projeto.arquivo(textoDe(f)))
-        if (a.nome == "generate_image") { require(aparelho.ambiente !is Linux || Agente.TODOS.first { it.id == "codex" }.em(aparelho.ambiente as Linux)) { "generating images needs Codex: the user can install it and sign in under Linux > Agents in the app's menu. Without it, draw the image as SVG and use render_image." }; fotos.guarda(projeto.arquivo(a.args.texto("path")!!)) }
+        if (a.nome == "generate_image") { aparelho.desenhista?.let { return pinta(a, it) }; require(aparelho.ambiente !is Linux || Agente.TODOS.first { it.id == "codex" }.em(aparelho.ambiente as Linux)) { "generating images needs Codex, installed and signed in under Settings > Agents (it uses the user's ChatGPT plan), or an OpenRouter key under Accounts (paid per image). Without them, draw the image as SVG and use render_image." }; fotos.guarda(projeto.arquivo(a.args.texto("path")!!)) }
         // Sem o python3 não há terminal de verdade, só um cano: instala na primeira vez.
         if (a.nome == "terminal" && a.args.texto("action") == "start" && !python) { python = true; withContext(Dispatchers.IO) { Comando(aparelho.ambiente, "command -v python3 >/dev/null || ! command -v apk >/dev/null || apk add --no-cache python3", projeto.raiz).espera(300_000) } }
         var n = 0
@@ -574,6 +574,17 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             // As ligações saem antes: apagar por dentro delas levaria as dependências do projeto.
             if (ligacoes.all { runCatching { java.nio.file.Files.deleteIfExists(it.toPath()) }.isSuccess }) java.nio.file.Files.walk(copia.toPath()).use { w -> w.sorted(Comparator.reverseOrder()).forEach { runCatching { java.nio.file.Files.delete(it) } } }
         } }
+    }
+
+    /** Uma imagem pelo OpenRouter: as mesmas regras do Codex (só PNG, e nunca por cima de um arquivo), e o preço entra no gasto do pedido. */
+    private suspend fun pinta(a: Acao, d: Desenhista): JsonElement {
+        val nome = a.args.texto("path")!!; val para = projeto.arquivo(nome); val refs = (a.args["references"] as? JsonArray).orEmpty().map { projeto.arquivo(textoDe(it)) }
+        require(para.extension.lowercase() == "png") { "path must end in .png" }; require(!para.exists()) { "$nome already exists; choose another name" }
+        refs.forEach { require(it.isFile && it.extension.lowercase() in setOf("png", "jpg", "jpeg", "webp", "gif")) { "reference is not an existing image: ${it.name}" } }
+        val feita = d.gera(a.args.texto("prompt")!!, refs); if (feita.dolares > 0) anotaGasto(Uso(0, 0, 0, 0, feita.dolares))
+        val png = if (feita.bytes.size > 8 && feita.bytes[0] == 0x89.toByte() && feita.bytes[1] == 'P'.code.toByte()) feita.bytes else aparelho.emPng(feita.bytes)
+        fotos.guarda(para); withContext(Dispatchers.IO) { para.parentFile.mkdirs(); para.writeBytes(png) }
+        return buildJsonArray { addJsonObject { put("type", "input_text"); put("text", "$nome created. Check it against the request:") }; addJsonObject { put("type", "input_image"); put("image_url", "data:image/png;base64,${java.util.Base64.getEncoder().encodeToString(png)}") } }
     }
 
     private suspend fun desenha(a: Acao): JsonElement {
@@ -834,9 +845,9 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             fotografa(l)
             l.forEach { tela.comecou(it.acao) }
         }
-        @Synchronized override fun acabou(id: String, ok: Boolean, saida: String) {
+        @Synchronized override fun acabou(id: String, ok: Boolean, saida: String, imagem: String?) {
             fins[id] = ok
-            vistas[id]?.forEach { tela.acabou(it.acao.id, JsonPrimitive(projeto.esconde(saida)), !ok) }
+            vistas[id]?.forEach { tela.acabou(it.acao.id, if (imagem == null) JsonPrimitive(projeto.esconde(saida)) else buildJsonArray { addJsonObject { put("type", "input_text"); put("text", projeto.esconde(saida)) }; addJsonObject { put("type", "input_image"); put("image_url", imagem) } }, !ok) }
         }
         override suspend fun permissao(p: Pedido): Decisao {
             val l = try { le(p) } catch (_: IllegalArgumentException) { return Decisao(false) }

@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.sp
 import dev.newcodex.nucleo.*
 
 fun por(x: Double): String = java.text.NumberFormat.getPercentInstance().format(if (x > 99 && x < 100) 0.99 else x / 100) // 99,6% ainda não acabou
-fun nomeDaJanela(c: Context, id: String): String = when (id) { "five_hour" -> c.getString(R.string.u_5h); "seven_day" -> c.getString(R.string.u_semana); else -> c.getString(R.string.u_semana_de, id) }
+fun nomeDaJanela(c: Context, id: String): String = when (id) { "five_hour" -> c.getString(R.string.u_5h); "seven_day" -> c.getString(R.string.u_semana)
+    "month" -> c.getString(R.string.l_mes); "day" -> c.getString(R.string.l_dia); "sessao" -> c.getString(R.string.l_sessao); "mcp" -> c.getString(R.string.l_mcp); "review" -> c.getString(R.string.l_revisao); "chat" -> "Chat"; "completions" -> c.getString(R.string.l_completar)
+    "chave" -> c.getString(R.string.l_chave); "plano" -> c.getString(R.string.l_plano); "extra" -> c.getString(R.string.l_extra); "month_code" -> c.getString(R.string.l_mes_codigo); else -> if (" · " in id) id else c.getString(R.string.u_semana_de, id) }
 /** Hoje, só a hora; depois, também o dia. */
 fun quandoVolta(c: Context, t: Long): String = DateUtils.formatDateTime(c, t, DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(t)) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL or DateUtils.FORMAT_NO_YEAR)
 
@@ -30,17 +32,18 @@ fun quandoVolta(c: Context, t: Long): String = DateUtils.formatDateTime(c, t, Da
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Bottom) { Text(nomeDaJanela(c, j.id), Modifier.weight(1f), fontSize = 16.sp); Text(por(j.usado), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (j.usado >= 95) cores.ruim else cores.texto) }
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(cores.linha)) { Box(Modifier.fillMaxHeight().fillMaxWidth((j.usado / 100).toFloat().coerceIn(0f, 1f)).clip(CircleShape).background(cor)) }
-        j.volta?.let { Text(stringResource(R.string.u_volta, quandoVolta(c, it)), fontSize = 14.sp, color = cores.fraco) }
+        listOfNotNull(j.detalhe, j.volta?.let { stringResource(R.string.u_volta, quandoVolta(c, it)) }).joinToString("  ·  ").let { if (it.isNotEmpty()) Text(it, fontSize = 14.sp, color = cores.fraco) }
     }
 }
 
 /** Quanto das assinaturas já foi: o que cada uma deixa um app saber, e nada estimado como se fosse medido. */
-@Composable fun TelaUso(volta: () -> Unit) {
+@Composable fun TelaUso(contas: () -> Unit, volta: () -> Unit) {
     val c = LocalContext.current; val app = c.app; val vez = app.linuxVez
     val temCodex = remember(vez) { app.agentes(vez).any { it.id == "codex" } }
-    LaunchedEffect(vez) { app.mede(); if (temCodex && app.cotaChatGpt?.let { System.currentTimeMillis() - it.quando < 120_000 } != true) app.olhaCodex() }
+    LaunchedEffect(vez) { app.mede(); if (temCodex && app.cotaChatGpt?.let { System.currentTimeMillis() - it.quando < 120_000 } != true) app.olhaCodex(); if (app.contasDele.isEmpty()) app.olhaOpenCode() else app.olhaLimites() }
+    val temOpenCode = remember(vez) { app.agentes(vez).any { it.id == "opencode" } }
     BackHandler { volta() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.u_titulo), volta) { if (app.temClaude || temCodex) TextButton({ app.mede(true); if (temCodex) app.olhaCodex() }, enabled = !app.medindo && !app.codexOcupado) { Text(stringResource(R.string.u_atualiza), fontSize = 15.sp) } }; if (app.medindo || app.codexOcupado) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.u_titulo), volta) { if (app.temClaude || temCodex || temOpenCode) TextButton({ app.mede(true); if (temCodex) app.olhaCodex(); app.olhaLimites(forca = true) }, enabled = !app.medindo && !app.codexOcupado && !app.limitesOcupado) { Text(stringResource(R.string.u_atualiza), fontSize = 15.sp) } }; if (app.medindo || app.codexOcupado || app.limitesOcupado) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
             val q = app.cota; val erro = app.cotaErro
             Text("Claude" + q?.plano?.let { " " + it.replaceFirstChar(Char::uppercase) }.orEmpty(), Modifier.padding(start = 4.dp, bottom = 2.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cores.fraco)
@@ -61,6 +64,33 @@ fun quandoVolta(c: Context, t: Long): String = DateUtils.formatDateTime(c, t, Da
                     Borda(stringResource(R.string.u_abre), modifier = Modifier.fillMaxWidth()) { abreNoNavegador(c, "https://chatgpt.com/settings/usage") }
                 } }
             }
+            if (temOpenCode) DoOpenCodeNaTela(contas)
         }
     }
 }
+
+/** As contas ligadas no OpenCode, a que está mais perto do fim primeiro. */
+@Composable private fun ColumnScope.DoOpenCodeNaTela(contas: () -> Unit) { val c = LocalContext.current; val app = c.app
+    Text("OpenCode", Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cores.fraco)
+    app.limitesErro?.let { Text(stringResource(R.string.u_erro, app.diz(it)), Modifier.padding(4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.ruim) }
+    if (app.contasDele.isEmpty()) Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) { Text(stringResource(R.string.l_sem_contas), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco); Borda(stringResource(R.string.a_contas_dele), modifier = Modifier.fillMaxWidth(), aoTocar = contas) } }
+    for ((id, nome) in app.contasDele.entries.sortedByDescending { app.limites[it.key]?.cota?.maior()?.usado ?: -1.0 }) key(id) { val l = app.limites[id]; val gasto = remember(app.limitesOcupado) { app.medidorDe(id)?.let { m -> listOf(R.string.u_ult5 to m.ultimas(5), R.string.u_ult7 to m.ultimas(7 * 24), R.string.l_ult30 to m.ultimas(30 * 24)) }.orEmpty().filter { it.second.pedidos > 0 } }
+        Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(nome, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold); l?.plano?.let { Text(it.replace('_', ' '), fontSize = 14.sp, color = cores.fraco) } }
+            for (j in l?.cota?.valem().orEmpty()) Barra(j)
+            for (x in l?.saldos.orEmpty()) Dado(stringResource(SALDOS[x.tipo] ?: R.string.l_saldo), valor(x), false)
+            l?.erro?.let { e -> Text(stringResource(ERROS[e] ?: R.string.l_outro, e), fontSize = 14.sp, lineHeight = 20.sp, color = if (e in setOf("login", "expirou")) cores.numero else cores.fraco) }
+            if (l == null) Text(stringResource(if (app.limitesOcupado) R.string.l_perguntando else R.string.l_nada), fontSize = 14.sp, color = cores.fraco)
+            if (gasto.isNotEmpty()) { HorizontalDivider(color = cores.linha); Text(stringResource(R.string.l_neste_app), fontSize = 13.sp, color = cores.fraco); for ((t, x) in gasto) Dado(stringResource(t), stringResource(R.string.u_tokens, mil(x.tokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())) + if (x.dolares > 0) "  ·  " + valor(Saldo("", x.dolares, "USD")) else "", true) }
+            if (l != null && (l.janelas.isNotEmpty() || l.saldos.isNotEmpty())) Text(stringResource(R.string.u_visto, haQuanto(app, l.quando)), fontSize = 13.sp, color = cores.fraco)
+            SITES[id]?.let { u -> Leve(stringResource(R.string.l_site)) { abreNoNavegador(c, u) } }
+        } }
+    }
+    if (app.contasDele.isNotEmpty()) Text(stringResource(R.string.l_privado), Modifier.padding(4.dp, 6.dp), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco)
+}
+@Composable private fun Dado(nome: String, valor: String, leve: Boolean) = Row(verticalAlignment = Alignment.CenterVertically) { Text(nome, Modifier.weight(1f), fontSize = if (leve) 14.sp else 16.sp, color = if (leve) cores.fraco else cores.texto); Text(valor, fontSize = if (leve) 14.sp else 16.sp, fontWeight = if (leve) FontWeight.Normal else FontWeight.SemiBold) }
+private fun valor(x: Saldo): String { val n = java.text.NumberFormat.getNumberInstance().apply { minimumFractionDigits = if (x.moeda.isEmpty()) 0 else 2; maximumFractionDigits = if (x.moeda.isNotEmpty() && x.valor > 0 && x.valor < 0.01) 4 else 2 }.format(x.valor); return when (x.moeda) { "" -> n; "USD" -> "US$ $n"; "CNY" -> "¥ $n"; else -> "$n ${x.moeda}" } }
+private val SALDOS = mapOf("saldo" to R.string.l_saldo, "creditos" to R.string.l_creditos, "reinicios" to R.string.l_reinicios, "creditos_usados" to R.string.l_creditos_usados, "pontos" to R.string.l_pontos, "plano" to R.string.l_plano, "gasto_dia" to R.string.l_gasto_dia, "gasto_semana" to R.string.l_gasto_semana, "gasto_mes" to R.string.l_gasto_mes)
+private val ERROS = mapOf("sem_api" to R.string.l_sem_api, "login" to R.string.l_login, "expirou" to R.string.l_expirou, "sem_plano" to R.string.l_sem_plano, "sem_acesso" to R.string.l_sem_acesso, "rede" to R.string.l_rede, "cheio" to R.string.l_cheio)
+private val SITES = mapOf("openai" to "https://chatgpt.com/settings/usage", "opencode-go" to "https://opencode.ai/console", "opencode" to "https://opencode.ai/console", "github-copilot" to "https://github.com/settings/copilot", "xai" to "https://grok.com", "zai-coding-plan" to "https://z.ai/manage-apikey/subscription", "kimi-code-plan-cn" to "https://www.kimi.com/code/console",
+    "minimax-coding-plan" to "https://platform.minimax.io/user-center/payment/coding-plan", "deepseek" to "https://platform.deepseek.com/usage", "openrouter" to "https://openrouter.ai/settings/credits", "moonshotai" to "https://platform.moonshot.ai/console", "ollama-cloud" to "https://ollama.com/settings", "anthropic" to "https://platform.claude.com/settings/billing", "google" to "https://aistudio.google.com/usage", "poe" to "https://poe.com/settings", "vercel" to "https://vercel.com/dashboard/ai")
