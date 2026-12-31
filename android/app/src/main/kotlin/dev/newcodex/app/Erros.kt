@@ -26,7 +26,7 @@ private val FRASES = mapOf(
     "trava_fora" to R.string.e_trava_fora, "sem_ferramenta" to R.string.e_sem_ferramenta, "comando_destrutivo" to R.string.e_comando_destrutivo, "resposta_formato" to R.string.e_resposta_formato,
     "filtro_invalido" to R.string.e_filtro_invalido, "hook_evento" to R.string.e_hook_evento, "hook_tipo" to R.string.e_hook_tipo, "hook_if" to R.string.e_hook_if,
     "hook_comando" to R.string.e_hook_comando, "hook_on_failure" to R.string.e_hook_on_failure, "hook_args" to R.string.e_hook_args, "hook_prazo" to R.string.e_hook_prazo,
-    "nao_zip" to R.string.e_nao_zip, "existe" to R.string.arq_existe, "nome_ruim" to R.string.arq_nome_ruim, "dentro" to R.string.arq_dentro,
+    "modo_recusado" to R.string.e_modo_recusado, "nao_zip" to R.string.e_nao_zip, "existe" to R.string.arq_existe, "nome_ruim" to R.string.arq_nome_ruim, "dentro" to R.string.arq_dentro,
 )
 
 /** null: chave que a tela não conhece. */

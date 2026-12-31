@@ -33,6 +33,13 @@ data class Cota(val plano: String?, val janelas: List<Janela>, val quando: Long,
             val porModelo = (l["model_scoped"] as? JsonArray).orEmpty().mapNotNull { x -> (x as? JsonObject)?.let { janela(it, it.texto("display_name") ?: return@let null) } }.ifEmpty { listOfNotNull(janela(l.obj("seven_day_opus"), "Opus"), janela(l.obj("seven_day_sonnet"), "Sonnet")) }
             return Cota(r.texto("subscription_type"), listOfNotNull(janela(l.obj("five_hour"), "five_hour"), janela(l.obj("seven_day"), "seven_day")) + porModelo, agora)
         }
+        /** O que o Codex sabe do plano do ChatGPT: reservas, e em cada uma os medidores com a janela em ISO 8601. null: nenhuma. */
+        fun doCodex(r: JsonObject, agora: Long): Cota? {
+            val l = (r["pools"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.flatMap { p -> (p["meters"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { m -> m.numero("usedPercent")?.let { u ->
+                val qual = when (m.texto("window")) { "PT5H" -> "five_hour"; "P7D", "P1W" -> "seven_day"; else -> null }
+                Janela(if (p.texto("poolId") == "codex" && qual != null) qual else listOfNotNull(p.texto("label")?.takeIf { p.texto("poolId") != "codex" }, m.texto("label")).joinToString(" · ").ifEmpty { return@let null }, u, hora(m.texto("resetsAt"))) } } }
+            return if (l.isEmpty()) null else Cota(null, l, agora)
+        }
         /** O rate_limit_info de uma resposta: aqui o uso vem de 0 a 1, e a hora em segundos. */
         fun doEvento(l: JsonObject): List<Janela> = l.obj("unifiedWindows").orEmpty().mapNotNull { (id, v) -> (v as? JsonObject)?.takeIf { id in ORDEM }?.let { o -> o.numero("utilization")?.let { Janela(id, it * 100, (o["resetsAt"] as? JsonPrimitive)?.longOrNull?.times(1000)) } } }
 

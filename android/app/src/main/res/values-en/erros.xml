@@ -82,4 +82,5 @@
     <string name="e_arquivo_lembrete">REMINDER.md</string>
     <string name="e_nao_zip">That is not a .zip with files. Choose another one.</string>
     <string name="e_projeto">project</string>
+    <string name="e_modo_recusado">%1$s did not accept the mode that asks before acting, so it did not start. Update it in Agents.</string>
 </resources>

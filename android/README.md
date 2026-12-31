@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.15.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.16.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -98,12 +98,18 @@ Nem tudo é método que falta. Fechar um `InflaterInputStream` no Android destr�
 
 ## Agentes de fora
 
-Codex, Gemini CLI e OpenCode rodam no Linux por ACP 1 (`Convidado.kt`), com as ferramentas **deles**. O que pedem para fazer passa por `Sessao.recusa`, a mesma regra das nossas; quem executa é o agente. `/goal`, `/team` e MCP não valem com eles.
+Codex, OpenCode e Gemini CLI rodam no Linux por ACP 1 (`Convidado.kt`), com as ferramentas **deles** para ler, editar e rodar, e com as **nossas** por MCP para o resto: perguntar à pessoa, memória, skills, GitHub, navegador, depurador e os servidores MCP dela (`OFERTAS`, em `Sessao.kt`). O que pedem para fazer passa por `Sessao.recusa`, a mesma regra das nossas; quem executa é o agente. `/goal` e `/team` não valem com eles.
 
-- O OpenCode edita sem perguntar por padrão: o app o abre com a configuração que pede. O Codex decide sozinho quando perguntar.
-- Os `.env` são escondidos do que você escreve e do que fica no histórico, mas o agente lê o projeto com as ferramentas dele, e ali nada é escondido.
+- **Contas** (`TelaAgentes.kt`): o Codex entra com o ChatGPT por código, pelo `authenticate` do ACP. O OpenCode, pela API do servidor dele (`ContasDoOpenCode.kt`), aberto só com a tela à vista, neste aparelho e com senha: planos do ChatGPT, OpenCode Go, Copilot, SuperGrok e mais de 300 provedores. Os logins ficam com eles; o app não os guarda.
+- **Modelo e esforço** trocam no meio da conversa (`session/set_config_option`). O slug é `@agente/modelo`. A lista vista por último fica em `agentes.json`.
+- **Codex:** abre no modo `external-sandbox`. No modo normal, todo comando dele falha aqui, porque a caixa de proteção dele (bubblewrap) não monta no celular, e quem aprova as mudanças é um modelo, e não a pessoa. Neste, ele pede licença para cada edição e para cada comando. Se não aceitar o modo, o pedido não começa. Um recado escrito no meio entra no trabalho (`_session/steering`).
+- **OpenCode:** edita sem perguntar por padrão; o app o abre com a configuração que pede. Planejando, usa o agente `plan` dele.
+- **Uso do plano do ChatGPT:** o Codex informa 5 horas e semana (`quota/status`), e a tela de uso mostra.
+- Perguntas deles viram as perguntas do app (`elicitation`), e os comandos deles aparecem no `/`.
 
-Medido em x86_64, em 31/12/2026: Claude Code 2.1.352 e OpenCode 1.19.6, do pedido à resposta, contra uma API de mentira; Codex 0.180.0 e Gemini CLI 0.74.1, até o login.
+Limites: os `.env` são escondidos do que você escreve e do que fica no histórico, mas o agente lê o projeto com as ferramentas dele, e ali nada é escondido. O adaptador do Codex confia na pasta do projeto: um `.codex/config.toml` que venha num repositório vale para ele.
+
+`AgentesReaisTest` abre o Codex 0.180.0 e o OpenCode 1.19.6 publicados, em x86_64, contra uma API de mentira. O login em cada plano só foi provado até a página de entrar.
 
 ## Trabalho longo
 

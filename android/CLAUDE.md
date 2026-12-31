@@ -38,7 +38,8 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Caixa.kt` | as ferramentas da sessão no formato de cada provedor, MCP incluído | `openrouter.mjs` |
 | `Rede.kt` | ChatGPT (WebSocket e HTTP) e OpenRouter | `rede.mjs`, `openrouter.mjs` |
 | `ClaudeDoPlano.kt` | Claude pela assinatura, com o Claude Code só de motor | `claudecode.mjs` |
-| `Convidado.kt` | Codex, Gemini e OpenCode por ACP, com as ferramentas deles | `acp/` |
+| `Convidado.kt` | Codex, Gemini e OpenCode por ACP, com as ferramentas deles e as nossas por MCP | `acp/` |
+| `ContasDoOpenCode.kt` | entrar nos planos e provedores do OpenCode | (só no app) |
 | `Oficina.kt`, `oficina.mjs` | as ferramentas que rodam o próprio código de `src/` no Node do Linux; `empacota-oficina.mjs` junta os módulos a cada build | `programa`, `terminal`, `codigo`, `lsp/`, `depura/`, `imagem` |
 | `Conversas.kt`, `Revisao.kt`, `Jogo.kt` | busca em conversas antigas, achados do `/review with`, passos do `play_game` | `conversas.mjs`, `revisores.mjs`, `joga.mjs` |
 | `Ponte.kt` | servidor MCP local por onde o Claude chama as nossas ferramentas; `Falante` é um programa que conversa por linhas | `acp/ponte.mjs` |

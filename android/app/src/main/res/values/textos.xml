@@ -626,7 +626,7 @@
     <string name="u_semana">Semana</string>
     <string name="u_semana_de">Semana, só %1$s</string>
     <string name="u_volta">Volta %1$s.</string>
-    <string name="u_aviso">%1$s: você já usou %2$s do limite do Claude.</string>
+    <string name="u_aviso">%1$s: você já usou %2$s do limite do %3$s.</string>
     <string name="u_atualiza">Atualizar</string>
     <string name="u_sem_claude">Instale e conecte o Claude Code em Linux para ver os limites aqui.</string>
     <string name="u_erro">Não consegui ver agora: %1$s</string>
@@ -638,7 +638,6 @@
     <string name="u_ult5">Últimas 5 horas</string>
     <string name="u_ult7">Últimos 7 dias</string>
     <string name="u_tokens">%1$s tokens</string>
-    <string name="u_chatgpt">Isto é só o que este app usou. A OpenAI não informa aos apps quanto do plano já foi; o total está no site.</string>
     <string name="u_abre">Ver o total no ChatGPT</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d chamada</item><item quantity="many">%1$d chamadas</item><item quantity="other">%1$d chamadas</item></plurals>
 </resources>
