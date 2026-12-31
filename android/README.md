@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.6.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.7.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -57,6 +57,17 @@ Medido em x86_64, em 31/12/2026: Claude Code 2.1.352 e OpenCode 1.19.6, do pedid
 - `Equipe.kt`: subagentes que editam, 3 ao mesmo tempo, com as aprovações na conversa principal. Um arquivo em uso por um agente é recusado aos outros. Um agente não cria o próprio time, para caber na memória.
 - `Mcp.kt`: servidores por HTTP (com token) ou por um comando no Linux. O login por navegador (OAuth) ainda não existe.
 
+## As ferramentas do computador
+
+Todas as do CLI existem aqui, menos `hub`, `use_window` e `screen`. Um modelo as vê conforme o que há: sem o Linux, somem as da oficina; sem conselheiro escolhido, some `ask_advisor`.
+
+- **Na oficina** (`oficina.mjs`, `Oficina.kt`): `run_program`, `terminal`, `code`, `rename_symbol`, `debug`, `debug_control` e `generate_image` rodam o código de `src/`, levado dentro do APK, no Node do Linux. O Node e o Python são instalados no primeiro uso. Tudo o que elas pedem no meio (outra ferramenta, uma senha) volta ao laço, com as permissões de sempre.
+- `code` precisa de um servidor de linguagem instalado no Linux; `generate_image`, do Codex com login.
+- `run_before` copia o projeto e desfaz nele o que as ferramentas de arquivo mudaram. O que um comando de shell mudou não tem foto e fica como está agora.
+- `play_game` e `render_image` usam o navegador do Android, numa tela virtual. Teclas e toques são eventos do sistema; o Android não deixa um app imitar o mouse por inteiro, então ele é feito por script (`isTrusted` falso).
+- `ask_advisor` (`/advisor`), `/review with` e `talk_to_agent` (Codex, Gemini e OpenCode instalados) são portados em Kotlin.
+- As menos usadas ficam atrás da busca de ferramentas do ChatGPT e do Claude; pelo OpenRouter vão inteiras em toda chamada.
+
 ## O que muda em relação ao computador
 
 - Provedores: assinatura do ChatGPT e OpenRouter, a assinatura do Claude, mais os agentes acima.
@@ -68,7 +79,7 @@ Medido em x86_64, em 31/12/2026: Claude Code 2.1.352 e OpenCode 1.19.6, do pedid
 - Também têm: modo plano, perguntas com opções, `/review`, `/explain`, `/init` e `/compact`, com os textos de `src/`, e as suas instruções para todos os projetos.
 - GitHub: o clone é raso (30 commits; `full_history` traz o resto) e continua com a tela fechada. A tela Git e GitHub troca de ramo, faz commit, envia, abre pull request, mostra o CI e põe o agente para trabalhar numa issue ou revisar um PR.
 - Memória no formato do computador, skills do projeto e as instaladas de um repositório.
-- Não há ainda hooks, `/rules`, `run_program`, `run_before`, `/check`, `/mutate`, `/prune`, `/best`, `/merge`, `/schedule`, `/budget`, `/advisor`, `/dual`, `/discuss`, `/review with`, `/why`, `/map`, `/api`, servidores de linguagem, depurador, imagens nem o modo Game Dev.
+- Não há ainda hooks, `/rules`, `/check`, `/mutate`, `/prune`, `/best`, `/merge`, `/schedule`, `/budget`, `/dual`, `/discuss`, `/why`, `/map` nem `/api`, e o modo Game Dev ainda não tem o guia dele: só o `play_game`.
 - `git_write` nunca força um envio, não põe um `.env` novo num commit e não roda os hooks do repositório. O token do GitHub só vai a github.com e api.github.com.
 - Os `.env` não abrem para o modelo, e os valores deles (8 caracteres ou mais, na raiz do projeto) viram `<SECRET:NOME>` em todo resultado.
 - "Desfazer" cobre o que as ferramentas de arquivo mudaram, não o que um comando de shell mudou.

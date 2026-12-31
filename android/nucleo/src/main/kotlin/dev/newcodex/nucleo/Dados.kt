@@ -30,17 +30,26 @@ object Dados {
     internal val comandoLento = t("comandoLento")
     internal fun abreObjetivo(texto: String) = t("objetivo") + texto
     internal val marcaObjetivo = t("objetivo").lineSequence().first() + "\n"
+    internal val aconselhar = t("aconselhar")
+    internal val revisor = t("revisor")
+    internal val cobrarRevisor = t("cobrarRevisor")
+    internal val conferirRevisao = t("conferirRevisao")
     internal val credencial = t("credencial")
     val perfis: Map<String, String> = raiz.getValue("perfis").jsonObject.mapValues { it.value.jsonPrimitive.content }
 
     /** As ferramentas já em texto, como vão na requisição: são iguais em toda chamada, e montá-las de novo seria trabalho à toa. */
-    private val prontas = java.util.concurrent.ConcurrentHashMap<Pair<Boolean, Set<String>?>, String>()
+    private val prontas = java.util.concurrent.ConcurrentHashMap<Triple<Boolean, Set<String>?, Boolean>, String>()
     /** `so`: apenas estas (um explorador não vê as que mudam algo); null, todas. */
-    fun ferramentasPara(openRouter: Boolean, so: Set<String>?): String = prontas.getOrPut(openRouter to so) {
+    fun ferramentasPara(openRouter: Boolean, so: Set<String>?, adia: Boolean = false): String = prontas.getOrPut(Triple(openRouter, so, adia)) {
         val deste = { e: JsonElement -> so == null || e.jsonObject.getValue("name").jsonPrimitive.content in so }
         if (openRouter) raiz.getValue("openrouter").jsonArray.filter(deste).joinToString(",")
-        else raiz.getValue("chatgpt").jsonObject.let { c -> JsonObject(c + ("tools" to JsonArray(c.getValue("tools").jsonArray.filter(deste)))) }.toString()
+        else (listOf(raiz.getValue("chatgpt").jsonObject to false) + raiz.getValue("raras").jsonArray.map { it.jsonObject to adia }).mapNotNull { (c, busca) ->
+            val l = c.getValue("tools").jsonArray.filter(deste).map { if (busca) JsonObject(it.jsonObject + ("defer_loading" to JsonPrimitive(true))) else it }
+            if (l.isEmpty()) null else JsonObject(c + ("tools" to JsonArray(l))).toString()
+        }.joinToString(",")
     }
+    /** As que ficam atrás de uma busca. */
+    val raras: Set<String> by lazy { raiz.getValue("raras").jsonArray.flatMap { g -> g.jsonObject.getValue("tools").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content } }.toSet() }
     internal fun planas(so: Set<String>?): List<JsonObject> = raiz.getValue("openrouter").jsonArray.map { it.jsonObject }.filter { so == null || it.texto("name") in so }
     /** O prompt sem as linhas que mandam usar uma ferramenta que não está em `so`. */
     fun nucleoCom(so: Set<String>?): String = if (so == null) nucleo else (ferramentas.keys - so).let { fora -> nucleo.lineSequence().filter { l -> fora.none { it in l } }.joinToString("\n") }

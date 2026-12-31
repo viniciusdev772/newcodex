@@ -295,4 +295,24 @@
     <string name="mcp_ligado">Conectado, %1$d herramientas</string>
     <string name="mcp_ligando">conectando los servidores MCP</string>
     <string name="mcp_falhou">El servidor MCP %1$s no conectó: %2$s</string>
+    <string name="programou">Ejecutó un programa</string>
+    <string name="procurou_conversas">Buscó en conversaciones</string>
+    <string name="consultou_codigo">Consultó el código</string>
+    <string name="renomeou">Renombró</string>
+    <string name="depurou">Depuró</string>
+    <string name="desenhou">Dibujó</string>
+    <string name="jogou">Jugó</string>
+    <string name="consultou_modelo">Consultó al consejero</string>
+    <string name="q_jogar">¿Jugar esto para probarlo?</string>
+    <string name="q_imagem">¿Generar esta imagen? Usa tu cuota de ChatGPT.</string>
+    <string name="c_review_with">Otros modelos revisan el cambio</string>
+    <string name="c_advisor">Un segundo modelo opina en las decisiones difíciles</string>
+    <string name="conselheiro_dica">El modelo principal puede pedir la opinión de este en decisiones difíciles, hasta 3 veces por pedido. Recibe tu pedido y lo que cambió en el código.</string>
+    <string name="revisores_dica">Elige hasta 4. Cada uno lee los cambios sin commit y señala problemas; tu modelo comprueba cada uno antes de contártelo. El código va a sus empresas.</string>
+    <string name="nenhum">Ninguno</string>
+    <string name="revisar_com">Revisar con %1$d</string>
+    <string name="revisando">los otros modelos están revisando</string>
+    <string name="revisao_limpa">Ningún revisor encontró problemas.</string>
+    <string name="senha_titulo">Un programa pide una contraseña</string>
+    <string name="senha_dica">Va directo al programa. El modelo no la ve y no se guarda.</string>
 </resources>

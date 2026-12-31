@@ -295,4 +295,24 @@
     <string name="mcp_ligado">Ligado, %1$d ferramentas</string>
     <string name="mcp_ligando">ligando os servidores MCP</string>
     <string name="mcp_falhou">O servidor MCP %1$s não ligou: %2$s</string>
+    <string name="programou">Rodou um programa</string>
+    <string name="procurou_conversas">Procurou em conversas</string>
+    <string name="consultou_codigo">Consultou o código</string>
+    <string name="renomeou">Renomeou</string>
+    <string name="depurou">Depurou</string>
+    <string name="desenhou">Desenhou</string>
+    <string name="jogou">Jogou</string>
+    <string name="consultou_modelo">Consultou o conselheiro</string>
+    <string name="q_jogar">Jogar isto para testar?</string>
+    <string name="q_imagem">Gerar esta imagem? Usa a sua cota do ChatGPT.</string>
+    <string name="c_review_with">Outros modelos revisam a mudança</string>
+    <string name="c_advisor">Um segundo modelo opina nas decisões difíceis</string>
+    <string name="conselheiro_dica">O modelo principal pode pedir a opinião deste em decisões difíceis, até 3 vezes por pedido. Ele recebe o seu pedido e o que mudou no código.</string>
+    <string name="revisores_dica">Escolha até 4. Cada um lê as mudanças ainda sem commit e aponta problemas; o seu modelo confere cada um antes de contar. O código vai para as empresas deles.</string>
+    <string name="nenhum">Nenhum</string>
+    <string name="revisar_com">Revisar com %1$d</string>
+    <string name="revisando">os outros modelos estão revisando</string>
+    <string name="revisao_limpa">Nenhum revisor achou problema.</string>
+    <string name="senha_titulo">Um programa pede uma senha</string>
+    <string name="senha_dica">Vai direto para o programa. O modelo não a vê e ela não fica guardada.</string>
 </resources>

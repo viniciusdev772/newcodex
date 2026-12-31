@@ -77,16 +77,17 @@ class Linux(private val base: File, private val nativos: File, private val arqui
     }
 
     /** A pasta do projeto aparece no mesmo endereço: o caminho que uma ferramenta diz vale na outra. O resto do app não aparece lá dentro. */
-    override fun programa(comando: String, pasta: File): List<String> = buildList {
+    override fun programa(comando: String, pasta: File, mais: List<File>): List<String> = buildList {
         rascunho.mkdirs()
         add(proot.path)
         if (dono) addAll(listOf("--link2symlink", "--sysvipc", "--kill-on-exit", "-L"))
         addAll(listOf("-0", "-r", raiz.path, "-b", "/dev", "-b", "/proc", "-b", "/sys", "-b", "/dev/urandom:/dev/random", "-b", "/proc/self/fd:/dev/fd", "-b", "${raiz.path}/tmp:/dev/shm"))
         addAll(doProc())
-        for (o in outras) if (o.isDirectory) addAll(listOf("-b", o.path)) // skills e saídas guardadas, no endereço que o modelo conhece
+        for (o in outras + mais) if (o.isDirectory) addAll(listOf("-b", o.path)) // skills e saídas guardadas, no endereço que o modelo conhece
         addAll(listOf("-b", pasta.path, "-w", pasta.path))
         addAll(listOf("/usr/bin/env", "-i", "HOME=/root", "USER=root", "TERM=dumb", "LANG=C.UTF-8", "TMPDIR=/tmp", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.local/bin:/root/.cargo/bin", "TZ=${fuso()}", "/bin/sh", "-c", ". /etc/profile.d/newcodex.sh; $comando"))
     }
+    override fun oficina() = if (instalado) raiz.resolve("opt/newcodex") to "/opt/newcodex" else null
     override fun rascunho() = java.util.UUID.randomUUID().toString().let { raiz.resolve("root/.newcodex/$it").apply { mkdirs() } to "/root/.newcodex/$it" }
     /** No formato POSIX, com o sinal ao contrário: não depende do pacote de fusos. */
     private fun fuso(): String { val s = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000; return "<L>${if (s <= 0) "" else "-"}${Math.abs(s) / 60}:${"%02d".format(Math.abs(s) % 60)}" }

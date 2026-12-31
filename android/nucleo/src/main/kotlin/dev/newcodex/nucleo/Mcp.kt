@@ -33,6 +33,8 @@ internal class ClienteMcp(val s: ServidorMcp, private val ambiente: () -> Ambien
     val espaco = "mcp_" + s.nome.map { if (it.isLetterOrDigit() && it.code < 128) it.lowercaseChar() else '_' }.joinToString("").take(40)
     var instrucoes = ""; private set
     var ferramentas: List<DeFora> = emptyList(); private set
+    /** Uma linha por recurso (documento, cena, tabela) que ele oferece. */
+    var recursos: List<String> = emptyList(); private set
 
     private suspend fun manda(m: JsonObject, id: Int?): JsonObject? {
         val url = s.url
@@ -78,6 +80,9 @@ internal class ClienteMcp(val s: ServidorMcp, private val ambiente: () -> Ambien
             pagina = (r["nextCursor"] as? JsonPrimitive)?.contentOrNull
         } while (pagina != null && l.size < 1000)
         ferramentas = l.sortedBy { it.nome }
+        if (i.obj("capabilities")?.get("resources") != null) recursos = listOf("resources/list" to "resources", "resources/templates/list" to "resourceTemplates").flatMap { (m, k) ->
+            try { (pede(m)[k] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.take(500).map { r -> "${s.nome} ${r.texto("uri") ?: "${r.texto("uriTemplate")} (template)"} ${limpa(r.texto("name").orEmpty())}${r.texto("description")?.let { d -> ": ${limpa(d).take(300)}" }.orEmpty()}" } } catch (_: IOException) { emptyList() } // nem todo servidor tem os dois
+        }
     }
 
     suspend fun chama(nome: String, a: JsonObject): JsonElement {
@@ -93,6 +98,8 @@ internal class ClienteMcp(val s: ServidorMcp, private val ambiente: () -> Ambien
         if (r.sim("isError")) throw IOException(limpa(texto).ifEmpty { "the tool failed" }.take(4000))
         return if (partes.any { it.texto("image_url") != null }) JsonArray(partes) else JsonPrimitive(limpa(texto).ifEmpty { "(no output)" })
     }
+    suspend fun leRecurso(uri: String): String = (pede("resources/read", buildJsonObject { put("uri", uri) }, 600_000)["contents"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        .joinToString("\n") { c -> c.texto("text")?.let(::limpa) ?: "[binary content, ${c.texto("mimeType") ?: "unknown type"}: not shown]" }.ifEmpty { "(empty)" }
     fun fecha() { programa?.fecha(); programa = null; sessao = null }
 }
 
@@ -112,5 +119,7 @@ class Mcp(private val ambiente: () -> Ambiente, private val pasta: File, private
         clientes = novos; ferramentas = novos.flatMap { it.ferramentas }
     }
     suspend fun chama(espaco: String, nome: String, a: JsonObject): JsonElement = (clientes.firstOrNull { it.espaco == espaco } ?: throw IllegalArgumentException("the MCP server is not connected")).chama(nome, a)
+    val recursos get() = clientes.flatMap { it.recursos }
+    suspend fun leRecurso(servidor: String, uri: String): String = (clientes.firstOrNull { it.s.nome == servidor } ?: throw IllegalArgumentException("no MCP server named \"$servidor\". Connected: ${clientes.joinToString { it.s.nome }}")).leRecurso(uri)
     fun fecha() { clientes.forEach { it.fecha() }; clientes = emptyList(); ferramentas = emptyList(); estado.clear() }
 }

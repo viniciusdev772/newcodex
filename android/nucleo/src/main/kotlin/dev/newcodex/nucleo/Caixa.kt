@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 class DeFora(val espaco: String, val sobre: String, val nome: String, val descricao: String, val esquema: JsonObject)
 
 /** As ferramentas de uma sessão, no formato de cada provedor. A ordem é sempre a mesma: elas fazem parte do cache. `so`: apenas estas das nossas. */
-class Caixa(val so: Set<String>? = null, val extras: List<DeFora> = emptyList()) {
+class Caixa(val so: Set<String>? = null, val extras: List<DeFora> = emptyList(), private val adia: Boolean = false) {
     private companion object {
         const val ADIAR_ACIMA = 6000 // letras de ferramentas MCP que ainda vale mandar inteiras em toda chamada
         val HASH: (String) -> String = { t -> MessageDigest.getInstance("SHA-256").digest(t.encodeToByteArray()).joinToString("") { "%02x".format(it) }.take(8) }
@@ -25,10 +25,10 @@ class Caixa(val so: Set<String>? = null, val extras: List<DeFora> = emptyList())
 
     /** Para o ChatGPT: por grupos, e o MCP grande atrás da busca, que só custa quando usada. */
     val chatGpt: String by lazy {
-        (listOfNotNull(if (nossas) Dados.ferramentasPara(false, so) else null) + extras.groupBy { it.espaco }.map { (n, l) -> buildJsonObject {
+        (listOfNotNull(if (nossas) Dados.ferramentasPara(false, so, adia) else null) + extras.groupBy { it.espaco }.map { (n, l) -> buildJsonObject {
             put("type", "namespace"); put("name", n); put("description", l.first().sobre)
-            putJsonArray("tools") { for (e in l) addJsonObject { put("type", "function"); put("name", e.nome); put("description", e.descricao); put("strict", false); put("parameters", e.esquema); if (grandes) put("defer_loading", true) } }
-        }.toString() } + (if (grandes) listOf("{\"type\":\"tool_search\"}") else emptyList())).joinToString(",")
+            putJsonArray("tools") { for (e in l) addJsonObject { put("type", "function"); put("name", e.nome); put("description", e.descricao); put("strict", false); put("parameters", e.esquema); if (grandes && adia) put("defer_loading", true) } }
+        }.toString() } + (if (adia && nossas && (grandes || so == null || so.any { it in Dados.raras })) listOf("{\"type\":\"tool_search\"}") else emptyList())).joinToString(",")
     }
     val openRouter: String by lazy {
         (listOfNotNull(if (nossas) Dados.ferramentasPara(true, so).ifEmpty { null } else null) + extras.map { e -> buildJsonObject { put("type", "function"); put("name", plano(e)); put("description", e.descricao); put("strict", false); put("parameters", e.esquema) }.toString() }).joinToString(",")
@@ -36,7 +36,7 @@ class Caixa(val so: Set<String>? = null, val extras: List<DeFora> = emptyList())
     /** Para o Claude Code, por MCP. As que não levam `alwaysLoad` ficam atrás da busca dele. */
     val paraMcp: JsonArray by lazy { buildJsonArray {
         fun uma(nome: String, descricao: String, e: JsonObject, le: Boolean, sempre: Boolean) = addJsonObject { put("name", nome); put("description", descricao); put("inputSchema", esquema(e)); putJsonObject("annotations") { put("readOnlyHint", le) }; putJsonObject("_meta") { put("anthropic/maxResultSizeChars", 500_000); if (sempre) put("anthropic/alwaysLoad", true) } }
-        if (nossas) for (t in Dados.planas(so)) { val n = t.texto("name")!!; uma(n, t.texto("description").orEmpty(), t.obj("parameters")!!, Dados.ferramentas[n]?.le == true, true) }
+        if (nossas) for (t in Dados.planas(so)) { val n = t.texto("name")!!; uma(n, t.texto("description").orEmpty(), t.obj("parameters")!!, Dados.ferramentas[n]?.le == true, n !in Dados.raras) }
         for (e in extras) uma(plano(e), e.descricao, e.esquema, false, !grandes)
     } }
 

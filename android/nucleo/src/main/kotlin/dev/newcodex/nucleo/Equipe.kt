@@ -14,6 +14,7 @@ class Ajudante(val nome: String, val implementa: Boolean, val tarefa: String, va
     @Volatile var fazendo = ""; internal set
     @Volatile var gasto = 0; internal set
     var duvida = ""; internal set
+    internal var revisa: Revisao? = null
     internal val comeco = pedido
     internal val caixa = ArrayDeque<String>()
     internal val antes = ArrayList<String>()

@@ -172,20 +172,22 @@ class SessaoTest {
         val mcp = MockWebServer().apply { dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse {
             assertEquals("Bearer t", request.headers["authorization"]); val m = j(request.body!!.utf8()); val id = m["id"]
             fun r(t: String) = MockResponse.Builder().setHeader("content-type", "text/event-stream").setHeader("mcp-session-id", "s").body("data: {\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$t}\n\n").build()
-            return when (m.texto("method")) { "initialize" -> r("""{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"instructions":"use com calma"}""")
+            return when (m.texto("method")) { "initialize" -> r("""{"protocolVersion":"2025-06-18","capabilities":{"tools":{},"resources":{}},"instructions":"use com calma"}""")
                 "tools/list" -> { assertEquals("s", request.headers["mcp-session-id"]); assertEquals("2025-06-18", request.headers["mcp-protocol-version"]); r("""{"tools":[{"name":"soma","description":"soma dois","inputSchema":{"type":"object","properties":{"a":{"type":"integer"}}}}]}""") }
+                "resources/list" -> r("""{"resources":[{"uri":"nota://1","name":"nota"}]}"""); "resources/templates/list" -> MockResponse(body = """{"jsonrpc":"2.0","id":$id,"error":{"code":-32601,"message":"não há"}}""")
+                "resources/read" -> r("""{"contents":[{"uri":"nota://1","text":"o texto da nota"}]}""")
                 "tools/call" -> if (m.obj("params")!!.obj("arguments")!!.inteiro("a") == 1) r("""{"content":[{"type":"text","text":"dois"}]}""") else r("""{"content":[{"type":"text","text":"não dá"}],"isError":true}"""); else -> MockResponse(code = 202) }
         } }; start() }
         val m = Mcp({ DoAndroid }, raiz, http)
         runBlocking { m.liga(ServidorMcp.le("""{"mcpServers":{"Conta 1":{"url":"${mcp.url("/mcp")}","headers":{"authorization":"Bearer t"}},"quebrado":{"command":"sh","args":["-c","exit 3"]}}}""")) }
         assertEquals("", m.estado["Conta 1"]); assertTrue(m.estado["quebrado"], "exit code 3" in m.estado["quebrado"]!!)
-        srv.enqueue(sse(eventos(chama("1", "mcp_conta_1__soma", """{"a":1}"""), chama("2", "mcp_conta_1__soma", """{"a":2}""")))); srv.enqueue(sse(eventos(fala("ok"))))
+        srv.enqueue(sse(eventos(chama("1", "mcp_conta_1__soma", """{"a":1}"""), chama("2", "mcp_conta_1__soma", """{"a":2}"""), chama("3", "list_mcp_resources", "{}"), chama("4", "read_mcp_resource", """{"server":"Conta 1","uri":"nota://1"}""")))); srv.enqueue(sse(eventos(fala("ok"))))
         val pediu = mutableListOf<String>()
         val p = OpenRouter(http, srv.url("/").toString().trimEnd('/')) { "k" }
         Sessao("m", Projeto(raiz, pasta.root.resolve("saidas")), arquivo, Falsa { pediu += it.nome; Resposta.Sim }, mcp = m) { p }.roda("some")
-        assertEquals(listOf("conta_1: soma", "conta_1: soma"), pediu)
+        assertEquals(listOf("conta_1: soma", "conta_1: soma", "read_mcp_resource"), pediu)
         val primeiro = recebido(); assertTrue("mcp_conta_1__soma" in primeiro.getValue("tools").toString()); assertTrue("use com calma" in primeiro.getValue("input").toString())
-        val r = saidas(recebido()); assertEquals("dois", r["1"]); assertEquals("Error: não dá", r["2"])
+        val r = saidas(recebido()); assertEquals("dois", r["1"]); assertEquals("Error: não dá", r["2"]); assertEquals("Conta 1 nota://1 nota", r["3"]); assertEquals("o texto da nota", r["4"])
         m.fecha(); mcp.close()
     }
 

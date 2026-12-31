@@ -24,8 +24,16 @@ val exporta = tasks.register<Exec>("exporta") {
     workingDir = raiz
     commandLine("node", "android/exporta.mjs", dados.get().asFile.path, provas.get().asFile.path)
 }
+// O código de src/ que roda no Node do Linux do celular (oficina.mjs), num arquivo só.
+val oficina = tasks.register<Exec>("oficina") {
+    val raiz = rootDir.parentFile; val saida = layout.buildDirectory.file("exportado-oficina/oficina.json")
+    inputs.dir(raiz.resolve("src")); inputs.files(rootDir.resolve("oficina.mjs"), rootDir.resolve("empacota-oficina.mjs"), raiz.resolve("package.json"))
+    outputs.dir(layout.buildDirectory.dir("exportado-oficina"))
+    workingDir = raiz
+    commandLine("node", "android/empacota-oficina.mjs", saida.get().asFile.path)
+}
 sourceSets {
-    main { resources.srcDir(files(layout.buildDirectory.dir("exportado/dados")).builtBy(exporta)) }
+    main { resources.srcDir(files(layout.buildDirectory.dir("exportado/dados")).builtBy(exporta)); resources.srcDir(files(layout.buildDirectory.dir("exportado-oficina")).builtBy(oficina)) }
     test { resources.srcDir(files(layout.buildDirectory.dir("exportado/provas")).builtBy(exporta)) }
 }
 tasks.test { testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true } }

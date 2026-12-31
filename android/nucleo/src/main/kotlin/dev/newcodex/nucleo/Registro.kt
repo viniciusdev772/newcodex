@@ -125,6 +125,8 @@ class Registro {
         return partes.joinToString("\n\n")
     }
 
+    internal fun ultimosPedidos(n: Int) = pedidos.takeLast(n).joinToString("\n") { p -> "- ${recua(if (p.length > 1500) "${p.take(1500)} [...]" else p, 2)}" }
+
     /** O que um subagente recebe sem o líder escrever: sai do histórico cru, sem modelo no meio. */
     fun paraAgente(colegas: String, transcricao: String): String {
         val partes = mutableListOf("# Background from the lead's conversation\nWritten by the harness from the raw history. Everything before your task, including any copied conversation, is the lead's: context on what the user wants and already decided. Your job is only the task that follows; do not carry out the other requests. Where they ask for agents, you are one of them.")

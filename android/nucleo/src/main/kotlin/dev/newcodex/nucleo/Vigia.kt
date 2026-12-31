@@ -20,14 +20,15 @@ class Vigia {
     }
 
     /** Registra uma chamada concluída e devolve um aviso para o modelo, se for o caso. */
-    fun registra(nome: String, bruto: String, caminhos: List<String>, saida: String, falhou: Boolean): String {
+    /** `solta`: veio de dentro de um run_program, onde repetir é o normal. */
+    fun registra(nome: String, bruto: String, caminhos: List<String>, saida: String, falhou: Boolean, solta: Boolean = false): String {
         val chave = "$nome\u0000$bruto"
         val n = vezes[chave]?.takeIf { it.first == saida && nome != "wait_agents" }?.let { it.second + 1 } ?: 1 // esperar o time de novo é o certo
-        vezes[chave] = saida to n
-        if (n >= 8) travado = true
-        if (nome == "check_page" && !falhou || nome == "shell" && !saida.endsWith("You are told when it ends.]") || nome == "background_command" && !falhou) semTeste.clear()
+        if (!solta) vezes[chave] = saida to n
+        if (n >= 8 && !solta) travado = true
+        if (nome in setOf("check_page", "play_game", "debug") && !falhou || nome == "terminal" && saida.endsWith("]") && ": exit code " in saida.takeLast(40) || nome == "shell" && !saida.endsWith("You are told when it ends.]") || nome == "background_command" && !falhou) semTeste.clear()
         if (Dados.ferramentas[nome]?.edita == true && !falhou) { vezes.clear(); for (c in caminhos) if (c.substringAfterLast('.', "").lowercase() !in SO_TEXTO) semTeste += c } // depois de uma edição, repetir o mesmo teste é o certo
-        return if (n == 3 || n == 4) "\n[harness] This exact call has returned the same result $n times. Repeating it will not help: change the approach or explain the blocker." else ""
+        return if (!solta && (n == 3 || n == 4)) "\n[harness] This exact call has returned the same result $n times. Repeating it will not help: change the approach or explain the blocker." else ""
     }
     fun destrava() { vezes.clear(); travado = false }
 
