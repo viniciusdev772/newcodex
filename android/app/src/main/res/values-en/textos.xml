@@ -41,12 +41,10 @@
     <string name="recusar_dizer">Deny and say what to do</string>
     <string name="diga">What should it do instead?</string>
     <string name="enviar">Send</string>
-    <string name="peca">Ask for a change</string>
     <string name="recado">Write; it reads this on the next step</string>
     <string name="falar">Speak</string>
     <string name="anexar">Attach image</string>
     <string name="menu">Projects and conversations</string>
-    <string name="ver">View</string>
     <string name="novo_projeto">New project</string>
     <string name="nome">Name</string>
     <string name="criar">Create</string>
@@ -95,10 +93,6 @@
     <string name="login_recusou">Sign-in was not authorized. To use your plan, allow plan usage on the page.</string>
     <string name="sem_navegador">No browser found on this device.</string>
     <string name="vazio_titulo">What shall we make?</string>
-    <string name="ideia1">Create a page to show my work</string>
-    <string name="ideia2">Create a simple jumping game</string>
-    <string name="ideia3">Create a shopping list that saves on the device</string>
-    <string name="sem_pagina">This project has no page yet (index.html). Ask the agent to create one.</string>
     <string name="recarregar">Reload</string>
     <string name="sem_voz">This device has no speech recognition installed.</string>
     <string name="importou_ruim">Could not open that .zip: %1$s</string>
@@ -113,7 +107,6 @@
     <plurals name="mudados"><item quantity="one">%1$d file changed</item><item quantity="other">%1$d files changed</item></plurals>
     <plurals name="imagens"><item quantity="one">%1$d image</item><item quantity="other">%1$d images</item></plurals>
     <plurals name="erros"><item quantity="one">Ask to fix %1$d error</item><item quantity="other">Ask to fix %1$d errors</item></plurals>
-    <string name="geral">General</string>
     <string name="git">Git</string>
     <string name="github">GitHub</string>
     <string name="abriu">Opened</string>
@@ -129,7 +122,6 @@
     <string name="pedir_mudanca">Ask for changes</string>
     <string name="implementar">Implement</string>
     <string name="precisa_de_voce">%1$s needs you</string>
-    <string name="planejando">Plan mode</string>
     <string name="modo_plano">Plan mode</string>
     <string name="c_plan">Only investigates and shows a plan before changing anything</string>
     <string name="c_review">Looks for problems in uncommitted changes</string>
@@ -151,7 +143,6 @@
     <string name="com_github">Connect GitHub</string>
     <string name="com_github_d">Opens GitHub with everything filled in. Select \"All repositories\", generate the token, copy it and paste it here. It allows creating repositories, commits, issues, pull requests, Actions and more.</string>
     <string name="chave_ruim_gh">GitHub did not accept that token.</string>
-    <string name="ideia0">Explain a topic to me and quiz me on it</string>
     <string name="git_github">Git and GitHub</string>
     <string name="buscar_repo">Search, or paste owner/name</string>
     <string name="baixar_este">Download this one</string>
@@ -205,7 +196,6 @@
     <string name="usou_skill">Used skill</string>
     <string name="q_lembrar">Save this memory?</string>
     <string name="q_esquecer">Forget this?</string>
-    <string name="trocar_projeto">Switch project</string>
     <string name="ver_menos">See fewer</string>
     <string name="terminal">Terminal</string>
     <string name="comando">command</string>
@@ -403,4 +393,44 @@
     <string name="g_linux_d">Programs of the environment where commands run</string>
     <string name="desfez_menos">Left as is, because another conversation changed it later: %1$s</string>
     <plurals name="trabalhando"><item quantity="one">%1$d conversation working</item><item quantity="other">%1$d conversations working</item></plurals>
+    <string name="n_sem_projeto">No project</string>
+    <string name="n_sem_projeto_d">Ask or create something new. It becomes a project once it has files.</string>
+    <string name="n_ver_pagina">View page</string>
+    <string name="n_conta">Access</string>
+    <string name="n_agente">Agent</string>
+    <string name="n_ambiente">Environment</string>
+    <string name="n_revisar">Review what changed</string>
+    <string name="n_entender">Understand this project</string>
+    <string name="n_erro">Fix a bug</string>
+    <string name="n_erro_t">"Find the cause and fix it: "</string>
+    <string name="n_pagina">Create a page</string>
+    <string name="n_pagina_t">"Create a page for "</string>
+    <string name="n_jogo">Create a game</string>
+    <string name="n_jogo_t">"Create a game about "</string>
+    <string name="n_duvida">Ask a question</string>
+    <string name="n_duvida_t">"Explain to me "</string>
+    <string name="n_continuar">Continue</string>
+    <string name="n_comecar">Start</string>
+    <string name="n_onde">Where to work</string>
+    <string name="n_projetos">Projects</string>
+    <string name="n_trazer">Add a project</string>
+    <string name="n_vazio">Empty project</string>
+    <string name="n_juntar">Add to the request</string>
+    <string name="n_foto">Photo or image</string>
+    <string name="n_arquivo">Project file</string>
+    <string name="n_arquivo_d">On the file, tap ⋮ and then Mention in chat</string>
+    <string name="n_jeitos">Way of working</string>
+    <string name="n_objetivo">Goal</string>
+    <string name="n_time">Team of agents</string>
+    <string name="n_comandos">All commands</string>
+    <string name="n_comandos_d">They also show up when you type /</string>
+    <plurals name="n_sem_commit"><item quantity="one">%1$d uncommitted file</item><item quantity="other">%1$d uncommitted files</item></plurals>
+    <plurals name="n_rodando"><item quantity="one">%1$d command running</item><item quantity="other">%1$d commands running</item></plurals>
+    <string name="n_sem_projeto_c">Ask or create something new</string>
+    <string name="n_pergunta">Asks</string>
+    <string name="n_auto">Automatic</string>
+    <string name="n_livre">Free</string>
+    <string name="n_plano">Plan</string>
+    <string name="peca">Write your request</string>
+    <string name="n_ensinar">Create AGENTS.md</string>
 </resources>

@@ -10,20 +10,23 @@ import kotlinx.serialization.json.*
  */
 class Estante(private val conversas: File, private val arquivo: File) {
     class Conversa(val projeto: String, val id: String, val arquivo: File, val titulo: String, val quando: Long, val fixa: Boolean) { val chave get() = "$projeto/$id" }
-    class Grupo(val projeto: String, val fixo: Boolean, val quando: Long, val conversas: List<Conversa>)
+    /** `solta`: uma conversa sem projeto. Ela tem uma pasta só dela, e vira projeto sozinha no dia em que houver um arquivo ali. */
+    class Grupo(val projeto: String, val nome: String, val solta: Boolean, val fixo: Boolean, val quando: Long, val conversas: List<Conversa>)
     class Achado(val conversa: Conversa, /** Vazio: foi o título. */ val trecho: String)
 
     private val nomes = LinkedHashMap<String, String>()
     private val fixos = LinkedHashSet<String>() // "projeto" ou "projeto/id"
+    private val soltas = LinkedHashSet<String>()
     private val titulos = ConcurrentHashMap<String, String>() // o começo de uma conversa não muda: lido uma vez
     init {
         runCatching { Json.parseToJsonElement(arquivo.readText()).jsonObject }.getOrNull()?.let { o ->
             (o["nomes"] as? JsonObject)?.forEach { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { nomes[k] = it } }
             (o["fixos"] as? JsonArray)?.forEach { v -> (v as? JsonPrimitive)?.contentOrNull?.let { fixos += it } }
+            (o["soltas"] as? JsonArray)?.forEach { v -> (v as? JsonPrimitive)?.contentOrNull?.let { soltas += it } }
         }
     }
     private fun grava() {
-        val t = buildJsonObject { putJsonObject("nomes") { nomes.forEach { (k, v) -> put(k, v) } }; putJsonArray("fixos") { fixos.forEach { add(it) } } }.toString()
+        val t = buildJsonObject { putJsonObject("nomes") { nomes.forEach { (k, v) -> put(k, v) } }; putJsonArray("fixos") { fixos.forEach { add(it) } }; putJsonArray("soltas") { soltas.forEach { add(it) } } }.toString()
         arquivo.parentFile?.mkdirs(); val novo = arquivo.resolveSibling(arquivo.name + ".novo"); novo.writeText(t); if (!novo.renameTo(arquivo)) { arquivo.writeText(t); novo.delete() } // nunca pela metade
     }
 
@@ -33,16 +36,23 @@ class Estante(private val conversas: File, private val arquivo: File) {
     /** `projetos`: o nome e quando a pasta mudou. Fixos primeiro, depois o de atividade mais recente; dentro de cada um, a mesma ordem. */
     fun le(projetos: Map<String, Long>): List<Grupo> = projetos.map { (p, pasta) ->
         val l = conversas.resolve(p).listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().mapNotNull { f -> val id = f.name.removeSuffix(".jsonl"); titulo(p, id)?.let { Conversa(p, id, f, it, f.lastModified(), fixo("$p/$id")) } }
-        Grupo(p, fixo(p), maxOf(pasta, l.maxOfOrNull { it.quando } ?: 0), l.sortedWith(compareByDescending<Conversa> { it.fixa }.thenByDescending { it.quando }))
+        Grupo(p, nomeDe(p), ehSolta(p), fixo(p), maxOf(pasta, l.maxOfOrNull { it.quando } ?: 0), l.sortedWith(compareByDescending<Conversa> { it.fixa }.thenByDescending { it.quando }))
     }.sortedWith(compareByDescending<Grupo> { it.fixo }.thenByDescending { it.quando })
 
     @Synchronized private fun fixo(k: String) = k in fixos
-    @Synchronized fun renomeia(projeto: String, id: String, nome: String) { val n = nome.trim().replace('\n', ' ').take(80); if (n.isEmpty()) nomes -= "$projeto/$id" else nomes["$projeto/$id"] = n; grava() }
+    /** O nome que a pessoa deu ao projeto, ou o da pasta. A pasta nunca muda de nome: há caminhos dela gravados na conversa. */
+    @Synchronized fun nomeDe(projeto: String) = nomes[projeto] ?: projeto
+    /** `id` null: o projeto. */
+    @Synchronized fun renomeia(projeto: String, id: String?, nome: String) { val k = if (id == null) projeto else "$projeto/$id"; val n = nome.trim().replace('\n', ' ').take(80); if (n.isEmpty()) nomes -= k else nomes[k] = n; grava() }
+    @Synchronized fun ehSolta(projeto: String) = projeto in soltas
+    @Synchronized fun solta(projeto: String) { if (soltas.add(projeto)) grava() }
+    /** Já tem arquivos: é um projeto. */
+    @Synchronized fun firma(projeto: String) { if (soltas.remove(projeto)) grava() }
     @Synchronized fun fixa(projeto: String, id: String? = null) { val k = if (id == null) projeto else "$projeto/$id"; if (!fixos.remove(k)) fixos += k; grava() }
     @Synchronized fun apaga(projeto: String, id: String) { arquivoDe(projeto, id).delete(); esquece { it == "$projeto/$id" } }
     /** O projeto foi apagado: um novo com o mesmo nome não herda nada. */
     @Synchronized fun esquece(projeto: String) = esquece { it == projeto || it.startsWith("$projeto/") }
-    private fun esquece(qual: (String) -> Boolean) { nomes.keys.removeAll(qual); fixos.removeAll(qual); titulos.keys.removeAll(qual); grava() }
+    private fun esquece(qual: (String) -> Boolean) { nomes.keys.removeAll(qual); fixos.removeAll(qual); soltas.removeAll(qual); titulos.keys.removeAll(qual); grava() }
 
     /** Pelos títulos e pelo que foi dito dos dois lados. Os títulos vêm primeiro. */
     fun procura(grupos: List<Grupo>, texto: String, maximo: Int = 40, parou: () -> Boolean = { false }): List<Achado> {
@@ -62,6 +72,9 @@ class Estante(private val conversas: File, private val arquivo: File) {
 
     companion object {
         private const val GRANDE = 400_000 // letras numa linha: é imagem ou arquivo, não conversa
+        /** Um nome de pasta tirado do pedido: "Crie um jogo de pular!" vira "crie-um-jogo-de-pular". */
+        fun pastaPara(pedido: String): String = java.text.Normalizer.normalize(pedido, java.text.Normalizer.Form.NFD).lowercase().map { if (it in 'a'..'z' || it in '0'..'9') it else if (Character.getType(it) == Character.NON_SPACING_MARK.toInt()) '\u0000' else ' ' }.filter { it != '\u0000' }.joinToString("")
+            .split(' ').filter { it.isNotEmpty() }.take(5).joinToString("-").take(40).trim('-').ifEmpty { "conversa" }
         /** O começo do primeiro pedido. Lê só o começo do arquivo. */
         fun comeco(arquivo: File): String? = arquivo.useLines { l ->
             l.take(12).mapNotNull { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }.firstNotNullOfOrNull { o ->

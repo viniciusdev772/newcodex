@@ -1,0 +1,114 @@
+package dev.newcodex.app
+
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.util.Base64
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.newcodex.nucleo.Agente
+import dev.newcodex.nucleo.Permissao
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** O que dá para fazer com o que o agente acabou de deixar pronto. Sem nada, não ocupa espaço. */
+@Composable fun Bandeja(m: Motor, revisa: () -> Unit, terminal: () -> Unit) {
+    val c = LocalContext.current; val app = c.app
+    // Um servidor anuncia o endereço na saída dele, a qualquer momento.
+    val vivos by produceState(0 to null as String?, m, m.trabalhando) { while (true) { value = app.motoresDe(m.projeto).sumOf { it.ligados().size } to withContext(Dispatchers.Default) { m.servidor() }; delay(2000) } }
+    val (rodando, servidor) = vivos
+    val pagina = remember(m.mudancas) { servidor == null && m.mudancas.any { it.arquivo.substringAfterLast('.').lowercase() in WEB } && Ver.paginaDe(app.pastaDe(m.projeto)) != null }
+    val muda = m.mudancas.isNotEmpty() && !m.trabalhando
+    if (servidor == null && !pagina && !muda && rodando == 0) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+        if (muda) Pastilha(Icones.lupa, pluralStringResource(R.plurals.revisar, m.mudancas.size, m.mudancas.size), cores.azul, revisa) { Text("+${m.mudancas.sumOf { it.mais }}", color = cores.bom, fontSize = 13.sp); Text("−${m.mudancas.sumOf { it.menos }}", color = cores.ruim, fontSize = 13.sp) }
+        if (servidor != null) Pastilha(Icones.play, servidor.removePrefix("http://").trimEnd('/'), cores.azul, { Ver.abre(c, m) }) else if (pagina) Pastilha(Icones.play, stringResource(R.string.n_ver_pagina), cores.azul, { Ver.abre(c, m) })
+        if (rodando > 0) Pastilha(Icones.terminal, pluralStringResource(R.plurals.n_rodando, rodando, rodando), cores.texto, terminal)
+    }
+}
+private val WEB = setOf("html", "css", "js", "mjs", "svg")
+@Composable fun Pastilha(icone: ImageVector, texto: String, cor: Color, aoTocar: () -> Unit, fim: @Composable RowScope.() -> Unit = {}) = Row(Modifier.clip(CircleShape).background(cores.caixa).border(1.dp, cores.linha, CircleShape).clickable(onClick = aoTocar).heightIn(min = 44.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icone(icone, cor, 18.dp); Text(texto, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cor, maxLines = 1); fim() }
+
+/** Escrever, e logo embaixo, no mesmo cartão, com que modelo e com que permissão: o que decide o que vai acontecer fica junto do botão de enviar. */
+@Composable fun Escrita(m: Motor, texto: String, muda: (String) -> Unit, imagens: MutableList<String>, ajusta: (Ajuste) -> Unit, arquivos: () -> Unit, envia: () -> Unit) {
+    val c = LocalContext.current; val app = c.app; val escopo = rememberCoroutineScope(); var mais by remember { mutableStateOf(false) }; val foco = remember { FocusRequester() }
+    val foto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) escopo.launch { runCatching { withContext(Dispatchers.IO) { reduz(c, uri) } }.onSuccess { imagens += it }.onFailure { Toast.makeText(c, it.message, Toast.LENGTH_LONG).show() } } }
+    val voz = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { muda(if (texto.isBlank()) it else "${texto.trimEnd()} $it") } }
+    val tem = texto.isNotBlank() || imagens.isNotEmpty()
+    // Um texto que veio de fora (sugestão, voz, comando) deixa o cursor no fim, onde se continua.
+    var campo by remember { mutableStateOf(TextFieldValue(texto, TextRange(texto.length))) }; if (campo.text != texto) campo = TextFieldValue(texto, TextRange(texto.length))
+    LaunchedEffect(m.foco) { if (m.foco > 0) foco.requestFocus() }
+    Column(Modifier.padding(12.dp, 4.dp, 12.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cores.caixa).border(1.dp, cores.linha, RoundedCornerShape(24.dp))) {
+        if (imagens.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp, 12.dp, 12.dp, 0.dp), Arrangement.spacedBy(8.dp)) { for ((i, x) in imagens.withIndex()) Anexo(x) { imagens.removeAt(i) } }
+        Box(Modifier.fillMaxWidth().padding(18.dp, 16.dp, 18.dp, 8.dp)) {
+            if (texto.isEmpty()) Text(stringResource(if (m.trabalhando) R.string.recado else R.string.peca), style = Corpo, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(campo, { campo = it; if (it.text != texto) muda(it.text) }, Modifier.fillMaxWidth().focusRequester(foco), textStyle = Corpo.copy(color = cores.texto), cursorBrush = SolidColor(cores.azul), maxLines = 8, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
+        }
+        Row(Modifier.fillMaxWidth().padding(6.dp, 0.dp, 8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ mais = true }) { Icone(Icones.mais, cores.fraco, dito = stringResource(R.string.anexar)) }
+            Box(Modifier.weight(1f)) { Botao(app.modelo?.let { (if (it.agente != null || it.doClaude) Agente.nomeDe(it.slug) else it.slug.substringAfter('/')) + (app.esforco?.let { e -> " · $e" } ?: "") } ?: stringResource(R.string.escolha_modelo), if (app.modelo == null) cores.azul else cores.fraco) { ajusta(Ajuste.MODELO) } }
+            val cor = if (m.planejando) cores.azul else if (app.permissao == Permissao.SEM_PERGUNTAS) cores.ruim else cores.fraco
+            Row(Modifier.clip(CircleShape).clickable { ajusta(Ajuste.PERMISSAO) }.heightIn(min = 44.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icone(if (m.planejando) Icones.livro else Icones.escudo, cor, 18.dp); Text(stringResource(if (m.planejando) R.string.n_plano else when (app.permissao) { Permissao.PERGUNTA -> R.string.n_pergunta; Permissao.AUTOMATICO -> R.string.n_auto; Permissao.SEM_PERGUNTAS -> R.string.n_livre }), fontSize = 14.sp, color = cor, maxLines = 1) }
+            if (tem && m.trabalhando) Box(Modifier.size(44.dp).clip(CircleShape).clickable { m.para() }, Alignment.Center) { Icone(Icones.para, cores.ruim, 22.dp, stringResource(R.string.parar)) }
+            Spacer(Modifier.width(4.dp))
+            val (icone, dito) = if (tem) Icones.sobe to R.string.enviar else if (m.trabalhando) Icones.para to R.string.parar else Icones.mic to R.string.falar
+            Box(Modifier.size(44.dp).clip(CircleShape).background(cores.azul).clickable(!m.abrindo) {
+                if (tem) envia() else if (m.trabalhando) m.para() else try { voz.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) } catch (_: android.content.ActivityNotFoundException) { Toast.makeText(c, R.string.sem_voz, Toast.LENGTH_LONG).show() }
+            }, Alignment.Center) { Icone(icone, cores.noAzul, dito = stringResource(dito)) }
+        }
+    }
+    if (mais) Mais(m, { mais = false }, { if (app.modelo?.imagens == false) Toast.makeText(c, R.string.com_imagens, Toast.LENGTH_SHORT).show() else foto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, arquivos) { muda(it); m.foco++ }
+}
+@Composable private fun Botao(texto: String, cor: Color, aoTocar: () -> Unit) = Row(Modifier.clip(CircleShape).clickable(onClick = aoTocar).heightIn(min = 44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) { Text(texto, Modifier.weight(1f, false), fontSize = 14.sp, color = cor, maxLines = 1, overflow = TextOverflow.Ellipsis); Icone(Icones.baixo, cor, 16.dp) }
+
+@Composable private fun Anexo(x: String, tira: () -> Unit) {
+    val b by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, x) { value = withContext(Dispatchers.Default) { runCatching { val d = Base64.decode(x.substringAfter("base64,"), Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(d, 0, d.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() } }
+    Box { Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(cores.linha)) { b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+        Box(Modifier.align(Alignment.TopEnd).size(32.dp).clickable(onClick = tira), Alignment.TopEnd) { Box(Modifier.padding(4.dp).size(20.dp).clip(CircleShape).background(cores.fundo), Alignment.Center) { Icone(Icones.x, cores.texto, 14.dp, stringResource(R.string.cancelar)) } } }
+}
+
+/** O "+": o que juntar ao pedido, e os jeitos de trabalhar que antes só quem sabia o comando achava. */
+@OptIn(ExperimentalMaterial3Api::class) @Composable private fun Mais(m: Motor, fecha: () -> Unit, foto: () -> Unit, arquivos: () -> Unit, escreve: (String) -> Unit) = ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) {
+    Column(Modifier.padding(16.dp, 0.dp, 16.dp, 24.dp), Arrangement.spacedBy(8.dp)) {
+        Secao(R.string.n_juntar); Cartao { LinhaDoCartao(Icones.foto, stringResource(R.string.n_foto), seta = null) { fecha(); foto() }; if (m.projeto != NOVO) { Risca(); LinhaDoCartao(Icones.pasta, stringResource(R.string.n_arquivo), stringResource(R.string.n_arquivo_d), seta = null) { fecha(); arquivos() } } }
+        Secao(R.string.n_jeitos); Cartao {
+            LinhaDoCartao(Icones.livro, stringResource(R.string.modo_plano), stringResource(R.string.c_plan), seta = if (m.planejando) Icones.ok else null) { m.planeja(!m.planejando); fecha() }; Risca()
+            LinhaDoCartao(Icones.alvo, stringResource(R.string.n_objetivo), stringResource(R.string.c_goal), seta = null) { fecha(); escreve("/goal ") }; Risca()
+            LinhaDoCartao(Icones.time, stringResource(R.string.n_time), stringResource(R.string.c_team), seta = null) { fecha(); escreve("/team ") }; Risca()
+            LinhaDoCartao(Icones.barra, stringResource(R.string.n_comandos), stringResource(R.string.n_comandos_d), seta = null) { fecha(); escreve("/") } }
+    }
+}

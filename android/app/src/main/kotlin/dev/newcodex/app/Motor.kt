@@ -68,6 +68,10 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     /** Pedidos que esperam a vez, um depois do outro. */
     val filaDePedidos = mutableStateListOf<String>()
 
+    private var aoAbrir: (() -> Unit)? = null
+    fun quandoAbrir(faz: () -> Unit) { if (abrindo) aoAbrir = faz else faz() }
+    /** Muda quando um texto foi posto ali para a pessoa completar: o teclado abre. */
+    var foco by mutableStateOf(0)
     /** Nada foi dito nela ainda. */
     val vazia get() = blocos.isEmpty() && !abrindo && !trabalhando
     /** Fechá-la não perde nada: tudo o que importa está no disco. */
@@ -87,6 +91,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             blocos.addAll(prontos)
             plano = s.historico.registro.plano.orEmpty().takeIf { p -> p.any { it.status != "completed" } }.orEmpty()
             abrindo = false
+            aoAbrir?.invoke(); aoAbrir = null
         }
     }
 
@@ -110,6 +115,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     fun envia(texto: String, imagens: List<String> = emptyList(), rotulo: String = texto, objetivo: Objetivo? = null, emTime: Boolean = false) {
         val s = sessao ?: return
         val modelo = app.modelo ?: return
+        if (projeto == NOVO) { app.comeca(this, rotulo) { it.envia(texto, imagens, rotulo, objetivo, emTime) }; return }
         blocos += DaPessoa(rotulo, imagens.size)
         val conteudo: JsonElement = if (imagens.isEmpty()) JsonPrimitive(texto) else buildJsonArray {
             if (texto.isNotEmpty()) addJsonObject { put("type", "input_text"); put("text", texto) }
@@ -180,6 +186,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
                     pergunta = null; consulta = null; planoPronto = null; senha = null; agora = ""
                     ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
                     mudancas = withContext(Dispatchers.IO) { medeMudancas() }
+                    if (app.estante.ehSolta(projeto) && withContext(Dispatchers.IO) { pasta.walkTopDown().onEnter { it.name != ".git" }.any { it.isFile } }) app.estante.firma(projeto)
                     trabalhando = false; usado = System.currentTimeMillis(); app.mudouLista()
                     Trabalho.acabou(app, this@Motor, fim)
                     if (fim == app.getString(R.string.pronto) && filaDePedidos.isNotEmpty()) { envia(filaDePedidos.removeAt(0)); return@withContext } // parado ou com erro, a fila espera

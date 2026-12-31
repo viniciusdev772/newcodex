@@ -41,12 +41,10 @@
     <string name="recusar_dizer">Recusar e dizer o que fazer</string>
     <string name="diga">O que ele deve fazer?</string>
     <string name="enviar">Enviar</string>
-    <string name="peca">Peça uma mudança</string>
     <string name="recado">Escreva; ele lê no próximo passo</string>
     <string name="falar">Falar</string>
     <string name="anexar">Anexar imagem</string>
     <string name="menu">Projetos e conversas</string>
-    <string name="ver">Ver</string>
     <string name="novo_projeto">Novo projeto</string>
     <string name="nome">Nome</string>
     <string name="criar">Criar</string>
@@ -95,10 +93,6 @@
     <string name="login_recusou">O login não foi autorizado. Se era para usar o plano, autorize o uso dele na página.</string>
     <string name="sem_navegador">Não achei um navegador neste aparelho.</string>
     <string name="vazio_titulo">O que vamos fazer?</string>
-    <string name="ideia1">Crie uma página para divulgar meu trabalho</string>
-    <string name="ideia2">Crie um jogo simples de pular obstáculos</string>
-    <string name="ideia3">Crie uma lista de compras que salva no aparelho</string>
-    <string name="sem_pagina">Este projeto ainda não tem uma página (index.html). Peça ao agente para criar uma.</string>
     <string name="recarregar">Recarregar</string>
     <string name="sem_voz">Este aparelho não tem reconhecimento de voz instalado.</string>
     <string name="importou_ruim">Não consegui abrir esse .zip: %1$s</string>
@@ -113,7 +107,6 @@
     <plurals name="mudados"><item quantity="one">%1$d arquivo mudado</item><item quantity="many">%1$d arquivos mudados</item><item quantity="other">%1$d arquivos mudados</item></plurals>
     <plurals name="imagens"><item quantity="one">%1$d imagem</item><item quantity="many">%1$d imagens</item><item quantity="other">%1$d imagens</item></plurals>
     <plurals name="erros"><item quantity="one">Pedir correção de %1$d erro</item><item quantity="many">Pedir correção de %1$d erros</item><item quantity="other">Pedir correção de %1$d erros</item></plurals>
-    <string name="geral">Geral</string>
     <string name="git">Git</string>
     <string name="github">GitHub</string>
     <string name="abriu">Abriu</string>
@@ -129,7 +122,6 @@
     <string name="pedir_mudanca">Pedir mudança</string>
     <string name="implementar">Implementar</string>
     <string name="precisa_de_voce">%1$s precisa de você</string>
-    <string name="planejando">Modo plano</string>
     <string name="modo_plano">Modo plano</string>
     <string name="c_plan">Só investiga e mostra um plano antes de mudar algo</string>
     <string name="c_review">Procura problemas no que ainda não tem commit</string>
@@ -151,7 +143,6 @@
     <string name="com_github">Conectar o GitHub</string>
     <string name="com_github_d">Abre o GitHub com tudo preenchido. Marque \"All repositories\", gere o token, copie e cole aqui. Ele permite criar repositórios, commits, issues, pull requests, Actions e mais.</string>
     <string name="chave_ruim_gh">O GitHub não aceitou esse token.</string>
-    <string name="ideia0">Me explique um assunto e me faça perguntas para eu fixar</string>
     <string name="git_github">Git e GitHub</string>
     <string name="buscar_repo">Buscar, ou cole dono/nome</string>
     <string name="baixar_este">Baixar este</string>
@@ -205,7 +196,6 @@
     <string name="usou_skill">Usou a skill</string>
     <string name="q_lembrar">Guardar esta lembrança?</string>
     <string name="q_esquecer">Esquecer isto?</string>
-    <string name="trocar_projeto">Trocar de projeto</string>
     <string name="ver_menos">Ver menos</string>
     <string name="terminal">Terminal</string>
     <string name="comando">comando</string>
@@ -403,4 +393,44 @@
     <string name="g_linux_d">Programas do ambiente onde os comandos rodam</string>
     <string name="desfez_menos">Ficou como está, porque outra conversa mudou depois: %1$s</string>
     <plurals name="trabalhando"><item quantity="one">%1$d conversa trabalhando</item><item quantity="many">%1$d conversas trabalhando</item><item quantity="other">%1$d conversas trabalhando</item></plurals>
+    <string name="n_sem_projeto">Sem projeto</string>
+    <string name="n_sem_projeto_d">Pergunte ou crie algo novo. Vira projeto se houver arquivos.</string>
+    <string name="n_ver_pagina">Ver página</string>
+    <string name="n_conta">Acesso</string>
+    <string name="n_agente">Agente</string>
+    <string name="n_ambiente">Ambiente</string>
+    <string name="n_revisar">Revisar o que mudou</string>
+    <string name="n_entender">Entender este projeto</string>
+    <string name="n_erro">Corrigir um erro</string>
+    <string name="n_erro_t">"Encontre a causa e corrija: "</string>
+    <string name="n_pagina">Criar uma página</string>
+    <string name="n_pagina_t">"Crie uma página para "</string>
+    <string name="n_jogo">Criar um jogo</string>
+    <string name="n_jogo_t">"Crie um jogo de "</string>
+    <string name="n_duvida">Tirar uma dúvida</string>
+    <string name="n_duvida_t">"Me explique "</string>
+    <string name="n_continuar">Continuar</string>
+    <string name="n_comecar">Começar</string>
+    <string name="n_onde">Onde trabalhar</string>
+    <string name="n_projetos">Projetos</string>
+    <string name="n_trazer">Adicionar um projeto</string>
+    <string name="n_vazio">Projeto vazio</string>
+    <string name="n_juntar">Juntar ao pedido</string>
+    <string name="n_foto">Foto ou imagem</string>
+    <string name="n_arquivo">Arquivo do projeto</string>
+    <string name="n_arquivo_d">No arquivo, toque em ⋮ e em Citar na conversa</string>
+    <string name="n_jeitos">Jeito de trabalhar</string>
+    <string name="n_objetivo">Objetivo</string>
+    <string name="n_time">Time de agentes</string>
+    <string name="n_comandos">Todos os comandos</string>
+    <string name="n_comandos_d">Também aparecem quando você digita /</string>
+    <plurals name="n_sem_commit"><item quantity="one">%1$d arquivo sem commit</item><item quantity="many">%1$d arquivos sem commit</item><item quantity="other">%1$d arquivos sem commit</item></plurals>
+    <plurals name="n_rodando"><item quantity="one">%1$d comando rodando</item><item quantity="many">%1$d comandos rodando</item><item quantity="other">%1$d comandos rodando</item></plurals>
+    <string name="n_sem_projeto_c">Pergunte ou crie algo novo</string>
+    <string name="n_pergunta">Pergunta</string>
+    <string name="n_auto">Automático</string>
+    <string name="n_livre">Livre</string>
+    <string name="n_plano">Plano</string>
+    <string name="peca">Escreva seu pedido</string>
+    <string name="n_ensinar">Criar AGENTS.md</string>
 </resources>

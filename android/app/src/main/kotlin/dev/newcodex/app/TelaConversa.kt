@@ -52,11 +52,11 @@ import kotlinx.coroutines.withContext
 @Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: (File?) -> Unit, github: () -> Unit, saberes: () -> Unit, terminal: () -> Unit, mcp: () -> Unit, clona: () -> Unit, linux: () -> Unit) {
     val c = LocalContext.current
     var texto by m::rascunho; val imagens = m.imagens
-    var ajustes by remember { mutableStateOf(false) }; var escolhe by remember { mutableStateOf<Escolhe?>(null) }; var foco by remember { mutableStateOf("") }
+    var ajustes by remember { mutableStateOf<Ajuste?>(null) }; var escolhe by remember { mutableStateOf<Escolhe?>(null) }; var foco by remember { mutableStateOf("") }
     val licenca = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Principal.rascunho) { Principal.rascunho?.let { texto = if (texto.isBlank()) it else "$texto\n$it"; Principal.rascunho = null } }
     fun manda(t: String, i: List<String> = emptyList()) {
-        if (c.app.modelo == null) { ajustes = true; return }
+        if (c.app.modelo == null) { ajustes = Ajuste.MODELO; return }
         // Os comandos que levam um texto.
         val resto = t.substringAfter(' ', "").trim()
         when (t.substringBefore(' ')) {
@@ -73,24 +73,26 @@ import kotlinx.coroutines.withContext
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Topo(m, gaveta, { arquivos(null) }, github, terminal)
         val raiz = remember(m) { c.app.pastaDe(m.projeto) }
-        CompositionLocalProvider(LocalProjeteiro provides remember(raiz) { Projeteiro(raiz) { arquivos(it) } }) { Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Vazio(m.projeto, clona, ::manda) else Conversa(m, revisa) } }
+        fun roda(qual: String) = when (qual) { "review" -> comando(m, Dados.revisar, "/review") { ajustes = Ajuste.MODELO }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = Ajuste.MODELO }; else -> comando(m, Dados.iniciar, "/init") { ajustes = Ajuste.MODELO } }
+        CompositionLocalProvider(LocalProjeteiro provides remember(raiz) { Projeteiro(raiz) { arquivos(it) } }) { Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Inicio(m, clona, ::roda) else Conversa(m) } }
         if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1)) { qual ->
             texto = ""
             when (qual) {
-                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "undo" -> revisa(); "model" -> ajustes = true; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
+                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
                 "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
                 "goal", "team", "queue" -> texto = "/$qual "; "mcp" -> mcp()
-                "review" -> comando(m, Dados.revisar, "/review") { ajustes = true }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = true }; "init" -> comando(m, Dados.iniciar, "/init") { ajustes = true }
+                "review", "explain", "init" -> roda(qual)
             }
         }
-        Escrita(m, texto, { texto = it }, imagens, { ajustes = true }) { manda(texto.trim(), imagens.toList()) }
+        Bandeja(m, revisa, terminal)
+        Escrita(m, texto, { texto = it }, imagens, { ajustes = it }, { arquivos(null) }) { manda(texto.trim(), imagens.toList()) }
     }
     m.pergunta?.let { p -> key(p) { Aprovacao(p, m) } }
     m.consulta?.let { q -> key(q) { Perguntas(q, m) } }
     m.planoPronto?.let { p -> key(p) { PlanoParaAprovar(p, m) } }
     m.senha?.let { p -> key(p) { Senha(p, m) } }
     escolhe?.let { q -> EscolheModelos(q, { escolhe = null }) { l -> escolhe = null; if (q == Escolhe.REVISORES) m.revisaCom(l, foco) else c.app.aconselhaCom(l.firstOrNull()) } }
-    if (ajustes) Ajustes(m) { ajustes = false }
+    ajustes?.let { q -> Ajustes(m, q) { ajustes = null } }
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
@@ -108,40 +110,21 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
     val outras = app.esperando.any { it !== m }; val prontas = app.novas.any { it != m.chave }
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box { IconButton(gaveta) { Icone(Icones.menu, dito = stringResource(R.string.menu)) }; if (outras || prontas) Box(Modifier.align(Alignment.TopEnd).padding(9.dp)) { Bolinha(if (outras) cores.ruim else cores.azul, stringResource(if (outras) R.string.g_espera else R.string.g_pronta)) } }
-        Column(Modifier.weight(1f).clickable(m.ramo != null, onClick = github).padding(start = 4.dp)) {
+        // Em branco, a própria tela já diz onde se está.
+        if (!dita) Spacer(Modifier.weight(1f)) else Column(Modifier.weight(1f).clickable(m.ramo != null, onClick = github).padding(start = 4.dp)) {
             Text(titulo ?: stringResource(R.string.nova_conversa), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val n = m.mudancas.size
             val gasto = if (m.dolares > 0) stringResource(R.string.gasto, String.format(java.util.Locale.getDefault(), if (m.dolares < 0.01) "%.4f" else "%.2f", m.dolares)) else null
-            val linha = listOfNotNull(m.projeto, m.ramo, if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
-            Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val linha = listOfNotNull(app.nomeDe(m.projeto).takeIf { app.listaVez >= 0 && !app.estante.ehSolta(m.projeto) }, m.ramo, if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
+            if (linha.isNotEmpty()) Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        TextButton({ val servidor = m.servidor(); if (servidor == null && Ver.paginaDe(c.app.pastaDe(m.projeto)) == null) Toast.makeText(c, R.string.sem_pagina, Toast.LENGTH_LONG).show() else c.startActivity(Intent(c, Ver::class.java).putExtra("projeto", m.projeto).putExtra("servidor", servidor)) }, Modifier.height(48.dp)) {
-            Icone(Icones.play, tamanho = 20.dp); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.ver), fontSize = 15.sp)
-        }
-        Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { fecha -> Item(R.string.arquivos) { fecha(); arquivos() }; Item(R.string.git_github) { fecha(); github() }; Item(R.string.terminal) { fecha(); terminal() }; HorizontalDivider()
+        if (m.projeto != NOVO) Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { fecha -> if (remember { Ver.paginaDe(app.pastaDe(m.projeto)) != null || m.servidor() != null }) Item(R.string.n_ver_pagina) { fecha(); Ver.abre(c, m) }; Item(R.string.arquivos) { fecha(); arquivos() }; Item(R.string.git_github) { fecha(); github() }; Item(R.string.terminal) { fecha(); terminal() }; HorizontalDivider()
             if (dita) Item(R.string.g_renomear) { fecha(); nomeia = true }; Item(R.string.exportar) { fecha(); app.escopo.launch { exporta(app, m.projeto)?.let { c.startActivity(Intent.createChooser(it, null)) } } } }
     }
     if (nomeia) Nomeia(stringResource(R.string.g_renomear), titulo.orEmpty(), { nomeia = false }) { n -> nomeia = false; app.escopo.launch { withContext(Dispatchers.IO) { app.estante.renomeia(m.projeto, m.conversa, n) }; app.mudouLista() } }
 }
 
-/** Uma conversa em branco: onde trabalhar, e por onde começar. Trocar o projeto aqui não mexe nas outras conversas. */
-@Composable private fun Vazio(projeto: String, clona: () -> Unit, manda: (String) -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.Center) {
-    val app = LocalContext.current.app; var menu by remember { mutableStateOf(false) }; var cria by remember { mutableStateOf(false) }; val traz = trazZip()
-    Text(stringResource(R.string.vazio_titulo), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(14.dp))
-    Box { Row(Modifier.clip(RoundedCornerShape(12.dp)).background(cores.caixa).clickable { menu = true }.heightIn(min = 44.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Icone(Icones.pasta, cores.fraco, 20.dp); Text(projeto, Modifier.weight(1f, false).padding(horizontal = 10.dp), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Icone(Icones.baixo, cores.fraco, 18.dp, stringResource(R.string.trocar_projeto)) }
-        DropdownMenu(menu, { menu = false }, containerColor = cores.caixa) { val l = remember(menu) { app.projetos() }
-            for (p in l) DropdownMenuItem({ Text(p, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }, { menu = false; if (p != projeto) app.abreConversa(p) }, trailingIcon = if (p == projeto) ({ Icone(Icones.ok, cores.azul, 18.dp) }) else null)
-            HorizontalDivider(); MenuDeProjeto({ menu = false }, { cria = true }, clona, traz) } }
-    if (cria) Nomeia(stringResource(R.string.novo_projeto), "", { cria = false }) { cria = false; app.cria(it) }
-    Spacer(Modifier.height(16.dp))
-    for (i in listOf(R.string.ideia0, R.string.ideia1, R.string.ideia2, R.string.ideia3)) { val t = stringResource(i)
-        Box(Modifier.fillMaxWidth().clickable { manda(t) }.heightIn(min = 56.dp).padding(vertical = 12.dp), Alignment.CenterStart) { Text(t, style = Corpo, color = cores.azul) }
-        HorizontalDivider()
-    }
-}
-
-@Composable private fun Conversa(m: Motor, revisa: () -> Unit) {
+@Composable private fun Conversa(m: Motor) {
     val lista = rememberLazyListState()
     // Colada no fim enquanto a pessoa não arrasta; se ela sobe para ler, o texto novo não a puxa de volta.
     var colada by remember(m.conversa) { mutableStateOf(true) }
@@ -167,7 +150,6 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
         } } }
         for ((i, q) in m.filaDePedidos.withIndex()) item(key = "fila$i") { Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.na_fila, i + 1), fontSize = 13.sp, color = cores.azul); Text(q, Modifier.weight(1f).padding(horizontal = 10.dp), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis); if (!m.trabalhando && i == 0) Leve(stringResource(R.string.enviar)) { m.envia(m.filaDePedidos.removeAt(0)) }; IconButton({ m.filaDePedidos.removeAt(i) }) { Icone(Icones.x, cores.fraco, 20.dp, stringResource(R.string.cancelar)) } } }
         if (m.trabalhando) item(key = "agora") { Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(14.dp)); Text(m.agora.ifEmpty { stringResource(R.string.pensando) }, fontSize = 14.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-        else if (m.mudancas.isNotEmpty()) item(key = "revisa") { val n = m.mudancas.size; OutlinedButton(revisa, Modifier.padding(top = 10.dp).height(48.dp)) { Text(pluralStringResource(R.plurals.revisar, n, n), fontSize = 15.sp) } }
     }
 }
 
@@ -193,38 +175,11 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
     }
 }
 
-// ---------- escrever ----------
-
-@Composable private fun Escrita(m: Motor, texto: String, muda: (String) -> Unit, imagens: MutableList<String>, ajustes: () -> Unit, envia: () -> Unit) {
-    val c = LocalContext.current; val app = c.app; val escopo = rememberCoroutineScope()
-    val foto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) escopo.launch { runCatching { withContext(Dispatchers.IO) { reduz(c, uri) } }.onSuccess { imagens += it }.onFailure { Toast.makeText(c, it.message, Toast.LENGTH_LONG).show() } } }
-    val voz = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { muda(if (texto.isBlank()) it else "${texto.trimEnd()} $it") } }
-    val tem = texto.isNotBlank() || imagens.isNotEmpty()
-    Column(Modifier.padding(12.dp, 4.dp, 12.dp, 8.dp)) {
-        if (imagens.isNotEmpty()) TextButton({ imagens.clear() }) { Text(pluralStringResource(R.plurals.imagens, imagens.size, imagens.size)); Spacer(Modifier.width(6.dp)); Icone(Icones.x, tamanho = 16.dp, dito = stringResource(R.string.cancelar)) }
-        Row(Modifier.fillMaxWidth().background(cores.caixa, RoundedCornerShape(28.dp)).border(1.dp, cores.linha, RoundedCornerShape(28.dp)).padding(4.dp), verticalAlignment = Alignment.Bottom) {
-            IconButton({ if (app.modelo?.imagens == false) Toast.makeText(c, R.string.com_imagens, Toast.LENGTH_SHORT).show() else foto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icone(Icones.mais, cores.fraco, dito = stringResource(R.string.anexar)) }
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 12.dp, horizontal = 4.dp), Alignment.CenterStart) {
-                if (texto.isEmpty()) Text(stringResource(if (m.trabalhando) R.string.recado else R.string.peca), style = Corpo, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicTextField(texto, muda, Modifier.fillMaxWidth(), textStyle = Corpo.copy(color = cores.texto), cursorBrush = SolidColor(cores.azul), maxLines = 6, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
-            }
-            val (icone, dito) = if (tem) Icones.sobe to R.string.enviar else if (m.trabalhando) Icones.para to R.string.parar else Icones.mic to R.string.falar
-            Box(Modifier.size(48.dp).clip(CircleShape).background(cores.azul).clickable(!m.abrindo) {
-                if (tem) envia() else if (m.trabalhando) m.para() else try { voz.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) } catch (_: android.content.ActivityNotFoundException) { Toast.makeText(c, R.string.sem_voz, Toast.LENGTH_LONG).show() }
-            }, Alignment.Center) { Icone(icone, cores.noAzul, dito = stringResource(dito)) }
-        }
-        Row(Modifier.fillMaxWidth().clickable(onClick = ajustes).heightIn(min = 40.dp).padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text(app.modelo?.let { (if (it.agente != null || it.doClaude) Agente.nomeDe(it.slug) else it.slug.substringAfter('/')) + (app.esforco?.let { e -> " · $e" } ?: "") } ?: stringResource(R.string.escolha_modelo), Modifier.weight(1f, false), fontSize = 13.sp, color = if (app.modelo == null) cores.azul else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (m.planejando) Text(stringResource(R.string.planejando), Modifier.padding(start = 12.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cores.azul)
-            else Text(stringResource(nomeDa(app.permissao)), Modifier.padding(start = 12.dp), fontSize = 13.sp, color = if (app.permissao == Permissao.SEM_PERGUNTAS) cores.ruim else cores.fraco)
-        }
-    }
-}
-private fun nomeDa(p: Permissao) = when (p) { Permissao.PERGUNTA -> R.string.p_pergunta; Permissao.AUTOMATICO -> R.string.p_auto; Permissao.SEM_PERGUNTAS -> R.string.p_livre }
+fun nomeDa(p: Permissao) = when (p) { Permissao.PERGUNTA -> R.string.p_pergunta; Permissao.AUTOMATICO -> R.string.p_auto; Permissao.SEM_PERGUNTAS -> R.string.p_livre }
 private fun oQueFaz(p: Permissao) = when (p) { Permissao.PERGUNTA -> R.string.p_pergunta_d; Permissao.AUTOMATICO -> R.string.p_auto_d; Permissao.SEM_PERGUNTAS -> R.string.p_livre_d }
 
 /** Uma foto de celular tem 12 megapixels: 1600 pixels bastam para o modelo e gastam bem menos. */
-private fun reduz(c: Context, uri: Uri): String {
+fun reduz(c: Context, uri: Uri): String {
     val b: Bitmap = if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, uri)) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val m = maxOf(i.size.width, i.size.height); if (m > 1600) d.setTargetSize(maxOf(1, i.size.width * 1600 / m), maxOf(1, i.size.height * 1600 / m)) }
         else c.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) }.let { val m = maxOf(it.width, it.height); if (m > 1600) Bitmap.createScaledBitmap(it, maxOf(1, it.width * 1600 / m), maxOf(1, it.height * 1600 / m), true) else it }
     return "data:image/jpeg;base64," + Base64.encodeToString(ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray(), Base64.NO_WRAP)
@@ -334,7 +289,9 @@ private enum class Escolhe { CONSELHEIRO, REVISORES }
 
 // ---------- modelo, esforço e permissão ----------
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun Ajustes(m: Motor, fecha: () -> Unit) {
+enum class Ajuste { MODELO, PERMISSAO }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun Ajustes(m: Motor, qual: Ajuste, fecha: () -> Unit) {
     val app = LocalContext.current.app
     var procura by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }
     val modelos by produceState<List<Modelo>?>(null) {
@@ -347,9 +304,11 @@ private enum class Escolhe { CONSELHEIRO, REVISORES }
     }
     ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { Row(Modifier.fillMaxWidth().clickable { m.planeja(!m.planejando) }.padding(20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(stringResource(R.string.modo_plano), fontSize = 16.sp); Text(stringResource(R.string.c_plan), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }; Switch(m.planejando, { m.planeja(it) }) } }
-            item { Titulo(R.string.permissao) }
+            if (qual == Ajuste.PERMISSAO) { item { Titulo(R.string.permissao) }
             items(Permissao.entries) { p -> Escolha(stringResource(nomeDa(p)), stringResource(oQueFaz(p)), app.permissao == p) { app.permite(p) } }
+            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Row(Modifier.fillMaxWidth().clickable { m.planeja(!m.planejando) }.padding(20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(stringResource(R.string.modo_plano), fontSize = 16.sp); Text(stringResource(R.string.c_plan), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }; Switch(m.planejando, { m.planeja(it) }) } }
+            return@LazyColumn }
             app.modelo?.esforcos?.takeIf { it.size > 1 }?.let { e -> item { Titulo(R.string.esforco); FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for (x in e) FilterChip(app.esforco == x, { app.esforca(x) }, { Text(x) }) } } }
             item { Titulo(R.string.modelo); OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true); Spacer(Modifier.height(8.dp)) }
             if (erro.isNotEmpty()) item { Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim, fontSize = 15.sp) }

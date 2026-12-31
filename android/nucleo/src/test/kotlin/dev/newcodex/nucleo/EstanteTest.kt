@@ -27,6 +27,12 @@ class EstanteTest {
         poe("a", "1", 1_000_000, "outra"); assertEquals("a[outra] ab[]", ve(e.le(mapOf("a" to 9L, "ab" to 1L)))); e.esquece("a"); assertEquals("ab[] a[outra]", ve(Estante(raiz, guarda).le(mapOf("a" to 9L, "ab" to 1L))))
     }
 
+    @Test fun `uma conversa sem projeto vira projeto, e o nome dado ao projeto nao muda a pasta`() {
+        poe("ola", "1", 1_000_000, "oi"); val e = Estante(raiz, guarda); e.solta("ola"); e.renomeia("ola", null, "Minha loja"); val p = mapOf("ola" to 0L)
+        Estante(raiz, guarda).le(p).single().let { assertTrue(it.solta); assertEquals("Minha loja", it.nome); assertEquals("ola", it.projeto) }; e.firma("ola"); assertFalse(Estante(raiz, guarda).le(p).single().solta)
+        for ((a, b) in listOf("Crie um jogo de pular obstáculos!" to "crie-um-jogo-de-pular", "/goal Ação já" to "goal-acao-ja", "日本" to "conversa", "" to "conversa", "../../etc" to "etc")) assertEquals(a, b, Estante.pastaPara(a))
+    }
+
     @Test fun `acha pelo titulo e pelo que foi dito, e um arquivo estragado nao atrapalha`() {
         poe("a", "1", 3_000_000, "arruma o login", "O problema era o token vencido."); poe("b", "2", 2_000_000, "Token novo"); poe("b", "3", 1_000_000, "outra coisa"); guarda.writeText("{quebrado")
         val e = Estante(raiz, guarda); val g = e.le(mapOf("a" to 0L, "b" to 0L)); assertEquals(listOf("2" to "", "1" to "O problema era o token vencido."), e.procura(g, "token").map { it.conversa.id to it.trecho }); assertEquals(emptyList<Any>(), e.procura(g, " "))

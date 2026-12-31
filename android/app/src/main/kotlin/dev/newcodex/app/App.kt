@@ -64,7 +64,7 @@ class App : Application() {
         esforco = p.getString("esforco", null)
         conselheiro = p.getString("conselheiro", null)?.split('\n')?.takeIf { it.size == 6 }?.let { (s, c, e, d, i) -> Modelo(s, c.toIntOrNull() ?: 128_000, e.split(',').filter { x -> x.isNotEmpty() }, d.ifEmpty { null }, i == "true") }
         permissao = Permissao.entries.firstOrNull { it.name == p.getString("permissao", null) } ?: Permissao.PERGUNTA
-        projeto = p.getString("projeto", null)?.takeIf { pastaDe(it).isDirectory } ?: projetos().firstOrNull()
+        projeto = p.getString("projeto", null)?.takeIf { pastaDe(it).isDirectory } ?: NOVO
     }
 
     /** O modelo que opina quando o principal pede (ask_advisor). null: nenhum. */
@@ -84,7 +84,10 @@ class App : Application() {
 
     private val base get() = filesDir.resolve("projetos").apply { mkdirs() }
     fun pastaDe(nome: String) = base.resolve(nome)
-    fun projetos(): List<String> = base.listFiles { f -> f.isDirectory }.orEmpty().sortedByDescending { it.lastModified() }.map { it.name }
+    /** O nome que aparece. */
+    fun nomeDe(p: String) = if (p == NOVO) getString(R.string.n_sem_projeto) else estante.nomeDe(p)
+    /** Todos, também as conversas sem projeto, que têm uma pasta cada. */
+    fun projetos(): List<String> = base.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty().sortedByDescending { it.lastModified() }.map { it.name }
     fun nomeLivre(quer: String): String {
         val limpo = quer.trim().map { if (it.isLetterOrDigit() || it in " -_.") it else '-' }.joinToString("").trim('.', ' ').take(60).ifEmpty { "projeto" }
         return generateSequence(1) { it + 1 }.map { if (it == 1) limpo else "$limpo $it" }.first { !pastaDe(it).exists() }
@@ -202,7 +205,7 @@ class App : Application() {
         filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively()
         for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
         mudouLista()
-        if (projeto == nome) projetos().firstOrNull().let { projeto = it; prefs.edit { putString("projeto", it) } }
+        if (projeto == nome) abreConversa(NOVO)
     }
 
     // ---------- conversas ----------
@@ -231,12 +234,23 @@ class App : Application() {
         if (ja != null) aFrente[p] = ja else if (id == null) novoMotor(p, null) else estante.arquivoDe(p, id).let { f -> if (!f.isFile) return; novoMotor(p, f) }
         abre(p); viu(); Trabalho.atualiza(this) // a que ficou para trás pode estar esperando uma resposta
     }
+    /**
+     * O primeiro pedido de uma conversa sem projeto: ela ganha uma pasta com o nome dele. Se o agente criar arquivos ali, já é um projeto; se
+     * foi só uma pergunta, fica como conversa. Ninguém precisa decidir isso antes de escrever.
+     */
+    fun comeca(deQuem: Motor, pedido: String, envia: (Motor) -> Unit) {
+        val nome = Estante.pastaPara(pedido); val p = generateSequence(1) { it + 1 }.map { if (it == 1) nome else "$nome-$it" }.first { !pastaDe(it).exists() }
+        pastaDe(p).mkdirs(); estante.solta(p); val plano = deQuem.planejando; deQuem.planeja(false)
+        val m = novoMotor(p, null); abre(p); m.quandoAbrir { m.planeja(plano); envia(m) }
+    }
     /** A pessoa está olhando a conversa à frente: o aviso dela já não serve. */
     fun viu() { val m = atual ?: return; m.usado = System.currentTimeMillis(); novas -= m.chave; Trabalho.tira(this, m.chave) }
     /** Está na tela agora. */
     fun naFrente(m: Motor) = aVista && atual === m
     fun apagaConversa(p: String, id: String) {
-        motorDe("$p/$id")?.let { m -> if (m.trabalhando) return; if (aFrente[p] === m) aFrente.remove(p); larga(m) }
+        if (motorDe("$p/$id")?.trabalhando == true) return
+        if (estante.ehSolta(p)) { apaga(p); return } // a pasta era só dela
+        motorDe("$p/$id")?.let { m -> if (aFrente[p] === m) aFrente.remove(p); larga(m) }
         novas -= "$p/$id"; Trabalho.tira(this, "$p/$id"); estante.apaga(p, id); mudouLista()
     }
     /** O que ficou escrito quando o Android encerrou o app. */
@@ -249,6 +263,8 @@ class App : Application() {
 }
 
 private const val PARADAS = 3
+/** Onde fica a conversa em branco que ainda não tem projeto. Nada é gravado nela. */
+const val NOVO = ".novo"
 val Context.app get() = applicationContext as App
 
 /** Os logins, cifrados com uma chave que fica no Keystore do aparelho e não sai dele. */

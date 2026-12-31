@@ -46,11 +46,13 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Linux.kt`, `Shell.kt` | o Alpine pelo proot, e rodar comandos nele ou no shell do Android | só daqui |
 | `Historico.kt`, `Registro.kt` | a conversa em `.jsonl` e os fatos exatos para compactar | `compacta.mjs` |
 | `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
-| `Estante.kt` | a lista de conversas: títulos, nomes dados pela pessoa, fixas e busca | só daqui |
+| `Estante.kt` | a lista de conversas: títulos, nomes dados pela pessoa, fixas, sem projeto (`soltas`) e busca | só daqui |
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
 | `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |
 | `Realce.kt` | cores do código, com a biblioteca SyntaxMP: linguagem nova entra em `IRMAS` ou numa versão nova dela, nunca com leitor próprio | só daqui |
 | `Git.kt`, `Antigo.kt` | JGit, e o que ele chama e o Android 8 não tem | só daqui |
+
+Desenho das telas: só aparece o que serve agora. A conversa em branco (`Inicio.kt`) sugere pelos fatos do projeto; a `Bandeja` (`Escrita.kt`) mostra revisar, ver a página e o que está rodando só quando há; o que decide o envio (modelo, permissão) fica no cartão de escrever. Listas usam `Secao`, `Cartao`, `LinhaDoCartao` e `Pastilha`: não crie outra peça para o mesmo papel.
 
 Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por projeto; terminal e MCP são do projeto, em `App.Lugar`), `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Principal.kt` cuida da navegação e `Frases.kt` põe cada ação em palavras.
 

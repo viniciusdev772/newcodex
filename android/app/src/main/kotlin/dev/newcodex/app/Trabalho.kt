@@ -68,7 +68,7 @@ class Trabalho : Service() {
         private fun monta(app: App): Notification {
             canais(app)
             val quantos = app.trabalhando.size; val em = app.trabalhando.firstOrNull()
-            return base(app, "trabalho", em).setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else if (quantos > 1) app.resources.getQuantityString(R.plurals.trabalhando, quantos, quantos) else app.getString(R.string.trabalhando_em, em.projeto)).setOngoing(true)
+            return base(app, "trabalho", em).setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else if (quantos > 1) app.resources.getQuantityString(R.plurals.trabalhando, quantos, quantos) else app.getString(R.string.trabalhando_em, app.nomeDe(em.projeto))).setOngoing(true)
                 .apply { if (em != null) addAction(0, app.getString(R.string.parar), manda(app, PARA)) }.build()
         }
 
@@ -84,11 +84,11 @@ class Trabalho : Service() {
             val p = m.pergunta
             if (p == null) {
                 val dito = m.consulta?.perguntas?.joinToString("\n") { it.pergunta } ?: app.getString(R.string.plano_pronto)
-                nm.notify(m.chave, PERGUNTA, base(app, "avisos", m).setContentTitle(app.getString(R.string.precisa_de_voce, m.projeto)).setContentText(dito).setStyle(NotificationCompat.BigTextStyle().bigText(dito)).setAutoCancel(true).build())
+                nm.notify(m.chave, PERGUNTA, base(app, "avisos", m).setContentTitle(app.getString(R.string.precisa_de_voce, app.nomeDe(m.projeto))).setContentText(dito).setStyle(NotificationCompat.BigTextStyle().bigText(dito)).setAutoCancel(true).build())
                 return
             }
             val texto = frase(app, p.acao.nome, p.acao.args)
-            nm.notify(m.chave, PERGUNTA, base(app, "avisos", m).setSubText(m.projeto).setContentTitle(titulo(app, p.acao)).setContentText(texto).setStyle(NotificationCompat.BigTextStyle().bigText(texto)).setAutoCancel(true)
+            nm.notify(m.chave, PERGUNTA, base(app, "avisos", m).setSubText(app.nomeDe(m.projeto)).setContentTitle(titulo(app, p.acao)).setContentText(texto).setStyle(NotificationCompat.BigTextStyle().bigText(texto)).setAutoCancel(true)
                 .apply { if (!p.acao.perigo) { addAction(0, app.getString(R.string.permitir), manda(app, SIM, p.acao.id)); addAction(0, app.getString(R.string.recusar), manda(app, NAO, p.acao.id)) } }.build())
         }
 
@@ -97,7 +97,7 @@ class Trabalho : Service() {
             canais(app).cancel(m.chave, PERGUNTA); atualiza(app)
             if (texto.isEmpty() || app.motorDe(m.chave) !== m) return // parada pela pessoa, ou apagada
             if (!app.naFrente(m) && m.chave !in app.novas) app.novas += m.chave
-            avisa(app, m.projeto, texto, m)
+            avisa(app, app.nomeDe(m.projeto), texto, m)
         }
         fun acabouLogin(app: App) { entrando = false; instancia?.confere() }
     }
