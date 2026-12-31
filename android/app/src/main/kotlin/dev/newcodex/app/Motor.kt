@@ -63,6 +63,37 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     val oficina = Oficina({ app.ambiente }, pasta.canonicalFile)
     var senha by mutableStateOf<PedidoDeSenha?>(null); private set
     fun respondeSenha(t: String?) { senha?.resposta?.complete(t) }
+    fun mudouLimites() { sessao?.let { it.teto = app.teto; it.limiteDaPessoa = app.limiteDeContexto } }
+    val hooks get() = lugar.hooks
+    val regras get() = lugar.regras
+    /** O que a pessoa provavelmente vai pedir agora. */
+    var sugestoes by mutableStateOf<List<String>>(emptyList())
+    private var segundoPlano: Job? = null
+    /** Depois de um pedido que terminou bem, com a pessoa olhando: o que ele ensinou e o que pode vir depois. O trabalho novo tem preferência. */
+    private fun depois() {
+        val s = sessao ?: return; val m = app.modelo ?: return
+        if (m.agente != null || m.slug.endsWith(":free")) return // grátis tem limite por dia
+        segundoPlano = app.escopo.launch {
+            if (app.sugerir && app.naFrente(this@Motor)) s.sugere(m).let { if (!trabalhando && app.sugerir) sugestoes = it }
+            if (app.aprender) try { s.aprende(m)?.first?.let(::contaLicoes) } catch (_: IOException) { /* sem rede ou sem cota: fica para a próxima */ }
+        }
+    }
+    private fun contaLicoes(l: List<Licao>) { for (x in l) blocos += DeAviso(app.getString(if (x.memoria) R.string.x_lembrei else if (x.mudou) R.string.x_corrigi else R.string.x_aprendi, x.nome, x.descricao)) }
+    /** /learn: o que a pessoa mandou aprender desta conversa. */
+    fun aprende(foco: String) {
+        val s = sessao ?: return; val m = app.modelo ?: return
+        if (trabalhando || vazia) return
+        agora = app.getString(R.string.x_aprendendo); blocos += DeAviso(agora)
+        app.escopo.launch { val r = try { s.aprende(m, foco.ifBlank { "whatever in this conversation is worth keeping" }) } catch (e: IOException) { blocos += DeAviso(app.getString(R.string.erro_rede, e.message), erro = true); return@launch } finally { agora = "" }
+            if (r == null || (r.first.isEmpty() && r.second.isEmpty())) blocos += DeAviso(app.getString(R.string.x_nada_a_aprender)) else { contaLicoes(r.first); if (r.second.isNotEmpty()) blocos += DeAviso(app.getString(R.string.x_sem_prova, r.second.joinToString("; "))) } }
+    }
+    suspend fun propoeRegra(texto: String): Proposta = sessao!!.propoeRegra(app.modelo!!, texto)
+    fun pecas() = sessao?.pecas().orEmpty()
+    fun cabemPecas() = app.modelo?.let { sessao?.cabemPecas(it) } ?: 0
+    fun pesos() = app.modelo?.let { sessao?.pesos(it) }
+    val ultimaResposta get() = (blocos.lastOrNull { it is DoAgente && it.texto.isNotBlank() } as? DoAgente)?.texto
+    /** A conversa em Markdown, para levar para fora. */
+    fun emMarkdown(titulo: String) = "# $titulo\n\n" + blocos.mapNotNull { b -> when (b) { is DaPessoa -> "**${app.getString(R.string.x_voce)}**\n\n${b.texto}"; is DoAgente -> b.texto.trim().ifEmpty { null }; is DaAcao -> "> `${b.nome}` ${alvo(b.nome, b.args).replace('\n', ' ').take(200)}"; is DeAviso -> "> ${b.texto.replace("\n", "\n> ")}" } }.joinToString("\n\n") + "\n"
     fun mudouConselheiro() { sessao?.conselheiro = app.conselheiro?.let { it to null } }
     var time by mutableStateOf<List<RetratoDoAgente>>(emptyList()); private set
     /** Pedidos que esperam a vez, um depois do outro. */
@@ -82,10 +113,10 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         app.escopo.launch {
             val id = conversa
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" } }) { m -> provedor(m) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve))) { m -> provedor(m) }
                 s to blocosDe(s.historico.lista())
             }
-            s.permissao = app.permissao; planejando = false; s.conselheiro = app.conselheiro?.let { it to null }
+            s.permissao = app.permissao; planejando = false; s.conselheiro = app.conselheiro?.let { it to null }; s.teto = app.teto; s.limiteDaPessoa = app.limiteDeContexto
             ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
             sessao = s
             blocos.addAll(prontos)
@@ -122,6 +153,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     fun envia(texto: String, imagens: List<String> = emptyList(), rotulo: String = texto, objetivo: Objetivo? = null, emTime: Boolean = false) {
         val s = sessao ?: return
         val modelo = app.modelo ?: return
+        segundoPlano?.cancel(); sugestoes = emptyList()
         if (projeto == NOVO) { app.comeca(this, rotulo) { it.envia(texto, imagens, rotulo, objetivo, emTime) }; return }
         blocos += DaPessoa(rotulo, imagens.size)
         val conteudo: JsonElement = if (imagens.isEmpty()) JsonPrimitive(texto) else buildJsonArray {
@@ -184,7 +216,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             var fim = app.getString(R.string.pronto)
             try { faz() } catch (e: CancellationException) { blocos += DeAviso(app.getString(R.string.parado)); fim = "" } catch (e: Exception) {
                 fim = emPalavras(e)
-                blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin)
+                blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin && e !is HookRecusou)
             } finally {
                 withContext(NonCancellable) {
                     drena()
@@ -196,7 +228,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
                     if (app.estante.ehSolta(projeto) && withContext(Dispatchers.IO) { pasta.walkTopDown().onEnter { it.name != ".git" }.any { it.isFile } }) app.estante.firma(projeto)
                     trabalhando = false; usado = System.currentTimeMillis(); app.mudouLista()
                     Trabalho.acabou(app, this@Motor, fim)
-                    if (fim == app.getString(R.string.pronto) && filaDePedidos.isNotEmpty()) { envia(filaDePedidos.removeAt(0)); return@withContext } // parado ou com erro, a fila espera
+                    if (fim == app.getString(R.string.pronto) && filaDePedidos.isNotEmpty()) { envia(filaDePedidos.removeAt(0)); return@withContext }
+                    if (fim == app.getString(R.string.pronto)) depois() // parado ou com erro, a fila espera
                     // Um agente parado ocupa centenas de megabytes; a conversa dele continua no próximo pedido.
                     sono = app.escopo.launch { delay(180_000); withContext(Dispatchers.IO) { dormem() } }
                 }
@@ -208,10 +241,11 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     fun fecha() { sono?.cancel(); sessao?.fecha(); fechaConexoes(); oficina.fecha() }
     /** Encerra os programas dos agentes de fora, que voltam no próximo pedido. Fora da thread principal. */
     fun dormem() { sessao?.dormem(); oficina.dorme(); synchronized(this) { provedores.values.toList() }.forEach { it.dorme() } }
-    fun compacta() {
+    /** `foco`: o que o resumo não pode perder. `ficam`: o que volta por inteiro. */
+    fun compacta(foco: String? = null, ficam: List<Peca> = emptyList()) {
         val s = sessao ?: return; val m = app.modelo ?: return
         m.agente?.let { a -> if (!trabalhando) blocos += DeAviso(app.getString(R.string.agente_compacta, a.nome)); return } // a conversa é dele
-        if (!trabalhando && blocos.isNotEmpty()) roda { s.compacta(m, app.esforco) }
+        if (!trabalhando && blocos.isNotEmpty()) roda { s.compacta(m, app.esforco, foco, ficam, manual = true) }
     }
     val temModelo get() = app.modelo != null
     fun planeja(sim: Boolean) { planejando = sim; sessao?.planejando = sim }
@@ -238,6 +272,9 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     fun emPalavras(e: Exception): String = when {
         e is PedeLogin -> app.getString(R.string.agente_login, e.agente)
         e is AgenteFalhou -> app.getString(R.string.agente_parou, e.agente, e.message)
+        e is HookRecusou -> app.getString(R.string.x_hook_recusou, e.motivo)
+        e is HookParou -> app.getString(R.string.x_hook_parou, e.motivo)
+        e is ChegouNoTeto -> app.getString(R.string.x_teto_parou, e.teto.toString())
         e is AgenteParou -> app.getString(R.string.erro_repetiu)
         e is ErroApi -> when (e.tipo) {
             ErroApi.Tipo.DESCONECTADO -> app.getString(R.string.erro_desconectado)
@@ -290,6 +327,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         }
         private fun acao(id: String) = blocos.lastOrNull { it is DaAcao && it.chamada == id } as DaAcao?
         override fun plano(passos: List<Passo>) = naTela { plano = passos }
+        override fun recado(chave: String, args: List<String>) = naTela { RECADOS[chave]?.let { blocos += DeAviso(app.getString(it, *args.toTypedArray())) } }
+        override suspend fun passouDoTeto(teto: Teto): Boolean { val sim = app.getString(R.string.x_teto_sim, teto.toString()); return espera(Consulta(listOf(Questao(app.getString(R.string.x_teto_pergunta, teto.toString()), false, listOf(Questao.Opcao(sim, "", ""), Questao.Opcao(app.getString(R.string.parar), "", ""))))), { consulta = it }) { it.resposta.await() }.firstOrNull() == sim }
         override fun cobrou(motivos: List<String>) = naTela { blocos += DeAviso(app.getString(R.string.cobrou, motivos.joinToString(" · ") { app.getString(when (it) { "resposta" -> R.string.cobrou_resposta; "plano" -> R.string.cobrou_plano; "conferir" -> R.string.cobrou_conferir; else -> R.string.cobrou_ligado }) })) }
         override fun time(agentes: List<Ajudante>) { val r = agentes.map { RetratoDoAgente(it.nome, it.estado, if (it.estado == Ajudante.Estado.PERGUNTOU) it.duvida else it.fazendo.ifEmpty { it.tarefa }) }; naTela { time = r } }
         override fun objetivo(v: Objetivo.Veredito?) = naTela { if (v == null) agora = app.getString(R.string.objetivo_conferindo) else blocos += DeAviso(app.getString(when (v.estado) { Objetivo.Estado.DONE -> R.string.objetivo_feito; Objetivo.Estado.MISSING -> R.string.objetivo_falta; Objetivo.Estado.BLOCKED -> R.string.objetivo_travado; Objetivo.Estado.PRAZO -> R.string.objetivo_prazo }) + if (v.itens.isEmpty()) "" else "\n${v.itens}") }
@@ -323,6 +362,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     private companion object {
         fun imagemDe(e: JsonElement?): String? = (e as? JsonArray)?.firstNotNullOfOrNull { it.jsonObject.texto("image_url") }?.substringAfter("base64,", "")?.ifEmpty { null }
         /** Um comando "/" manda um texto longo; na conversa aparece só o nome dele. */
+        val RECADOS = mapOf("hook_diz" to R.string.x_hook_diz, "hook_falhou" to R.string.x_hook_falhou, "hook_falhou_barrou" to R.string.x_hook_falhou_barrou, "hook_encerrei" to R.string.x_hook_encerrei, "hook_continuar" to R.string.x_hook_continuar, "hook_compacta" to R.string.x_hook_compacta,
+            "regra_segurou" to R.string.x_regra_segurou, "regra_voltou" to R.string.x_regra_voltou, "regra_exige" to R.string.x_regra_exige, "regra_desisti" to R.string.x_regra_desisti)
         val ROTULOS = mapOf(Dados.revisar to "/review", Dados.explicar to "/explain", Dados.iniciar to "/init")
         fun ruim(nome: String, saida: String) = nome == "shell" && !saida.endsWith("[exit code 0]") && !saida.endsWith("You are told when it ends.]")
 
@@ -331,6 +372,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             val saida = ArrayList<Bloco>()
             val abertas = HashMap<String, DaAcao>(); val deAgentes = HashSet<String>()
             for (i in itens) when {
+                i.ehDeHook -> {}
                 i.tipo == "message" && i.papel == "user" -> { val partes = i.json["content"] as? JsonArray; val n = partes?.count { it.jsonObject.texto("type") == "input_image" } ?: 0
                     saida += DaPessoa(if (partes == null) ROTULOS[i.texto] ?: i.texto else partes.mapNotNull { it.jsonObject.texto("text") }.joinToString("\n"), n) }
                 i.tipo == "message" && i.papel == "assistant" -> saida += DoAgente(i.texto).apply { pronto = true }

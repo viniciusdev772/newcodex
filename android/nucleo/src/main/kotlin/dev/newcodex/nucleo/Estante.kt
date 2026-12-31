@@ -78,7 +78,7 @@ class Estante(private val conversas: File, private val arquivo: File) {
         /** O começo do primeiro pedido. Lê só o começo do arquivo. */
         fun comeco(arquivo: File): String? = arquivo.useLines { l ->
             l.take(12).mapNotNull { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }.firstNotNullOfOrNull { o ->
-                if (o.texto("role") == "user") textoDe(o["content"]) else (o["registro"] as? JsonObject)?.get("pedidos")?.jsonArray?.firstOrNull()?.jsonPrimitive?.content
+                if (o.texto("role") == "user") textoDe(o["content"]).takeIf { !it.startsWith(DE_HOOK) } else (o["registro"] as? JsonObject)?.get("pedidos")?.jsonArray?.firstOrNull()?.jsonPrimitive?.content
             }
         }?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.take(80)
     }

@@ -35,6 +35,9 @@ object Dados {
     internal val cobrarRevisor = t("cobrarRevisor")
     internal val conferirRevisao = t("conferirRevisao")
     internal val credencial = t("credencial")
+    internal val aprender = t("aprender")
+    internal val sugerir = t("sugerir")
+    internal val proporRegra = t("proporRegra")
     val perfis: Map<String, String> = raiz.getValue("perfis").jsonObject.mapValues { it.value.jsonPrimitive.content }
 
     /** As ferramentas já em texto, como vão na requisição: são iguais em toda chamada, e montá-las de novo seria trabalho à toa. */

@@ -25,6 +25,7 @@ internal class Conversas(private val pasta: File, private val atual: String, pri
             if (linha.length > GRANDE) return@forEachLine
             val i = runCatching { Item(Json.parseToJsonElement(linha).jsonObject) }.getOrNull() ?: return@forEachLine
             val (quem, t) = when {
+                i.ehDeHook -> return@forEachLine
                 i.tipo == "message" && i.papel == "user" -> "USER" to i.texto
                 i.tipo == "message" && i.papel == "assistant" -> "AGENT" to i.texto
                 i.ehChamada -> "CALL ${i.nome}" to i.bruto

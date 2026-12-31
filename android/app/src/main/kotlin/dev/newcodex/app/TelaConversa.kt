@@ -49,8 +49,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: (File?) -> Unit, github: () -> Unit, saberes: () -> Unit, terminal: () -> Unit, mcp: () -> Unit, clona: () -> Unit, linux: () -> Unit) {
-    val c = LocalContext.current
+@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: (File?) -> Unit, github: () -> Unit, saberes: () -> Unit, terminal: () -> Unit, mcp: () -> Unit, clona: () -> Unit, vai: (String) -> Unit, linux: () -> Unit) {
+    val c = LocalContext.current; var contexto by remember { mutableStateOf(false) }
     var texto by m::rascunho; val imagens = m.imagens
     var ajustes by remember { mutableStateOf<Ajuste?>(null) }; var escolhe by remember { mutableStateOf<Escolhe?>(null) }; var foco by remember { mutableStateOf("") }
     val licenca = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -64,6 +64,9 @@ import kotlinx.coroutines.withContext
             "/advisor" -> { escolhe = Escolhe.CONSELHEIRO; texto = ""; return }
             "/goal" -> { m.objetivo(resto); texto = ""; return }
             "/team" -> if (resto.isNotEmpty()) { m.emTime(resto); texto = ""; return }
+            "/learn" -> { m.aprende(resto); texto = ""; return }
+            "/compact" -> { if (resto == "pick") contexto = true else m.compacta(resto.ifEmpty { null }); texto = ""; return }
+            "/budget" -> { val t = Teto.le(resto); if (resto == "off" || t != null) { c.app.limita(gasto = t); texto = "" }; Toast.makeText(c, if (t != null) c.getString(R.string.x_teto_agora, t.toString()) else c.getString(if (resto == "off") R.string.x_teto_nenhum else R.string.x_teto_como), Toast.LENGTH_LONG).show(); return }
             "/queue" -> if (resto.isNotEmpty()) { m.enfileira(resto); texto = ""; return }
         }
         if (Build.VERSION.SDK_INT >= 33) licenca.launch(Manifest.permission.POST_NOTIFICATIONS) // só aparece se ainda não respondeu
@@ -71,20 +74,22 @@ import kotlinx.coroutines.withContext
         if (t == texto.trim()) { texto = ""; imagens.clear() }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Topo(m, gaveta, { arquivos(null) }, github, terminal)
+        Topo(m, gaveta, { arquivos(null) }, github, terminal) { contexto = true }
         val raiz = remember(m) { c.app.pastaDe(m.projeto) }
         fun roda(qual: String) = when (qual) { "review" -> comando(m, Dados.revisar, "/review") { ajustes = Ajuste.MODELO }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = Ajuste.MODELO }; else -> comando(m, Dados.iniciar, "/init") { ajustes = Ajuste.MODELO } }
         CompositionLocalProvider(LocalProjeteiro provides remember(raiz) { Projeteiro(raiz) { arquivos(it) } }) { Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Inicio(m, clona, ::roda) else Conversa(m) } }
         if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1)) { qual ->
             texto = ""
             when (qual) {
-                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
+                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules" -> vai(qual); "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
                 "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
                 "goal", "team", "queue" -> texto = "/$qual "; "mcp" -> mcp()
                 "review", "explain", "init" -> roda(qual)
             }
         }
         Bandeja(m, revisa, terminal)
+        if (texto.isEmpty() && !m.trabalhando && m.sugestoes.isNotEmpty()) Sugestoes(m)
+        Citaveis(m, texto) { texto = it; m.foco++ }
         Escrita(m, texto, { texto = it }, imagens, { ajustes = it }, { arquivos(null) }) { manda(texto.trim(), imagens.toList()) }
     }
     m.pergunta?.let { p -> key(p) { Aprovacao(p, m) } }
@@ -93,17 +98,18 @@ import kotlinx.coroutines.withContext
     m.senha?.let { p -> key(p) { Senha(p, m) } }
     escolhe?.let { q -> EscolheModelos(q, { escolhe = null }) { l -> escolhe = null; if (q == Escolhe.REVISORES) m.revisaCom(l, foco) else c.app.aconselhaCom(l.firstOrNull()) } }
     ajustes?.let { q -> Ajustes(m, q) { ajustes = null } }
+    if (contexto) FolhaDoContexto(m) { contexto = false }
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
-private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
+private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "suggestions" to R.string.x_c_suggestions, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("/$n", Modifier.width(104.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
     }
 }
 
-@Composable private fun Topo(m: Motor, gaveta: () -> Unit, arquivos: () -> Unit, github: () -> Unit, terminal: () -> Unit) {
+@Composable private fun Topo(m: Motor, gaveta: () -> Unit, arquivos: () -> Unit, github: () -> Unit, terminal: () -> Unit, contexto: () -> Unit) {
     val c = LocalContext.current; val app = c.app; var nomeia by remember { mutableStateOf(false) }
     val dita = m.blocos.isNotEmpty(); val titulo by produceState<String?>(null, m, dita, app.listaVez) { if (dita) value = withContext(Dispatchers.IO) { app.estante.titulo(m.projeto, m.conversa) } ?: (m.blocos.firstOrNull { it is DaPessoa } as? DaPessoa)?.texto?.lineSequence()?.firstOrNull() }
     // Outra conversa pede atenção: o menu avisa, sem abrir a gaveta.
@@ -119,7 +125,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
             if (linha.isNotEmpty()) Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (m.projeto != NOVO) Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { fecha -> Item(R.string.b_abrir) { fecha(); Ver.abre(c, m) }; Item(R.string.arquivos) { fecha(); arquivos() }; Item(R.string.git_github) { fecha(); github() }; Item(R.string.terminal) { fecha(); terminal() }; HorizontalDivider()
-            if (dita) Item(R.string.g_renomear) { fecha(); nomeia = true }; Item(R.string.exportar) { fecha(); app.escopo.launch { exporta(app, m.projeto)?.let { c.startActivity(Intent.createChooser(it, null)) } } } }
+            if (dita) { Item(R.string.x_contexto) { fecha(); contexto() }; Item(R.string.x_copiar_resposta) { fecha(); copia(c, m) }; Item(R.string.x_exportar) { fecha(); leva(c, m) }; Item(R.string.g_renomear) { fecha(); nomeia = true } }; Item(R.string.exportar) { fecha(); app.escopo.launch { exporta(app, m.projeto)?.let { c.startActivity(Intent.createChooser(it, null)) } } } }
     }
     if (nomeia) Nomeia(stringResource(R.string.g_renomear), titulo.orEmpty(), { nomeia = false }) { n -> nomeia = false; app.escopo.launch { withContext(Dispatchers.IO) { app.estante.renomeia(m.projeto, m.conversa, n) }; app.mudouLista() } }
 }
@@ -202,6 +208,7 @@ fun emDados(b: Bitmap): String { val m = maxOf(b.width, b.height); val x = if (m
             val t = remember(a) { frase(c, a.nome, a.args) }
             Box(Modifier.weight(1f, false).heightIn(max = 360.dp).clip(RoundedCornerShape(12.dp)).background(cores.caixa).verticalScroll(rememberScrollState())) { Text(colorido(t, a) { coresDaFrase(t, a.nome, a.args) }, Modifier.fillMaxWidth().padding(14.dp), style = Mono) }
             if (a.fora.isNotEmpty()) Text(stringResource(R.string.q_fora, a.fora.joinToString()), fontSize = 15.sp, lineHeight = 22.sp, color = cores.ruim)
+            a.porque?.let { Text(stringResource(R.string.x_porque, it), fontSize = 15.sp, lineHeight = 22.sp, color = cores.azul) }
             if (a.perigo) Text(stringResource(R.string.q_perigo), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
             if (dizendo) {
                 OutlinedTextField(dito, { dito = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.diga)) })

@@ -170,7 +170,8 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
     val app = LocalContext.current.app; val escopo = rememberCoroutineScope()
     var vez by remember { mutableIntStateOf(0) }; var qual by remember { mutableStateOf("") }; var andando by remember { mutableStateOf(false) }; var erro by remember { mutableStateOf("") }; var abre by remember { mutableStateOf<java.io.File?>(null) }
     abre?.let { f -> TelaTexto(f, f.name) { abre = null; vez++ }; return }
-    val tudo by produceState(emptyList<Memoria.Lembranca>() to emptyList<Skills.Skill>(), vez) { value = withContext(Dispatchers.IO) { app.memoriaDe(m.projeto).lista() to app.skillsDe(m.projeto).lista } }
+    val tudo by produceState(emptyList<Memoria.Lembranca>() to emptyList<Skills.Skill>(), vez) { value = withContext(Dispatchers.IO) { app.memoriaDe(m.projeto).lista() to Skills(app.pastaDe(m.projeto), app.pastaDeSkills).lista } }
+    val aprendidas by produceState(emptyList<Aprendidas.Aprendida>(), vez) { value = withContext(Dispatchers.IO) { app.aprendidasDe(m.projeto).lista() } }
     BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Cabeca(stringResource(R.string.saberes), volta)
@@ -178,6 +179,10 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
             item { Text(stringResource(R.string.memoria), Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
             if (tudo.first.isEmpty()) item { Text(stringResource(R.string.memoria_vazia), Modifier.padding(20.dp, 8.dp), style = Corpo, color = cores.fraco) }
             items(tudo.first, key = { it.arquivo.path }) { l -> LinhaDeRepo(l.nome, l.descricao + if (l.escopo == "general") " · " + stringResource(R.string.todos_projetos) else "") { abre = l.arquivo } }
+            if (aprendidas.isNotEmpty()) item { Text(stringResource(R.string.x_aprendidas), Modifier.padding(20.dp, 24.dp, 20.dp, 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.x_aprendidas_d), Modifier.padding(20.dp, 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
+            items(aprendidas, key = { "a${it.arquivo.path}" }) { a -> Row(Modifier.fillMaxWidth().clickable { abre = a.arquivo }.padding(20.dp, 8.dp, 4.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(a.nome, fontSize = 16.sp); Text(a.descricao, fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(androidx.compose.ui.res.pluralStringResource(R.plurals.x_usos, a.usos, a.usos) + a.provas.firstOrNull()?.let { " · " + stringResource(R.string.x_prova, it) }.orEmpty(), fontSize = 13.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha -> Item(R.string.x_versao_antes) { fecha(); escopo.launch { withContext(Dispatchers.IO) { app.aprendidasDe(m.projeto).desfaz(a.nome) }; vez++ } }; Item(R.string.x_esquecer, ruim = true) { fecha(); escopo.launch { withContext(Dispatchers.IO) { app.aprendidasDe(m.projeto).esquece(a.nome) }; vez++ } } } } }
             item { Text("Skills", Modifier.padding(20.dp, 24.dp, 20.dp, 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.skills_dica), Modifier.padding(20.dp, 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
             item { Cheio(stringResource(R.string.achar_skills), modifier = Modifier.padding(20.dp, 8.dp), aoTocar = loja) }
             items(tudo.second, key = { it.pasta.path }) { k -> LinhaDeRepo(k.nome, k.descricao) { abre = k.arquivo } }

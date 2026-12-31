@@ -17,7 +17,12 @@ sealed interface Resposta {
 }
 /** O que a pessoa vê antes de decidir. `perigo`: pergunta mesmo no automático. */
 /** `de`: o subagente que pede. `dele`: quem executa é um agente de fora, e `nome` pode ser de uma ferramenta que só ele tem. */
-class Acao(val id: String, val nome: String, val args: Args, val perigo: Boolean, val fora: List<String>, val dele: Boolean = false, val de: String? = null)
+/** `porque`: a regra ou o hook da pessoa que pede esta confirmação. */
+class Acao(val id: String, val nome: String, val args: Args, val perigo: Boolean, val fora: List<String>, val dele: Boolean = false, val de: String? = null, val porque: String? = null)
+/** O que a pessoa acrescentou ao trabalho: hooks, regras e o que o agente aprendeu. `intocaveis`: arquivos do app que o agente não edita. */
+class Extras(val hooks: Hooks? = null, val regras: Regras? = null, val aprendidas: Aprendidas? = null, val intocaveis: List<File> = emptyList())
+/** Uma regra barrou, um hook falhou... `chave` diz o quê, e a tela tem a frase. */
+class Licao(val memoria: Boolean, val nome: String, val descricao: String, val mudou: Boolean)
 data class Uso(val entrada: Int, val cache: Int, val saida: Int, val total: Int, val dolares: Double)
 
 /** O que a tela precisa saber. O laço não conhece o Android: a tela implementa isto. Pode ser chamada de qualquer thread. */
@@ -37,6 +42,10 @@ interface Tela {
     fun compactou(antes: Int, depois: Int) {}
     /** O laço pediu ao agente para conferir antes de encerrar: os motivos de Vigia. */
     fun cobrou(motivos: List<String>) {}
+    /** Algo que a pessoa configurou agiu. `chave` escolhe a frase, na língua dela. */
+    fun recado(chave: String, args: List<String>) {}
+    /** O pedido chegou ao limite de gasto. true: mais um tanto igual. */
+    suspend fun passouDoTeto(teto: Teto): Boolean = false
     /** O time mudou. */
     fun time(agentes: List<Ajudante>) {}
     /** "conferindo", e depois o que a conferência do objetivo disse. */
@@ -52,6 +61,8 @@ interface Tela {
 data class Questao(val pergunta: String, val varias: Boolean, val opcoes: List<Opcao>) { data class Opcao(val nome: String, val detalhe: String, val previa: String) }
 
 class AgenteParou(mensagem: String) : IOException(mensagem)
+/** A pessoa não quis passar do limite de gasto dela. */
+class ChegouNoTeto(val teto: Teto) : IOException("the spending limit was reached")
 
 /** Uma conversa sobre um projeto. Um pedido por vez; cancelar a corrotina interrompe tudo, e a conversa continua de onde parou. */
 class Sessao(val id: String, private val projeto: Projeto, private val arquivo: File?, private val tela: Tela, private val aparelho: Aparelho = object : Aparelho {}, private val memoria: Memoria? = null, private val skills: Skills? = null,
@@ -59,6 +70,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private val mcp: Mcp? = null, /** Os modelos que as contas da pessoa alcançam. */ private val catalogo: (suspend () -> List<Modelo>)? = null,
     private val oficina: Oficina? = null, /** Os agentes de fora instalados, com quem o modelo pode falar. */ private val convidados: () -> List<Agente> = { emptyList() },
     private val ajudante: Ajudante? = null, private val chefe: Sessao? = null, /** O líder planeja: ninguém muda nada. */ private val soLe: Boolean = false,
+    private val extras: Extras = Extras(),
     private val provedor: (Modelo) -> Provedor) {
     val historico = Historico(arquivo)
     private val ferramentas = Ferramentas(projeto, aparelho, memoria, skills) { plano = it; tela.plano(it) }
@@ -79,6 +91,18 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         if (mcp?.recursos.isNullOrEmpty()) addAll(setOf("list_mcp_resources", "read_mcp_resource"))
         if (soLe) addAll(Dados.ferramentas.filter { !it.value.le && it.key !in setOf("ask_user", "update_plan", "report_findings") }.keys)
     }
+    private val hs: HooksDaSessao? = extras.hooks?.let { h -> HooksDaSessao(h, projeto.raiz, ::baseDosHooks, projeto::esconde) { k, a -> tela.recado(k, a) } }
+    private fun baseDosHooks() = buildJsonObject { put("session_id", dono.id); put("transcript_path", dono.arquivo?.path.orEmpty()); put("cwd", projeto.raiz.path); put("permission_mode", if (planejando) "plan" else when (permissao) { Permissao.SEM_PERGUNTAS -> "bypassPermissions"; Permissao.AUTOMATICO -> "auto"; else -> "default" })
+        atual?.let { (m, e) -> put("model", m.slug); putJsonObject("effort") { put("level", e ?: m.padrao) }; putJsonObject("context_window") { put("context_window_size", m.contexto); put("used_tokens", contexto) } }
+        ajudante?.let { put("agent_id", id); put("agent_type", if (it.implementa) "implement" else "explore"); put("agent_name", it.nome) } }
+    /** O limite de gasto de um pedido, contado com o time. */
+    @Volatile var teto: Teto? = null
+    /** Compactar antes de encher, por escolha da pessoa. Em tokens. */
+    @Volatile var limiteDaPessoa: Int? = null
+    private var gastoTokens = 0L; private var gastoDolares = 0.0
+    private fun anotaGasto(u: Uso) { synchronized(dono) { dono.gastoTokens += maxOf(0, u.entrada - u.cache) + u.saida; dono.gastoDolares += u.dolares }; tela.uso(u) }
+    private suspend fun olhaTeto() { val d = dono; val t = d.teto ?: return; fun passou() = if (t.emDolar) d.gastoDolares >= t.valor else d.gastoTokens >= t.valor
+        if (passou()) d.umaPergunta.withLock { if (passou()) { if (!d.tela.passouDoTeto(t)) throw ChegouNoTeto(t); d.gastoTokens = 0; d.gastoDolares = 0.0 } } }
     private var nomes = emptySet<String>()
     private var caixa = Caixa()
     private var adia = true
@@ -126,6 +150,8 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     }
 
     private var atual: Pair<Modelo, String?>? = null
+    /** Onde o último pedido começa, e em que geração do histórico. */
+    private var inicioDoPedido = 0 to 0
     /** Uma skill que a pessoa chamou com $nome entra logo depois do pedido. */
     private fun chamadasPor(texto: String) { for (n in skills?.citadas(texto).orEmpty()) runCatching { skills!!.carrega(n, "") }.getOrNull()?.let { guarda(Item.aviso(projeto.esconde(it))) } }
 
@@ -137,6 +163,8 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         if (dev.lastOrNull { it.texto.startsWith(Dados.perfil) }?.texto != quer) guarda(Item.aviso(quer))
         // Ligar o Linux ou instalar algo no meio da conversa muda o que os comandos encontram.
         aparelho.ambiente.paraModelo().let { onde -> if (dev.lastOrNull { it.texto.startsWith("# Shell\n") }?.texto != onde) guarda(Item.aviso(onde)) }
+        val regras = extras.regras?.paraModelo().orEmpty().let(projeto::esconde); val ditas = dev.lastOrNull { it.texto.startsWith(Regras.TITULO) }?.texto.orEmpty()
+        (if (regras.isEmpty() && ditas.isNotEmpty()) "${Regras.TITULO}\nNone anymore: the user turned them all off." else regras).let { if (it != ditas && it.isNotEmpty()) guarda(Item.aviso(it)) }
         val modo = dev.lastOrNull { it.texto.startsWith(Dados.modo) }?.texto
         val querModo = if (planejando) Dados.planejar else Dados.implementar
         if (modo != querModo && (planejando || modo != null)) guarda(Item.aviso(querModo))
@@ -147,22 +175,27 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     suspend fun turno(pedido: JsonElement, modelo: Modelo, esforco: String? = null, objetivo: Objetivo? = null, time: Boolean = false) = withContext(Dispatchers.Default) {
         if (chefe == null) ferramentas.fotos = Fotos()
         plano = null; vigia = Vigia(); objetivoAtual = objetivo; lento = 0; passo = 0; listaEm = 0; lembreiEm = 0; prontosAntes = 0; consultas = 0; falas = 0
+        if (chefe == null) { extras.regras?.recarrega(); gastoTokens = 0; gastoDolares = 0.0 }
+        atual = modelo to esforco; val jaHavia = historico.registro.todosOsPedidos.isNotEmpty()
         prepara(modelo)
-        guarda(daPessoa(pedido))
+        val (inicio, dito) = if (chefe == null) hs?.abre(textoDosPedacos(pedido), jaHavia) ?: (null to null) else null to null
+        inicio?.let { guarda(it) }
+        inicioDoPedido = historico.tamanho to historico.geracao
+        guarda(daPessoa(pedido)); dito?.let { guarda(it) }
         chamadasPor(textoDe(pedido))
         if (time) { liberadas += "spawn_agents"; guarda(Item.aviso(Dados.lider)) }
         if (objetivo != null) guarda(Item.aviso(Dados.abreObjetivo(projeto.esconde(objetivo.texto)))) else if (historico.registro.objetivo != null) guarda(Item.aviso(Dados.pausaObjetivo)) // interrompeu e pediu outra coisa
-        atual = modelo to esforco
         historico.registro.tarefa = historico.registro.ultimoPedido // na compactação, é a este pedido que ele volta
         try { laco(modelo, esforco, objetivo) } catch (e: Throwable) { equipe?.para(); throw e } finally { objetivoAtual = null; if (chefe != null) processos.paraTudo() } // o líder não tem como ler nem parar os comandos de um agente
     }
 
     private suspend fun laco(modelo: Modelo, esforco: String?, objetivo: Objetivo?) {
         val inicio = System.currentTimeMillis(); val fim = objetivo?.ms?.let { inicio + it } ?: Long.MAX_VALUE
-        var encheu = false; var vencido = 0; var ordem: Item? = null; var travou = false; var checagens = 0; var passosNaUltima = -1; var lembretes = 0
+        var encheu = false; var vencido = 0; var ordem: Item? = null; var travou = false; var checagens = 0; var exigiu = 0; var passosNaUltima = -1; var lembretes = 0
         while (true) {
             prepara(modelo)
             if (System.currentTimeMillis() > fim && vencido == 0) { vencido = maxOf(passo, 1); ordem = Item.aviso("The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.") }
+            olhaTeto()
             if (contexto >= limite(modelo) && historico.tamanho > aposCompactar) compacta(modelo, esforco)
             ordem?.let { o -> if (historico.lista().none { it === o }) guarda(o) } // na primeira vez, e de novo se uma compactação a levou
             val itens = try { insiste(modelo, esforco) } catch (e: ErroApi) {
@@ -175,13 +208,14 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             if (chamadas.isNotEmpty()) {
                 passo++; if (chamadas.any { it.nome == "update_plan" }) listaEm = passo
                 executa(chamadas)
+                (chefe?.let { dono.hs } ?: hs)?.parou?.let { throw HookParou(it) }
                 if (vigia.travado) {
                     if (objetivo == null || travou) throw AgenteParou("the agent repeated the same action 8 times with the same result")
                     travou = true; vigia.destrava() // no objetivo, uma chance de largar o item que emperrou e seguir com os outros
                     guarda(Item.aviso("You repeated the same action 8 times with the same result. Stop doing it. Record this item as blocked, with why, and go on with the next one. If it happens again the run ends."))
                 }
                 if (vencido > 0 && passo - vencido > 15) throw AgenteParou("the time for the goal is over and the agent did not finish")
-                Objetivo.lembrete(passo, projeto.esconde(objetivo?.texto ?: historico.lista().lastOrNull { it.papel == "user" }?.texto.orEmpty()), plano, historico.registro.asNotas, System.currentTimeMillis() - inicio)?.let { guarda(Item.aviso(it)) }
+                Objetivo.lembrete(passo, projeto.esconde(objetivo?.texto ?: historico.lista().lastOrNull { it.papel == "user" && !it.ehDeHook }?.texto.orEmpty()), plano, historico.registro.asNotas, System.currentTimeMillis() - inicio)?.let { guarda(Item.aviso(it)) }
             }
             var chegou = false
             while (true) { val r = recados.poll() ?: break; chegou = true; guarda(daPessoa(r)); chamadasPor(textoDe(r)) }
@@ -204,6 +238,10 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
                 val falta = if (vencido > 0) null else vigia.falta(texto, plano, ligados)
                 if (falta != null) { tela.cobrou(vigia.motivos.toList()); guarda(Item.aviso(falta)); return@run }
                 plano?.takeIf(Vigia::soFaltaUm)?.let { p -> p.map { it.copy(status = "completed") }.let { plano = it; historico.registro.plano = it; tela.plano(it) } }
+                if (vencido == 0) {
+                    exige(++exigiu)?.let { guarda(it); return@run }
+                    hs?.let { h -> if (ajudante == null) h.fim("Stop", null, passo, texto) else h.fim("SubagentStop", if (ajudante.implementa) "implement" else "explore", passo, texto) }?.let { guarda(it); return@run }
+                }
                 if (objetivo == null) return
                 val v = if (vencido > 0) Objetivo.Veredito(Objetivo.Estado.PRAZO, "") else { tela.objetivo(null); confere(objetivo, modelo, texto) }
                 // Faltar de novo sem ele ter feito nada no meio, ou depois de muitas voltas, é sinal de que não vai sair sozinho.
@@ -221,13 +259,25 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         return Objetivo.veredito(dito)
     }
 
+    /** As conferências que uma regra da pessoa exige, se este pedido mudou arquivos. Três voltas: depois disso ela fica sabendo que não passou. */
+    private suspend fun exige(vez: Int): Item? {
+        val r = extras.regras ?: return null
+        if (chefe != null || r.exigencias.isEmpty() || withContext(Dispatchers.IO) { fotos.mudados().isEmpty() }) return null
+        for ((regra, comando) in r.exigencias) {
+            val erro = runInterruptible(Dispatchers.IO) { r.confere(comando) } ?: continue
+            r.segurou(regra); tela.recado(if (vez > 3) "regra_desisti" else "regra_exige", listOf(comando, erro.lineSequence().first()))
+            return if (vez > 3) null else Item.aviso("The user's rule \"${projeto.esconde(regra.texto)}\" requires `$comando` to exit with 0 before you finish. NewCodex ran it now and it did not:\n${projeto.esconde(erro)}\n\nFix the cause, then write the complete final answer again.")
+        }
+        return null
+    }
+
     // ---------- modelo ----------
 
     /** Só guarda a resposta que chegou inteira. */
     private suspend fun responde(modelo: Modelo, esforco: String?, extra: List<Item> = emptyList(), mudo: Boolean = false): Pair<List<Item>, Uso> {
         val itens = mutableListOf<Item>()
         var uso: Uso? = null
-        provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web, semFerramentas = mudo && !modelo.doChatGpt, ferramentas = caixa, resta = if (!mudo && "claude-" in modelo.slug) maxOf(0, ((limite(modelo) - contexto) / 1000).toInt()) else null)) { e ->
+        provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web && extras.regras?.semWeb != true, semFerramentas = mudo && !modelo.doChatGpt, ferramentas = caixa, resta = if (!mudo && "claude-" in modelo.slug) maxOf(0, ((limite(modelo) - contexto) / 1000).toInt()) else null)) { e ->
             when (e.texto("type")) {
                 "response.output_item.added" -> if (!mudo && e.obj("item")?.texto("type") == "message") tela.mensagem()
                 "response.output_text.delta" -> if (!mudo) tela.texto(e.texto("delta").orEmpty())
@@ -239,7 +289,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             }
         }
         val u = uso ?: throw ErroApi(ErroApi.Tipo.OUTRO, "the connection ended before the answer", temporario = true)
-        tela.uso(u)
+        anotaGasto(u)
         return itens to u
     }
     private fun usoDe(u: JsonObject?) = Uso(u?.inteiro("input_tokens") ?: 0, u?.obj("input_tokens_details")?.inteiro("cached_tokens") ?: 0, u?.inteiro("output_tokens") ?: 0, u?.inteiro("total_tokens") ?: 0, (u?.get("cost") as? JsonPrimitive)?.doubleOrNull ?: 0.0)
@@ -281,9 +331,18 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     // ---------- compactação ----------
 
     /** Se a última compactação já deixou a conversa perto do limite, dá espaço para trabalhar antes da próxima. */
-    private fun limite(m: Modelo) = provedor(m).janela(m).let { cabe -> minOf(cabe * 0.95, maxOf(cabe * 0.9, if (piso > 0) piso + 30_000.0 else 0.0)) }
+    private fun limite(m: Modelo) = provedor(m).janela(m).let { j -> minOf(j, dono.limiteDaPessoa ?: j) }.let { cabe -> minOf(cabe * 0.95, maxOf(cabe * 0.9, if (piso > 0) piso + 30_000.0 else 0.0)) }
 
-    suspend fun compacta(modelo: Modelo, esforco: String? = null) {
+    /** Os pedaços da conversa que podem ficar por inteiro, do mais pesado ao mais leve. */
+    fun pecas(): List<Peca> = Pecas.de(historico.lista().toList())
+    /** Quantos tokens eles podem somar: metade do limite, no máximo. Com mais, a próxima compactação viria logo e os levaria embora. */
+    fun cabemPecas(m: Modelo) = maxOf(0, (limite(m) / 2 - 10_000).toInt())
+    fun pesos(m: Modelo): Peso = Pecas.pesa(historico.lista().toList(), limite(m).toInt())
+
+    /** `foco`: o que o resumo não pode perder. `ficam`: pedaços que voltam por inteiro, depois da ficha. */
+    suspend fun compacta(modelo: Modelo, esforco: String? = null, foco: String? = null, ficam: List<Peca> = emptyList(), manual: Boolean = false) {
+        val inteiras = Pecas.guardadas(historico.lista(), ficam)
+        val dosHooks = if (chefe == null) try { hs?.compacta(manual, foco) } catch (e: HookParou) { if (manual) throw e; tela.recado("hook_compacta", listOf(e.motivo)); aposCompactar = historico.tamanho; return } else null
         val antes = contexto
         val registro = historico.registro
         registro.vezes++
@@ -294,7 +353,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         var escrito = ""
         try {
             val extra = if (!modelo.doChatGpt) Item.aviso(Dados.resumir) else Item(buildJsonObject { put("type", "compaction_trigger") })
-            val (itens, _) = comPaciencia(modelo) { responde(modelo, esforco, listOf(extra), mudo = true) }
+            val (itens, _) = comPaciencia(modelo) { responde(modelo, esforco, listOfNotNull(foco?.takeIf { it.isNotBlank() }?.let { Item.aviso("When you summarize the conversation, keep every detail about: ${projeto.esconde(it)}") }, dosHooks, extra), mudo = true) }
             if (!modelo.doChatGpt) escrito = itens.lastOrNull { it.tipo == "message" }?.texto.orEmpty().trim() else resumo = itens.firstOrNull { it.tipo == "compaction" }
         } catch (e: IOException) { currentCoroutineContext().ensureActive() } // sem o resumo do modelo, vale a ficha, que é exata
         provedor(modelo).esquece()
@@ -302,6 +361,8 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         contado = 0 to 0
         prepara(modelo)
         guarda(Item.aviso(registro.ficha(transcricao.path, velho) + if (escrito.isEmpty()) "" else "\n\n## The summary you wrote right before this point\n$escrito"))
+        if (inteiras.isNotEmpty()) guarda(*inteiras.toTypedArray())
+        if (chefe == null) hs?.recomeca()?.let { guarda(it) }
         aposCompactar = historico.tamanho
         piso = contexto
         tela.compactou(antes, piso)
@@ -385,17 +446,48 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         return "\n\n[harness] ${if (terminou) "An agent finished. " else ""}The user follows the work by the task list, last updated ${passo - listaEm} steps ago: ${p.joinToString("; ") { "[${it.status}] ${it.step}" }.take(1500)}. If it is behind, send update_plan together with your next calls."
     }
 
-    /** O único caminho para uma ferramenta: validação, lugar, perigo, permissão e só então a execução. */
-    private suspend fun usa(c: Item): JsonElement {
-        var acao = try { analisa(c) } catch (e: IllegalArgumentException) { return JsonPrimitive("Error: ${e.message}").also { tela.acabou(c.chamada, it, true) } }
-        if (acao.acao.nome == "rename_symbol") try { acao = preparaTroca(acao) } catch (e: IOException) { return JsonPrimitive("Error: ${e.message}") } catch (e: IllegalArgumentException) { return JsonPrimitive("Error: ${e.message}") }
+    private fun comMais(r: JsonElement, mais: String): JsonElement = if (mais.isEmpty()) r else if (r is JsonArray) JsonArray(r + buildJsonObject { put("type", "input_text"); put("text", mais.trim()) }) else JsonPrimitive(textoDe(r) + mais)
+    /** A regra que segura esta ação. Lança se ela barra. */
+    private fun pelasRegras(x: Analise): Regras.Segura? {
+        if (Dados.ferramentas[x.acao.nome]?.edita == true) for (c in Ferramentas.caminhos(x.acao.nome, x.acao.args)) require(extras.intocaveis.none { it.canonicalFile == projeto.arquivo(c).canonicalFile }) { "not done: only the user changes this file, in the app's settings." }
+        val s = extras.regras?.antes(x.acao, comandoDe(x.acao.nome, x.acao.args), x.grupo?.removePrefix("mcp_")) ?: return null
+        extras.regras.segurou(s.regra); if (s.regra.pergunta) return s
+        tela.recado("regra_segurou", listOf(s.regra.texto, s.fato))
+        throw IllegalArgumentException("not done: the user's rule \"${projeto.esconde(s.regra.texto)}\" holds this (${s.fato}). It is valid in every mode. Do not look for another route to the same effect: if the work needs it, say so in your answer.")
+    }
+
+    /** O único caminho para uma ferramenta: validação, lugar, perigo, regras e hooks da pessoa, permissão e só então a execução. */
+    private suspend fun usa(pedida: Item): JsonElement {
+        var c = pedida; var hook: HooksDaSessao.Antes? = null; var trava: Regras.Segura? = null
+        suspend fun analisaTudo(): Analise { val x = analisa(c); return if (x.acao.nome == "rename_symbol") preparaTroca(x) else x }
+        fun falha(m: String?): JsonElement = JsonPrimitive("Error: $m").also { tela.acabou(c.chamada, it, true) }
+        var acao = try { analisaTudo() } catch (e: IOException) { return falha(e.message) } catch (e: IllegalArgumentException) { return falha(e.message) }
+        if (acao.acao.nome in conversas) { val a = acao.acao; return dono.umaPergunta.withLock { JsonPrimitive(projeto.esconde(try { if (a.nome == "ask_user") pergunta(a.args) else mostraPlano(a.args) } catch (e: IllegalArgumentException) { "Error: ${e.message}" })) } }
+        val mcpDe = acao.grupo?.removePrefix("mcp_")
+        tela.comecou(acao.acao)
+        try {
+            trava = pelasRegras(acao)
+            if (hs?.tem("PreToolUse") == true) hook = hs.antes(acao.acao, mcpDe)
+            hook?.nega?.let { return falha(it) }
+            hook?.nova?.let { nova -> // trocada pelo hook, ela passa por tudo de novo
+                val livre = Dados.ferramentas[c.nome]?.livre
+                c = Item(JsonObject(c.json + if (livre != null) mapOf("input" to JsonPrimitive(nova.texto(livre).orEmpty())) else mapOf("arguments" to JsonPrimitive(nova.toString()))))
+                acao = analisaTudo(); trava = pelasRegras(acao); tela.comecou(acao.acao)
+            }
+        } catch (e: IOException) { return falha(e.message) } catch (e: IllegalArgumentException) { return falha(e.message) }
+        val porque = trava?.regra?.texto ?: hook?.pergunta
+        if (porque != null) acao = acao.acao.let { x -> Analise(Acao(x.id, x.nome, x.args, x.perigo, x.fora, x.dele, x.de, porque), acao.livre, acao.muda, acao.estranha, acao.grupo) }
         val a = acao.acao
-        if (a.nome in conversas) return dono.umaPergunta.withLock { JsonPrimitive(projeto.esconde(try { if (a.nome == "ask_user") pergunta(a.args) else mostraPlano(a.args) } catch (e: IllegalArgumentException) { "Error: ${e.message}" })) }
-        tela.comecou(a)
-        recusa(acao)?.let { r -> return JsonPrimitive(Registro.NEGADO + " Do not look for another route to the same effect." + if (r.porque.isBlank()) "" else " They said: ${r.porque}").also { tela.acabou(a.id, it, true) } }
-        val (saida, falhou) = try { (if (acao.grupo != null) mcp!!.chama(acao.grupo, c.nome, a.args).let { if (it is JsonArray) it else JsonPrimitive(projeto.resume(textoDe(it), 60_000)) } else if (a.nome in DO_TIME) doTime(a) else if (a.nome in NOVAS) dasNovas(a) else { val antes = System.currentTimeMillis(); ferramentas.roda(a.nome, a.args) { tela.saida(a.id, it) }.also { if (a.nome == "shell" || a.nome == "background_command") lento = maxOf(lento, System.currentTimeMillis() - antes) } }) to false } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        recusa(acao, hook?.permite == true)?.let { r -> return JsonPrimitive(Registro.NEGADO + " Do not look for another route to the same effect." + if (r.porque.isBlank()) "" else " They said: ${r.porque}").also { tela.acabou(a.id, it, true) } }
+        val inicio = System.currentTimeMillis()
+        // Um comando pode mudar um arquivo protegido sem dizer: o que a regra guarda é medido antes e depois.
+        val cerca = if (acao.muda && Dados.ferramentas[a.nome]?.edita != true && trava == null) withContext(Dispatchers.IO) { extras.regras?.retrato() } else null
+        var (saida, falhou) = try { (if (acao.grupo != null) mcp!!.chama(acao.grupo, c.nome, a.args).let { if (it is JsonArray) it else JsonPrimitive(projeto.resume(textoDe(it), 60_000)) } else if (a.nome in DO_TIME) doTime(a) else if (a.nome in NOVAS) dasNovas(a) else { val antes = System.currentTimeMillis(); ferramentas.roda(a.nome, a.args) { tela.saida(a.id, it) }.also { if (a.nome == "shell" || a.nome == "background_command") lento = maxOf(lento, System.currentTimeMillis() - antes) } }) to false } catch (e: CancellationException) { cerca?.let { extras.regras?.repoe(it) }; throw e } catch (e: Exception) {
             JsonPrimitive("Error: ${if (e is java.nio.file.NoSuchFileException) "${e.file} does not exist" else if (e is java.nio.file.DirectoryNotEmptyException) "${e.file} is not empty" else e.message ?: e.toString()}") to true
         }
+        cerca?.let { x -> withContext(Dispatchers.IO) { extras.regras!!.repoe(x) } }?.takeIf { it.isNotEmpty() }?.let { l -> tela.recado("regra_voltou", listOf(l.joinToString())); saida = comMais(saida, "\n\n[harness] This changed files the user's rules protect, so NewCodex put them back as they were: ${l.joinToString()}. Do not try to change them another way.") }
+        if (!falhou && hs?.tem("PostToolUse") == true) saida = comMais(saida, hs.depois(a, mcpDe, saida, System.currentTimeMillis() - inicio, if (Dados.ferramentas[a.nome]?.edita == true) Ferramentas.caminhos(a.nome, a.args).map(projeto::arquivo) else emptyList()) { ferramentas.vistos.viu(it, it.readBytes()) })
+        hook?.dito?.takeIf { it.isNotEmpty() }?.let { saida = comMais(saida, it) }
         tela.acabou(a.id, saida, falhou)
         return saida
     }
@@ -517,11 +609,46 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             comPaciencia(modelo, p) { dito.clear(); p.pede(Chamada(modelo, esforco, "$id-aparte", h, web = false, ferramentas = Caixa(emptySet()), umaVez = true)) { e -> when (e.texto("type")) {
                 "response.output_text.delta" -> dito.append(e.texto("delta"))
                 "response.failed" -> throw ChatGpt.erro(e.obj("response")?.obj("error") ?: JsonObject(emptyMap()))
-                "response.completed" -> tela.uso(usoDe(e.obj("response")?.obj("usage")))
+                "response.completed" -> anotaGasto(usoDe(e.obj("response")?.obj("usage")))
             } } }
         } finally { withContext(NonCancellable + Dispatchers.IO) { p.fecha() } }
         return dito.toString()
     }
+
+    /** Uma leitura em segundo plano, sem insistir nem mexer na tela: a pessoa já pode estar pedindo outra coisa. null se não deu. */
+    private suspend fun emSilencio(modelo: Modelo, esforco: String, instrucoes: String, conteudo: String, ms: Long): String? {
+        val novo = novoProvedor ?: return null; val p = novo(modelo); val dito = StringBuilder(); var inteira = false
+        try { withTimeoutOrNull(ms) { p.pede(Chamada(modelo, esforco.takeIf { it in modelo.esforcos }, "$id-aparte", Historico(null).apply { guarda(Item.aviso(instrucoes), Item.mensagem("user", projeto.esconde(conteudo))) }, web = false, ferramentas = Caixa(emptySet()), umaVez = true)) { e -> when (e.texto("type")) { "response.output_text.delta" -> dito.append(e.texto("delta")); "response.completed" -> { inteira = true; tela.uso(usoDe(e.obj("response")?.obj("usage"))) } } } } }
+        catch (e: IOException) { return null } finally { withContext(NonCancellable + Dispatchers.IO) { p.fecha() } }
+        return dito.toString().takeIf { inteira }
+    }
+
+    /** O que a pessoa provavelmente vai pedir agora: até três frases. Nunca lança por falta de rede ou de cota. */
+    suspend fun sugere(modelo: Modelo): List<String> = withContext(Dispatchers.Default) {
+        val r = historico.registro; val ultima = r.ultimaResposta; if (ultima.isEmpty() || r.todosOsPedidos.isEmpty()) return@withContext emptyList()
+        emSilencio(modelo, "low", Dados.sugerir, Sugere.contexto(r, historico.lista().toList(), memoria?.lista().orEmpty().map { it.descricao }, ultima, planejando), 40_000)?.let { Sugere.aproveita(it, r.todosOsPedidos) }.orEmpty()
+    }
+
+    /** Guarda o que o último pedido ensinou, se ensinou algo. `foco` vem da pessoa: aí olha a conversa inteira, sem exigir sinal. null: nem precisou olhar. */
+    suspend fun aprende(modelo: Modelo, foco: String? = null): Pair<List<Licao>, List<String>>? = withContext(Dispatchers.Default) {
+        val ap = extras.aprendidas ?: return@withContext null; val todos = historico.lista().toList(); val (de, geracao) = inicioDoPedido
+        val itens = if (foco == null && geracao == historico.geracao) todos.drop(de) else todos
+        val ja = ap.lista(); val usadas = ja.map { it.nome }.filter { n -> itens.any { (it.nome == "use_skill" && "\"$n\"" in it.bruto) || (it.papel == "developer" && "<skill name=\"$n\">" in it.texto) } }
+        val achados = Aprendidas.sinais(itens, usadas); if (itens.isEmpty() || (foco == null && achados.isEmpty())) return@withContext null
+        val t = emSilencio(modelo, "medium", Dados.aprender, Aprendidas.materia(itens, achados, foco, ja.map { it.nome to if (it.nome in usadas) it.arquivo.readText() else it.descricao }, memoria?.lista().orEmpty().map { it.nome to it.descricao }, projeto.regras().orEmpty()), 180_000) ?: throw IOException("no answer")
+        val provas = Aprendidas.provasDe(todos); val feitas = ArrayList<Licao>(); val recusadas = ArrayList<String>()
+        for (x in Aprendidas.propostas(t)) {
+            val nome = x.texto("name").orEmpty(); val dela = x.texto("kind") == "skill" && ja.none { it.nome == nome } && skills?.lista?.any { it.nome == nome } == true
+            val motivo = Aprendidas.recusa(x, provas) ?: if (dela) "the user has a skill with this name" else if (x.texto("kind") == "memory" && memoria == null) "memory is off" else null
+            if (motivo != null) { recusadas += "$nome ($motivo)"; continue }
+            if (x.texto("kind") == "memory") runCatching { memoria!!.guarda(JsonObject(x + ("type" to JsonPrimitive("feedback")) + ("scope" to JsonPrimitive(if (x.texto("scope") == "general") "general" else "project")))) }.onSuccess { feitas += Licao(true, nome, x.texto("description")!!, it.startsWith("Updated")) }.onFailure { recusadas += "$nome (${it.message})" }
+            else feitas += Licao(false, nome, x.texto("description")!!, ap.guarda(x))
+        }
+        feitas to recusadas
+    }
+
+    /** Põe em trava o que a pessoa escreveu, numa chamada só. Quem confere o que volta é Regras. Lança se não veio nada que sirva. */
+    suspend fun propoeRegra(modelo: Modelo, texto: String): Proposta = withContext(Dispatchers.Default) { Regras.proposta(emSilencio(modelo, "low", Dados.proporRegra, extras.regras!!.material(texto, mcp?.ferramentas.orEmpty().map { it.espaco.removePrefix("mcp_") }.distinct()), 90_000) ?: throw IOException("no answer")) }
 
     /** O modelo fala com um agente de fora. O que ele quiser fazer passa, ação por ação, pelo caminho de sempre. */
     private suspend fun falaCom(a: Acao): String {
@@ -577,15 +704,17 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     }
 
     /** A regra das perguntas, uma só para as nossas ferramentas e para as dos agentes de fora. null: pode. */
-    private suspend fun recusa(acao: Analise): Resposta.Nao? {
+    /** `permitida`: um hook da pessoa disse que pode. Vale o que o modo automático valeria. */
+    private suspend fun recusa(acao: Analise, permitida: Boolean = false): Resposta.Nao? {
         val a = acao.acao
-        val pede = { permissao != Permissao.SEM_PERGUNTAS && (a.perigo || (planejando && acao.muda) || !(acao.livre || (permissao == Permissao.AUTOMATICO && !acao.estranha) || chave(a) in dono.liberadas)) }
+        val pede = { permissao != Permissao.SEM_PERGUNTAS && (a.porque != null || a.perigo || (planejando && acao.muda) || !(acao.livre || ((permitida || permissao == Permissao.AUTOMATICO) && !acao.estranha) || chave(a) in dono.liberadas)) }
         if (!pede()) return null
         return dono.umaPergunta.withLock {
             if (!pede()) return@withLock null
             // Num objetivo, quem não responde em alguns minutos está longe: a ação fica negada, nunca aprovada, e o trabalho segue.
-            val dada = if (dono.objetivoAtual == null) tela.aprova(a) else withTimeoutOrNull(Objetivo.AUSENTE) { tela.aprova(a) } ?: Resposta.Nao("(the user did not answer in ${Objetivo.AUSENTE / 60_000} minutes and is probably away; go on without this action)")
-            when (val r = dada) { Resposta.Sim -> null; Resposta.Sempre -> { if (!a.perigo) dono.liberadas += chave(a); null }; is Resposta.Nao -> r }
+            val chama = dono.hs?.chama("permission_prompt", "NewCodex needs your permission")
+            val dada = try { if (dono.objetivoAtual == null) tela.aprova(a) else withTimeoutOrNull(Objetivo.AUSENTE) { tela.aprova(a) } ?: Resposta.Nao("(the user did not answer in ${Objetivo.AUSENTE / 60_000} minutes and is probably away; go on without this action)") } finally { chama?.cancel() }
+            when (val r = dada) { Resposta.Sim -> null; Resposta.Sempre -> { if (!a.perigo && a.porque == null) dono.liberadas += chave(a); null }; is Resposta.Nao -> r }
         }
     }
 
@@ -613,7 +742,8 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
 
     /** Um pedido para um agente de fora. Ele tem o laço e as ferramentas dele; daqui saem a permissão, a tela, as fotos e o que fica no histórico, que os outros modelos leem depois. */
     suspend fun turnoDe(agente: Agente, pedido: JsonElement, modelo: Modelo, esforco: String? = null) = withContext(Dispatchers.Default) {
-        ferramentas.fotos = Fotos(); plano = null
+        ferramentas.fotos = Fotos(); plano = null; extras.regras?.recarrega(); atual = modelo to esforco
+        hs?.abre(textoDosPedacos(pedido), historico.tamanho > 0)?.let { (a, b) -> a?.let { guarda(it) }; b?.let { guarda(it) } }
         val con = conexao(agente, modelo, esforco)
         // O que outro modelo disse e fez desde a última vez dele. A conversa dele já guarda o resto.
         val desde = sabe.obj(agente.id)?.inteiro("ate")?.takeIf { it <= historico.tamanho } ?: 0
@@ -643,7 +773,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     /** Encerra os programas dos agentes. As conversas deles continuam no próximo pedido. */
     fun dormem() { if (convidado == null) abertos.values.forEach { it.second.dorme() } }
     /** A conversa fechou: ninguém do time continua. */
-    fun fecha() { equipe?.para(); oficina?.fechaSessao(id); filhas.values.forEach { f -> f.provedores.values.forEach { it.fecha() }; f.s.fecha() }; dormem(); processos.paraTudo() }
+    fun fecha() { equipe?.para(); oficina?.fechaSessao(id); filhas.values.forEach { f -> f.provedores.values.forEach { it.fecha() }; f.s.fecha() }; dormem(); processos.paraTudo(); if (chefe == null) hs?.encerra() }
 
     /** O que um agente conta e pede, com os nossos nomes. */
     /** `soLe`: nada que ele peça para mudar é aceito. `bloco`: a chamada do modelo em que o texto dele aparece; null, ele fala com a pessoa. */
@@ -681,7 +811,13 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             val l = try { le(p) } catch (_: IllegalArgumentException) { return Decisao(false) }
             acao(p)
             if (soLe != null && l.any { it.muda && !it.livre }) return Decisao(false)
-            for (x in l) if (recusa(x) != null) return Decisao(false)
+            for (x in l) {
+                val r = try { pelasRegras(x) } catch (_: IllegalArgumentException) { return Decisao(false) }
+                val h = if (hs?.tem("PreToolUse") == true) hs.antes(x.acao, null) else null
+                if (h != null && (h.nega != null || h.nova != null)) return Decisao(false) // trocar os argumentos de um agente de fora não dá: rodar o original seria ignorar o hook
+                val porque = r?.regra?.texto ?: h?.pergunta; val a = x.acao
+                if (recusa(if (porque == null) x else Analise(Acao(a.id, a.nome, a.args, a.perigo, a.fora, a.dele, a.de, porque), x.livre, x.muda, x.estranha, x.grupo), h?.permite == true) != null) return Decisao(false)
+            }
             fotografa(l)
             return Decisao(true, sempre = l.all { chave(it.acao) in dono.liberadas })
         }
@@ -726,13 +862,14 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             val dele = object : Tela {
                 override fun comecou(a: Acao) { quem.fazendo = "${a.nome} ${(a.args.texto("path") ?: a.args.texto("command") ?: a.args.texto("pattern") ?: a.args.texto("glob") ?: "").replace('\n', ' ').take(120)}"; tela.time(equipe?.agentes?.toList().orEmpty()) }
                 override fun uso(u: Uso) { a.gasto += u.entrada + u.saida; tela.uso(u) }
+                override fun recado(chave: String, args: List<String>) = tela.recado(chave, args)
                 override fun tentaDeNovo(erro: IOException, emMs: Long) { a.fazendo = erro.message.orEmpty().take(120); tela.time(equipe?.agentes?.toList().orEmpty()) }
                 override suspend fun responde(perguntas: List<Questao>) = tela.responde(perguntas)
                 override suspend fun aprova(a: Acao) = this@Sessao.tela.aprova(a)
             }
             projeto.saidas.mkdirs()
             val transcricao = projeto.saidas.resolve("$id.lider-de-${a.nome}.md").apply { writeText(projeto.esconde(transcreve(historico.lista()))) }
-            val s = Sessao("$id.${a.nome}", projeto, null, dele, aparelho, null, skills, novo, mcp, catalogo, oficina, { emptyList() }, a, this, planejando) { m -> ps.getOrPut(m.slug) { novo(m) } }
+            val s = Sessao("$id.${a.nome}", projeto, null, dele, aparelho, null, skills, novo, mcp, catalogo, oficina, { emptyList() }, a, this, planejando, extras) { m -> ps.getOrPut(m.slug) { novo(m) } }
             if (a.copia) { // a conversa do líder enxuta: sem instruções, sem raciocínio e com as saídas longas cortadas
                 val prontas = historico.lista().filter { it.tipo.endsWith("_call_output") }.mapTo(HashSet()) { it.chamada }
                 s.prepara(modelo)
@@ -745,7 +882,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         f.s.ferramentas.fotos = dono.fotos; f.s.recadosDoChefe = recadosDele
         try { f.s.turno(JsonPrimitive(pedido), modelo, a.esforco?.takeIf { it in modelo.esforcos } ?: if (outro != null) null else meuEsforco) } finally { withContext(NonCancellable + Dispatchers.IO) { f.provedores.values.forEach { it.dorme() } } }
         val l = f.s.historico.lista()
-        return l.drop(l.indexOfLast { it.papel == "user" } + 1).lastOrNull { it.papel == "assistant" }?.texto.orEmpty()
+        return l.drop(l.indexOfLast { it.papel == "user" && !it.ehDeHook } + 1).lastOrNull { it.papel == "assistant" }?.texto.orEmpty()
     }
 
     private suspend fun pergunta(a: Args): String {
