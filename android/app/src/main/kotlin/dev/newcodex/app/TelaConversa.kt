@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: () -> Unit, github: () -> Unit, saberes: () -> Unit, terminal: () -> Unit, linux: () -> Unit) {
+@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: () -> Unit, github: () -> Unit, saberes: () -> Unit, terminal: () -> Unit, mcp: () -> Unit, linux: () -> Unit) {
     val c = LocalContext.current
     var texto by rememberSaveable { mutableStateOf("") }
     val imagens = remember { mutableStateListOf<String>() }
@@ -57,6 +57,13 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(Principal.rascunho) { Principal.rascunho?.let { texto = if (texto.isBlank()) it else "$texto\n$it"; Principal.rascunho = null } }
     fun manda(t: String, i: List<String> = emptyList()) {
         if (c.app.modelo == null) { ajustes = true; return }
+        // Os comandos que levam um texto.
+        val resto = t.substringAfter(' ', "").trim()
+        when (t.substringBefore(' ')) {
+            "/goal" -> { m.objetivo(resto); texto = ""; return }
+            "/team" -> if (resto.isNotEmpty()) { m.emTime(resto); texto = ""; return }
+            "/queue" -> if (resto.isNotEmpty()) { m.enfileira(resto); texto = ""; return }
+        }
         if (Build.VERSION.SDK_INT >= 33) licenca.launch(Manifest.permission.POST_NOTIFICATIONS) // só aparece se ainda não respondeu
         m.envia(t, i)
         if (t == texto.trim()) { texto = ""; imagens.clear() }
@@ -68,6 +75,7 @@ import kotlinx.coroutines.withContext
             texto = ""
             when (qual) {
                 "plan" -> m.planeja(!m.planejando); "new" -> m.abre(null); "compact" -> m.compacta(); "undo" -> revisa(); "model" -> ajustes = true; "files" -> arquivos(); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
+                "goal", "team", "queue" -> texto = "/$qual "; "mcp" -> mcp()
                 "review" -> comando(m, Dados.revisar, "/review") { ajustes = true }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = true }; "init" -> comando(m, Dados.iniciar, "/init") { ajustes = true }
             }
         }
@@ -80,7 +88,7 @@ import kotlinx.coroutines.withContext
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
-private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_conversa, "review" to R.string.c_review, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "model" to R.string.escolha_modelo)
+private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("/$n", Modifier.width(96.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
@@ -133,6 +141,11 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_
             is DeAviso -> Column(Modifier.padding(vertical = 10.dp)) { Text(b.texto, style = Corpo.copy(fontSize = 15.sp, lineHeight = 22.sp), color = if (b.erro) cores.ruim else cores.fraco); if (b.refaz && !m.trabalhando && b === m.blocos.last()) Leve(stringResource(R.string.tentar)) { m.continua() } }
         } }
         if (m.plano.isNotEmpty() && m.trabalhando) item(key = "plano") { Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) { for (p in m.plano) Row { Box(Modifier.width(32.dp).padding(top = 2.dp)) { if (p.status == "completed") Icone(Icones.ok, cores.bom, 20.dp) else Text(if (p.status == "in_progress") "›" else "·", color = cores.azul, modifier = Modifier.padding(start = 6.dp)) }; Text(p.step, fontSize = 15.sp, lineHeight = 22.sp, color = if (p.status == "in_progress") cores.texto else cores.fraco) } } }
+        if (m.time.isNotEmpty() && (m.trabalhando || m.time.any { it.estado == Ajudante.Estado.TRABALHANDO })) item(key = "time") { Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) { for (a in m.time) Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(32.dp)) { when (a.estado) { Ajudante.Estado.PRONTO -> Icone(Icones.ok, cores.bom, 20.dp); Ajudante.Estado.FALHOU, Ajudante.Estado.PARADO -> Icone(Icones.x, cores.ruim, 20.dp); Ajudante.Estado.TRABALHANDO -> CircularProgressIndicator(Modifier.padding(2.dp).size(16.dp), strokeWidth = 2.dp); else -> Text("·", Modifier.padding(start = 6.dp), color = cores.azul) } }
+            Text(a.nome, fontSize = 15.sp, fontWeight = FontWeight.Medium); Spacer(Modifier.width(8.dp)); Text(a.fazendo.replace('\n', ' '), Modifier.weight(1f), fontSize = 13.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } } }
+        for ((i, q) in m.filaDePedidos.withIndex()) item(key = "fila$i") { Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.na_fila, i + 1), fontSize = 13.sp, color = cores.azul); Text(q, Modifier.weight(1f).padding(horizontal = 10.dp), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis); if (!m.trabalhando && i == 0) Leve(stringResource(R.string.enviar)) { m.envia(m.filaDePedidos.removeAt(0)) }; IconButton({ m.filaDePedidos.removeAt(i) }) { Icone(Icones.x, cores.fraco, 20.dp, stringResource(R.string.cancelar)) } } }
         if (m.trabalhando) item(key = "agora") { Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(14.dp)); Text(m.agora.ifEmpty { stringResource(R.string.pensando) }, fontSize = 14.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         else if (m.mudancas.isNotEmpty()) item(key = "revisa") { val n = m.mudancas.size; OutlinedButton(revisa, Modifier.padding(top = 10.dp).height(48.dp)) { Text(pluralStringResource(R.plurals.revisar, n, n), fontSize = 15.sp) } }
     }
@@ -180,7 +193,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_
             }, Alignment.Center) { Icone(icone, cores.noAzul, dito = stringResource(dito)) }
         }
         Row(Modifier.fillMaxWidth().clickable(onClick = ajustes).heightIn(min = 40.dp).padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text(app.modelo?.let { (if (it.agente != null) Agente.nomeDe(it.slug) else it.slug.substringAfter('/')) + (app.esforco?.let { e -> " · $e" } ?: "") } ?: stringResource(R.string.escolha_modelo), Modifier.weight(1f, false), fontSize = 13.sp, color = if (app.modelo == null) cores.azul else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.modelo?.let { (if (it.agente != null || it.doClaude) Agente.nomeDe(it.slug) else it.slug.substringAfter('/')) + (app.esforco?.let { e -> " · $e" } ?: "") } ?: stringResource(R.string.escolha_modelo), Modifier.weight(1f, false), fontSize = 13.sp, color = if (app.modelo == null) cores.azul else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (m.planejando) Text(stringResource(R.string.planejando), Modifier.padding(start = 12.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cores.azul)
             else Text(stringResource(nomeDa(app.permissao)), Modifier.padding(start = 12.dp), fontSize = 13.sp, color = if (app.permissao == Permissao.SEM_PERGUNTAS) cores.ruim else cores.fraco)
         }
@@ -205,6 +218,7 @@ private fun reduz(c: Context, uri: Uri): String {
     val folha = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden })
     ModalBottomSheet({}, sheetState = folha, containerColor = cores.fundo, dragHandle = null, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
         Column(Modifier.padding(20.dp, 24.dp, 20.dp, 12.dp), Arrangement.spacedBy(16.dp)) {
+            a.de?.let { Text(stringResource(R.string.pede_agente, it), fontSize = 14.sp, color = cores.fraco) }
             Text(titulo(c, a), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
             val t = remember(a) { frase(c, a.nome, a.args) }
             Box(Modifier.weight(1f, false).heightIn(max = 360.dp).clip(RoundedCornerShape(12.dp)).background(cores.caixa).verticalScroll(rememberScrollState())) { Text(t, Modifier.fillMaxWidth().padding(14.dp), style = Mono) }
@@ -287,7 +301,7 @@ private fun reduz(c: Context, uri: Uri): String {
             app.modelo?.esforcos?.takeIf { it.size > 1 }?.let { e -> item { Titulo(R.string.esforco); FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for (x in e) FilterChip(app.esforco == x, { app.esforca(x) }, { Text(x) }) } } }
             item { Titulo(R.string.modelo); OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true); Spacer(Modifier.height(8.dp)) }
             if (erro.isNotEmpty()) item { Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim, fontSize = 15.sp) }
-            items(app.agentes(app.linuxVez).flatMap { it.comoModelos() }.filter { procura.isBlank() || procura.trim().lowercase() in Agente.nomeDe(it.slug).lowercase() }, key = { it.slug }) { x -> Escolha(Agente.nomeDe(x.slug), stringResource(R.string.agente_local), app.modelo?.slug == x.slug) { app.escolhe(x) } }
+            items(app.agentes(app.linuxVez).flatMap { it.comoModelos() }.filter { procura.isBlank() || procura.trim().lowercase() in Agente.nomeDe(it.slug).lowercase() }, key = { it.slug }) { x -> Escolha(Agente.nomeDe(x.slug), stringResource(if (x.doClaude) R.string.claude_plano else R.string.agente_local), app.modelo?.slug == x.slug) { app.escolhe(x) } }
             val l = modelos
             if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
             else items(l.filter { procura.isBlank() || procura.trim().lowercase() in it.slug.lowercase() }, key = { it.slug }) { x -> Escolha(x.slug, if (x.doOpenRouter) "OpenRouter" else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }

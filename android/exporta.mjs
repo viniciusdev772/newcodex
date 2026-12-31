@@ -7,16 +7,18 @@ import '../src/agente/agente.mjs'; // primeiro: é ele que junta as ferramentas,
 import { CODIGO_VALE } from '../src/agente/harness.mjs';
 import { RESUMIR, Registro, estima, transcreve } from '../src/agente/compacta.mjs';
 import { MODO, PLANEJAR, IMPLEMENTAR } from '../src/agente/plano.mjs';
-import { AGENTE } from '../src/agente/equipe.mjs';
+import { AGENTE, LIDER } from '../src/agente/equipe.mjs';
+import { CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo } from '../src/agente/objetivo.mjs';
 import { CREDENCIAL, REGRAS } from '../src/ferramentas/memoria.mjs';
 import { AJUDA, frontmatter } from '../src/ferramentas/skills.mjs';
-import { EXPLICAR, INICIAR, NUCLEO, PERFIL, PERFIS, REVISAR, perfil } from '../src/agente/prompts.mjs';
+import { COMANDO_LENTO, EXPLICAR, INICIAR, NUCLEO, PERFIL, PERFIS, REVISAR, perfil, perfilDe } from '../src/agente/prompts.mjs';
 import { FERRAMENTAS, PERIGOS, espaco, limpa, perigoso } from '../src/ferramentas/ferramentas.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
 import { VERSAO } from '../src/versao.mjs';
 
-const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'background_command', 'update_plan', 'ask_user', 'present_plan', 'remember', 'recall', 'forget', 'use_skill'];
+const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'background_command', 'update_plan', 'ask_user', 'present_plan', 'remember', 'recall', 'forget', 'use_skill',
+  'list_models', 'spawn_agents', 'message_agent', 'wait_agents', 'stop_agent', 'ask_lead'];
 /** Ferramentas que só existem no computador: a linha do prompt que manda usar uma delas sai, como já acontece com os subagentes. */
 const FORA = ['run_program'];
 
@@ -35,7 +37,7 @@ nucleo = troca(nucleo, '\n# Answer', '\n- After creating or changing a web page 
 nucleo = nucleo.slice(0, nucleo.indexOf('\nFiles you create are already on'));
 
 // O que muda no celular: a expressão roda em RE2 (tempo linear, nunca trava) e o shell é o do Android.
-const F = structuredClone(Object.fromEntries(NOMES.map((n) => { const { descricao, parametros, obrigatorios, livre, le, edita } = FERRAMENTAS[n]; return [n, { descricao, parametros, obrigatorios, livre, le, edita }]; })));
+const F = structuredClone(Object.fromEntries(NOMES.map((n) => { const { descricao, parametros, obrigatorios, livre, le, edita, estrita } = FERRAMENTAS[n]; return [n, { descricao, parametros, obrigatorios, livre, le, edita, estrita }]; })));
 F.search.descricao = troca(F.search.descricao, 'a JavaScript regex', 'an RE2 regex (no lookaround or backreferences)');
 if (!/^Run a \w+ command in the project directory/.test(F.shell.descricao)) throw new Error('exporta.mjs: a descrição de shell mudou');
 F.shell.descricao = F.shell.descricao.replace(/^Run a \w+ command/, 'Run a shell command') + ' What is installed there is under "# Shell".';
@@ -44,6 +46,8 @@ F.ask_user.descricao = troca(F.ask_user.descricao, 'write their own answer, add 
 const planejar = troca(PLANEJAR, ' Say which parts are independent of each other and which files each one needs, since the user may hand them to a team.', '');
 const revisar = troca(REVISAR, '(git diff, git diff --staged and untracked files)', '(git_read with diff, and the untracked files in its status)');
 
+F.spawn_agents.descricao = troca(F.spawn_agents.descricao, 'Start subagents', 'Start sub-agents');
+F.spawn_agents.parametros.agents.items.properties.role.description = troca(F.spawn_agents.parametros.agents.items.properties.role.description, 'Both have all your tools, and can start their own agents', 'Both have all your tools but these');
 // Só do celular: lá não há Git nem navegador que o shell possa chamar.
 const P = { type: 'string' }; const N = { type: 'integer' };
 const lista = (valores) => ({ type: 'string', enum: valores });
@@ -54,8 +58,6 @@ Object.assign(F, {
     parametros: { action: lista(['init', 'commit', 'branch', 'switch', 'fetch', 'pull', 'push', 'set_remote', 'full_history', 'discard']), message: P, name: { ...P, description: 'Branch name' }, url: { ...P, description: 'For set_remote: the https address of origin' }, paths: { type: 'array', items: P } }, obrigatorios: ['action'] },
   github_api: { descricao: 'Call the GitHub REST API with the account the user connected: issues, pull requests, checks, files of other repositories. GET runs without asking.',
     parametros: { method: lista(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']), path: { ...P, description: 'e.g. /repos/owner/name/pulls?state=open' }, body: { ...P, description: 'JSON text' } }, obrigatorios: ['method', 'path'] },
-  explore: { descricao: 'Send up to 4 read-only agents to research the project at the same time, each with its own question, and get their reports. For heavy reading where only the conclusion matters; do small lookups yourself. Each one spends quota and knows nothing of this conversation: say in its task everything it needs.',
-    parametros: { agents: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'One or two words, in the language of the user' }, task: { type: 'string', description: 'The question, what is already known (path:line) and what the report must answer' } }, required: ['name', 'task'], additionalProperties: false } } }, obrigatorios: ['agents'] },
   web_fetch: { descricao: 'Read a public web page or text file by its address. HTML comes back as plain text.', parametros: { url: P, offset: { ...N, description: 'Character to start from, for a long page' } }, obrigatorios: ['url'] },
   check_page: { descricao: 'Open an HTML page of the project in a real browser on the phone, without showing it, and get a screenshot, the console errors and the result of script. Use it to see and test what you made: script runs in the page after wait_ms and can click, call functions and return a value (await is allowed).',
     parametros: { path: { ...P, description: 'e.g. index.html, or http://localhost:5173 for a server you left running' }, script: { ...P, description: 'JavaScript function body; what it returns comes back' }, wait_ms: { ...N, description: 'Default 1000, max 20000' }, wide: { type: 'boolean', description: 'Desktop size instead of phone' } }, obrigatorios: ['path'] },
@@ -70,11 +72,14 @@ const { planas } = achata([conjunto]);
 for (const n of TODAS) if (!original[n]) delete FERRAMENTAS[n];
 Object.assign(FERRAMENTAS, original);
 
-const agente = AGENTE.split('\n').filter((l) => !/ask_lead|Start agents|If your role is explore/.test(l)).join('\n') + '\n- You only read: report what should change instead of changing it.';
-if (agente.split('\n').length !== AGENTE.split('\n').length - 2) throw new Error('exporta.mjs: o texto do subagente em src/ mudou; confira o que sai dele aqui');
+// Um time só, sem times dentro dele: cada agente é mais uma conversa na memória do celular.
+const agente = AGENTE.split('\n').filter((l) => !l.startsWith('- Start agents of your own')).join('\n');
+if (agente.split('\n').length !== AGENTE.split('\n').length - 1) throw new Error('exporta.mjs: o texto do subagente em src/ mudou; confira o que sai dele aqui');
+// Lá os comandos rodam no computador da pessoa; aqui, no celular.
+const perfis = Object.fromEntries(Object.entries(PERFIS).map(([n, t]) => [n, n.startsWith('claude-') ? troca(t, "Commands run on the user's real computer, without a sandbox.", "Commands run on the user's phone, on their real files.") : t]));
 const dados = {
   agente, memoria: REGRAS, credencial: CREDENCIAL.source, skills: AJUDA,
-  versao: VERSAO, nucleo, perfil: PERFIL, perfis: PERFIS, resumir: RESUMIR, codigoVale: CODIGO_VALE, modo: MODO, planejar, implementar: IMPLEMENTAR, revisar, explicar: EXPLICAR, iniciar: INICIAR,
+  versao: VERSAO, nucleo, perfil: PERFIL, perfis, lider: LIDER, conferir: CONFERIR, objetivo: abreObjetivo(''), fechaObjetivo: FECHA_OBJETIVO, pausaObjetivo: PAUSA_OBJETIVO, comandoLento: COMANDO_LENTO, resumir: RESUMIR, codigoVale: CODIGO_VALE, modo: MODO, planejar, implementar: IMPLEMENTAR, revisar, explicar: EXPLICAR, iniciar: INICIAR,
   perigos: PERIGOS.map((r) => ({ expressao: r.source, i: r.flags.includes('i'), m: r.flags.includes('m') })),
   ferramentas: Object.fromEntries(Object.entries(F).map(([n, f]) => [n, { le: Boolean(f.le), edita: Boolean(f.edita), livre: f.livre ?? null,
     obrigatorios: f.obrigatorios ?? [], tipos: Object.fromEntries(Object.entries(f.parametros ?? {}).map(([k, v]) => [k, v.type])) }])),
@@ -126,7 +131,7 @@ if (provas) {
     estima: conversa.map((i) => estima([i])), transcricao: transcreve(conversa), ficha: registro.ficha('/t.md', conversa),
     perigosos: comandos.map((c) => [c, perigoso(c)]), limpos: ['a\u001b[31mb\r\nc\u202ed\u0007', 'ok\tx'].map((t) => [t, limpa(t)]),
     remendos: remendos.map(([texto, r]) => [texto, r, tenta(() => patch.aplica(texto, patch.le(r)[0].partes))]),
-    perfis: ['gpt-6.3-astra', 'gpt-6.4-sol', 'gpt-5.4', 'openai/gpt-6-luna', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6', 'deepseek/x'].map((s) => [s, perfil(s)]),
+    perfis: ['gpt-6.3-astra', 'gpt-6.4-sol', 'gpt-5.4', 'openai/gpt-6-luna', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6', 'deepseek/x'].map((s) => [s, s.includes('claude') ? `${PERFIL}\n\n${perfis[perfilDe(s)]}` : perfil(s)]),
     globs: globs.map((g) => [g, nomes.filter((n) => path.posix.matchesGlob(n, g) || path.posix.matchesGlob(path.posix.basename(n), g))]), nomes,
   });
 }

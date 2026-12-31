@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.5.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.6.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -34,20 +34,32 @@ O app aceita do Android 8 em diante, e os testes rodam numa JVM que tem tudo. `c
 
 Nem tudo é método que falta. Fechar um `InflaterInputStream` no Android destrói até o `Inflater` que veio de fora, e o JGit reaproveita os dele: baixar um repositório com arquivo grande dava "Inflater has been closed". `ComoAndroidTest` roda o JGit com esse comportamento, para o defeito aparecer sem aparelho.
 
-## Agentes de fora
+## Claude pela assinatura
 
-Claude Code, Codex, Gemini CLI e OpenCode rodam no Linux do celular e aparecem na lista de modelos. O caminho é o de `docs/acp.md`, portado: `Convidado.kt` abre o Claude Code por `stream-json` e os outros por ACP 1, `Ponte.kt` recebe os pedidos de licença e `Sessao.recusa` decide pelas mesmas regras das nossas ferramentas. Quem executa é o agente.
+`ClaudeDoPlano.kt` é o `src/provedores/claudecode.mjs`: o Claude Code instalado no Linux entra só como motor. As ferramentas dele ficam desligadas (sobra a busca na web), as nossas chegam por MCP (`Ponte.kt`) e quem executa é o laço de sempre, com as mesmas aprovações, fotos e segredos. As opções e o motivo de cada uma estão em `docs/acp.md`.
 
 - O login é feito pela pessoa, no programa dele, pelo terminal do app. O app nunca lê, pede ou guarda esse login, e o Claude Code vem do pacote oficial, sem modificação.
-- Antes de um arquivo mudar com licença, ele é fotografado: a revisão e o desfazer valem. O que um comando do agente mudar fica de fora, como no nosso shell.
+- O programa fecha depois de 3 minutos parado e retoma a mesma conversa.
+
+## Agentes de fora
+
+Codex, Gemini CLI e OpenCode rodam no Linux por ACP 1 (`Convidado.kt`), com as ferramentas **deles**. O que pedem para fazer passa por `Sessao.recusa`, a mesma regra das nossas; quem executa é o agente. `/goal`, `/team` e MCP não valem com eles.
+
 - O OpenCode edita sem perguntar por padrão: o app o abre com a configuração que pede. O Codex decide sozinho quando perguntar.
 - Os `.env` são escondidos do que você escreve e do que fica no histórico, mas o agente lê o projeto com as ferramentas dele, e ali nada é escondido.
-- Trocar de modelo no meio da conversa leva o registro do que aconteceu. O programa fecha depois de 3 minutos parado e retoma a mesma conversa.
-- Medido em x86_64, em 31/12/2026: Claude Code 2.1.352, Codex 0.180.0 (codex-acp 2.18.0), Gemini CLI 0.74.1 e OpenCode 1.19.6 instalam e respondem ao protocolo; Claude Code e OpenCode, do pedido à resposta. Em aparelho, nada disso foi medido ainda.
+
+Medido em x86_64, em 31/12/2026: Claude Code 2.1.352 e OpenCode 1.19.6, do pedido à resposta, contra uma API de mentira; Codex 0.180.0 e Gemini CLI 0.74.1, até o login.
+
+## Trabalho longo
+
+- `Vigia.kt`: as cobranças antes de encerrar (resposta vazia, plano aberto, código mudado sem nada rodar depois, comando ainda ligado) e a parada na repetição. Só fatos, uma vez cada.
+- `/goal` (`Objetivo`): só encerra quando outra leitura, sem o raciocínio do agente, confirma, ou no prazo. Aprovação sem resposta em 3 minutos vira recusa, e o limite do plano é esperado.
+- `Equipe.kt`: subagentes que editam, 3 ao mesmo tempo, com as aprovações na conversa principal. Um arquivo em uso por um agente é recusado aos outros. Um agente não cria o próprio time, para caber na memória.
+- `Mcp.kt`: servidores por HTTP (com token) ou por um comando no Linux. O login por navegador (OAuth) ainda não existe.
 
 ## O que muda em relação ao computador
 
-- Provedores: assinatura do ChatGPT e OpenRouter, mais os agentes acima.
+- Provedores: assinatura do ChatGPT e OpenRouter, a assinatura do Claude, mais os agentes acima.
 - O shell é o do Android (`sh` e toybox) até a pessoa ligar o **Linux**: um Alpine baixado de dl-cdn.alpinelinux.org (com a soma conferida) e aberto pelo proot, sem root. Aí o agente e o terminal têm Node, Python, Git, compiladores e servidores. O projeto fica no mesmo caminho lá dentro, e o resto do app não aparece.
 - O proot vem do Termux por `traz-proot.py` e as licenças estão em `LICENCAS-proot.md`. O Android só executa o que veio no APK: por isso ele vai em `jniLibs`, e o carregador dele abre os programas do Alpine.
 - Comandos em segundo plano como no computador; o botão Ver e `check_page` abrem um servidor em `localhost`.
@@ -55,8 +67,8 @@ Claude Code, Codex, Gemini CLI e OpenCode rodam no Linux do celular e aparecem n
 - Ferramentas que só existem aqui, descritas em `exporta.mjs`: `git_read` e `git_write` (JGit), `github_api`, `web_fetch` e `check_page`, com que o agente abre a página que fez numa tela virtual e recebe imagem, erros e o resultado de um script.
 - Também têm: modo plano, perguntas com opções, `/review`, `/explain`, `/init` e `/compact`, com os textos de `src/`, e as suas instruções para todos os projetos.
 - GitHub: o clone é raso (30 commits; `full_history` traz o resto) e continua com a tela fechada. A tela Git e GitHub troca de ramo, faz commit, envia, abre pull request, mostra o CI e põe o agente para trabalhar numa issue ou revisar um PR.
-- Memória no formato do computador, skills do projeto e as instaladas de um repositório, e `explore`: até 4 agentes que só leem, ao mesmo tempo.
-- Não há ainda subagentes que editam, MCP, hooks, `/rules`, `run_program` nem as cobranças antes de encerrar.
+- Memória no formato do computador, skills do projeto e as instaladas de um repositório.
+- Não há ainda hooks, `/rules`, `run_program`, `run_before`, `/check`, `/mutate`, `/prune`, `/best`, `/merge`, `/schedule`, `/budget`, `/advisor`, `/dual`, `/discuss`, `/review with`, `/why`, `/map`, `/api`, servidores de linguagem, depurador, imagens nem o modo Game Dev.
 - `git_write` nunca força um envio, não põe um `.env` novo num commit e não roda os hooks do repositório. O token do GitHub só vai a github.com e api.github.com.
 - Os `.env` não abrem para o modelo, e os valores deles (8 caracteres ou mais, na raiz do projeto) viram `<SECRET:NOME>` em todo resultado.
 - "Desfazer" cobre o que as ferramentas de arquivo mudaram, não o que um comando de shell mudou.
