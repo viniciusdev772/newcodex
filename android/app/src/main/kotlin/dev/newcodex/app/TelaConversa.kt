@@ -81,7 +81,7 @@ import kotlinx.coroutines.withContext
         if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1)) { qual ->
             texto = ""
             when (qual) {
-                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules", "background", "usage" -> vai(qual); "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
+                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules", "background", "usage" -> vai(qual); "setup" -> c.app.etapa = 0; "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
                 "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
                 "goal", "team", "queue" -> texto = "/$qual "; "mcp" -> mcp()
                 "review", "explain", "init" -> roda(qual)
@@ -102,7 +102,7 @@ import kotlinx.coroutines.withContext
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
-private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
+private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "setup" to R.string.ap_rever, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("/$n", Modifier.width(104.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
@@ -308,8 +308,8 @@ enum class Ajuste { MODELO, PERMISSAO }
     val modelos by produceState<List<Modelo>?>(null) {
         value = withContext(Dispatchers.IO) {
             val todos = ArrayList<Modelo>()
-            if (app.chatGpt.email != null) try { todos += ChatGpt { app.chatGpt.token(it) }.modelos() } catch (e: Exception) { erro = app.getString(R.string.erro_rede, e.message) }
-            if (app.openRouter.chave != null) try { todos += OpenRouter { app.openRouter.chave }.modelos() } catch (e: Exception) { erro = app.getString(R.string.erro_rede, e.message) }
+            if (app.chatGpt.email != null) try { todos += ChatGpt { app.chatGpt.token(it) }.modelos() } catch (e: Exception) { erro = app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message) }
+            if (app.openRouter.chave != null) try { todos += OpenRouter { app.openRouter.chave }.modelos() } catch (e: Exception) { erro = app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message) }
             todos
         }
     }

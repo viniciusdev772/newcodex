@@ -1,0 +1,28 @@
+<resources>
+    <string name="ap_geral">General</string>
+    <string name="ap_idioma">Idioma</string>
+    <string name="ap_do_celular">El mismo del teléfono</string>
+    <string name="ap_rever">Ver la presentación de nuevo</string>
+    <string name="ap_rever_d">Cuenta, permiso y lo que el teléfono debe permitir</string>
+    <string name="ap_comecar">Empezar</string>
+    <string name="ap_pular">Omitir</string>
+    <string name="ap_continuar">Continuar</string>
+    <string name="ap_usar">Empezar a usar</string>
+    <string name="ap_passo">Paso %1$d de %2$d</string>
+    <string name="ap_conta">Conecta una cuenta</string>
+    <string name="ap_conta_d">De ella viene el modelo que escribe el código. El inicio de sesión queda solo en este teléfono.</string>
+    <string name="ap_conta_falta">Conecta al menos una para continuar.</string>
+    <string name="ap_licenca">¿Cuánto puede hacer solo?</string>
+    <string name="ap_licenca_d">Puedes cambiarlo en cualquier momento, debajo de donde escribes. El botón Deshacer todo recupera los archivos de la última solicitud.</string>
+    <string name="ap_celular">Prepara el teléfono</string>
+    <string name="ap_celular_d">Todo aquí es opcional y también está en Ajustes.</string>
+    <string name="ap_avisos_d">Para saber cuándo termina o te necesita</string>
+    <string name="ap_bateria_d">Para seguir con la pantalla apagada</string>
+    <string name="ap_linux_d">Node, Python y Git en el teléfono. Descarga unos 35 MB</string>
+    <string name="ap_linux_fazendo">Instalando. Puedes seguir, continúa solo</string>
+    <string name="ap_d_pedido">Crea una página para mi barbería, con horarios</string>
+    <string name="ap_d_1">Leí la solicitud</string>
+    <string name="ap_d_2">Creé la página</string>
+    <string name="ap_d_3">Puse los horarios</string>
+    <string name="ap_d_dito">Ejemplo: pides una página para tu barbería y el agente crea los archivos mientras la página aparece lista.</string>
+</resources>

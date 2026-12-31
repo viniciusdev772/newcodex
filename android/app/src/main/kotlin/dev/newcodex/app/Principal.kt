@@ -47,6 +47,7 @@ import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.*
 
 class Principal : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Idioma.veste(base))
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -68,6 +69,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
     val c = LocalContext.current; val app = c.app
     if (!app.pronto) { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(cores.fundo)); return }
     var tela by remember { mutableStateOf(Tela.CONVERSA) }; var arquivo by remember { mutableStateOf<File?>(null) }
+    if (app.etapa >= 0 && tela != Tela.LINUX && tela != Tela.TERMINAL) { Apresentacao { tela = Tela.LINUX }; return }
     if (!app.conectado && tela != Tela.LINUX && tela != Tela.TERMINAL) { TelaContas({ tela = Tela.LINUX }, null); return }
     val nome = app.projeto
     val gaveta = rememberDrawerState(DrawerValue.Closed)
@@ -208,6 +210,9 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
     BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.g_config), volta); HorizontalDivider()
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
+            val idiomas = Idioma.TODOS.toMap(); var fala by remember { mutableStateOf(false) }; val tela = LocalContext.current
+            Secao(R.string.ap_geral); Cartao { Box { LinhaDoCartao(Icones.balao, stringResource(R.string.ap_idioma), if (Idioma.escolhido(tela) == null) stringResource(R.string.ap_do_celular) else "", idiomas[Idioma.atual(tela)].orEmpty(), Icones.baixo) { fala = true }; MenuDeIdioma(fala) { fala = false } }; Risca()
+                LinhaDoCartao(Icones.estrela, stringResource(R.string.ap_rever), stringResource(R.string.ap_rever_d)) { tela.app.etapa = 0 } }
             Secao(R.string.n_conta); Cartao { LinhaDoCartao(Icones.pessoa, stringResource(R.string.contas), stringResource(R.string.g_contas_d)) { vai(Tela.CONTAS) }; Risca(); LinhaDoCartao(Icones.alvo, stringResource(R.string.u_titulo), stringResource(R.string.u_titulo_d)) { vai(Tela.USO) } }
             Secao(R.string.n_agente); Cartao { LinhaDoCartao(Icones.lapis, stringResource(R.string.instrucoes), stringResource(R.string.g_instrucoes_d)) { vai(Tela.REGRAS) }; Risca(); LinhaDoCartao(Icones.estrela, stringResource(R.string.saberes), stringResource(R.string.g_saberes_d)) { vai(Tela.SABERES) }; Risca()
                 LinhaDoCartao(Icones.escudo, stringResource(R.string.x_regras), stringResource(R.string.x_regras_d)) { vai(Tela.TRAVAS) }; Risca(); LinhaDoCartao(Icones.barra, "Hooks", stringResource(R.string.x_hooks_d)) { vai(Tela.HOOKS) } }
@@ -234,6 +239,17 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
 // ---------- contas ----------
 
 @Composable private fun TelaContas(linux: () -> Unit, volta: (() -> Unit)?) {
+    if (volta != null) BackHandler { volta() }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = if (volta == null) Arrangement.Center else Arrangement.Top) {
+        if (volta == null) {
+            Text(stringResource(R.string.boas_titulo), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp)); Text(stringResource(R.string.boas_texto), style = Corpo, color = cores.fraco); Spacer(Modifier.height(32.dp))
+        } else { Row(Modifier.height(64.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) { IconButton(volta) { Icone(Icones.volta, dito = stringResource(R.string.voltar)) }; Text(stringResource(R.string.contas), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) } }
+        Contas(volta != null, linux)
+    }
+}
+/** As contas, para entrar e sair. `todas`: também as que não dão modelo, como o GitHub. */
+@Composable fun ColumnScope.Contas(todas: Boolean, linux: () -> Unit) {
     val c = LocalContext.current; val app = c.app
     var esperando by remember { mutableStateOf<Job?>(null) }
     var erro by remember { mutableStateOf("") }
@@ -247,42 +263,35 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
             try {
                 withContext(Dispatchers.IO) { faz { url -> app.escopo.launch { try { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: android.content.ActivityNotFoundException) { erro = app.getString(R.string.sem_navegador); esperando?.cancel() } } } }
                 app.contas++
-            } catch (e: TimeoutCancellationException) { erro = app.getString(R.string.login_recusou) } catch (e: CancellationException) { throw e } catch (_: dev.newcodex.nucleo.RecusouLogin) { erro = app.getString(R.string.login_recusou) } catch (e: Exception) { erro = app.getString(R.string.erro_rede, e.message ?: e.toString()) }
+            } catch (e: TimeoutCancellationException) { erro = app.getString(R.string.login_recusou) } catch (e: CancellationException) { throw e } catch (_: dev.newcodex.nucleo.RecusouLogin) { erro = app.getString(R.string.login_recusou) } catch (e: Exception) { erro = app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message ?: e.toString()) }
             finally { esperando = null; Trabalho.acabouLogin(app) }
         }
     }
-    if (volta != null) BackHandler { volta() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = if (volta == null) Arrangement.Center else Arrangement.Top) {
-        if (volta == null) {
-            Text(stringResource(R.string.boas_titulo), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp)); Text(stringResource(R.string.boas_texto), style = Corpo, color = cores.fraco); Spacer(Modifier.height(32.dp))
-        } else { Row(Modifier.height(64.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) { IconButton(volta) { Icone(Icones.volta, dito = stringResource(R.string.voltar)) }; Text(stringResource(R.string.contas), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) } }
-        val email = app.chatGpt.email; val livre = esperando == null
-        if (email == null) { Cheio(stringResource(R.string.com_chatgpt), livre, Modifier.fillMaxWidth()) { entra { abre -> app.chatGpt.entra(pagina, abre); if (app.modelo == null) runCatching { dev.newcodex.nucleo.ChatGpt { app.chatGpt.token(it) }.modelos().firstOrNull() }.getOrNull()?.let { m -> withContext(Dispatchers.Main) { app.escolhe(m) } } } }; Nota(R.string.com_chatgpt_d) }
-        else Conectada("ChatGPT", email) { app.escopo.launch { app.chatGpt.sai(); app.contas++ } }
-        Spacer(Modifier.height(20.dp))
-        if (app.openRouter.chave == null) {
-            Borda(stringResource(R.string.com_openrouter), livre, Modifier.fillMaxWidth()) { entra { abre -> app.openRouter.entra(pagina, abre) } }; Nota(R.string.com_openrouter_d)
-            val k = chave
-            if (k == null) Leve(stringResource(R.string.colar_chave)) { chave = "" } else {
-                OutlinedTextField(k, { chave = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("sk-or-…") })
-                Leve(stringResource(R.string.concluir)) { try { app.openRouter.usa(k); chave = null; app.contas++ } catch (_: IllegalArgumentException) { erro = app.getString(R.string.chave_ruim) } }
-            }
-        } else Conectada("OpenRouter", stringResource(R.string.conectado)) { app.openRouter.sai(); app.contas++ }
-        if (volta != null) {
-            Spacer(Modifier.height(20.dp))
-            val gh = app.gitHub; var token by remember { mutableStateOf<String?>(null) }; val t = token
-            if (gh != null) Conectada("GitHub", gh.login + if (gh.vence.isEmpty()) "" else " · " + stringResource(R.string.vence, gh.vence)) { app.gitHub = null; app.contas++ } else {
-                Borda(stringResource(R.string.com_github), livre, Modifier.fillMaxWidth()) { token = ""; abreNoNavegador(c, dev.newcodex.nucleo.GitHubApi.CRIA_TOKEN) }; Nota(R.string.com_github_d)
-                if (t != null) { OutlinedTextField(t, { token = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("github_pat_…") })
-                    Leve(stringResource(R.string.token_classico)) { abreNoNavegador(c, dev.newcodex.nucleo.GitHubApi.CRIA_CLASSICO) }
-                    Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { val g = app.gitHubApi.entra(t); app.gitHub = g; token = null; app.contas++ } catch (e: Exception) { erro = if (e is IllegalArgumentException || e is dev.newcodex.nucleo.ErroApi) app.getString(R.string.chave_ruim_gh) else app.getString(R.string.erro_rede, e.message) } } } }
-            }
+    val email = app.chatGpt.email; val livre = esperando == null
+    if (email == null) { Cheio(stringResource(R.string.com_chatgpt), livre, Modifier.fillMaxWidth()) { entra { abre -> app.chatGpt.entra(pagina, abre); if (app.modelo == null) runCatching { dev.newcodex.nucleo.ChatGpt { app.chatGpt.token(it) }.modelos().firstOrNull() }.getOrNull()?.let { m -> withContext(Dispatchers.Main) { app.escolhe(m) } } } }; Nota(R.string.com_chatgpt_d) }
+    else Conectada("ChatGPT", email) { app.escopo.launch { app.chatGpt.sai(); app.contas++ } }
+    Spacer(Modifier.height(20.dp))
+    if (app.openRouter.chave == null) {
+        Borda(stringResource(R.string.com_openrouter), livre, Modifier.fillMaxWidth()) { entra { abre -> app.openRouter.entra(pagina, abre) } }; Nota(R.string.com_openrouter_d)
+        val k = chave
+        if (k == null) Leve(stringResource(R.string.colar_chave)) { chave = "" } else {
+            OutlinedTextField(k, { chave = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("sk-or-…") })
+            Leve(stringResource(R.string.concluir)) { try { app.openRouter.usa(k); chave = null; app.contas++ } catch (_: IllegalArgumentException) { erro = app.getString(R.string.chave_ruim) } }
         }
-        Spacer(Modifier.height(20.dp)); Borda(stringResource(R.string.com_agente), livre, Modifier.fillMaxWidth(), linux); Nota(R.string.com_agente_d)
-        if (!livre) { Spacer(Modifier.height(20.dp)); Text(stringResource(R.string.esperando), style = Corpo); Leve(stringResource(R.string.cancelar)) { esperando?.cancel() } }
-        if (erro.isNotEmpty()) { Spacer(Modifier.height(16.dp)); Text(erro, style = Corpo, color = cores.ruim) }
+    } else Conectada("OpenRouter", stringResource(R.string.conectado)) { app.openRouter.sai(); app.contas++ }
+    if (todas) {
+        Spacer(Modifier.height(20.dp))
+        val gh = app.gitHub; var token by remember { mutableStateOf<String?>(null) }; val t = token
+        if (gh != null) Conectada("GitHub", gh.login + if (gh.vence.isEmpty()) "" else " · " + stringResource(R.string.vence, gh.vence)) { app.gitHub = null; app.contas++ } else {
+            Borda(stringResource(R.string.com_github), livre, Modifier.fillMaxWidth()) { token = ""; abreNoNavegador(c, dev.newcodex.nucleo.GitHubApi.CRIA_TOKEN) }; Nota(R.string.com_github_d)
+            if (t != null) { OutlinedTextField(t, { token = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("github_pat_…") })
+                Leve(stringResource(R.string.token_classico)) { abreNoNavegador(c, dev.newcodex.nucleo.GitHubApi.CRIA_CLASSICO) }
+                Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { val g = app.gitHubApi.entra(t); app.gitHub = g; token = null; app.contas++ } catch (e: Exception) { erro = if (e is IllegalArgumentException || e is dev.newcodex.nucleo.ErroApi) app.getString(R.string.chave_ruim_gh) else app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message) } } } }
+        }
     }
+    Spacer(Modifier.height(20.dp)); Borda(stringResource(R.string.com_agente), livre, Modifier.fillMaxWidth(), linux); Nota(R.string.com_agente_d)
+    if (!livre) { Spacer(Modifier.height(20.dp)); Text(stringResource(R.string.esperando), style = Corpo); Leve(stringResource(R.string.cancelar)) { esperando?.cancel() } }
+    if (erro.isNotEmpty()) { Spacer(Modifier.height(16.dp)); Text(erro, style = Corpo, color = cores.ruim) }
 }
 @Composable private fun Nota(t: Int) = Text(stringResource(t), Modifier.padding(start = 4.dp, top = 6.dp), fontSize = 14.sp, color = cores.fraco)
 @Composable private fun Conectada(nome: String, quem: String, sai: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -294,27 +303,27 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
 
 /** Devolve o motivo se não deu. Um caminho com ".." dentro do zip sairia da pasta: é recusado. */
 private suspend fun importa(app: App, uri: Uri): String? = withContext(Dispatchers.IO) {
-    val dito = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "projeto"
+    val dito = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: app.getString(R.string.e_projeto)
     val nome = app.nomeLivre(dito.removeSuffix(".zip")); val pasta = app.pastaDe(nome).apply { mkdirs() }.canonicalFile
     try {
         var total = 0L; var quantos = 0
-        ZipInputStream((app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("empty")).buffered()).use { z ->
+        ZipInputStream((app.contentResolver.openInputStream(uri) ?: throw dev.newcodex.nucleo.FalhaDita("empty", "nao_zip")).buffered()).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
                 val f = pasta.resolve(e.name).canonicalFile
-                if (!f.toPath().startsWith(pasta.toPath())) throw java.io.IOException("bad path: ${e.name}")
+                if (!f.toPath().startsWith(pasta.toPath())) throw dev.newcodex.nucleo.FalhaDita("bad path: ${e.name}", "caminho_ruim", e.name)
                 if (e.isDirectory) { f.mkdirs(); continue }
-                if (++quantos > 50_000) throw java.io.IOException("too many files")
+                if (++quantos > 50_000) throw dev.newcodex.nucleo.FalhaDita("too many files", "arquivos_demais")
                 f.parentFile?.mkdirs()
-                f.outputStream().use { s -> val b = ByteArray(65536); while (true) { val n = z.read(b); if (n < 0) break; total += n; if (total > 1_000_000_000) throw java.io.IOException("over 1 GB"); s.write(b, 0, n) } }
+                f.outputStream().use { s -> val b = ByteArray(65536); while (true) { val n = z.read(b); if (n < 0) break; total += n; if (total > 1_000_000_000) throw dev.newcodex.nucleo.FalhaDita("over 1 GB", "grande_demais"); s.write(b, 0, n) } }
             }
         }
-        if (quantos == 0) throw java.io.IOException("not a zip")
+        if (quantos == 0) throw dev.newcodex.nucleo.FalhaDita("not a zip", "nao_zip")
         // Tudo dentro de uma pasta só, como o GitHub faz: ela é o projeto.
         pasta.listFiles()?.singleOrNull()?.takeIf { it.isDirectory }?.let { so -> val tmp = pasta.resolveSibling(".tmp-${System.nanoTime()}"); if (so.renameTo(tmp)) { pasta.delete(); tmp.renameTo(pasta) } }
         withContext(Dispatchers.Main) { app.abre(nome) }
         null
-    } catch (e: Exception) { pasta.apagaTudo(); e.message ?: e.toString() }
+    } catch (e: Exception) { pasta.apagaTudo(); app.diz(e) }
 }
 
 suspend fun exporta(app: App, nome: String): Intent? = withContext(Dispatchers.IO) {

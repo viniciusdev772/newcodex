@@ -12,7 +12,7 @@ internal class Cabeca(val nome: String?, val descricao: String?, val corpo: Stri
             val t = texto.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
             val l = t.split('\n')
             if (l[0].trimEnd() != "---") return Cabeca(null, null, t)
-            val fim = (1 until l.size).firstOrNull { l[it].trimEnd() == "---" || l[it].trimEnd() == "..." } ?: throw IllegalArgumentException("the frontmatter does not close with ---")
+            val fim = (1 until l.size).firstOrNull { l[it].trimEnd() == "---" || l[it].trimEnd() == "..." } ?: throw PedidoRuim("the frontmatter does not close with ---", "skill_cabecalho")
             val campos = HashMap<String, String>()
             var i = 1
             while (i < fim) {

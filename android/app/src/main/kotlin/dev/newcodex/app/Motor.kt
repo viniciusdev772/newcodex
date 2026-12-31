@@ -85,7 +85,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         val s = sessao ?: return; val m = app.modelo ?: return
         if (trabalhando || vazia) return
         agora = app.getString(R.string.x_aprendendo); blocos += DeAviso(agora)
-        app.escopo.launch { val r = try { s.aprende(m, foco.ifBlank { "whatever in this conversation is worth keeping" }) } catch (e: IOException) { blocos += DeAviso(app.getString(R.string.erro_rede, e.message), erro = true); return@launch } finally { agora = "" }
+        app.escopo.launch { val r = try { s.aprende(m, foco.ifBlank { "whatever in this conversation is worth keeping" }) } catch (e: IOException) { blocos += DeAviso(app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message), erro = true); return@launch } finally { agora = "" }
             if (r == null || (r.first.isEmpty() && r.second.isEmpty())) blocos += DeAviso(app.getString(R.string.x_nada_a_aprender)) else { contaLicoes(r.first); if (r.second.isNotEmpty()) blocos += DeAviso(app.getString(R.string.x_sem_prova, r.second.joinToString("; "))) } }
     }
     suspend fun propoeRegra(texto: String): Proposta = sessao!!.propoeRegra(app.modelo!!, texto)
@@ -182,7 +182,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             try { mcp.liga(l) } catch (e: CancellationException) { lugar.mcpLido = 0; throw e }; agora = ""
             mcp.estado.toMap()
         }
-        for ((n, e) in ligou) if (e.isNotEmpty()) blocos += DeAviso(app.getString(R.string.mcp_falhou, n, e), erro = true)
+        for ((n, e) in ligou) if (e.isNotEmpty()) blocos += DeAviso(app.getString(R.string.mcp_falhou, n, mcp.falhas[n]?.let { app.diz(it) } ?: e), erro = true)
     }
     /** Põe na fila, ou manda já se nada está rodando. */
     fun enfileira(t: String) { if (trabalhando) filaDePedidos += t else envia(t) }
@@ -275,21 +275,16 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
 
     fun emPalavras(e: Exception): String = when {
         e is PedeLogin -> app.getString(R.string.agente_login, e.agente)
-        e is AgenteFalhou -> app.getString(R.string.agente_parou, e.agente, e.message)
+        e is AgenteFalhou -> app.getString(R.string.agente_parou, e.agente, e.cause?.let { app.diz(it) } ?: e.message)
         e is HookRecusou -> app.getString(R.string.x_hook_recusou, e.motivo)
         e is HookParou -> app.getString(R.string.x_hook_parou, e.motivo)
         e is ChegouNoTeto -> app.getString(R.string.x_teto_parou, e.teto.toString())
         e is AgenteParou -> app.getString(R.string.erro_repetiu)
-        e is ErroApi -> when (e.tipo) {
-            ErroApi.Tipo.DESCONECTADO -> app.getString(R.string.erro_desconectado)
-            ErroApi.Tipo.LIMITE -> e.volta?.let { app.getString(R.string.erro_limite_volta, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))) } ?: app.getString(R.string.erro_limite)
-            ErroApi.Tipo.SEM_CREDITO -> app.getString(R.string.erro_credito)
-            ErroApi.Tipo.NAO_PERMITIDO -> app.getString(R.string.erro_plano)
-            ErroApi.Tipo.BLOQUEADO -> app.getString(R.string.erro_bloqueado)
-            else -> app.getString(R.string.erro_servidor, e.message)
+        else -> app.conhecido(e) ?: when (e) {
+            is ErroApi -> app.getString(R.string.erro_servidor, e.message)
+            is IOException -> app.getString(R.string.erro_rede, e.message ?: e.javaClass.simpleName)
+            else -> e.message ?: e.toString()
         }
-        e is IOException -> app.getString(R.string.erro_rede, e.message ?: e.javaClass.simpleName)
-        else -> e.message ?: e.toString()
     }
 
     // ---------- o que o laço conta ----------

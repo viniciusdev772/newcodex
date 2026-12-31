@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.14.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.15.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -84,6 +84,12 @@ Nem tudo é método que falta. Fechar um `InflaterInputStream` no Android destr�
 
 - O login é feito pela pessoa, no programa dele, pelo terminal do app. O app nunca lê, pede ou guarda esse login, e o Claude Code vem do pacote oficial, sem modificação.
 - O programa fecha depois de 3 minutos parado e retoma a mesma conversa.
+
+## Primeira vez e idioma
+
+- `Apresentacao.kt` mostra o que o app faz e cuida do que ele precisa: conta, quanto o agente faz sozinho, notificações, bateria e Linux. Só aparece para quem ainda não tem conta; dá para rever em Configurações ou com `/setup`.
+- `Idioma.kt`: português, inglês e espanhol. Vale o do celular ou o que a pessoa escolher, na apresentação ou em Configurações. Num celular em outra língua, começa em inglês. Do Android 13 em diante, a escolha também aparece nas configurações do sistema.
+- `Erros.kt`: o núcleo lança erros em inglês, porque o modelo os lê; os que a pessoa vê têm uma chave (`ErroDito`), e o app os diz na língua dela.
 
 ## Uso das assinaturas
 

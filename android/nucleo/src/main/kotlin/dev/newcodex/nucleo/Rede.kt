@@ -12,7 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 
 /** `tipo` é o que a tela traduz para a pessoa; `message` é o detalhe técnico. `volta` e `espera`: quando tentar de novo, se o servidor disse. */
-class ErroApi(val tipo: Tipo, mensagem: String, val codigo: String? = null, val temporario: Boolean = false, val volta: Long? = null, val espera: Long = 0) : IOException(mensagem) {
+open class ErroApi(val tipo: Tipo, mensagem: String, val codigo: String? = null, val temporario: Boolean = false, val volta: Long? = null, val espera: Long = 0) : IOException(mensagem) {
     enum class Tipo { DESCONECTADO, LIMITE, SEM_CREDITO, NAO_PERMITIDO, CONTEXTO, BLOQUEADO, OUTRO }
 }
 
@@ -169,10 +169,10 @@ class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: Str
         val ate = c.historico.tamanho
         var terminou = false
         try {
-            if (!f.ws.send(texto)) throw ErroApi(ErroApi.Tipo.OUTRO, "the connection dropped", temporario = true)
+            if (!f.ws.send(texto)) throw ErroApiDito(ErroApi.Tipo.OUTRO, "the connection dropped", "conexao_caiu", temporario = true)
             var itens = 0
             while (true) {
-                val e = withTimeoutOrNull(300_000) { f.fila.receiveCatching().getOrNull() } ?: throw ErroApi(ErroApi.Tipo.OUTRO, "the connection dropped", temporario = true)
+                val e = withTimeoutOrNull(300_000) { f.fila.receiveCatching().getOrNull() } ?: throw ErroApiDito(ErroApi.Tipo.OUTRO, "the connection dropped", "conexao_caiu", temporario = true)
                 val tipo = e.texto("type").orEmpty()
                 if (tipo == "response.output_item.done") itens++
                 if (tipo == "error") throw erro(e.obj("error") ?: e, e.inteiro("status"))

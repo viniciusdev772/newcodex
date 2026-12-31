@@ -39,22 +39,22 @@ class Linux(private val base: File, private val nativos: File, private val arqui
 
     /** Baixa, confere e abre. Ou fica inteiro, ou não fica nada. */
     suspend fun instala(http: OkHttpClient = clienteHttp, anda: (Int) -> Unit = {}) {
-        val soma = SOMAS[arquitetura] ?: throw IOException("no Linux for $arquitetura")
+        val soma = SOMAS[arquitetura] ?: throw FalhaDita("no Linux for $arquitetura", "sem_linux", arquitetura)
         val url = "https://dl-cdn.alpinelinux.org/alpine/v${VERSAO.substringBeforeLast('.')}/releases/$arquitetura/alpine-minirootfs-$VERSAO-$arquitetura.tar.gz"
         val novo = base.resolve("novo"); val pacote = base.resolve("baixando")
         withContext(Dispatchers.IO) { novo.apagaTudo(); base.mkdirs() }
         try {
             http.usa(Request.Builder().url(url).header("user-agent", AGENTE).build()) { r ->
-                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                if (!r.isSuccessful) throw FalhaDita("HTTP ${r.code}", "http", r.code)
                 val total = r.body.contentLength(); var lido = 0L; val d = MessageDigest.getInstance("SHA-256")
                 pacote.outputStream().use { s -> val b = ByteArray(65536); val e = r.body.byteStream(); while (true) { val n = e.read(b); if (n < 0) break; s.write(b, 0, n); d.update(b, 0, n); lido += n; if (total > 0) anda((lido * 100 / total).toInt()) } }
-                if (d.digest().joinToString("") { "%02x".format(it) } != soma) throw IOException("the download does not match the checksum published by Alpine")
+                if (d.digest().joinToString("") { "%02x".format(it) } != soma) throw FalhaDita("the download does not match the checksum published by Alpine", "soma_alpine")
             }
             withContext(Dispatchers.IO) {
                 pacote.inputStream().buffered(65536).use { Tar.extrai(GZIPInputStream(it, 65536), novo) }
                 prepara(novo)
                 raiz.apagaTudo()
-                if (!novo.renameTo(raiz)) throw IOException("could not finish the installation")
+                if (!novo.renameTo(raiz)) throw FalhaDita("could not finish the installation", "instalacao")
                 raiz.resolve(".pronto").writeText(VERSAO)
             }
         } finally { withContext(NonCancellable + Dispatchers.IO) { pacote.delete(); novo.apagaTudo() } }
@@ -120,7 +120,7 @@ internal object Tar {
             val f = File(topo, nome).toPath().normalize().toFile()
             if (f == topo) continue // "./"
             // Sem seguir ligações já abertas: uma que apontasse para fora levaria o próximo arquivo junto.
-            if (!f.toPath().startsWith(topo.toPath()) || !(f.parentFile ?: topo).let { it.mkdirs(); it.canonicalFile.toPath().startsWith(topo.toPath()) }) throw IOException("bad path in archive: $nome")
+            if (!f.toPath().startsWith(topo.toPath()) || !(f.parentFile ?: topo).let { it.mkdirs(); it.canonicalFile.toPath().startsWith(topo.toPath()) }) throw FalhaDita("bad path in archive: $nome", "caminho_ruim", nome)
             when (tipo) {
                 '5' -> f.mkdirs()
                 '2' -> { f.delete(); java.nio.file.Files.createSymbolicLink(f.toPath(), java.nio.file.Paths.get(alvo)) }

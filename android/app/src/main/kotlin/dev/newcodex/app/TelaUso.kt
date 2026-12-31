@@ -45,7 +45,7 @@ fun quandoVolta(c: Context, t: Long): String = DateUtils.formatDateTime(c, t, Da
             Text("Claude" + q?.plano?.let { " " + it.replaceFirstChar(Char::uppercase) }.orEmpty(), Modifier.padding(start = 4.dp, bottom = 2.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cores.fraco)
             Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(18.dp)) {
                 val l = q?.valem().orEmpty(); for (j in l) Barra(j)
-                val dito = if (!app.temClaude) stringResource(R.string.u_sem_claude) else if (erro != null) stringResource(R.string.u_erro, erro.message.orEmpty()) else if (app.medindo && l.isEmpty()) stringResource(R.string.u_perguntando) else if (l.isEmpty()) stringResource(R.string.u_sem_limites) else null
+                val dito = if (!app.temClaude) stringResource(R.string.u_sem_claude) else if (erro != null) stringResource(R.string.u_erro, app.diz(erro)) else if (app.medindo && l.isEmpty()) stringResource(R.string.u_perguntando) else if (l.isEmpty()) stringResource(R.string.u_sem_limites) else null
                 if (dito != null) Text(dito, fontSize = 15.sp, lineHeight = 22.sp, color = if (erro != null && app.temClaude) cores.ruim else cores.fraco)
                 if (l.isNotEmpty()) Text(stringResource(if (q!!.parcial) R.string.u_visto_parcial else R.string.u_visto, haQuanto(app, q.quando)), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco)
             } }

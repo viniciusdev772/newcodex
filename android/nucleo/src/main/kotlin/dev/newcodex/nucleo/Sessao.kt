@@ -288,7 +288,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
                 "response.incomplete" -> throw ErroApi(ErroApi.Tipo.OUTRO, "incomplete response: ${e.obj("response")?.obj("incomplete_details")?.texto("reason") ?: "no reason given"}")
             }
         }
-        val u = uso ?: throw ErroApi(ErroApi.Tipo.OUTRO, "the connection ended before the answer", temporario = true)
+        val u = uso ?: throw ErroApiDito(ErroApi.Tipo.OUTRO, "the connection ended before the answer", "conexao_caiu", temporario = true)
         anotaGasto(u)
         return itens to u
     }
@@ -636,7 +636,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         val itens = if (foco == null && geracao == historico.geracao) todos.drop(de) else todos
         val ja = ap.lista(); val usadas = ja.map { it.nome }.filter { n -> itens.any { (it.nome == "use_skill" && "\"$n\"" in it.bruto) || (it.papel == "developer" && "<skill name=\"$n\">" in it.texto) } }
         val achados = Aprendidas.sinais(itens, usadas); if (itens.isEmpty() || (foco == null && achados.isEmpty())) return@withContext null
-        val t = emSilencio(modelo, "medium", Dados.aprender, Aprendidas.materia(itens, achados, foco, ja.map { it.nome to if (it.nome in usadas) it.arquivo.readText() else it.descricao }, memoria?.lista().orEmpty().map { it.nome to it.descricao }, projeto.regras().orEmpty()), 180_000) ?: throw IOException("no answer")
+        val t = emSilencio(modelo, "medium", Dados.aprender, Aprendidas.materia(itens, achados, foco, ja.map { it.nome to if (it.nome in usadas) it.arquivo.readText() else it.descricao }, memoria?.lista().orEmpty().map { it.nome to it.descricao }, projeto.regras().orEmpty()), 180_000) ?: throw FalhaDita("no answer", "modelo_mudo")
         val provas = Aprendidas.provasDe(todos); val feitas = ArrayList<Licao>(); val recusadas = ArrayList<String>()
         for (x in Aprendidas.propostas(t)) {
             val nome = x.texto("name").orEmpty(); val dela = x.texto("kind") == "skill" && ja.none { it.nome == nome } && skills?.lista?.any { it.nome == nome } == true
@@ -649,7 +649,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     }
 
     /** Põe em trava o que a pessoa escreveu, numa chamada só. Quem confere o que volta é Regras. Lança se não veio nada que sirva. */
-    suspend fun propoeRegra(modelo: Modelo, texto: String): Proposta = withContext(Dispatchers.Default) { Regras.proposta(emSilencio(modelo, "low", Dados.proporRegra, extras.regras!!.material(texto, mcp?.ferramentas.orEmpty().map { it.espaco.removePrefix("mcp_") }.distinct()), 90_000) ?: throw IOException("no answer")) }
+    suspend fun propoeRegra(modelo: Modelo, texto: String): Proposta = withContext(Dispatchers.Default) { Regras.proposta(emSilencio(modelo, "low", Dados.proporRegra, extras.regras!!.material(texto, mcp?.ferramentas.orEmpty().map { it.espaco.removePrefix("mcp_") }.distinct()), 90_000) ?: throw FalhaDita("no answer", "modelo_mudo")) }
 
     /** O modelo fala com um agente de fora. O que ele quiser fazer passa, ação por ação, pelo caminho de sempre. */
     private suspend fun falaCom(a: Acao): String {
@@ -697,7 +697,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             time.cria(quem.keys.map { n -> buildJsonObject { put("name", n); put("role", "explore"); put("task", "Review the change"); putJsonArray("plan") { add("read"); add("report_findings") }; put("check", "report_findings") } }, null, null)
             while (time.agentes.any { it.ativo }) time.espera()
         } finally { time.para(); withContext(NonCancellable + Dispatchers.IO) { synchronized(sessoes) { sessoes.toList() }.forEach { (s, p) -> s.fecha(); p.fecha() } } }
-        val prontos = time.agentes.filter { it.revisa?.achados != null }; if (prontos.isEmpty()) throw AgenteFalhou("review", "no reviewer finished")
+        val prontos = time.agentes.filter { it.revisa?.achados != null }; if (prontos.isEmpty()) throw AgenteFalhou("review", "no reviewer finished", FalhaDita("no reviewer finished", "sem_revisor"))
         val grupos = Revisao.junta(prontos.associate { quem.getValue(it.nome).first.slug to it.revisa!!.achados!! })
         if (grupos.isEmpty()) return@withContext null
         val faltou = time.agentes.filter { it !in prontos }.map { quem.getValue(it.nome).first.slug }
@@ -762,7 +762,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         var fim = ""
         try { tela.mensagem(); fim = con.fala(texto, imagensDe(pedido), o) }
         catch (e: CancellationException) { fim = o.dito.toString() + "\n[Interrupted by the user]"; throw e }
-        catch (e: IOException) { fim = o.dito.toString() + "\n[Failed: ${e.message}]"; throw if (e is PedeLogin) e else AgenteFalhou(agente.nome, e.message.orEmpty()) }
+        catch (e: IOException) { fim = o.dito.toString() + "\n[Failed: ${e.message}]"; throw if (e is PedeLogin) e else AgenteFalhou(agente.nome, e.message.orEmpty(), e) }
         finally {
             convidado = null
             val chamada = Item(buildJsonObject { put("type", "function_call"); put("call_id", "agent_${java.util.UUID.randomUUID().toString().take(12)}"); put("name", FALA); put("arguments", buildJsonObject { put("agent", agente.nome) }.toString()) })

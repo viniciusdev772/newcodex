@@ -76,7 +76,7 @@ private val WEB = setOf("html", "css", "js", "mjs", "svg")
 /** Escrever, e logo embaixo, no mesmo cartão, com que modelo e com que permissão: o que decide o que vai acontecer fica junto do botão de enviar. */
 @Composable fun Escrita(m: Motor, texto: String, muda: (String) -> Unit, imagens: MutableList<String>, ajusta: (Ajuste) -> Unit, arquivos: () -> Unit, envia: () -> Unit) {
     val c = LocalContext.current; val app = c.app; val escopo = rememberCoroutineScope(); var mais by remember { mutableStateOf(false) }; val foco = remember { FocusRequester() }
-    val foto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) escopo.launch { runCatching { withContext(Dispatchers.IO) { reduz(c, uri) } }.onSuccess { imagens += it }.onFailure { Toast.makeText(c, it.message, Toast.LENGTH_LONG).show() } } }
+    val foto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) escopo.launch { runCatching { withContext(Dispatchers.IO) { reduz(c, uri) } }.onSuccess { imagens += it }.onFailure { Toast.makeText(c, c.diz(it), Toast.LENGTH_LONG).show() } } }
     val voz = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { muda(if (texto.isBlank()) it else "${texto.trimEnd()} $it") } }
     val tem = texto.isNotBlank() || imagens.isNotEmpty()
     // Um texto que veio de fora (sugestão, voz, comando) deixa o cursor no fim, onde se continua.

@@ -43,8 +43,8 @@ class Comando(ambiente: Ambiente, val texto: String, pasta: File, entrada: Boole
     @Volatile private var grupo: String? = null
     private var tirados = 0L
     @Volatile var motivo: String? = null; private set
-    private val p: Process = ProcessBuilder(emGrupo(ambiente.programa(texto, pasta, mais)))
-        .directory(pasta).redirectErrorStream(true).apply { if (!entrada) redirectInput(File("/dev/null")); environment().putAll(ambiente.variaveis()) }.start()
+    private val p: Process = abrePrograma(ProcessBuilder(emGrupo(ambiente.programa(texto, pasta, mais)))
+        .directory(pasta).redirectErrorStream(true).apply { if (!entrada) redirectInput(File("/dev/null")); environment().putAll(ambiente.variaveis()) })
     private val trinco = java.util.concurrent.locks.ReentrantLock(); private val mudou = trinco.newCondition()
     private fun conta(quanto: Int) { trinco.lock(); try { contador += quanto; mudou.signalAll() } finally { trinco.unlock() } }
     private var contador = 0L

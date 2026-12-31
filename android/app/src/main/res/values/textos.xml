@@ -516,7 +516,7 @@
     <string name="x_aprendidas">Aprendido sozinho</string>
     <string name="x_aprendidas_d">O que o agente guardou do que deu certo. Só entra com prova: um comando que passou ou uma frase sua.</string>
     <string name="x_prova">prova: %1$s</string>
-    <string name="x_versao_antes">Voltar a versão anterior</string>
+    <string name="x_versao_antes">Voltar à versão anterior</string>
     <string name="x_esquecer">Esquecer</string>
     <string name="x_em_uso">%1$s de %2$s tokens em uso</string>
     <string name="x_p_ferramentas">Arquivos e comandos</string>

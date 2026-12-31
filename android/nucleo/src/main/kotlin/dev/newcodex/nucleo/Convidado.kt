@@ -31,7 +31,7 @@ interface Ouvinte {
 class PedeLogin(val agente: String) : IOException("$agente is not signed in")
 
 /** Ele recusou, caiu ou bateu num limite: `message` é o que ele disse. */
-class AgenteFalhou(val agente: String, dito: String) : IOException(dito)
+class AgenteFalhou(val agente: String, dito: String, causa: Throwable? = null) : IOException(dito, causa)
 
 /** `mb`: quanto ocupa, medido na instalação de x86_64 de 31/12/2026. `entra`: o comando do próprio programa que faz o login. */
 class Agente(val id: String, val nome: String, val mb: Int, val instala: String, private val prova: String, internal val abre: String, val entra: String?) {
@@ -117,12 +117,12 @@ internal class Acp(private val nome: String, private val ambiente: Ambiente, pri
     /** O que já se sabe de cada ação: as atualizações trazem só o que mudou. */
     private val acoes = ConcurrentHashMap<String, JsonObject>()
 
-    private fun manda(m: JsonObject) = (programa ?: throw IOException("$nome closed")).escreve(JsonObject(mapOf("jsonrpc" to JsonPrimitive("2.0")) + m))
+    private fun manda(m: JsonObject) = (programa ?: throw FalhaDita("$nome closed", "fechou", nome)).escreve(JsonObject(mapOf("jsonrpc" to JsonPrimitive("2.0")) + m))
     private suspend fun pede(metodo: String, p: JsonObject, prazo: Long = Long.MAX_VALUE): JsonObject {
         val id = ids.incrementAndGet(); val r = CompletableDeferred<JsonObject>().also { esperas[id] = it }
         try {
             withContext(Dispatchers.IO) { manda(buildJsonObject { put("id", id); put("method", metodo); put("params", p) }) }
-            return withTimeoutOrNull(prazo) { r.await() } ?: throw IOException("$nome did not answer to $metodo")
+            return withTimeoutOrNull(prazo) { r.await() } ?: throw FalhaDita("$nome did not answer to $metodo", "sem_resposta", nome)
         } finally { esperas -= id }
     }
 
@@ -179,13 +179,13 @@ internal class Acp(private val nome: String, private val ambiente: Ambiente, pri
             lateinit var este: Falante; var nasceu = false
             este = Falante(ambiente, abre, pasta, { l -> runCatching { Json.parseToJsonElement(l) as? JsonObject }.getOrNull()?.let(::chegou) }) { motivo ->
                 synchronized(this@Acp) { if (nasceu && programa !== este) return@Falante; programa = null; pronto = false }
-                val e = IOException("$nome closed ($motivo)"); esperas.values.forEach { it.completeExceptionally(e) }
+                val e = FalhaDita("$nome closed ($motivo)", "fechou_motivo", nome, motivo); esperas.values.forEach { it.completeExceptionally(e) }
             }
             programa = este; nasceu = true
         } }
         val prazo = 120_000L // no celular, o Node e o proot demoram a abrir
         val i = pede("initialize", buildJsonObject { put("protocolVersion", 1); putJsonObject("clientInfo") { put("name", "newcodex"); put("title", "NewCodex"); put("version", Dados.versao) }; putJsonObject("clientCapabilities") { putJsonObject("fs") { put("readTextFile", false); put("writeTextFile", false) }; put("terminal", false) } }, prazo)
-        if (i.inteiro("protocolVersion") != 1) throw IOException("$nome speaks version ${i["protocolVersion"]} of ACP, and this app speaks 1")
+        if (i.inteiro("protocolVersion") != 1) throw FalhaDita("$nome speaks version ${i["protocolVersion"]} of ACP, and this app speaks 1", "versao_acp", nome, i["protocolVersion"])
         val pode = i.obj("agentCapabilities"); imagensServem = pode?.obj("promptCapabilities")?.sim("image") == true
         val onde = buildJsonObject { put("cwd", pasta.path); putJsonArray("mcpServers") {} }
         conversa?.takeIf { pode?.obj("sessionCapabilities")?.obj("resume") != null }?.let { c ->
@@ -211,7 +211,7 @@ internal class Acp(private val nome: String, private val ambiente: Ambiente, pri
                 }
             }) }
             val r = pedido.await()
-            if (r.txt("stopReason") == "refusal") throw IOException("$nome refused to answer")
+            if (r.txt("stopReason") == "refusal") throw FalhaDita("$nome refused to answer", "recusou_responder", nome)
             v.texto.toString()
         } catch (e: Throwable) {
             // Pede para parar e encerra: a conversa ele retoma no próximo pedido, e nada fica rodando escondido.

@@ -1,0 +1,28 @@
+<resources>
+    <string name="ap_geral">General</string>
+    <string name="ap_idioma">Language</string>
+    <string name="ap_do_celular">Same as the phone</string>
+    <string name="ap_rever">See the introduction again</string>
+    <string name="ap_rever_d">Account, permission and what the phone needs to allow</string>
+    <string name="ap_comecar">Get started</string>
+    <string name="ap_pular">Skip</string>
+    <string name="ap_continuar">Continue</string>
+    <string name="ap_usar">Start using it</string>
+    <string name="ap_passo">Step %1$d of %2$d</string>
+    <string name="ap_conta">Connect an account</string>
+    <string name="ap_conta_d">The model that writes the code comes from it. The sign-in stays on this phone only.</string>
+    <string name="ap_conta_falta">Connect at least one to continue.</string>
+    <string name="ap_licenca">How much can it do on its own?</string>
+    <string name="ap_licenca_d">You can change it any time, right below where you write. The Undo all button brings back the files of the last request.</string>
+    <string name="ap_celular">Get the phone ready</string>
+    <string name="ap_celular_d">Everything here is optional and also lives in Settings.</string>
+    <string name="ap_avisos_d">To know when it finishes or needs you</string>
+    <string name="ap_bateria_d">To keep going with the screen off</string>
+    <string name="ap_linux_d">Node, Python and Git on the phone. Downloads about 35 MB</string>
+    <string name="ap_linux_fazendo">Installing. You can go on, it continues by itself</string>
+    <string name="ap_d_pedido">Create a page for my barbershop, with opening hours</string>
+    <string name="ap_d_1">Read the request</string>
+    <string name="ap_d_2">Created the page</string>
+    <string name="ap_d_3">Added the hours</string>
+    <string name="ap_d_dito">Example: you ask for a page for your barbershop, and the agent creates the files while the finished page appears.</string>
+</resources>

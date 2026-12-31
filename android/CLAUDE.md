@@ -48,6 +48,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
 | `Estante.kt` | a lista de conversas: títulos, nomes dados pela pessoa, fixas, sem projeto (`soltas`) e busca | só daqui |
 | `Locais.kt` | como um projeto sobe o servidor dele, e que endereços locais respondem; quem liga é `Servidor.kt` e quem mostra é `Ver.kt`, em `app/` | só daqui |
+| `Erros.kt` | erros que a pessoa também lê: mensagem em inglês e a chave da tradução | (só no app) |
 | `Cota.kt` | quanto das assinaturas já foi | (só no app) |
 | `Hooks.kt` | hooks da pessoa, do projeto, do Claude Code e do Codex | `src/hooks/` |
 | `Regras.kt`, `Lexico.kt` | regras da pessoa e as palavras de um comando | `travas.mjs`, `lexico.mjs` |
@@ -75,7 +76,7 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por pro
 
 ## Receitas
 
-- **Texto que a pessoa lê**: em `app/src/main/res/values/`, `values-en/` e `values-es/textos.xml`, nas três línguas.
+- **Texto que a pessoa lê**: em `app/src/main/res/values/`, `values-en/` e `values-es/textos.xml`, nas três línguas. Depois rode `python3 confere-textos.py`: chaves, argumentos e plurais de todos os `.xml` dessas pastas (o CI roda antes de compilar).
 - **Ferramenta que já existe em `src/`**: nome em `NOMES` (`exporta.mjs`), frases em `Frases.kt` e execução num destes: `Ferramentas.faz`, se só mexe em arquivos; a oficina, se o módulo de `src/` funciona sozinho no Node (ponha-a em `DE`, em `oficina.mjs`, e em `Oficina.FERRAMENTAS`); `Sessao.dasNovas`, se precisa do laço. Se ela muda algo ou roda comandos, veja `analisa` e `comandoDe`. Se depende de algo estar ligado, `Sessao.quais`.
 - **Ferramenta só do celular**: descrição em inglês no `Object.assign(F, …)` de `exporta.mjs`, e o resto igual.
 - **Comando `/`**: em `COMANDOS` e no `when` de `TelaConversa.kt`, em inglês; os que levam texto são lidos em `manda`.

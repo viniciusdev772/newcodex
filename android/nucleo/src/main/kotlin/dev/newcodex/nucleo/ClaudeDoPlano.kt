@@ -91,10 +91,10 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
     }
     private var guardado: String? = null
 
-    private fun manda(blocos: List<JsonObject>, uuid: String? = null) = (processo ?: throw ErroApi(ErroApi.Tipo.OUTRO, "Claude Code closed", temporario = true)).let { p -> try { p.escreve(buildJsonObject {
+    private fun manda(blocos: List<JsonObject>, uuid: String? = null) = (processo ?: throw ErroApiDito(ErroApi.Tipo.OUTRO, "Claude Code closed", "fechou", listOf("Claude Code"), temporario = true)).let { p -> try { p.escreve(buildJsonObject {
         put("type", "user"); putJsonObject("message") { put("role", "user"); put("content", JsonArray(blocos.ifEmpty { listOf(texto("Continue.")) })) }; put("parent_tool_use_id", JsonNull); put("client_composed", true)
         if (uuid != null) { put("uuid", uuid); put("priority", "next") }
-    }) } catch (e: IOException) { throw ErroApi(ErroApi.Tipo.OUTRO, "Claude Code closed", temporario = true) } }
+    }) } catch (e: IOException) { throw ErroApiDito(ErroApi.Tipo.OUTRO, "Claude Code closed", "fechou", listOf("Claude Code"), temporario = true) } }
 
     /** Uma resposta, com os eventos da Responses API. Quem chama acrescenta ao histórico exatamente os itens recebidos. */
     override suspend fun pede(c: Chamada, evento: suspend (JsonObject) -> Unit) {
@@ -136,7 +136,7 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
             while (true) {
                 val espera = if (chamadas > 0 && !aberta) QUIETO else if (soltou) SEM_SINAL else 0L
                 val e = (if (espera > 0) withTimeoutOrNull(espera) { fila.receive() } else fila.receive()) ?: return acabou()
-                if (e is Caiu) { desliga(); throw ErroApi(ErroApi.Tipo.OUTRO, "Claude Code closed (${limpa(e.motivo).take(400)})", temporario = respondeu || continua) }
+                if (e is Caiu) { desliga(); throw ErroApiDito(ErroApi.Tipo.OUTRO, "Claude Code closed (${limpa(e.motivo).take(400)})", "fechou_motivo", listOf("Claude Code", limpa(e.motivo).take(400)), temporario = respondeu || continua) }
                 if (e is Pediu) {
                     val i = usos.indexOfFirst { it.nome == e.nome && it.args == e.args }.let { if (it >= 0) it else usos.indexOfFirst { u -> u.nome == e.nome } }
                     val call = (if (i >= 0) usos.removeAt(i).id else null) ?: "call_${UUID.randomUUID().toString().take(12)}"

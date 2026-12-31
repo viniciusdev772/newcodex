@@ -30,7 +30,7 @@ fun abreNoNavegador(c: Context, url: String) { runCatching { c.startActivity(Int
     val app = LocalContext.current.app
     var procura by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }
     val conta = app.gitHub
-    val meus by produceState<List<GitHubApi.Repo>?>(null) { value = if (conta == null) emptyList() else try { app.gitHubApi.meus() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = e.message ?: e.toString(); emptyList() } }
+    val meus by produceState<List<GitHubApi.Repo>?>(null) { value = if (conta == null) emptyList() else try { app.gitHubApi.meus() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.diz(e); emptyList() } }
     // Só procura depois de meio segundo sem digitar: cada letra seria um pedido.
     val achados by produceState(emptyList<GitHubApi.Repo>(), procura) { value = emptyList(); if (procura.trim().length >= 3 && ':' !in procura) { delay(500); value = try { app.gitHubApi.procura(procura.trim()) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } } }
     BackHandler { volta() }
@@ -77,7 +77,7 @@ private class NoAr(val repo: String?, val detalhe: GitHubApi.Detalhe?, val abert
     val ramo = s?.getOrNull()?.ramo
     val ar by produceState<NoAr?>(null, vez, ramo) { if (ramo != null) value = withContext(Dispatchers.IO) { val repo = r.noGitHub(); if (repo == null) NoAr(null, null, emptyList(), emptyList(), null, "") else noAr(app, repo, ramo) } }
     /** Um botão de cada vez, e o resultado em palavras. */
-    fun faz(vararg p: Pair<String, JsonElement>, depois: () -> Unit = {}) { fazendo = true; escopo.launch { try { dito = withContext(Dispatchers.IO) { r.muda(JsonObject(p.toMap())) }; ruim = false; depois() } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = e.message ?: e.toString(); ruim = true } finally { fazendo = false; vez++; m.mudouRamo() } } }
+    fun faz(vararg p: Pair<String, JsonElement>, depois: () -> Unit = {}) { fazendo = true; escopo.launch { try { dito = withContext(Dispatchers.IO) { val linhas = ArrayList<String>(); val feito = r.muda(JsonObject(p.toMap())) { chave, args -> c.emFrase(chave, args)?.let { linhas += it } }; linhas.joinToString("\n").ifEmpty { feito } }; ruim = false; depois() } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = c.diz(e); ruim = true } finally { fazendo = false; vez++; m.mudouRamo() } } }
     fun acao(a: String, vararg p: Pair<String, String>, depois: () -> Unit = {}) = faz("action" to JsonPrimitive(a), *p.map { it.first to JsonPrimitive(it.second) }.toTypedArray(), depois = depois)
     val livre = !fazendo && !m.trabalhando
     BackHandler { volta() }
@@ -131,15 +131,15 @@ private class NoAr(val repo: String?, val detalhe: GitHubApi.Detalhe?, val abert
             muda("action" to "set_remote", "url" to "https://github.com/$cheio.git"); muda("action" to "push")
         }
         dito = "https://github.com/$cheio"; ruim = false
-    } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = (e.message ?: e.toString()) + if (e is ErroApi && e.codigo == "403") "\n" + c.getString(R.string.falta_permissao) else ""; ruim = true } finally { fazendo = false; vez++ } } }
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = c.diz(e) + if (e is ErroApi && e.codigo == "403") "\n" + c.getString(R.string.falta_permissao) else ""; ruim = true } finally { fazendo = false; vez++ } } }
     val repo = ar?.repo; val d = ar?.detalhe
-    if (pr && x != null && repo != null && d != null) NovoPr({ pr = false }) { titulo, texto -> pr = false; fazendo = true; escopo.launch { try { withContext(Dispatchers.IO) { r.muda(JsonObject(mapOf("action" to JsonPrimitive("push")))) }; val url = app.gitHubApi.criaPr(repo, titulo, texto, x.ramo, d.ramoPadrao); dito = url; ruim = false; abreNoNavegador(c, url) } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = e.message ?: e.toString(); ruim = true } finally { fazendo = false; vez++ } } }
+    if (pr && x != null && repo != null && d != null) NovoPr({ pr = false }) { titulo, texto -> pr = false; fazendo = true; escopo.launch { try { withContext(Dispatchers.IO) { r.muda(JsonObject(mapOf("action" to JsonPrimitive("push")))) }; val url = app.gitHubApi.criaPr(repo, titulo, texto, x.ramo, d.ramoPadrao); dito = url; ruim = false; abreNoNavegador(c, url) } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = c.diz(e); ruim = true } finally { fazendo = false; vez++ } } }
 }
 
 /** Tudo junto, e o que falhar não impede o resto: sem permissão de Actions, por exemplo, só some a parte do CI. */
 private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutineScope {
     var erro = ""
-    suspend fun <T> tenta(principal: Boolean, falha: T, faz: suspend () -> T): T = try { faz() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (principal) erro = e.message ?: e.toString(); falha }
+    suspend fun <T> tenta(principal: Boolean, falha: T, faz: suspend () -> T): T = try { faz() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (principal) erro = app.diz(e); falha }
     val d = async { tenta(true, null) { app.gitHubApi.detalhe(repo) } }; val a = async { tenta(false, emptyList()) { app.gitHubApi.abertas(repo) } }
     val e = async { tenta(false, emptyList()) { app.gitHubApi.execucoes(repo, ramo) } }; val p = async { tenta(false, null) { app.gitHubApi.prDoRamo(repo, ramo) } }
     NoAr(repo, d.await(), a.await(), e.await(), p.await(), erro)
@@ -188,7 +188,7 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
             items(tudo.second, key = { it.pasta.path }) { k -> LinhaDeRepo(k.nome, k.descricao) { abre = k.arquivo } }
             item { Column(Modifier.padding(20.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(qual, { qual = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.dono_nome)) })
-                Borda(stringResource(if (andando) R.string.carregando else R.string.instalar_skills), qual.isNotBlank() && !andando) { andando = true; erro = ""; escopo.launch { try { app.instalaSkills(qual); qual = "" } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = e.message ?: e.toString() } finally { andando = false; vez++ } } }
+                Borda(stringResource(if (andando) R.string.carregando else R.string.instalar_skills), qual.isNotBlank() && !andando) { andando = true; erro = ""; escopo.launch { try { app.instalaSkills(qual); qual = "" } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.diz(e) } finally { andando = false; vez++ } } }
                 if (erro.isNotEmpty()) Text(erro, color = cores.ruim, fontSize = 15.sp)
             } }
             items(app.colecoes(vez), key = { "c$it" }) { n -> Row(Modifier.fillMaxWidth().padding(20.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(n, Modifier.weight(1f), fontSize = 15.sp); Leve(stringResource(R.string.remover)) { app.removeSkills(n); vez++ } } }

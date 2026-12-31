@@ -15,7 +15,7 @@ const val DE_HOOK = "[hook output]"
 val Item.ehDeHook get() = tipo == "message" && papel == "user" && texto.startsWith(DE_HOOK)
 
 /** Um comando da pessoa num ponto fixo do trabalho. Só o LIGADO roda. */
-class Hook(val evento: String, val filtro: String?, val comando: String, val args: List<String>?, val prazo: Int, val solto: Boolean, val barraSeFalhar: Boolean, val origem: String?, val dono: Dono, val arquivo: File, val chave: String, val estado: Estado, val problema: String = "", val recado: String? = null) {
+class Hook(val evento: String, val filtro: String?, val comando: String, val args: List<String>?, val prazo: Int, val solto: Boolean, val barraSeFalhar: Boolean, val origem: String?, val dono: Dono, val arquivo: File, val chave: String, val estado: Estado, val problema: String = "", val recado: String? = null, /** A chave do problema, para a tela. */ val chaveDoProblema: String = "") {
     enum class Dono { PESSOA, PROJETO, IMPORTADO }
     enum class Estado { LIGADO, DESLIGADO, PENDENTE, OFERTA, INVALIDO }
     val linha get() = (listOf(comando) + args.orEmpty().map { if (it.isEmpty() || it.any { c -> c.isWhitespace() || c == '"' }) JsonPrimitive(it).toString() else it }).joinToString(" ")
@@ -26,7 +26,7 @@ class Hook(val evento: String, val filtro: String?, val comando: String, val arg
  * Os que não são da pessoa só rodam depois do sim dela, dado àquele texto exato. É src/hooks/ em Kotlin.
  */
 class Hooks(private val raiz: File, private val pessoal: File, private val aprovados: File, private val ambiente: () -> Ambiente) {
-    class Corrida(val quando: Long, val hook: Hook, val alvo: String, val ms: Long, val codigo: Int?, val estado: String, val motivo: String, val saida: String)
+    class Corrida(val quando: Long, val hook: Hook, val alvo: String, val ms: Long, val codigo: Int?, val estado: String, val motivo: String, val saida: String, /** O motivo, quando é nosso e não do hook. */ val dito: ErroDito? = null)
     @Volatile var lista: List<Hook> = emptyList(); private set
     @Volatile var avisos: List<String> = emptyList(); private set
     val corridas = CopyOnWriteArrayList<Corrida>()
@@ -51,12 +51,12 @@ class Hooks(private val raiz: File, private val pessoal: File, private val aprov
         val o = c as? JsonObject ?: JsonObject(emptyMap()); val filtro = (g["matcher"] as? JsonPrimitive)?.contentOrNull
         val chave = MessageDigest.getInstance("SHA-256").digest("${f.path}\u0000$ev\u0000$filtro\u0000$o".encodeToByteArray()).joinToString("") { "%02x".format(it) }
         val comando = o.texto("command").orEmpty(); val falha = o.texto("onFailure"); val solto = (o.sim("async") || o.sim("asyncRewake")) && ev != "SessionEnd"
-        val problema = when { ev !in EVENTOS -> "unknown event"; o.texto("type") != "command" -> "only hooks of type \"command\" run here"; "if" in o -> "the field \"if\" is not supported"; comando.isBlank() || '\u0000' in comando -> "invalid command"
-            falha != null && falha !in listOf("allow", "continue", "block") -> "invalid onFailure"; o["args"] != null && (o["args"] as? JsonArray)?.all { (it as? JsonPrimitive)?.isString == true } != true -> "invalid args"; filtro != null && runCatching { casa(filtro, listOf("")) }.isFailure -> "invalid matcher"; else -> "" }
+        val (problema, qual) = when { ev !in EVENTOS -> "unknown event" to "hook_evento"; o.texto("type") != "command" -> "only hooks of type \"command\" run here" to "hook_tipo"; "if" in o -> "the field \"if\" is not supported" to "hook_if"; comando.isBlank() || '\u0000' in comando -> "invalid command" to "hook_comando"
+            falha != null && falha !in listOf("allow", "continue", "block") -> "invalid onFailure" to "hook_on_failure"; o["args"] != null && (o["args"] as? JsonArray)?.all { (it as? JsonPrimitive)?.isString == true } != true -> "invalid args" to "hook_args"; filtro != null && runCatching { casa(filtro, listOf("")) }.isFailure -> "invalid matcher" to "filtro_invalido"; else -> "" to "" }
         val sim = decididos[chave]
         // Um guarda que quebrou não guarda nada: o nosso padrão é segurar a ação. No Claude Code é deixar passar, e quem escreveu contava com isso.
         return Hook(ev, filtro, comando.ifEmpty { o.toString().take(200) }, (o["args"] as? JsonArray)?.map { textoDe(it) }, ((o["timeout"] as? JsonPrimitive)?.doubleOrNull?.toInt()?.takeIf { it in 1..86_400 }) ?: if (ev == "SessionEnd") 5 else if (origem != null || ev.endsWith("Stop")) 600 else 60, solto,
-            !solto && (if (falha == null) ev == "PreToolUse" && origem == null else falha == "block"), origem, dono, f, chave, if (problema.isNotEmpty()) Hook.Estado.INVALIDO else if (sim == true || (sim == null && dono == Hook.Dono.PESSOA)) Hook.Estado.LIGADO else if (sim == false) Hook.Estado.DESLIGADO else if (dono == Hook.Dono.PROJETO) Hook.Estado.PENDENTE else Hook.Estado.OFERTA, problema, o.texto("statusMessage"))
+            !solto && (if (falha == null) ev == "PreToolUse" && origem == null else falha == "block"), origem, dono, f, chave, if (problema.isNotEmpty()) Hook.Estado.INVALIDO else if (sim == true || (sim == null && dono == Hook.Dono.PESSOA)) Hook.Estado.LIGADO else if (sim == false) Hook.Estado.DESLIGADO else if (dono == Hook.Dono.PROJETO) Hook.Estado.PENDENTE else Hook.Estado.OFERTA, problema, o.texto("statusMessage"), qual)
     }
 
     // ---------- os da pessoa, pela tela ----------
@@ -66,7 +66,7 @@ class Hooks(private val raiz: File, private val pessoal: File, private val aprov
     fun acrescenta(evento: String, filtro: String?, comando: String, barraSeFalhar: Boolean) {
         val ev = meus()["hooks"] as? JsonObject ?: JsonObject(emptyMap())
         val novo = buildJsonObject { if (!filtro.isNullOrBlank()) put("matcher", filtro.trim()); putJsonArray("hooks") { addJsonObject { put("type", "command"); put("command", comando.trim()); if (evento == "PreToolUse" && !barraSeFalhar) put("onFailure", "allow") } } }
-        require(runCatching { casa(filtro?.trim(), listOf("")) }.isSuccess) { "invalid matcher" }
+        if (runCatching { casa(filtro?.trim(), listOf("")) }.isFailure) throw PedidoRuim("invalid matcher", "filtro_invalido")
         gravaMeus(JsonObject(ev + (evento to JsonArray((ev[evento] as? JsonArray).orEmpty() + novo))))
     }
     /** Só os da pessoa saem daqui; os outros moram em arquivos que não são nossos. */
@@ -97,7 +97,7 @@ class Hooks(private val raiz: File, private val pessoal: File, private val aprov
 
     /** Um processo, com a entrada em JSON no stdin. Nunca lança, a não ser que o pedido seja cancelado. */
     suspend fun roda(h: Hook, entrada: JsonObject, alvo: String): Resposta = withContext(Dispatchers.IO) {
-        val inicio = System.currentTimeMillis(); val fora = StringBuffer(); val erros = StringBuffer(); var codigo: Int? = null; var erro: String? = null; var grupo: String? = null
+        val inicio = System.currentTimeMillis(); val fora = StringBuffer(); val erros = StringBuffer(); var codigo: Int? = null; var erro: String? = null; var dito: ErroDito? = null; var grupo: String? = null
         val exporta = listOf("CLAUDE_PROJECT_DIR" to raiz.path, "NEWCODEX_PROJECT_DIR" to raiz.path, "NEWCODEX_HOOK" to h.evento).joinToString("") { (k, v) -> "export $k=${entreAspas(v)}; " }
         fun pasta(t: String) = t.replace("\${CLAUDE_PROJECT_DIR}", raiz.path).replace("\${NEWCODEX_PROJECT_DIR}", raiz.path)
         val linha = exporta + if (h.args == null) h.comando else (listOf(h.comando) + h.args).joinToString(" ") { entreAspas(pasta(it)) }
@@ -107,11 +107,11 @@ class Hooks(private val raiz: File, private val pessoal: File, private val aprov
             val fios = listOf(le(p.inputStream, fora, Comando.agrupa), le(p.errorStream, erros, false))
             Thread { runCatching { p.outputStream.use { it.write("$entrada\n".encodeToByteArray()) } } }.apply { isDaemon = true; start() } // ele não é obrigado a ler a entrada
             fun mata() { Comando.mata(grupo); p.destroyForcibly() }
-            try { if (runInterruptible { p.waitFor(h.prazo.toLong(), TimeUnit.SECONDS) }) codigo = p.exitValue() else { erro = "timed out after ${h.prazo}s"; mata() } } catch (e: CancellationException) { mata(); throw e }
+            try { if (runInterruptible { p.waitFor(h.prazo.toLong(), TimeUnit.SECONDS) }) codigo = p.exitValue() else { erro = "timed out after ${h.prazo}s"; dito = PedidoRuim(erro.orEmpty(), "hook_prazo", h.prazo); mata() } } catch (e: CancellationException) { mata(); throw e }
             fios.forEach { it.join(500) } // algo que ele deixou rodando segura a saída aberta
-        } catch (e: IOException) { erro = "could not start: ${e.message}" }
+        } catch (e: IOException) { erro = "could not start: ${e.message}"; dito = FalhaDita(erro.orEmpty(), "programa", e.message) }
         val r = interpreta(h, codigo, erro, limpa(fora.toString()).trim(), limpa(erros.toString()).trim())
-        corridas += Corrida(inicio, h, alvo, System.currentTimeMillis() - inicio, codigo, r.estado, r.motivo, listOf(fora, erros).map { limpa(it.toString()).trim() }.filter { it.isNotEmpty() }.joinToString("\n").take(4000)); while (corridas.size > 100) corridas.removeAt(0)
+        corridas += Corrida(inicio, h, alvo, System.currentTimeMillis() - inicio, codigo, r.estado, r.motivo, listOf(fora, erros).map { limpa(it.toString()).trim() }.filter { it.isNotEmpty() }.joinToString("\n").take(4000), dito); while (corridas.size > 100) corridas.removeAt(0)
         r
     }
 

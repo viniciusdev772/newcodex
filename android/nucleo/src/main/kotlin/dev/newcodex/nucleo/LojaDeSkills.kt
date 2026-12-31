@@ -45,8 +45,8 @@ class LojaDeSkills(private val token: () -> String?, private val http: OkHttpCli
         val p = Request.Builder().url(u).header("user-agent", AGENTE).header("accept", aceita)
         if (url.startsWith(api)) token()?.let { p.header("authorization", "Bearer $it") } // com a conta, 5000 pedidos por hora; sem, 60
         return http.usa(p.build()) { r ->
-            if (!r.isSuccessful) throw IOException("${u.host}: HTTP ${r.code}")
-            r.body.source().let { s -> if (s.request(max + 1)) throw IOException("${u.host}: more than $max bytes"); s.buffer.readByteArray() }
+            if (!r.isSuccessful) throw FalhaDita("${u.host}: HTTP ${r.code}", "http_de", u.host, r.code)
+            r.body.source().let { s -> if (s.request(max + 1)) throw FalhaDita("${u.host}: more than $max bytes", "resposta_grande", u.host); s.buffer.readByteArray() }
         }
     }
     private suspend fun json(url: String, max: Long = 1L shl 20) = Json.parseToJsonElement(pega(url, max).decodeToString()).jsonObject
@@ -65,22 +65,22 @@ class LojaDeSkills(private val token: () -> String?, private val http: OkHttpCli
     /** Tudo é conferido antes de baixar o primeiro arquivo; e cada um tem de bater com o que o commit diz. */
     suspend fun baixa(a: Achada): Baixada = coroutineScope {
         val commit = pega("$api/repos/${a.repo}/commits/HEAD", 100, "application/vnd.github.sha").decodeToString().trim()
-        require(commit.length == 40 && commit.all { it in '0'..'9' || it in 'a'..'f' }) { "GitHub did not return a commit" }
+        if (commit.length != 40 || !commit.all { it in '0'..'9' || it in 'a'..'f' }) throw PedidoRuim("GitHub did not return a commit", "sem_commit_github")
         val arvore = json("$api/repos/${a.repo}/git/trees/$commit?recursive=1", 10L shl 20)
-        require(!arvore.sim("truncated")) { "the repository is too large to list" }
+        if (arvore.sim("truncated")) throw PedidoRuim("the repository is too large to list", "repo_grande")
         val tudo = (arvore["tree"] as JsonArray).map { it.jsonObject }.filter { it.texto("type") != "tree" }
         val candidatas = tudo.map { it.texto("path")!! }.filter { it == "SKILL.md" || it.endsWith("/SKILL.md") }.sortedBy { it.length }
         val md = candidatas.firstOrNull { it.substringBeforeLast('/', "").substringAfterLast('/') == a.id }
-            ?: candidatas.take(30).firstOrNull { c -> slug(Cabeca.de(pega(arquivoEm(a.repo, commit, c), 100_000, "text/plain").decodeToString()).nome.orEmpty()) == slug(a.id) } ?: throw IOException("no SKILL.md for ${a.id} in ${a.repo}")
+            ?: candidatas.take(30).firstOrNull { c -> slug(Cabeca.de(pega(arquivoEm(a.repo, commit, c), 100_000, "text/plain").decodeToString()).nome.orEmpty()) == slug(a.id) } ?: throw FalhaDita("no SKILL.md for ${a.id} in ${a.repo}", "sem_skill_md", a.id, a.repo)
         val dir = md.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
         val dela = tudo.filter { it.texto("path")!!.startsWith(dir) }
-        require(dela.size <= ARQUIVOS) { "too many files: ${dela.size}" }
-        for (e in dela) { val rel = e.texto("path")!!.removePrefix(dir); require(e.texto("type") == "blob" && e.texto("mode") in listOf("100644", "100755")) { "$rel is a link or submodule" }; require(rel.split('/').all(::parteBoa)) { "bad path: $rel" }; require((e.inteiro("size") ?: Int.MAX_VALUE) <= 1 shl 20) { "$rel is too large" } }
-        require(dela.sumOf { it.inteiro("size")!!.toLong() } <= TOTAL) { "the skill is too large" }
+        if (dela.size > ARQUIVOS) throw PedidoRuim("too many files: ${dela.size}", "skill_arquivos", dela.size)
+        for (e in dela) { val rel = e.texto("path")!!.removePrefix(dir); if (e.texto("type") != "blob" || e.texto("mode") !in listOf("100644", "100755")) throw PedidoRuim("$rel is a link or submodule", "skill_ligacao", rel); if (!rel.split('/').all(::parteBoa)) throw PedidoRuim("bad path: $rel", "caminho_ruim", rel); if ((e.inteiro("size") ?: Int.MAX_VALUE) > 1 shl 20) throw PedidoRuim("$rel is too large", "arquivo_grande", rel) }
+        if (dela.sumOf { it.inteiro("size")!!.toLong() } > TOTAL) throw PedidoRuim("the skill is too large", "skill_grande")
         val arquivos = dela.chunked(8).flatMap { lote -> lote.map { e -> async {
             val dados = pega(arquivoEm(a.repo, commit, e.texto("path")!!), e.inteiro("size")!!.toLong(), "*/*")
             val soma = MessageDigest.getInstance("SHA-1").run { update("blob ${dados.size}\u0000".encodeToByteArray()); digest(dados) }.joinToString("") { "%02x".format(it) }
-            if (soma != e.texto("sha")) throw IOException("${e.texto("path")} is not what the commit says")
+            if (soma != e.texto("sha")) throw FalhaDita("${e.texto("path")} is not what the commit says", "nao_confere", e.texto("path"))
             Arquivo(e.texto("path")!!.removePrefix(dir), dados, e.texto("mode") == "100755")
         } }.awaitAll() }
         val texto = arquivos.first { it.caminho == "SKILL.md" }.dados.decodeToString(); val c = Cabeca.de(texto)
@@ -94,7 +94,7 @@ class LojaDeSkills(private val token: () -> String?, private val http: OkHttpCli
             for (a in b.arquivos) nova.resolve(a.caminho).apply { parentFile.mkdirs(); writeBytes(a.dados); if (a.executavel) setExecutable(true) }
             nova.resolve(".origem.json").writeText(buildJsonObject { put("fonte", "https://github.com/${b.repo}"); put("commit", b.commit) }.toString())
             alvo.apagaTudo()
-            if (!nova.renameTo(alvo)) throw IOException("could not install")
+            if (!nova.renameTo(alvo)) throw FalhaDita("could not install", "instalacao")
         } finally { nova.apagaTudo() }
         return alvo
     }

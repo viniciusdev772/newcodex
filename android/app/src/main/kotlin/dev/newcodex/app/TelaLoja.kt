@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
     val app = LocalContext.current.app; val escopo = rememberCoroutineScope()
     var q by remember { mutableStateOf("") }; var lista by remember { mutableStateOf<List<LojaDeSkills.Achada>?>(null) }; var ocupado by remember { mutableStateOf(false) }; var erro by remember { mutableStateOf("") }
     var aberta by remember { mutableStateOf<LojaDeSkills.Baixada?>(null) }
-    fun faz(oque: suspend () -> Unit) { ocupado = true; erro = ""; escopo.launch { try { oque() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = e.message ?: e.toString() } finally { ocupado = false } } }
+    fun faz(oque: suspend () -> Unit) { ocupado = true; erro = ""; escopo.launch { try { oque() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.diz(e) } finally { ocupado = false } } }
     fun procura(t: String) { q = t; if (t.isNotBlank()) faz { lista = app.loja.busca(t) } }
     val b = aberta
     BackHandler { if (b != null) aberta = null else volta() }
