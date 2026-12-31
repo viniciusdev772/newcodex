@@ -96,3 +96,11 @@ class ConvidadoTest {
         }
     }
 }
+
+class FalanteTest {
+    @Test fun `escrever para quem ja morreu diz por que ele morreu`() {
+        val f = Falante(DoAndroid, "echo sem licenca >&2; exit 3", File("."), {}, {}); Thread.sleep(400)
+        val e = (1..50).firstNotNullOf { runCatching { f.escreve(JsonObject(emptyMap())) }.exceptionOrNull() }
+        assertEquals("it closed (exit code 3: sem licenca)", e.message)
+    }
+}

@@ -82,15 +82,20 @@ internal class Ponte(private val ferramentas: JsonArray, private val evento: (Js
 internal class Falante(ambiente: Ambiente, comando: String, pasta: File, private val linha: (String) -> Unit, private val saiu: (String) -> Unit) {
     private val erros = StringBuilder()
     @Volatile private var grupo: String? = null
+    private val fim = java.util.concurrent.CompletableFuture<String>()
     private val p: Process = ProcessBuilder(Comando.emGrupo(ambiente.programa(comando, pasta))).directory(pasta).apply { environment().putAll(ambiente.variaveis()) }.start()
     init {
         val lerErros = Thread { runCatching { val r = p.errorStream.bufferedReader(); val b = CharArray(4096); while (true) { val n = r.read(b); if (n < 0) break; synchronized(erros) { erros.append(b, 0, n); if (erros.length > 8000) erros.delete(0, 4000) } } } }.apply { isDaemon = true; start() }
         Thread {
             runCatching { val r = p.inputStream.bufferedReader(); if (Comando.agrupa) grupo = r.readLine(); while (true) { val l = r.readLine() ?: break; if (l.isNotBlank()) linha(l) } }
             p.waitFor(); lerErros.join(500)
-            saiu("exit code ${p.exitValue()}" + limpa(synchronized(erros) { erros.toString() }).trim().lines().takeLast(3).joinToString(" ").take(600).let { if (it.isEmpty()) "" else ": $it" })
+            val motivo = "exit code ${p.exitValue()}" + limpa(synchronized(erros) { erros.toString() }).trim().lines().takeLast(3).joinToString(" ").take(600).let { if (it.isEmpty()) "" else ": $it" }
+            fim.complete(motivo); saiu(motivo)
         }.apply { isDaemon = true }.start()
     }
-    fun escreve(m: JsonObject) = synchronized(p) { p.outputStream.write((m.toString() + "\n").encodeToByteArray()); p.outputStream.flush() }
+    fun escreve(m: JsonObject) = try { synchronized(p) { p.outputStream.write((m.toString() + "\n").encodeToByteArray()); p.outputStream.flush() } } catch (e: IOException) {
+        // Ele acabou de morrer: "Broken pipe" não diz nada a ninguém; o motivo chega num instante.
+        throw IOException(runCatching { "it closed (${fim.get(2, TimeUnit.SECONDS)})" }.getOrNull() ?: e.message, e)
+    }
     fun fecha() { runCatching { p.outputStream.close() }; if (!p.waitFor(300, TimeUnit.MILLISECONDS)) { Comando.mata(grupo); p.destroyForcibly() } }
 }

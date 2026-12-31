@@ -25,6 +25,7 @@ class App : Application() {
     val chatGpt by lazy { ContaChatGpt(guarda) }
     val openRouter by lazy { ContaOpenRouter(guarda) }
     val suasRegras: File get() = filesDir.resolve("AGENTS.md")
+    val explorador by lazy { Explorador(filesDir.resolve("lixeira")).also { e -> Thread { runCatching { e.esvazia(24 * 3_600_000L) } }.start() } }
     val navegador by lazy { Navegador(this) }
     var gitHub: GitHub?
         get() = guarda.le("github")?.split('\n')?.let { GitHub(it[0], it[1].toLong(), it[2], it.getOrElse(3) { "" }) }
