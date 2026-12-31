@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.13.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.14.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -84,6 +84,11 @@ Nem tudo é método que falta. Fechar um `InflaterInputStream` no Android destr�
 
 - O login é feito pela pessoa, no programa dele, pelo terminal do app. O app nunca lê, pede ou guarda esse login, e o Claude Code vem do pacote oficial, sem modificação.
 - O programa fecha depois de 3 minutos parado e retoma a mesma conversa.
+
+## Uso das assinaturas
+
+- **Claude** (`Cota.kt`): 5 horas, semana e semana por modelo, com a hora em que cada um volta. A tela pergunta ao Claude Code (`get_usage`), que não chama o modelo nem gasta cota; o login continua só dele. Esse pedido ainda é experimental no Claude Code. A cada resposta ele também conta sozinho (`rate_limit_event`), mas desde dezembro de 2026 as 5 horas às vezes não vêm ali. Aos 80% e aos 95%, a conversa avisa.
+- **ChatGPT** (`Medidor`): a OpenAI não informa a um app quanto do plano já foi ([openai/codex#54219](https://github.com/openai/codex/issues/54219)). A tela mostra o que este app usou nas últimas 5 horas e em 7 dias, diz quando o limite volta se a OpenAI disser, e abre o total no site.
 
 ## Agentes de fora
 

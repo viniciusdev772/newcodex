@@ -62,7 +62,7 @@ class Principal : ComponentActivity() {
     companion object { var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
 }
 
-private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, HOOKS, TRAVAS, FUNDO }
+private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, HOOKS, TRAVAS, FUNDO, USO }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
@@ -91,11 +91,12 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         Tela.HOOKS -> if (nome != null) TelaHooks(app.motor(nome)) { volta() }
         Tela.TRAVAS -> if (nome != null) TelaTravas(app.motor(nome)) { volta() }
         Tela.FUNDO -> TelaFundo { volta() }
+        Tela.USO -> TelaUso { volta() }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { volta() }
         Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 340.dp)) { Gaveta(gaveta.isOpen || gaveta.targetValue == DrawerValue.Open, fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
             BackHandler(gaveta.isOpen) { fecha() }
             if (nome != null) { val m = app.motor(nome); LaunchedEffect(m, m.trabalhando) { if (app.aVista) app.viu() }
-                key(m) { TelaConversa(m, { escopo.launch { gaveta.open() } }, { if (m.mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }, { tela = Tela.REPOS }, { tela = when (it) { "hooks" -> Tela.HOOKS; "background" -> Tela.FUNDO; else -> Tela.TRAVAS } }) { tela = Tela.LINUX } } }
+                key(m) { TelaConversa(m, { escopo.launch { gaveta.open() } }, { if (m.mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }, { tela = Tela.REPOS }, { tela = when (it) { "hooks" -> Tela.HOOKS; "background" -> Tela.FUNDO; "usage" -> Tela.USO; else -> Tela.TRAVAS } }) { tela = Tela.LINUX } } }
         }
     }
 }
@@ -207,7 +208,7 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
     BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.g_config), volta); HorizontalDivider()
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Secao(R.string.n_conta); Cartao { LinhaDoCartao(Icones.pessoa, stringResource(R.string.contas), stringResource(R.string.g_contas_d)) { vai(Tela.CONTAS) } }
+            Secao(R.string.n_conta); Cartao { LinhaDoCartao(Icones.pessoa, stringResource(R.string.contas), stringResource(R.string.g_contas_d)) { vai(Tela.CONTAS) }; Risca(); LinhaDoCartao(Icones.alvo, stringResource(R.string.u_titulo), stringResource(R.string.u_titulo_d)) { vai(Tela.USO) } }
             Secao(R.string.n_agente); Cartao { LinhaDoCartao(Icones.lapis, stringResource(R.string.instrucoes), stringResource(R.string.g_instrucoes_d)) { vai(Tela.REGRAS) }; Risca(); LinhaDoCartao(Icones.estrela, stringResource(R.string.saberes), stringResource(R.string.g_saberes_d)) { vai(Tela.SABERES) }; Risca()
                 LinhaDoCartao(Icones.escudo, stringResource(R.string.x_regras), stringResource(R.string.x_regras_d)) { vai(Tela.TRAVAS) }; Risca(); LinhaDoCartao(Icones.barra, "Hooks", stringResource(R.string.x_hooks_d)) { vai(Tela.HOOKS) } }
             val app = LocalContext.current.app; var limite by remember { mutableStateOf(false) }

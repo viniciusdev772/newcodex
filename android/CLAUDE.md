@@ -48,6 +48,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
 | `Estante.kt` | a lista de conversas: títulos, nomes dados pela pessoa, fixas, sem projeto (`soltas`) e busca | só daqui |
 | `Locais.kt` | como um projeto sobe o servidor dele, e que endereços locais respondem; quem liga é `Servidor.kt` e quem mostra é `Ver.kt`, em `app/` | só daqui |
+| `Cota.kt` | quanto das assinaturas já foi | (só no app) |
 | `Hooks.kt` | hooks da pessoa, do projeto, do Claude Code e do Codex | `src/hooks/` |
 | `Regras.kt`, `Lexico.kt` | regras da pessoa e as palavras de um comando | `travas.mjs`, `lexico.mjs` |
 | `Aprendidas.kt` | o que o agente aprende, com prova, e a sugestão do próximo pedido | `aprende.mjs`, `aprendidas.mjs`, `sugere.mjs` |

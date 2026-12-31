@@ -619,4 +619,26 @@
     <string name="f_vivo">Ligue o Início automático do NewCodex e permita o alto consumo em segundo plano.</string>
     <string name="f_huawei">Em Início de apps, desligue Gerenciar automaticamente no NewCodex e deixe as três opções ligadas.</string>
     <string name="f_inicio">Ligue o início automático do NewCodex e tire o app da economia de bateria.</string>
+    <string name="u_titulo">Uso das assinaturas</string>
+    <string name="u_titulo_d">Limites de 5 horas e da semana</string>
+    <string name="u_c">Quanto da assinatura já foi</string>
+    <string name="u_5h">5 horas</string>
+    <string name="u_semana">Semana</string>
+    <string name="u_semana_de">Semana, só %1$s</string>
+    <string name="u_volta">Volta %1$s.</string>
+    <string name="u_aviso">%1$s: você já usou %2$s do limite do Claude.</string>
+    <string name="u_atualiza">Atualizar</string>
+    <string name="u_sem_claude">Instale e conecte o Claude Code em Linux para ver os limites aqui.</string>
+    <string name="u_erro">Não consegui ver agora: %1$s</string>
+    <string name="u_perguntando">Perguntando ao Claude Code…</string>
+    <string name="u_sem_limites">Esta conta não informou limites. Confira se o Claude Code está conectado com a assinatura.</string>
+    <string name="u_visto">Visto: %1$s. Olhar não gasta a cota.</string>
+    <string name="u_visto_parcial">Visto na última resposta: %1$s. Toque em Atualizar para ver tudo.</string>
+    <string name="u_acabou">O limite do ChatGPT acabou.</string>
+    <string name="u_ult5">Últimas 5 horas</string>
+    <string name="u_ult7">Últimos 7 dias</string>
+    <string name="u_tokens">%1$s tokens</string>
+    <string name="u_chatgpt">Isto é só o que este app usou. A OpenAI não informa aos apps quanto do plano já foi; o total está no site.</string>
+    <string name="u_abre">Ver o total no ChatGPT</string>
+    <plurals name="u_chamadas"><item quantity="one">%1$d chamada</item><item quantity="many">%1$d chamadas</item><item quantity="other">%1$d chamadas</item></plurals>
 </resources>

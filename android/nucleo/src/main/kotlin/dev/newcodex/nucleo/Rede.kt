@@ -105,7 +105,7 @@ private fun comeco(c: Chamada, ferramentas: String) = buildString {
  * WebSocket quando dá, HTTP quando não. Medido nesta rota: por WebSocket ~97% do histórico sai do cache, porque ele fica preso à conexão; e
  * só o que é novo é enviado. `token(recusado)` devolve um acesso válido, renovando o que o servidor recusou.
  */
-class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: String = "https://api.openai.com/v1", private val token: suspend (recusado: String?) -> String) : Provedor {
+class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: String = "https://api.openai.com/v1", private val medidor: Medidor? = null, private val token: suspend (recusado: String?) -> String) : Provedor {
     private class Fio(val ws: WebSocket, val fila: Channel<JsonObject>, val desde: Long, val vivo: java.util.concurrent.atomic.AtomicBoolean)
     private class Sabe(val id: String, val modelo: String, val geracao: Int, val ate: Int)
     private var fio: Fio? = null
@@ -137,7 +137,13 @@ class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: Str
         return Fio(ws, fila, System.currentTimeMillis(), vivo).also { fio = it }
     }
 
-    override suspend fun pede(c: Chamada, evento: suspend (JsonObject) -> Unit) {
+    override suspend fun pede(c: Chamada, evento: suspend (JsonObject) -> Unit) = try {
+        pedeLa(c) { e ->
+            if (medidor != null && e.texto("type") == "response.completed") e.obj("response")?.obj("usage")?.let { u -> medidor.anota(maxOf(0, (u.inteiro("input_tokens") ?: 0) - (u.obj("input_tokens_details")?.inteiro("cached_tokens") ?: 0)).toLong() + (u.inteiro("output_tokens") ?: 0)) }
+            evento(e)
+        }
+    } catch (e: ErroApi) { if (e.tipo == ErroApi.Tipo.LIMITE) medidor?.acabou(e.volta); throw e }
+    private suspend fun pedeLa(c: Chamada, evento: suspend (JsonObject) -> Unit) {
         val ferramentas = listOf(c.ferramentas.chatGpt, if (c.web) "{\"type\":\"web_search\"}" else "").filter { it.isNotEmpty() }.joinToString(",", "[", "]")
         val cabeca = comeco(c, ferramentas) + ",\"prompt_cache_key\":${aspas(c.cache)}"
         if (falhas < 2) {
