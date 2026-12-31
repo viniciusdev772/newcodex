@@ -3,20 +3,20 @@
     <string name="parado">Stopped.</string>
     <string name="continue_">Continue where you left off</string>
     <string name="desfeito">The changes from the last request were undone.</string>
-    <string name="erro_repetiu">The agent repeated the same action 8 times with the same result. I stopped to save your quota. Tell it how to go on.</string>
+    <string name="erro_repetiu">The agent repeated the same action 8 times with the same result. I stopped to save your quota. Tell it how to continue.</string>
     <string name="erro_desconectado">Your account is not connected. Sign in again under Accounts.</string>
     <string name="erro_limite">You reached your account\'s usage limit.</string>
-    <string name="erro_limite_volta">You reached your account\'s usage limit. It resets %1$s.</string>
+    <string name="erro_limite_volta">You reached your account\'s usage limit. It resets on %1$s.</string>
     <string name="erro_credito">Not enough OpenRouter credits. Add some at openrouter.ai/settings/credits.</string>
     <string name="erro_plano">Your ChatGPT plan does not allow use in other apps.</string>
-    <string name="erro_bloqueado">OpenAI stopped this conversation for safety. Review what changed and start a new conversation.</string>
+    <string name="erro_bloqueado">OpenAI stopped this conversation for safety reasons. Review what changed and start a new conversation.</string>
     <string name="erro_servidor">The server refused: %1$s</string>
     <string name="erro_rede">Could not reach the server (%1$s).</string>
     <string name="tentando">Unstable connection. Retrying in %1$d s</string>
-    <string name="compactou">Long conversation: I summarized the beginning to go on.</string>
+    <string name="compactou">Long conversation: I summarized the beginning to continue.</string>
     <string name="canal_trabalho">Work in progress</string>
     <string name="canal_avisos">Questions and finished work</string>
-    <string name="entrando">Waiting for you to sign in in the browser</string>
+    <string name="entrando">Waiting for browser sign-in</string>
     <string name="trabalhando_em">Working on %1$s</string>
     <string name="parar">Stop</string>
     <string name="permitir">Allow</string>
@@ -41,7 +41,7 @@
     <string name="recusar_dizer">Deny and say what to do</string>
     <string name="diga">What should it do instead?</string>
     <string name="enviar">Send</string>
-    <string name="recado">Write; it reads this on the next step</string>
+    <string name="recado">Write; it reads it at the next step</string>
     <string name="falar">Speak</string>
     <string name="anexar">Attach image</string>
     <string name="menu">Projects and conversations</string>
@@ -76,7 +76,7 @@
     <string name="p_auto_d">Only asks about what is dangerous or outside the project</string>
     <string name="p_livre">No questions</string>
     <string name="p_livre_d">Does everything without asking, even deleting</string>
-    <string name="p_pergunta_d">Reads freely; editing and running commands needs your yes</string>
+    <string name="p_pergunta_d">Reads freely; editing and running commands need your OK</string>
     <string name="boas_titulo">Code from your phone</string>
     <string name="boas_texto">Ask in your own words, see it working and adjust. Your files stay on your device.</string>
     <string name="com_chatgpt">Continue with ChatGPT</string>
@@ -92,14 +92,14 @@
     <string name="login_abrir">Open NewCodex</string>
     <string name="login_recusou">Sign-in was not authorized. To use your plan, allow plan usage on the page.</string>
     <string name="sem_navegador">No browser found on this device.</string>
-    <string name="vazio_titulo">What shall we make?</string>
+    <string name="vazio_titulo">What should we make?</string>
     <string name="recarregar">Reload</string>
     <string name="sem_voz">This device has no speech recognition installed.</string>
     <string name="importou_ruim">Could not open that .zip: %1$s</string>
     <string name="copiar">Copy</string>
     <string name="tentar">Continue</string>
     <string name="pensando">Thinking</string>
-    <string name="gasto">US$ %1$s this session</string>
+    <string name="gasto">$%1$s this session</string>
     <string name="com_imagens">This model cannot see images.</string>
     <string name="carregando">Loading</string>
     <string name="corrige">The page showed these errors. Fix them:</string>
@@ -137,7 +137,7 @@
     <string name="descartar">Discard</string>
     <string name="instrucoes">Your instructions</string>
     <string name="instrucoes_dica">Write how you want the agent to work in every project. For example: \"Keep answers short. Prefer plain JavaScript.\" It applies from the next conversation on.</string>
-    <string name="clonar">Get from GitHub</string>
+    <string name="clonar">Download from GitHub</string>
     <string name="dono_nome">owner/name or https address</string>
     <string name="baixando">Downloading %1$s</string>
     <string name="com_github">Connect GitHub</string>
@@ -145,11 +145,11 @@
     <string name="chave_ruim_gh">GitHub did not accept that token.</string>
     <string name="git_github">Git and GitHub</string>
     <string name="buscar_repo">Search, or paste owner/name</string>
-    <string name="baixar_este">Download this one</string>
+    <string name="baixar_este">Download this</string>
     <string name="para_privados">To see your repositories, private ones included</string>
     <string name="publicos">Public on GitHub</string>
     <string name="privado">Private</string>
-    <string name="pode_sair">You can leave the app: the download goes on and you will be notified.</string>
+    <string name="pode_sair">You can leave the app: the download continues and you will be notified.</string>
     <string name="baixou">Repository ready to work on</string>
     <string name="grande_demais">The repository is too large for this device\'s memory.</string>
     <string name="abrir_site">Open on the web</string>
@@ -182,7 +182,7 @@
     <string name="memoria">Memory</string>
     <string name="memoria_vazia">Nothing yet. Ask it to \"remember that…\" and it keeps it for the next conversations.</string>
     <string name="todos_projetos">all projects</string>
-    <string name="skills_dica">Ready-made instructions for a kind of task. The project\'s own show up by themselves; install others from a GitHub repository you trust. To call one, write $name.</string>
+    <string name="skills_dica">Ready-made instructions for a kind of task. Skills from the project show up on their own; install others from a GitHub repository you trust. To call one, write $name.</string>
     <string name="instalar_skills">Install skills</string>
     <string name="sem_skills">There are no skills in that repository.</string>
     <string name="remover">Remove</string>
@@ -196,7 +196,7 @@
     <string name="usou_skill">Used skill</string>
     <string name="q_lembrar">Save this memory?</string>
     <string name="q_esquecer">Forget this?</string>
-    <string name="ver_menos">See fewer</string>
+    <string name="ver_menos">Show less</string>
     <string name="terminal">Terminal</string>
     <string name="comando">command</string>
     <string name="responder_programa">reply to the program</string>
@@ -231,17 +231,17 @@
     <string name="falta_permissao">The token cannot create repositories. Create another under Accounts, with \"All repositories\" selected.</string>
     <string name="token_classico">Use a classic token (organizations and other people\'s repositories)</string>
     <string name="agentes">Agents</string>
-    <string name="agentes_dica">They run here on the phone, in the open project, with your own account in them. After installing, tap Sign in and follow the address shown in the terminal. Claude works with the NewCodex tools; the others, with their own. NewCodex does not see or keep that login.</string>
+    <string name="agentes_dica">They run here on the phone, in the open project, with your account for each. After installing, tap Sign in and follow the address shown in the terminal. Claude works with the NewCodex tools; the others, with their own. NewCodex does not see or keep that sign-in.</string>
     <string name="agente_pronto">Installed. Pick it in the model list.</string>
     <string name="agente_ocupa">Takes about %1$d MB</string>
     <string name="agente_entrar">Sign in</string>
     <string name="agente_nao_abre">%1$s was installed but did not open on this device. What it said:</string>
-    <string name="agente_falta">%1$s is not installed. Install it under Linux in the menu, or pick another model.</string>
+    <string name="agente_falta">%1$s is not installed. Install it under Linux, in the menu, or pick another model.</string>
     <string name="agente_login">%1$s does not have your account yet. In the menu, open Linux, tap Sign in next to it and follow the address that appears.</string>
     <string name="agente_compacta">%1$s manages the size of its own conversation.</string>
     <string name="agente_local">Agent on this phone\'s Linux</string>
     <string name="com_agente">Use Claude Code or another agent</string>
-    <string name="com_agente_d">Installs on the phone and uses your account in it</string>
+    <string name="com_agente_d">Installs on your phone and uses your account there</string>
     <string name="usou">Used</string>
     <string name="q_acao">Allow this action?</string>
     <string name="agente_parou">%1$s stopped: %2$s</string>
@@ -273,7 +273,7 @@
     <string name="objetivo_travado">What could be done is done. The rest depends on you:</string>
     <string name="objetivo_prazo">The time for the goal is over.</string>
     <string name="mcp">MCP servers</string>
-    <string name="mcp_dica">Connect outside tools, such as databases and services, by address or by a command that runs on this phone\'s Linux. Every call asks first. Only connect servers you trust.</string>
+    <string name="mcp_dica">Connect outside tools, such as databases and services, by address or by a command that runs on this phone\'s Linux. Every call asks you first. Only connect servers you trust.</string>
     <string name="mcp_novo">Add</string>
     <string name="mcp_onde">Address, command or JSON</string>
     <string name="mcp_token">Token (if the server asks for one)</string>
@@ -315,7 +315,7 @@
     <string name="arq_novo">New</string>
     <string name="arq_novo_arquivo">New file</string>
     <string name="arq_nova_pasta">New folder</string>
-    <string name="arq_trazer">Bring from phone</string>
+    <string name="arq_trazer">Import from phone</string>
     <string name="arq_mais">More</string>
     <string name="arq_por_nome">By name</string>
     <string name="arq_por_data">By date</string>
@@ -325,8 +325,8 @@
     <string name="arq_ocultos">Show hidden</string>
     <string name="arq_marcar_tudo">Select all</string>
     <string name="arq_propriedades">Properties</string>
-    <string name="arq_ver_linux">See the Linux</string>
-    <string name="arq_ver_projeto">See the project</string>
+    <string name="arq_ver_linux">View Linux files</string>
+    <string name="arq_ver_projeto">View project</string>
     <string name="arq_nada">Nothing found.</string>
     <string name="arq_acoes">Actions</string>
     <string name="arq_renomear">Rename</string>
@@ -356,9 +356,9 @@
     <string name="arq_tamanho">Size</string>
     <string name="arq_dentro_dela">Files</string>
     <string name="arq_medidas">Dimensions</string>
-    <string name="arq_quando">Changed on</string>
+    <string name="arq_quando">Modified</string>
     <string name="arq_permissoes">Permissions</string>
-    <string name="arq_ver_pronto">View rendered</string>
+    <string name="arq_ver_pronto">View preview</string>
     <string name="arq_ver_codigo">View source</string>
     <string name="arq_quebrar">Wrap lines</string>
     <string name="arq_so_comeco">Large file: only the beginning is shown.</string>
@@ -408,7 +408,7 @@
     <string name="n_jogo">Create a game</string>
     <string name="n_jogo_t">"Create a game about "</string>
     <string name="n_duvida">Ask a question</string>
-    <string name="n_duvida_t">"Explain to me "</string>
+    <string name="n_duvida_t">"Explain "</string>
     <string name="n_continuar">Continue</string>
     <string name="n_comecar">Start</string>
     <string name="n_onde">Where to work</string>
@@ -427,7 +427,7 @@
     <plurals name="n_sem_commit"><item quantity="one">%1$d uncommitted file</item><item quantity="other">%1$d uncommitted files</item></plurals>
     <plurals name="n_rodando"><item quantity="one">%1$d command running</item><item quantity="other">%1$d commands running</item></plurals>
     <string name="n_sem_projeto_c">Ask or create something new</string>
-    <string name="n_pergunta">Asks</string>
+    <string name="n_pergunta">Ask</string>
     <string name="n_auto">Automatic</string>
     <string name="n_livre">Free</string>
     <string name="n_plano">Plan</string>
@@ -456,7 +456,7 @@
     <string name="b_sem_servidor">Open without a server</string>
     <string name="b_sem_servidor_d">Only the project HTML, straight from the files</string>
     <string name="b_instala">Installs the dependencies first</string>
-    <string name="b_linux">This needs the app Linux. Turn it on in Settings.</string>
+    <string name="b_linux">This needs the app\'s Linux. Turn it on in Settings.</string>
     <string name="b_nenhum">I found no known command to run this project.</string>
     <string name="b_pedir">Ask the agent to fix it</string>
     <string name="b_pedir_rodar">Ask the agent to run it</string>
@@ -467,7 +467,7 @@
     <string name="x_lembrei">Saved to memory: %1$s. %2$s</string>
     <string name="x_corrigi">Corrected something learned: %1$s. %2$s</string>
     <string name="x_aprendi">Learned for next time: %1$s. %2$s</string>
-    <string name="x_aprendendo">Looking at what this conversation taught…</string>
+    <string name="x_aprendendo">Reviewing what this conversation taught…</string>
     <string name="x_nada_a_aprender">I found nothing in this conversation worth keeping.</string>
     <string name="x_sem_prova">Not kept, for lack of proof in this conversation: %1$s</string>
     <string name="x_voce">You</string>
@@ -482,7 +482,7 @@
     <string name="x_hook_encerrei">A %1$s hook still asks for something, but I finished: %2$s</string>
     <string name="x_hook_continuar">A %1$s hook asked to continue: %2$s</string>
     <string name="x_hook_compacta">A hook blocked the conversation summary: %1$s</string>
-    <string name="x_regra_segurou">Your rule held this: %1$s (%2$s)</string>
+    <string name="x_regra_segurou">Your rule blocked this: %1$s (%2$s)</string>
     <string name="x_regra_voltou">A command changed files your rules protect. I put them back: %1$s</string>
     <string name="x_regra_exige">Your rule requires %1$s to pass. It did not (%2$s), so I asked for a fix.</string>
     <string name="x_regra_desisti">Finished without meeting your rule: %1$s did not pass (%2$s).</string>
@@ -511,7 +511,7 @@
     <string name="x_aprender">Learn from the work</string>
     <string name="x_aprender_d">Keeps what worked for the next conversations, only with proof</string>
     <string name="x_teto">Limit per request</string>
-    <string name="x_teto_d">When it gets there, I ask whether to continue</string>
+    <string name="x_teto_d">When it is reached, I ask whether to continue</string>
     <string name="x_sem_limite">none</string>
     <string name="x_aprendidas">Learned on its own</string>
     <string name="x_aprendidas_d">What the agent kept from what worked. It needs proof: a command that passed or your own words.</string>
@@ -526,11 +526,11 @@
     <string name="x_p_outros">Reasoning</string>
     <string name="x_resumir_em">Summarize the conversation at</string>
     <string name="x_quando_encher">When full</string>
-    <string name="x_ficar">Keep word for word</string>
+    <string name="x_ficar">Keep in full</string>
     <string name="x_ficar_d">Mark what must not become a summary.</string>
     <string name="x_resposta_dele">Agent answer</string>
     <string name="x_foco">What the summary must not lose</string>
-    <string name="x_nao_cabe">You marked %1$s, and %2$s fit.</string>
+    <string name="x_nao_cabe">You marked %1$s, but only %2$s fit.</string>
     <string name="x_resumir">Summarize now</string>
     <string name="x_resumir_com">Summarize and keep %1$d (%2$s)</string>
     <string name="h_antes">Before an action</string>
@@ -545,7 +545,7 @@
     <string name="h_p_formata">Format after editing</string>
     <string name="h_p_testa">Run the tests before finishing</string>
     <string name="h_p_main">Protect the main branch</string>
-    <string name="h_p_lembra">Remember a text on every request</string>
+    <string name="h_p_lembra">Add a reminder to every request</string>
     <string name="h_novo">New hook</string>
     <string name="h_do_zero">From scratch</string>
     <string name="h_dica">Your commands that run on their own at fixed points of the work. The Claude Code and Codex ones in the project work too.</string>
@@ -562,9 +562,9 @@
     <string name="h_r_falhou">Failed</string>
     <string name="h_filtro">Only for these actions</string>
     <string name="h_filtro_d">Empty means all of them</string>
-    <string name="h_como">It gets the action data as JSON. Exit 0 goes on; exit 2 blocks, and what it writes to stderr is the reason.</string>
+    <string name="h_como">It gets the action data as JSON. Exit code 0 lets it continue; exit code 2 blocks it, and what the hook writes to stderr is the reason.</string>
     <string name="h_segura">Block if it fails</string>
-    <string name="h_segura_d">A guard that broke guards nothing</string>
+    <string name="h_segura_d">A broken guard protects nothing</string>
     <string name="r_dica">Write what the agent may never do, or what must pass before it finishes. The app enforces it with facts, even in Free mode.</string>
     <string name="r_escreva">Your rule</string>
     <string name="r_exemplo">Do not touch migrations/ and never run git push</string>
@@ -577,14 +577,14 @@
     <string name="r_em_todos">Apply to every project</string>
     <string name="r_ligar">Turn rule on</string>
     <string name="r_instrucoes">Put in the instructions</string>
-    <string name="r_neste">this project</string>
+    <string name="r_neste">in this project</string>
     <string name="r_editar">Do not edit %1$s</string>
     <string name="r_ler">Do not read %1$s</string>
     <string name="r_usar">Do not use %1$s</string>
     <string name="r_rodar">Do not run %1$s</string>
     <string name="r_passar">%1$s must pass before finishing</string>
     <plurals name="x_usos"><item quantity="one">used %1$d time</item><item quantity="other">used %1$d times</item></plurals>
-    <plurals name="r_vezes"><item quantity="one">held %1$d time</item><item quantity="other">held %1$d times</item></plurals>
+    <plurals name="r_vezes"><item quantity="one">blocked %1$d time</item><item quantity="other">blocked %1$d times</item></plurals>
     <string name="f_titulo">Background and battery</string>
     <string name="f_titulo_d">Work with the screen off</string>
     <string name="f_c">Work with the screen off</string>
@@ -610,12 +610,12 @@
     <string name="f_m_memoria">It ran out of memory.</string>
     <string name="f_m_erro">The app had an error.</string>
     <string name="f_m_travou">The app stopped responding.</string>
-    <string name="f_m_voce">The app was stopped from the settings or the recent apps screen.</string>
-    <string name="f_m_bateria">Android thought it used too much power.</string>
-    <string name="f_m_sistema">It was the phone system.</string>
+    <string name="f_m_voce">The app was stopped from Settings or the recent apps screen.</string>
+    <string name="f_m_bateria">Android decided it was using too much power.</string>
+    <string name="f_m_sistema">The phone\'s system closed it.</string>
     <string name="f_xiaomi">Turn on Autostart for NewCodex. Then, in Settings › Apps › NewCodex › Battery saver, choose No restrictions.</string>
     <string name="f_samsung">In Battery › Background usage limits, add NewCodex to Never sleeping apps.</string>
-    <string name="f_oppo">Turn on Auto launch for NewCodex. Then, in the app battery settings, allow background activity.</string>
+    <string name="f_oppo">Turn on Auto launch for NewCodex. Then, in the app\'s battery settings, allow background activity.</string>
     <string name="f_vivo">Turn on Autostart for NewCodex and allow high background power use.</string>
     <string name="f_huawei">In App launch, turn off Manage automatically for NewCodex and leave the three options on.</string>
     <string name="f_inicio">Turn on autostart for NewCodex and take the app out of battery saving.</string>
@@ -628,13 +628,13 @@
     <string name="u_volta">Resets %1$s.</string>
     <string name="u_aviso">%1$s: you have used %2$s of the Claude limit.</string>
     <string name="u_atualiza">Refresh</string>
-    <string name="u_sem_claude">Install and connect Claude Code in Linux to see the limits here.</string>
+    <string name="u_sem_claude">Install and connect Claude Code under Linux to see the limits here.</string>
     <string name="u_erro">I could not check now: %1$s</string>
     <string name="u_perguntando">Asking Claude Code…</string>
     <string name="u_sem_limites">This account reported no limits. Check that Claude Code is connected with the subscription.</string>
     <string name="u_visto">Checked: %1$s. Looking does not use the quota.</string>
     <string name="u_visto_parcial">From the last answer: %1$s. Tap Refresh to see everything.</string>
-    <string name="u_acabou">The ChatGPT limit is used up.</string>
+    <string name="u_acabou">You reached the ChatGPT limit.</string>
     <string name="u_ult5">Last 5 hours</string>
     <string name="u_ult7">Last 7 days</string>
     <string name="u_tokens">%1$s tokens</string>

@@ -76,7 +76,7 @@ class ContaChatGpt(private val guarda: Guarda, private val http: OkHttpClient = 
 
     private suspend fun posta(caminho: String, vararg campos: Pair<String, String>): JsonObject = http.usa(Request.Builder().url("$emissor$caminho").post(FormBody.Builder().apply { campos.forEach { (k, v) -> add(k, v) } }.build()).build()) { r ->
         val o = r.json()
-        if (!r.isSuccessful) { val e = o["error"]; throw ErroApi(ErroApi.Tipo.OUTRO, "OpenAI refused: ${o.texto("error_description") ?: (e as? JsonObject)?.texto("message") ?: r.code}", (e as? JsonObject)?.texto("code") ?: (e as? JsonPrimitive)?.content, temporario = r.code >= 500) }
+        if (!r.isSuccessful) { val e = o["error"]; val motivo = o.texto("error_description") ?: (e as? JsonObject)?.texto("message") ?: "${r.code}"; throw ErroApiDito(ErroApi.Tipo.OUTRO, "OpenAI refused: $motivo", "openai_recusou", listOf(motivo), (e as? JsonObject)?.texto("code") ?: (e as? JsonPrimitive)?.content, temporario = r.code >= 500) }
         o
     }
     private fun tokens(t: JsonObject) = mapOf("access_token" to t.getValue("access_token"), "refresh_token" to t.getValue("refresh_token"), "expira" to JsonPrimitive(System.currentTimeMillis() + (t.inteiro("expires_in") ?: 0) * 1000L))
@@ -101,8 +101,8 @@ class ContaChatGpt(private val guarda: Guarda, private val http: OkHttpClient = 
                 val p = chegou.await()
                 val codigo = p.queryParameter("code") ?: throw RecusouLogin(p.queryParameter("error") ?: "no code")
                 val veio = p.queryParameter("client_id")
-                val cliente = registrado ?: veio ?: throw IOException("OpenAI returned no client_id")
-                if (veio != null && veio != cliente) throw IOException("OpenAI returned another client_id")
+                val cliente = registrado ?: veio ?: throw FalhaDita("OpenAI returned no client_id", "login_nao_conferiu")
+                if (veio != null && veio != cliente) throw FalhaDita("OpenAI returned another client_id", "login_nao_conferiu")
                 val t = posta("/api/accounts/oauth/token", "grant_type" to "authorization_code", "client_id" to cliente, "code" to codigo, "code_verifier" to verificador, "redirect_uri" to volta, "resource" to RECURSO)
                 val chaves = http.usa(Request.Builder().url("$emissor/.well-known/jwks.json").build()) { it.json()["keys"]?.jsonArray.orEmpty().map { k -> k.jsonObject } }
                 val quem = confereIdToken(t.texto("id_token").orEmpty(), cliente, nonce, chaves)
@@ -126,10 +126,10 @@ class ContaChatGpt(private val guarda: Guarda, private val http: OkHttpClient = 
                 update("${partes[0]}.${partes[1]}".encodeToByteArray()); verify(d.decode(partes[2]))
             }
         }.getOrDefault(false)
-        if (!ok) throw IOException("invalid ID token signature")
+        if (!ok) throw FalhaDita("invalid ID token signature", "login_nao_conferiu")
         val c = Json.parseToJsonElement(d.decode(partes[1]).decodeToString()).jsonObject
         val aud = c["aud"].let { if (it is JsonArray) it.map { a -> a.jsonPrimitive.content } else listOfNotNull(c.texto("aud")) }
-        if (c.texto("iss") != emissor || cliente !in aud || c.texto("nonce") != nonce || ((c["exp"] as? JsonPrimitive)?.longOrNull ?: 0) * 1000 <= System.currentTimeMillis()) throw IOException("the ID token is not from this login")
+        if (c.texto("iss") != emissor || cliente !in aud || c.texto("nonce") != nonce || ((c["exp"] as? JsonPrimitive)?.longOrNull ?: 0) * 1000 <= System.currentTimeMillis()) throw FalhaDita("the ID token is not from this login", "login_nao_conferiu")
         return c
     }
 
@@ -176,7 +176,7 @@ class ContaOpenRouter(private val guarda: Guarda, private val http: OkHttpClient
                     .addQueryParameter("callback_url", "http://localhost:${srv.porta}/callback").addQueryParameter("state", state).build().toString())
                 val codigo = chegou.await().queryParameter("code") ?: throw RecusouLogin("no code")
                 val corpo = buildJsonObject { put("code", codigo); put("code_verifier", verificador); put("code_challenge_method", "S256") }.toString().toRequestBody(JSON)
-                usa(http.usa(Request.Builder().url("$site/api/v1/auth/keys").post(corpo).build()) { r -> r.json().texto("key") ?: throw IOException("OpenRouter did not accept the code (HTTP ${r.code})") })
+                usa(http.usa(Request.Builder().url("$site/api/v1/auth/keys").post(corpo).build()) { r -> r.json().texto("key") ?: throw FalhaDita("OpenRouter did not accept the code (HTTP ${r.code})", "openrouter_codigo", r.code) })
             }
         }
     }

@@ -53,7 +53,7 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
         /** Aceita "dono/nome" do GitHub ou um endereço https. */
         fun enderecoDe(quer: String): String = quer.trim().removeSuffix("/").let { q ->
             val url = if (q.split('/').let { p -> p.size == 2 && p.all { it.isNotEmpty() } } && ':' !in q) "https://github.com/$q.git" else q
-            require(url.startsWith("https://")) { "only https addresses" }
+            if (!url.startsWith("https://")) throw PedidoRuim("only https addresses", "so_https")
             url
         }
         /** Quantos commits vêm ao baixar: o bastante para ver o que mudou há pouco. O resto, `full_history` busca. */
@@ -90,7 +90,7 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
 
     private fun <T> git(faz: (Git) -> T): T {
         prepara
-        require(raiz.resolve(".git").exists()) { "this project is not a Git repository; git_write with action init creates one" }
+        if (!raiz.resolve(".git").exists()) throw PedidoRuim("this project is not a Git repository; git_write with action init creates one", "sem_git")
         return Git.open(raiz).use(faz)
     }
     private fun url(r: Repository) = r.config.getString("remote", "origin", "url")
@@ -149,17 +149,19 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
     private fun caminhos(a: Args) = (a["paths"] as? kotlinx.serialization.json.JsonArray)?.map { textoDe(it) }.orEmpty()
     private fun exige(a: Args, k: String) = a.texto(k)?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("missing argument $k")
 
-    fun muda(a: Args): String {
-        if (a.texto("action") == "init") { prepara; require(!raiz.resolve(".git").exists()) { "it is already a Git repository" }; Git.init().setDirectory(raiz).setInitialBranch("main").call().close(); return "Repository created, on branch main." }
+    /** `avisa`: o que deu certo, em chaves, para a tela dizer na língua da pessoa. O texto devolvido é o do modelo. */
+    fun muda(a: Args, avisa: (String, List<String>) -> Unit = { _, _ -> }): String {
+        fun dito(texto: String, chave: String, vararg com: String) = texto.also { avisa(chave, com.toList()) }
+        if (a.texto("action") == "init") { prepara; if (raiz.resolve(".git").exists()) throw PedidoRuim("it is already a Git repository", "ja_git"); Git.init().setDirectory(raiz).setInitialBranch("main").call().close(); return dito("Repository created, on branch main.", "git_criado") }
         return git { g ->
             val r = g.repository
             when (a.texto("action")) {
-                "commit" -> commit(g, exige(a, "message"), caminhos(a))
-                "branch" -> { val n = exige(a, "name"); if (r.resolve("HEAD") == null) r.updateRef("HEAD").link("refs/heads/$n") else g.checkout().setCreateBranch(true).setName(n).call(); "Created and switched to $n." }
+                "commit" -> commit(g, exige(a, "message"), caminhos(a), avisa)
+                "branch" -> { val n = exige(a, "name"); if (r.resolve("HEAD") == null) r.updateRef("HEAD").link("refs/heads/$n") else g.checkout().setCreateBranch(true).setName(n).call(); dito("Created and switched to $n.", "git_ramo_novo", n) }
                 "switch" -> {
                     val n = exige(a, "name")
                     if (r.findRef("refs/heads/$n") == null && r.findRef("refs/remotes/origin/$n") != null) g.checkout().setCreateBranch(true).setName(n).setStartPoint("origin/$n").setUpstreamMode(SetupUpstreamMode.TRACK).call() else g.checkout().setName(n).call()
-                    "Switched to $n."
+                    dito("Switched to $n.", "git_ramo", n)
                 }
                 "fetch" -> { val f = g.fetch().setRemoveDeletedRefs(true).com(conta(), url(r)).call(); f.trackingRefUpdates.joinToString("\n") { "${it.localName.removePrefix("refs/remotes/")}: ${it.result}" }.ifEmpty { "Already up to date." } }
                 "set_remote" -> { val u = enderecoDe(exige(a, "url")); r.config.apply { setString("remote", "origin", "url", u); setString("remote", "origin", "fetch", "+refs/heads/*:refs/remotes/origin/*"); save() }; "origin is now $u." }
@@ -173,23 +175,26 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
                     }
                     val p = g.pull().com(conta(), url(r)).call()
                     val m = p.mergeResult
-                    if (m?.conflicts != null) "Merged with conflicts, to be fixed in the files and then committed:\n${m.conflicts.keys.joinToString("\n")}" else if (p.isSuccessful) "Pulled: ${m?.mergeStatus ?: "ok"}." else throw IllegalArgumentException("pull failed: ${m?.mergeStatus}${m?.failingPaths?.let { " because of local changes in ${it.keys.joinToString()}" } ?: ""}")
+                    if (m?.conflicts != null) dito("Merged with conflicts, to be fixed in the files and then committed:\n${m.conflicts.keys.joinToString("\n")}", "git_conflitos", m.conflicts.keys.joinToString("\n")) else if (p.isSuccessful) dito("Pulled: ${m?.mergeStatus ?: "ok"}.", "git_recebido") else {
+                        val mudados = m?.failingPaths?.keys?.joinToString()
+                        throw PedidoRuim("pull failed: ${m?.mergeStatus}${mudados?.let { " because of local changes in $it" } ?: ""}", if (mudados == null) "pull_falhou" else "pull_mudancas", mudados ?: m?.mergeStatus)
+                    }
                 }
                 "pr" -> { // só as telas usam: traz o código de um pull request para um ramo local
                     val n = a.inteiro("number") ?: throw IllegalArgumentException("missing argument number")
                     g.fetch().setRefSpecs(org.eclipse.jgit.transport.RefSpec("+refs/pull/$n/head:refs/heads/pr-$n")).setDepth(HISTORIA).com(conta(), url(r)).call()
-                    g.checkout().setName("pr-$n").call(); "Switched to pr-$n."
+                    g.checkout().setName("pr-$n").call(); dito("Switched to pr-$n.", "git_ramo", "pr-$n")
                 }
                 "push" -> {
                     val ramo = r.branch
-                    requireNotNull(url(r)) { "there is no remote called origin" }
-                    require(r.fullBranch.startsWith("refs/heads/")) { "not on a branch" }
+                    if (url(r) == null) throw PedidoRuim("there is no remote called origin", "sem_remoto")
+                    if (!r.fullBranch.startsWith("refs/heads/")) throw PedidoRuim("not on a branch", "sem_ramo")
                     val respostas: Iterable<PushResult> = g.push().setRemote("origin").add(ramo).com(conta(), url(r)).call()
                     val u = respostas.flatMap { it.remoteUpdates }
                     val ruim = u.filter { it.status != RemoteRefUpdate.Status.OK && it.status != RemoteRefUpdate.Status.UP_TO_DATE }
-                    require(ruim.isEmpty()) { "push refused: ${ruim.joinToString { "${it.status} ${it.message.orEmpty()}".trim() }}. If the remote has commits you lack, pull first." }
+                    if (ruim.isNotEmpty()) { val porque = ruim.joinToString { "${it.status} ${it.message.orEmpty()}".trim() }; throw PedidoRuim("push refused: $porque. If the remote has commits you lack, pull first.", "push_recusado", porque) }
                     r.config.apply { setString("branch", ramo, "remote", "origin"); setString("branch", ramo, "merge", "refs/heads/$ramo"); save() }
-                    if (u.all { it.status == RemoteRefUpdate.Status.UP_TO_DATE }) "Already up to date." else "Pushed $ramo to origin."
+                    if (u.all { it.status == RemoteRefUpdate.Status.UP_TO_DATE }) dito("Already up to date.", "git_em_dia") else dito("Pushed $ramo to origin.", "git_enviado", ramo)
                 }
                 "discard" -> {
                     val c = caminhos(a).ifEmpty { throw IllegalArgumentException("missing argument paths") }.map { corta(r, it) ?: "." }
@@ -201,7 +206,7 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
         }
     }
 
-    private fun commit(g: Git, mensagem: String, caminhos: List<String>): String {
+    private fun commit(g: Git, mensagem: String, caminhos: List<String>, avisa: (String, List<String>) -> Unit): String {
         val so = caminhos.mapNotNull { corta(g.repository, it) }
         val vale = { f: String -> so.isEmpty() || so.any { f == it || f.startsWith("$it/") } }
         val s = g.status().call()
@@ -211,12 +216,13 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
         val nota = if (segredos.isEmpty()) "" else "\nLeft out, since they hold secrets: ${segredos.joinToString()}. Add them to .gitignore."
         val depois = g.status().call()
         val entram = (depois.added + depois.changed + depois.removed).filter(vale)
-        require(entram.isNotEmpty() || g.repository.repositoryState == RepositoryState.MERGING_RESOLVED) { "nothing to commit$nota" }
+        if (entram.isEmpty() && g.repository.repositoryState != RepositoryState.MERGING_RESOLVED) throw PedidoRuim("nothing to commit$nota", if (segredos.isEmpty()) "nada_commit" else "nada_commit_segredos", segredos.joinToString())
         val c = conta()
         val quem = g.repository.config.get(UserConfig.KEY)
         val (nome, email) = if (!quem.isAuthorNameImplicit && !quem.isAuthorEmailImplicit) quem.authorName to quem.authorEmail else if (c != null) c.login to c.email else "NewCodex" to "newcodex@localhost"
         // Os hooks do repositório não rodam: aqui não há o shell nem as ferramentas que eles esperam.
         val feito = g.commit().setMessage(mensagem).setAuthor(nome, email).setCommitter(nome, email).setNoVerify(true).setSign(false).apply { if (so.isNotEmpty() && g.repository.repositoryState == RepositoryState.SAFE) entram.forEach { setOnly(it) } }.call()
+        avisa("git_commit", listOf(feito.name.take(9), g.repository.branch, "${entram.size}")); if (segredos.isNotEmpty()) avisa("git_segredos", listOf(segredos.joinToString()))
         return "Committed ${feito.name.take(9)} on ${g.repository.branch}: ${entram.size} file(s).$nota"
     }
 }

@@ -25,6 +25,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Textos nas três línguas
+        run: python3 android/confere-textos.py
       - run: npm ci --ignore-scripts
       - run: ./gradlew :nucleo:test :app:assembleRelease
         working-directory: android

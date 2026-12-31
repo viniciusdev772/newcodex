@@ -63,7 +63,7 @@ class Explorador(private val lixeira: File) {
 
     /** Copia ou move para dentro de `para`. Um nome que já existe ganha um número: nada é escrito por cima. */
     fun leva(quais: List<File>, para: File, move: Boolean): List<File> {
-        val destino = para.canonicalFile; require(destino.isDirectory) { "not a folder" }
+        val destino = para.canonicalFile; if (!destino.isDirectory) throw PedidoRuim("not a folder", "nao_pasta")
         for (f in quais) if (f.isDirectory && !Files.isSymbolicLink(f.toPath()) && destino.toPath().startsWith(f.canonicalFile.toPath())) throw DentroDeSi(f.name)
         return quais.mapNotNull { f ->
             if (!existe(f)) return@mapNotNull null
@@ -73,17 +73,17 @@ class Explorador(private val lixeira: File) {
             novo
         }
     }
-    class DentroDeSi(val nome: String) : IOException("a folder cannot go inside itself")
+    class DentroDeSi(val nome: String) : IOException("a folder cannot go inside itself"), ErroDito { override val chave = "dentro"; override val args get() = listOf(nome) }
 
-    fun renomeia(f: File, nome: String): File { val n = nomeValido(nome); val novo = f.resolveSibling(n); if (novo == f) return f; if (existe(novo) && !novo.path.equals(f.path, true)) throw JaExiste(n); if (!f.renameTo(novo)) throw IOException("could not rename"); return novo }
+    fun renomeia(f: File, nome: String): File { val n = nomeValido(nome); val novo = f.resolveSibling(n); if (novo == f) return f; if (existe(novo) && !novo.path.equals(f.path, true)) throw JaExiste(n); if (!f.renameTo(novo)) throw FalhaDita("could not rename", "renomear"); return novo }
     fun cria(pasta: File, nome: String, ehPasta: Boolean): File {
         val partes = nome.trim().trim('/').split('/').map(::nomeValido) // "src/util/a.js" cria as pastas do caminho
         val f = partes.fold(pasta) { p, n -> p.resolve(n) }; if (existe(f)) throw JaExiste(partes.last())
-        if (ehPasta) { if (!f.mkdirs()) throw IOException("could not create the folder") } else { f.parentFile!!.mkdirs(); if (!f.createNewFile()) throw IOException("could not create the file") }
+        if (ehPasta) { if (!f.mkdirs()) throw FalhaDita("could not create the folder", "criar_pasta") } else { f.parentFile!!.mkdirs(); if (!f.createNewFile()) throw FalhaDita("could not create the file", "criar_arquivo") }
         return f
     }
-    class JaExiste(val nome: String) : IOException("$nome already exists")
-    class NomeRuim : IOException("invalid name")
+    class JaExiste(val nome: String) : IOException("$nome already exists"), ErroDito { override val chave = "existe"; override val args get() = listOf(nome) }
+    class NomeRuim : IOException("invalid name"), ErroDito { override val chave = "nome_ruim"; override val args = emptyList<String>() }
     private fun nomeValido(n: String): String { val t = n.trim(); if (t.isEmpty() || t == "." || t == ".." || t.length > 200 || t.any { it == '/' || it < ' ' }) throw NomeRuim(); return t }
 
     /** Vai para a lixeira, de onde dá para voltar. */
@@ -102,7 +102,7 @@ class Explorador(private val lixeira: File) {
     }
     class DoZip(val nome: String, val pasta: Boolean, val tamanho: Long)
     fun olhaZip(f: File): List<DoZip> = ZipFile(f).use { z -> z.entries().asSequence().take(20_000).map { DoZip(it.name, it.isDirectory, it.size) }.toList() }.sortedBy { it.nome }
-    fun leDoZip(f: File, nome: String, para: File): File = ZipFile(f).use { z -> val e = z.getEntry(nome) ?: throw IOException("not in the archive"); para.parentFile!!.mkdirs(); z.getInputStream(e).use { i -> escreve(i, para, 200_000_000) }; para }
+    fun leDoZip(f: File, nome: String, para: File): File = ZipFile(f).use { z -> val e = z.getEntry(nome) ?: throw FalhaDita("not in the archive", "fora_do_zip"); para.parentFile!!.mkdirs(); z.getInputStream(e).use { i -> escreve(i, para, 200_000_000) }; para }
     /** Abre .zip, .tar, .tar.gz e .tgz numa pasta nova ao lado. Um caminho que sairia dela é recusado, e uma bomba para no limite. */
     fun extrai(f: File): File {
         val nome = f.name.lowercase().let { n -> val s = listOf(".tar.gz", ".tgz", ".tar").firstOrNull { n.endsWith(it) }; if (s != null) f.name.dropLast(s.length) else f.nameWithoutExtension }.ifEmpty { "arquivos" }
@@ -110,14 +110,14 @@ class Explorador(private val lixeira: File) {
         try {
             if (f.name.lowercase().let { it.endsWith(".tar") || it.endsWith(".tgz") || it.endsWith(".tar.gz") }) f.inputStream().buffered().use { e -> Tar.extrai(if (f.name.endsWith(".tar", true)) e else java.util.zip.GZIPInputStream(e), para) }
             else ZipFile(f).use { z -> var total = 0L; var n = 0; for (e in z.entries()) {
-                val x = topo.resolve(e.name.replace('\\', '/')).normalize(); if (!x.startsWith(topo)) throw IOException("bad path in the archive: ${e.name}")
-                if (++n > 100_000) throw IOException("too many files")
+                val x = topo.resolve(e.name.replace('\\', '/')).normalize(); if (!x.startsWith(topo)) throw FalhaDita("bad path in the archive: ${e.name}", "caminho_ruim", e.name)
+                if (++n > 100_000) throw FalhaDita("too many files", "arquivos_demais")
                 if (e.isDirectory) Files.createDirectories(x) else { Files.createDirectories(x.parent); total += z.getInputStream(e).use { escreve(it, x.toFile(), 2_000_000_000 - total) } }
             } }
         } catch (e: Throwable) { some(para.toPath()); throw e }
         return para
     }
-    private fun escreve(e: InputStream, f: File, limite: Long): Long { var t = 0L; f.outputStream().use { s -> val b = ByteArray(65536); while (true) { val n = e.read(b); if (n < 0) break; t += n; if (t > limite) throw IOException("too large"); s.write(b, 0, n) } }; return t }
+    private fun escreve(e: InputStream, f: File, limite: Long): Long { var t = 0L; f.outputStream().use { s -> val b = ByteArray(65536); while (true) { val n = e.read(b); if (n < 0) break; t += n; if (t > limite) throw FalhaDita("too large", "grande_demais"); s.write(b, 0, n) } }; return t }
 
     /** Pelo nome, na pasta e abaixo dela. */
     fun procura(pasta: File, texto: String, ocultos: Boolean, maximo: Int = 300, parou: () -> Boolean = { false }): List<Linha> {

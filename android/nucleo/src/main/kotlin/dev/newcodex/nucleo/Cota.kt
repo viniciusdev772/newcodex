@@ -41,11 +41,11 @@ data class Cota(val plano: String?, val janelas: List<Janela>, val quando: Long,
             val chegou = CompletableDeferred<JsonObject>()
             val f = Falante(ambiente, "unset CLAUDECODE ANTHROPIC_API_KEY; export SHELL=/bin/bash CLAUDE_CODE_DISABLE_CLAUDE_MDS=1; exec $programa -p --input-format stream-json --output-format stream-json --verbose --tools '' --setting-sources user --settings '{\"disableAllHooks\":true}' --strict-mcp-config --no-session-persistence", pasta, { l ->
                 (runCatching { Json.parseToJsonElement(l) }.getOrNull() as? JsonObject)?.takeIf { it.texto("type") == "control_response" }?.obj("response")?.takeIf { it.texto("request_id") == "uso" }?.let { r ->
-                    if (r.texto("subtype") == "success") chegou.complete(r.obj("response") ?: JsonObject(emptyMap())) else chegou.completeExceptionally(IOException("Claude Code: ${r.texto("error").orEmpty().take(300)}")) }
-            }) { chegou.completeExceptionally(IOException("Claude Code closed ($it)")) }
+                    if (r.texto("subtype") == "success") chegou.complete(r.obj("response") ?: JsonObject(emptyMap())) else r.texto("error").orEmpty().take(300).let { chegou.completeExceptionally(FalhaDita("Claude Code: $it", "claude_disse", it)) } }
+            }) { chegou.completeExceptionally(FalhaDita("Claude Code closed ($it)", "fechou_motivo", "Claude Code", it)) }
             try {
                 f.escreve(buildJsonObject { put("type", "control_request"); put("request_id", "uso"); putJsonObject("request") { put("subtype", "get_usage"); put("skip_behaviors", true) } })
-                doPedido(withTimeoutOrNull(prazo) { chegou.await() } ?: throw IOException("Claude Code did not answer in ${prazo / 1000}s"), System.currentTimeMillis())
+                doPedido(withTimeoutOrNull(prazo) { chegou.await() } ?: throw FalhaDita("Claude Code did not answer in ${prazo / 1000}s", "demorou", "Claude Code", prazo / 1000), System.currentTimeMillis())
             } finally { withContext(NonCancellable) { f.fecha() } }
         }
     }

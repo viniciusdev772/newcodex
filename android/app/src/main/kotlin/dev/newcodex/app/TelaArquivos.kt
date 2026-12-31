@@ -70,11 +70,11 @@ private var prancheta by mutableStateOf<Prancheta?>(null)
     var ordem by remember { mutableStateOf(Explorador.Ordem.entries.getOrElse(gosto.getInt("ordem", 0)) { Explorador.Ordem.NOME }) }; var contrario by remember { mutableStateOf(gosto.getBoolean("contrario", false)) }; var ocultos by remember { mutableStateOf(gosto.getBoolean("ocultos", true)) }; var grade by remember { mutableStateOf(gosto.getBoolean("grade", false)) }
     var pede by remember { mutableStateOf<Pede?>(null) }; var fazendo by remember { mutableStateOf(false) }; var apagados by remember { mutableStateOf<List<Explorador.Apagado>>(emptyList()) }; var guardaEm by remember { mutableStateOf<File?>(null) }
     fun diz(t: String) = Toast.makeText(app, t, Toast.LENGTH_LONG).show()
-    fun motivo(e: Exception) = when (e) { is Explorador.JaExiste -> app.getString(R.string.arq_existe, e.nome); is Explorador.NomeRuim -> app.getString(R.string.arq_nome_ruim); is Explorador.DentroDeSi -> app.getString(R.string.arq_dentro, e.nome); else -> app.getString(R.string.arq_erro, e.message ?: e.toString()) }
+    fun motivo(e: Exception) = app.conhecido(e) ?: app.getString(R.string.arq_erro, e.message ?: e.toString())
     /** Fora da thread principal, uma coisa por vez, e a lista se atualiza no fim. Continua com a tela fechada: parar no meio deixaria metade. */
     fun faz(t: suspend () -> Unit) { if (fazendo) return; fazendo = true; app.escopo.launch { try { withContext(Dispatchers.IO) { t() } } catch (e: CancellationException) { throw e } catch (e: Exception) { diz(motivo(e)) } finally { fazendo = false; vez++ } } }
     val traz = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> val para = onde; if (l.isNotEmpty()) faz { for (u in l) {
-        val nome = app.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }?.substringAfterLast('/')?.ifBlank { null } ?: "arquivo"
+        val nome = app.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }?.substringAfterLast('/')?.ifBlank { null } ?: app.getString(R.string.e_arquivo)
         val f = exp.livre(para.resolve(nome)); app.contentResolver.openInputStream(u)?.use { e -> f.outputStream().use { e.copyTo(it) } } } } }
     val salva = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> val f = guardaEm; guardaEm = null; if (u != null && f != null) faz { app.contentResolver.openOutputStream(u)?.use { s -> f.inputStream().use { it.copyTo(s) } }; withContext(Dispatchers.Main) { diz(app.getString(R.string.arq_salvo)) } } }
 

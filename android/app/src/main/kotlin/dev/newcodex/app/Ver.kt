@@ -84,6 +84,7 @@ class Aba(val projeto: String) {
  * para o navegador da pessoa, que tem os logins dela.
  */
 class Ver : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Idioma.veste(base))
     private lateinit var aba: Aba
     private var espera: ValueCallback<Array<Uri>>? = null
     private val escolhe = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> espera?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)); espera = null }

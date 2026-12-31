@@ -32,7 +32,7 @@ class ServidorLocal(private val app: App, private val raiz: File, /** A saída t
                 var visto = ""; var conta = 0L
                 while (true) { conta = c.aguarda(conta); Thread.sleep(if (app.aVista) 200 else 2000); val acabou = c.espera(0); if (atual !== c) break; val t = c.tudo().takeLast(24_000); if (t != visto || acabou) { visto = t; val limpo = limpa(t).takeLast(12_000); app.naTela { if (atual === c) { saida = limpo; if (acabou) { rodando = false; fim = c.fim.takeIf { c.motivo == null }; Trabalho.confere() } } } }; if (acabou) break }
                 runCatching { log.close() }
-            } catch (e: Exception) { app.naTela { rodando = false; fim = e.message ?: e.toString(); Trabalho.confere() } }
+            } catch (e: Exception) { app.naTela { rodando = false; fim = app.diz(e); Trabalho.confere() } }
         }.apply { isDaemon = true }.start()
     }
     fun para() { val c = atual ?: return; Thread { c.para("stopped by the user") }.start() }

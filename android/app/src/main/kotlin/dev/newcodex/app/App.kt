@@ -58,7 +58,10 @@ class App : Application() {
     /** O que a primeira tela precisa já foi lido. O Keystore leva centenas de milésimos num celular lento. */
     var pronto by mutableStateOf(false); private set
     private fun aquece() {
-        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it } }; pronto = true }
+        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it } }
+            // Quem já usa o app não é apresentado a ele.
+            if (!prefs.getBoolean("apresentado", false)) { if (runCatching { conectado }.getOrDefault(false)) prefs.edit { putBoolean("apresentado", true) } else etapa = 0 }
+            pronto = true }
         escopo.launch(Dispatchers.IO) { runCatching { aqueceRede() }; filesDir.resolve(APAGAR).apagaTudo() } // o que não deu tempo de apagar
     }
     /** Sai da frente na hora, e é apagado depois: um node_modules tem dezenas de milhares de arquivos. */
@@ -111,8 +114,20 @@ class App : Application() {
     var convidaFundo by mutableStateOf(false); private set
     fun viuFundo() { convidaFundo = false; prefs.edit { putBoolean("fundoVisto", true) } }
 
+    // ---------- idioma e apresentação ----------
+
+    private var falados: android.content.res.Resources? = null
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Idioma.veste(base))
+    override fun getResources(): android.content.res.Resources = falados ?: super.getResources()
+    /** O app vive mais que as telas: as notificações e os avisos também mudam de idioma. */
+    fun falaDeNovo() { falados = Idioma.veste(createConfigurationContext(android.content.res.Resources.getSystem().configuration)).resources }
+    /** Em que passo da apresentação se está. -1: em nenhum. Fica aqui porque trocar de idioma refaz a tela. */
+    var etapa by mutableStateOf(-1)
+    fun apresentou() { etapa = -1; prefs.edit { putBoolean("apresentado", true) } }
+
     override fun onCreate() {
         super.onCreate()
+        Idioma.comeca(this)
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
         val p = prefs; aquece(); confereMorte(); convidaFundo = !p.getBoolean("fundoVisto", false)
         p.getString("modelo", null)?.let { s ->
@@ -148,7 +163,7 @@ class App : Application() {
     /** Todos, também as conversas sem projeto, que têm uma pasta cada. */
     fun projetos(): List<String> = base.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty().sortedByDescending { it.lastModified() }.map { it.name }
     fun nomeLivre(quer: String): String {
-        val limpo = quer.trim().map { if (it.isLetterOrDigit() || it in " -_.") it else '-' }.joinToString("").trim('.', ' ').take(60).ifEmpty { "projeto" }
+        val limpo = quer.trim().map { if (it.isLetterOrDigit() || it in " -_.") it else '-' }.joinToString("").trim('.', ' ').take(60).ifEmpty { getString(R.string.e_projeto) }
         return generateSequence(1) { it + 1 }.map { if (it == 1) limpo else "$limpo $it" }.first { !pastaDe(it).exists() }
     }
     fun cria(quer: String): String = nomeLivre(quer).also { pastaDe(it).mkdirs(); abre(it) }
@@ -172,7 +187,7 @@ class App : Application() {
                 catch (e: Throwable) { withContext(NonCancellable + Dispatchers.IO) { pasta.apagaTudo() }; throw e }
                 abre(nome); baixando = null
                 Trabalho.avisa(this@App, nome, getString(R.string.baixou))
-            } catch (e: CancellationException) { baixando = null } catch (e: Throwable) { if (!isActive) baixando = null else d.erro = if (e is OutOfMemoryError) getString(R.string.grande_demais) else e.message ?: e.toString() } finally { Trabalho.confere() }
+            } catch (e: CancellationException) { baixando = null } catch (e: Throwable) { if (!isActive) baixando = null else d.erro = if (e is OutOfMemoryError) getString(R.string.grande_demais) else diz(e) } finally { Trabalho.confere() }
         }
     }
     fun largaDownload() { download?.cancel(); if (!temDownload) baixando = null }
@@ -180,7 +195,7 @@ class App : Application() {
     // ---------- Linux ----------
 
     val linux by lazy {
-        val nativos = File(applicationInfo.nativeLibraryDir)
+        val nativos = File(applicationInfo.nativeLibraryDir.orEmpty())
         Linux(filesDir.resolve("linux"), nativos, when (nativos.name) { "arm64" -> "aarch64"; "arm" -> "armv7"; else -> nativos.name }, outras = listOf(pastaDeSkills, filesDir.resolve("saidas")))
     }
     val ambiente: Ambiente get() = if (linux.instalado) linux else DoAndroid
@@ -195,7 +210,7 @@ class App : Application() {
         if (linuxFazendo.isNotEmpty()) return
         linuxFazendo = oque; linuxErro = ""; linuxQuanto = 0
         Trabalho.liga(this)
-        escopo.launch { try { faz() } catch (e: Exception) { linuxErro = e.message ?: e.toString() } finally { linuxFazendo = ""; linuxVez++; Trabalho.confere() } }
+        escopo.launch { try { faz() } catch (e: Exception) { linuxErro = diz(e) } finally { linuxFazendo = ""; linuxVez++; Trabalho.confere() } }
     }
     /** Instala e prova: se o proot não abrir neste aparelho, a pessoa fica sabendo agora, com o motivo. */
     fun ligaLinux() = noLinux("linux") {

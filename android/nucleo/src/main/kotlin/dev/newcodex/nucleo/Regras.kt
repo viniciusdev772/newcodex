@@ -28,7 +28,7 @@ class Regras(private val arquivo: File, private val raiz: File, private val proj
 
     /** Lança se o arquivo está com defeito: seguir sem as regras seria ignorá-las. */
     @Synchronized fun recarrega() { todas = if (!arquivo.isFile) emptyList() else try { Json.parseToJsonElement(arquivo.readText()).jsonObject.getValue("rules").jsonArray.map { r -> val o = r.jsonObject
-        Regra(o.texto("id")!!, o.texto("text")!!, o.texto("scope")!!, o.texto("effect") == "ask", o.sim("on"), o.getValue("locks").jsonArray.map { le(it.jsonObject) }, o.inteiro("held") ?: 0) } } catch (e: Exception) { throw java.io.IOException("the rules file is damaged: ${e.message}") } }
+        Regra(o.texto("id")!!, o.texto("text")!!, o.texto("scope")!!, o.texto("effect") == "ask", o.sim("on"), o.getValue("locks").jsonArray.map { le(it.jsonObject) }, o.inteiro("held") ?: 0) } } catch (e: Exception) { throw FalhaDita("the rules file is damaged: ${e.message}", "regras_estragadas", e.message) } }
     @Synchronized private fun grava(l: List<Regra>) {
         arquivo.parentFile?.mkdirs(); val novo = File(arquivo.path + ".novo")
         novo.writeText(buildJsonObject { put("version", 1); putJsonArray("rules") { for (r in l) addJsonObject { put("id", r.id); put("text", r.texto); put("scope", r.onde); put("effect", if (r.pergunta) "ask" else "block"); put("on", r.ligada); put("locks", JsonArray(r.travas.map { it.json() })); put("held", r.vezes) } } }.toString())
@@ -111,20 +111,20 @@ class Regras(private val arquivo: File, private val raiz: File, private val proj
     companion object {
         const val TITULO = "# Rules the user locked"
         private fun texto(v: JsonElement?) = (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() && it.length <= 300 && '\n' !in it && '\u0000' !in it }
-        private fun lista(v: JsonElement?): List<String> = (v as? JsonArray)?.map { requireNotNull(texto(it)) { "invalid lock" } }?.takeIf { it.size <= 40 } ?: emptyList()
+        private fun lista(v: JsonElement?): List<String> = (v as? JsonArray)?.map { texto(it) ?: throw PedidoRuim("invalid lock", "trava_invalida") }?.takeIf { it.size <= 40 } ?: emptyList()
         /** Confere campo por campo. O que veio do modelo e o que está no arquivo passam pelo mesmo lugar. */
         fun le(o: JsonObject): Trava {
             val tipo = o.texto("type").orEmpty()
-            fun caminho(g: String): String { val x = g.replace('\\', '/').trimEnd('/').ifEmpty { "/" }; require(".." !in x.split('/')) { "a path leaves the project" }; return if (x == "." || x == "./") "**" else x }
+            fun caminho(g: String): String { val x = g.replace('\\', '/').trimEnd('/').ifEmpty { "/" }; if (".." in x.split('/')) throw PedidoRuim("a path leaves the project", "trava_fora"); return if (x == "." || x == "./") "**" else x }
             return when (tipo) {
                 "edit", "read" -> Trava(tipo, lista(o["paths"]).map(::caminho), lista(o["except"]).map(::caminho))
-                "tool" -> Trava(tipo, lista(o["names"]).onEach { n -> require(n == "web_search" || n in Dados.ferramentas || (n.startsWith("mcp:") && n.length > 4)) { "no tool named $n" } }.distinct())
-                "command" -> Trava(tipo, listOf(requireNotNull(texto(o["program"])?.takeIf { ' ' !in it }) { "invalid program" }.substringAfterLast('/')) + lista(o["args"]))
-                "check" -> Trava(tipo, listOf(requireNotNull(texto(o["command"])) { "invalid command" }.also { require(!Dados.perigoso(it)) { "a destructive command is not kept as a check" } }))
-                else -> throw IllegalArgumentException("unknown lock: $tipo")
-            }.also { require(it.lista.isNotEmpty()) { "an empty lock" } }
+                "tool" -> Trava(tipo, lista(o["names"]).onEach { n -> if (n != "web_search" && n !in Dados.ferramentas && !(n.startsWith("mcp:") && n.length > 4)) throw PedidoRuim("no tool named $n", "sem_ferramenta", n) }.distinct())
+                "command" -> Trava(tipo, listOf((texto(o["program"])?.takeIf { ' ' !in it } ?: throw PedidoRuim("invalid program", "trava_invalida")).substringAfterLast('/')) + lista(o["args"]))
+                "check" -> Trava(tipo, listOf((texto(o["command"]) ?: throw PedidoRuim("invalid command", "trava_invalida")).also { if (Dados.perigoso(it)) throw PedidoRuim("a destructive command is not kept as a check", "comando_destrutivo") }))
+                else -> throw PedidoRuim("unknown lock: $tipo", "trava_invalida")
+            }.also { if (it.lista.isEmpty()) throw PedidoRuim("an empty lock", "trava_invalida") }
         }
-        fun proposta(resposta: String): Proposta { val i = resposta.indexOf('{'); val f = resposta.lastIndexOf('}'); require(i in 0..<f) { "the answer did not come in the expected format" }; val o = Json.parseToJsonElement(resposta.substring(i, f + 1)).jsonObject; val l = o["locks"] as? JsonArray; require(l != null && l.size <= 10) { "the answer did not come in the expected format" }
+        fun proposta(resposta: String): Proposta { val i = resposta.indexOf('{'); val f = resposta.lastIndexOf('}'); if (i !in 0..<f) throw PedidoRuim("the answer did not come in the expected format", "resposta_formato"); val o = Json.parseToJsonElement(resposta.substring(i, f + 1)).jsonObject; val l = o["locks"] as? JsonArray; if (l == null || l.size > 10) throw PedidoRuim("the answer did not come in the expected format", "resposta_formato")
             return Proposta(o.texto("effect") == "ask", l.map { le(it.jsonObject) }, o.texto("left_out").orEmpty().trim().take(500)) }
 
         /** O programa foi chamado com estas palavras? `git -C x push` é `git push`; `git stash push` não. Uma opção pode estar em qualquer lugar, e `-rf` é `-r -f`. */

@@ -112,7 +112,7 @@ class Terminal(private val app: App, private val raiz: File) {
                 }
                 val pasta = synchronized(inicio) { inicio.toString() }.substringAfter(marca, "")
                 app.naTela { if (pasta.startsWith("/")) onde = pasta; if (l.fim == null) l.fim = novo.fim; Trabalho.confere() }
-            } catch (e: Exception) { app.naTela { if (l.fim == null) l.fim = e.message ?: e.toString(); Trabalho.confere() } }
+            } catch (e: Exception) { app.naTela { if (l.fim == null) l.fim = app.diz(e); Trabalho.confere() } }
         }.apply { isDaemon = true }.start()
     }
     fun para() { val c = atual; if (c != null) Thread { c.para("^C") }.start() else if (rodando) linhas.last().fim = "^C" }

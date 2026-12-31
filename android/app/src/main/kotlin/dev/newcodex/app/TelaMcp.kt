@@ -35,7 +35,7 @@ import kotlinx.serialization.json.*
             items(lista, key = { it.nome }) { s -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(s.nome, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    val e = m.mcp.estado[s.nome]
+                    val e = m.mcp.falhas[s.nome]?.let { app.diz(it) } ?: m.mcp.estado[s.nome]
                     Text(if (!e.isNullOrEmpty()) e else if (e != null) stringResource(R.string.mcp_ligado, m.mcp.quantas[s.nome] ?: 0) else s.url ?: s.comando.orEmpty(), fontSize = 13.sp, lineHeight = 18.sp, color = if (!e.isNullOrEmpty()) cores.ruim else cores.fraco, maxLines = 3)
                 }
                 Switch(s.ligado, { sim -> grava { l -> l[s.nome] = JsonObject(l.getValue(s.nome).jsonObject + ("disabled" to JsonPrimitive(!sim))) } })
@@ -56,7 +56,7 @@ import kotlinx.serialization.json.*
                             else { put("command", "sh"); putJsonArray("args") { add("-c"); add(t) } }
                         } }
                         nome = ""; onde = ""; token = ""
-                    } catch (e: IllegalArgumentException) { erro = e.message.orEmpty().take(300) }
+                    } catch (e: IllegalArgumentException) { erro = app.conhecido(e) ?: app.getString(R.string.e_json) }
                 }
                 if (erro.isNotEmpty()) Text(erro, color = cores.ruim, fontSize = 15.sp)
             } }

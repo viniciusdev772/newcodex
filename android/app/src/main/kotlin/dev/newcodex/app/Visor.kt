@@ -177,12 +177,12 @@ private fun leComeco(f: File): String = runCatching { f.inputStream().use { e ->
 }
 
 @Composable private fun Banco(f: File) {
-    var tabela by remember { mutableStateOf<String?>(null) }
+    var tabela by remember { mutableStateOf<String?>(null) }; val contexto = LocalContext.current
     /** Só leitura: olhar um banco não pode mudá-lo. */
     fun <T> usa(faz: (android.database.sqlite.SQLiteDatabase) -> T): T = android.database.sqlite.SQLiteDatabase.openDatabase(f.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY or android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS).use(faz)
     fun nome(t: String) = "\"" + t.replace("\"", "\"\"") + "\""
     val tabelas by produceState<Result<List<Pair<String, Long>>>?>(null, f) { value = withContext(Dispatchers.IO) { runCatching { usa { d -> d.rawQuery("select name from sqlite_master where type in ('table','view') order by name", null).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }.map { t -> t to runCatching { d.rawQuery("select count(*) from ${nome(t)}", null).use { c -> c.moveToFirst(); c.getLong(0) } }.getOrDefault(-1) } } } } }
-    val linhas by produceState<List<List<String>>?>(null, tabela) { value = null; tabela?.let { t -> value = withContext(Dispatchers.IO) { runCatching { usa { d -> d.rawQuery("select * from ${nome(t)} limit 500", null).use { c -> listOf(c.columnNames.toList()) + generateSequence { if (c.moveToNext()) List(c.columnCount) { k -> when (c.getType(k)) { android.database.Cursor.FIELD_TYPE_BLOB -> "[${c.getBlob(k).size} B]"; android.database.Cursor.FIELD_TYPE_NULL -> "NULL"; else -> c.getString(k).take(500) } } else null }.toList() } } }.getOrElse { listOf(listOf(it.message.orEmpty())) } } } }
+    val linhas by produceState<List<List<String>>?>(null, tabela) { value = null; tabela?.let { t -> value = withContext(Dispatchers.IO) { runCatching { usa { d -> d.rawQuery("select * from ${nome(t)} limit 500", null).use { c -> listOf(c.columnNames.toList()) + generateSequence { if (c.moveToNext()) List(c.columnCount) { k -> when (c.getType(k)) { android.database.Cursor.FIELD_TYPE_BLOB -> "[${c.getBlob(k).size} B]"; android.database.Cursor.FIELD_TYPE_NULL -> "NULL"; else -> c.getString(k).take(500) } } else null }.toList() } } }.getOrElse { listOf(listOf(contexto.diz(it))) } } } }
     if (tabela != null) BackHandler { tabela = null }
     val l = linhas; if (tabela != null && l != null) { Planilha(l); return }
     if (tabelas?.isFailure == true) Text(stringResource(R.string.arq_nao_abre), Modifier.padding(20.dp), color = cores.fraco)
@@ -195,7 +195,7 @@ private fun leComeco(f: File): String = runCatching { f.inputStream().use { e ->
     val l by produceState<Result<List<Explorador.DoZip>>?>(null, f) { value = withContext(Dispatchers.IO) { runCatching { c.app.explorador.olhaZip(f) } } }
     if (l?.isFailure == true) Text(stringResource(R.string.arq_nao_abre), Modifier.padding(20.dp), color = cores.fraco)
     LazyColumn { if (erro.isNotEmpty()) item { Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim) }
-        items(l?.getOrNull().orEmpty().filter { !it.pasta }) { e -> Row(Modifier.fillMaxWidth().clickable { escopo.launch { try { dentro = withContext(Dispatchers.IO) { c.app.explorador.leDoZip(f, e.nome, c.cacheDir.resolve("zip").apply { deleteRecursively() }.resolve(e.nome.substringAfterLast('/').ifEmpty { "arquivo" })) } } catch (x: java.io.IOException) { erro = x.message.orEmpty() } } }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        items(l?.getOrNull().orEmpty().filter { !it.pasta }) { e -> Row(Modifier.fillMaxWidth().clickable { escopo.launch { try { dentro = withContext(Dispatchers.IO) { c.app.explorador.leDoZip(f, e.nome, c.cacheDir.resolve("zip").apply { deleteRecursively() }.resolve(e.nome.substringAfterLast('/').ifEmpty { c.getString(R.string.e_arquivo) })) } } catch (x: java.io.IOException) { erro = c.diz(x) } } }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(e.nome, Modifier.weight(1f), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.StartEllipsis); Text(android.text.format.Formatter.formatShortFileSize(c, maxOf(0, e.tamanho)), Modifier.padding(start = 10.dp), fontSize = 13.sp, color = cores.fraco) } } }
 }
 @Composable private fun Dialogo(f: File, projeto: File, fecha: () -> Unit) = androidx.compose.ui.window.Dialog(fecha, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { Surface(Modifier.fillMaxSize(), color = cores.fundo) { Visor(f, projeto, fecha) } }
