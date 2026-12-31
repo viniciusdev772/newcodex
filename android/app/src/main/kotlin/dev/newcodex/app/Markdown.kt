@@ -162,8 +162,7 @@ private fun Double.em() = androidx.compose.ui.unit.TextUnit(toFloat(), androidx.
 @Composable private fun CaixaDeCodigo(b: Marca.Codigo) {
     val c = cores; val contexto = LocalContext.current; var copiou by remember { mutableStateOf(false) }
     LaunchedEffect(copiou) { if (copiou) { delay(1500); copiou = false } }
-    // Chegando, só as cores do que já veio; a conta é feita fora da tela quando o bloco é grande.
-    val pintado by produceState(AnnotatedString(b.t), b, c) { value = if (b.t.length > 4000) withContext(Dispatchers.Default) { pinta(b, c) } else pinta(b, c) }
+    val pintado = colorido(b.t, b.lingua) { Realce.faixas(b.t, b.lingua) }
     Column(Modifier.fillMaxWidth().background(c.caixa, RoundedCornerShape(12.dp))) {
         DisableSelection { Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(b.lingua, Modifier.weight(1f), fontSize = 13.sp, color = c.fraco, maxLines = 1)
@@ -172,10 +171,16 @@ private fun Double.em() = androidx.compose.ui.unit.TextUnit(toFloat(), androidx.
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) { Text(pintado, style = Mono, softWrap = false) }
     }
 }
-private fun pinta(b: Marca.Codigo, c: Cores) = buildAnnotatedString { append(b.t); for (f in Realce.faixas(b.t, b.lingua)) addStyle(corDe(f.tipo, c), f.de, f.ate) }
-fun corDe(t: Realce.Tipo, c: Cores) = when (t) {
-    Realce.Tipo.COMENTARIO -> SpanStyle(color = c.fraco, fontStyle = FontStyle.Italic); Realce.Tipo.TEXTO, Realce.Tipo.MAIS -> SpanStyle(color = c.bom); Realce.Tipo.NUMERO -> SpanStyle(color = c.numero); Realce.Tipo.PALAVRA -> SpanStyle(color = c.palavra)
-    Realce.Tipo.FUNCAO, Realce.Tipo.CHAVE -> SpanStyle(color = c.azul); Realce.Tipo.MENOS -> SpanStyle(color = c.ruim) }
+/** O texto com as cores do código. */
+fun pinta(t: String, f: List<Realce.Faixa>, c: Cores): AnnotatedString = buildAnnotatedString { append(t); for (x in f) if (x.de < t.length) addStyle(when (x.tipo) {
+    Realce.Tipo.COMENTARIO -> SpanStyle(color = c.fraco, fontStyle = FontStyle.Italic); Realce.Tipo.TEXTO -> SpanStyle(color = c.bom); Realce.Tipo.NUMERO -> SpanStyle(color = c.numero); Realce.Tipo.PALAVRA -> SpanStyle(color = c.palavra); Realce.Tipo.CLASSE -> SpanStyle(color = c.classe)
+    Realce.Tipo.FUNCAO, Realce.Tipo.CHAVE -> SpanStyle(color = c.azul); Realce.Tipo.MAIS -> SpanStyle(background = c.fundoBom); Realce.Tipo.MENOS -> SpanStyle(background = c.fundoRuim) }, x.de, minOf(x.ate, t.length)) }
+
+/** As cores ficam prontas fora da tela; até lá, o texto aparece sem elas. */
+@Composable fun colorido(t: String, vararg chaves: Any?, faixas: () -> List<Realce.Faixa>): AnnotatedString { val c = cores
+    val r by produceState<Pair<String, AnnotatedString>?>(null, t, c, *chaves) { value = withContext(Dispatchers.Default) { t to pinta(t, faixas(), c) } }
+    return r?.takeIf { it.first == t }?.second ?: r?.takeIf { t.startsWith(it.first) }?.let { x -> buildAnnotatedString { append(x.second); append(t.substring(x.first.length)) } } ?: AnnotatedString(t)
+}
 
 /** Uma imagem do projeto aparece. Uma da internet é só um link: baixá-la sozinho contaria a quem a hospeda que você leu isto. */
 @Composable private fun Figura(i: Trecho.Imagem) {
@@ -190,4 +195,5 @@ fun corDe(t: Realce.Tipo, c: Cores) = when (t) {
     }
 }
 
-@Composable fun Caixa(t: String, modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().background(cores.caixa, RoundedCornerShape(12.dp)).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp)) { Text(t, style = Mono, softWrap = false) }
+@Composable fun Caixa(t: String, modifier: Modifier = Modifier) = Caixa(AnnotatedString(t), modifier)
+@Composable fun Caixa(t: AnnotatedString, modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().background(cores.caixa, RoundedCornerShape(12.dp)).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp)) { Text(t, style = Mono, softWrap = false) }

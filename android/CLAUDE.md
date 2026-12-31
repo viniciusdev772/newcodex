@@ -47,7 +47,8 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Historico.kt`, `Registro.kt` | a conversa em `.jsonl` e os fatos exatos para compactar | `compacta.mjs` |
 | `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
-| `Marcacao.kt` | leitor de Markdown e cores de código; quem desenha é `Markdown.kt`, em `app/` | só daqui |
+| `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |
+| `Realce.kt` | cores do código, com a biblioteca SyntaxMP: linguagem nova entra em `IRMAS` ou numa versão nova dela, nunca com leitor próprio | só daqui |
 | `Git.kt`, `Antigo.kt` | JGit, e o que ele chama e o Android 8 não tem | só daqui |
 
 Nas telas, `Motor.kt` é uma conversa como a tela a vê, `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Principal.kt` cuida da navegação e `Frases.kt` põe cada ação em palavras.

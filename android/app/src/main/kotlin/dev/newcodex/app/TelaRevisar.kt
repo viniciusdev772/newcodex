@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.newcodex.nucleo.Realce
 
 @Composable fun TelaRevisar(m: Motor, volta: () -> Unit) {
     val c = LocalContext.current; val l = m.mudancas
@@ -33,11 +34,12 @@ import androidx.compose.ui.unit.sp
         HorizontalDivider()
         if (x.linhas.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Text(stringResource(R.string.binario), color = cores.fraco) }
         // As linhas quebram em vez de rolar de lado: no celular, ler vale mais que ver a coluna.
-        else key(qual) { LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) { items(x.linhas) { d ->
+        else key(qual) { val cs = cores; val pintadas by produceState<List<androidx.compose.ui.text.AnnotatedString>?>(null, x, cs) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { val f = Realce.doDiff(x.linhas, x.arquivo); x.linhas.mapIndexed { i, d -> pinta(d.texto, f[i], cs) } } }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) { itemsIndexed(x.linhas) { i, d ->
             val (fundo, cor) = when (d.tipo) { '+' -> cores.fundoBom to cores.bom; '-' -> cores.fundoRuim to cores.ruim; else -> Color.Transparent to cores.fraco }
             Row(Modifier.fillMaxWidth().background(fundo).clickable(d.tipo != '…') { Principal.rascunho = c.getString(R.string.na_linha, x.arquivo, d.numero); volta() }.padding(end = 12.dp, top = 2.dp, bottom = 2.dp)) {
                 Text(if (d.numero > 0) "${d.numero}" else "", Modifier.width(44.dp), style = Mono.copy(fontSize = 12.sp), color = cores.fraco, textAlign = TextAlign.End)
-                Text(if (d.tipo == '-') "−" else d.tipo.toString(), Modifier.width(22.dp), style = Mono, color = cor, textAlign = TextAlign.Center); Text(d.texto, style = Mono)
+                Text(if (d.tipo == '-') "−" else d.tipo.toString(), Modifier.width(22.dp), style = Mono, color = cor, textAlign = TextAlign.Center); Text(pintadas?.get(i) ?: androidx.compose.ui.text.AnnotatedString(d.texto), style = Mono)
             }
         } } }
         HorizontalDivider()

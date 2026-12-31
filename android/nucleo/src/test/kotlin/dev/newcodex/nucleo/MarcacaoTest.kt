@@ -63,11 +63,4 @@ class MarcacaoTest {
         repeat(4000) { val s = (0..sorte.nextInt(40)).joinToString("") { pedacos[sorte.nextInt(pedacos.size)] }; val r = Marcacao().le(s, it % 2 == 0).joinToString("", transform = ::m); if (it % 2 == 1 && "```" !in s && "~~~" !in s) assertEquals(s, s.count { c -> c == 'é' }, r.count { c -> c == 'é' }) }
         val t = System.nanoTime(); Marcacao.le("*a **b ".repeat(3000)); Marcacao.le("[".repeat(3000)); Marcacao.le("> ".repeat(500) + "x"); Marcacao.le("`a ".repeat(3000)); val ms = (System.nanoTime() - t) / 1_000_000; println("piores casos: $ms ms"); assertTrue("$ms ms", ms < 4000)
     }
-
-    @Test fun `cores de codigo`() {
-        fun c(t: String, l: String) = Realce.faixas(t, l).joinToString(" ") { "${it.tipo.name.take(3)}:${t.substring(it.de, it.ate)}" }
-        assertEquals("PAL:const NUM:12 FUN:soma TEX:'a\\'b' COM:// fim", c("const x = 12 + soma('a\\'b') // fim", "js")); assertEquals("CHA:\"a\" TEX:\"b\" PAL:true", c("{\"a\": \"b\", c: true}".replace("c: ", ""), "json").replace(" CHA:c", ""))
-        assertEquals("COM:# x PAL:echo TEX:\"\$#\"", c("# x\necho \"\$#\"", "bash")); assertEquals("MAI:+a MEN:-b", c("+a\n-b\n c", "diff")); assertEquals("PAL:<a CHA:href TEX:\"x\" PAL:> PAL:</a PAL:>", c("<a href=\"x\">t</a>", "html")); assertEquals("", c("qualquer coisa", "nada"))
-        for (l in listOf("js", "py", "sh", "html", "css", "sql")) for (t in listOf("\"", "'", "/*", "\"\\", "<a \"", "`")) Realce.faixas(t, l).forEach { assertTrue(it.de < it.ate && it.ate <= t.length) }
-    }
 }

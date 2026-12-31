@@ -205,6 +205,9 @@ fun envia(app: App, l: List<File>): Intent? = runCatching { val u = ArrayList(l.
     fim()
 }
 
+/** Num arquivo maior, desenhar as cores a cada letra pesaria no celular: ele é editado sem elas. Para ler, não há esse limite. */
+private const val EDITA_COM_COR = 60_000
+
 /** Um arquivo de texto aberto para mudar. `dica` aparece quando ele está vazio. */
 @Composable fun TelaTexto(f: File, titulo: String, dica: String = "", volta: () -> Unit) {
     val escopo = rememberCoroutineScope()
@@ -213,6 +216,10 @@ fun envia(app: App, l: List<File>): Intent? = runCatching { val u = ArrayList(l.
     LaunchedEffect(f) { val t = withContext(Dispatchers.IO) { if (!f.exists()) "" else if (f.length() > 300_000) null else runCatching { f.readBytes().also { require(it.none { b -> b == 0.toByte() }) }.decodeToString(throwOnInvalidSequence = true) }.getOrNull() }; if (t == null) ruim = true else { texto = t; guardado = t } }
     val mudou = guardado != null && texto != guardado
     val sai = { if (mudou) saindo = true else volta() }
+    // As cores são refeitas quando a digitação para. Até lá, as de antes acompanham o texto: o que vem depois da mudança anda junto com ele.
+    val cs = cores; var feito by remember(f) { mutableStateOf("" to emptyList<Realce.Faixa>()) }
+    LaunchedEffect(texto) { if (dica.isEmpty() && texto.length <= EDITA_COM_COR) { if (feito.first.isNotEmpty()) delay(150); val t = texto; feito = withContext(Dispatchers.Default) { t to Realce.faixas(t, f.name) } } }
+    val pintor = remember(feito, cs) { androidx.compose.ui.text.input.VisualTransformation { t -> androidx.compose.ui.text.input.TransformedText(if (t.length > EDITA_COM_COR) t else pinta(t.text, Realce.acompanha(feito.first, t.text, feito.second), cs), androidx.compose.ui.text.input.OffsetMapping.Identity) } }
     BackHandler { sai() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Cabeca(titulo, sai) { if (mudou) TextButton({ escopo.launch { val t = texto; withContext(Dispatchers.IO) { f.parentFile?.mkdirs(); f.writeText(t) }; guardado = t } }) { Text(stringResource(R.string.salvar), fontSize = 15.sp) } }
@@ -222,7 +229,7 @@ fun envia(app: App, l: List<File>): Intent? = runCatching { val u = ArrayList(l.
         else if (ruim) Text(stringResource(R.string.nao_abre), Modifier.padding(20.dp), style = Corpo, color = cores.fraco)
         else if (guardado != null) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             if (texto.isEmpty() && dica.isNotEmpty()) Text(dica, style = Corpo, color = cores.fraco)
-            BasicTextField(texto, { texto = it }, Modifier.fillMaxWidth().heightIn(min = 400.dp), textStyle = (if (dica.isEmpty()) Mono else Corpo).copy(color = cores.texto), cursorBrush = SolidColor(cores.azul))
+            BasicTextField(texto, { texto = it }, Modifier.fillMaxWidth().heightIn(min = 400.dp), textStyle = (if (dica.isEmpty()) Mono else Corpo).copy(color = cores.texto), cursorBrush = SolidColor(cores.azul), visualTransformation = pintor)
         }
     }
     if (saindo) Certeza(stringResource(R.string.sem_salvar), stringResource(R.string.descartar), { saindo = false }) { saindo = false; volta() }
