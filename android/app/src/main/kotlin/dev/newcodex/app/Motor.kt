@@ -19,7 +19,7 @@ class DaPessoa(val texto: String, val imagens: Int = 0) : Bloco()
 class DoAgente(inicial: String = "") : Bloco() { var texto by mutableStateOf(inicial); var pronto by mutableStateOf(false) }
 enum class Estado { RODANDO, FEITO, FALHOU }
 class DaAcao(val chamada: String, val nome: String, val args: Args, val dele: Boolean = false) : Bloco() { var estado by mutableStateOf(Estado.RODANDO); var saida by mutableStateOf(""); var aberto by mutableStateOf(false); var imagem by mutableStateOf<String?>(null) }
-class DeAviso(val texto: String, val erro: Boolean = false, val refaz: Boolean = false) : Bloco()
+class DeAviso(val texto: String, val erro: Boolean = false, val refaz: Boolean = false, /** Falta entrar na conta do agente. */ val entra: Boolean = false) : Bloco()
 
 class RetratoDoAgente(val nome: String, val estado: Ajudante.Estado, val fazendo: String)
 class Mudanca(val arquivo: String, val linhas: List<LinhaDoDiff>, val mais: Int, val menos: Int)
@@ -218,7 +218,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             var fim = app.getString(R.string.pronto)
             try { faz() } catch (e: CancellationException) { blocos += DeAviso(app.getString(R.string.parado)); fim = "" } catch (e: Exception) {
                 fim = emPalavras(e)
-                blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin && e !is HookRecusou)
+                blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin && e !is HookRecusou, entra = e is PedeLogin && app.modelo?.agente?.temContas == true)
             } finally {
                 withContext(NonCancellable) {
                     drena()
@@ -248,10 +248,14 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     /** `foco`: o que o resumo não pode perder. `ficam`: o que volta por inteiro. */
     fun compacta(foco: String? = null, ficam: List<Peca> = emptyList()) {
         val s = sessao ?: return; val m = app.modelo ?: return
-        m.agente?.let { a -> if (!trabalhando) blocos += DeAviso(app.getString(R.string.agente_compacta, a.nome)); return } // a conversa é dele
+        m.agente?.let { a -> if (!trabalhando && comandosDele.any { it.nome == "compact" }) envia("/compact") else if (!trabalhando) blocos += DeAviso(app.getString(R.string.agente_compacta, a.nome)); return } // a conversa é dele
         if (!trabalhando && blocos.isNotEmpty()) roda { s.compacta(m, app.esforco, foco, ficam, manual = true) }
     }
     val temModelo get() = app.modelo != null
+    private val dele get() = app.modelo?.agente?.let { sessao?.doAgente(it.id) }
+    /** Os comandos do agente de fora escolhido, depois que ele abre. */
+    val comandosDele get() = dele?.comandos.orEmpty()
+    val memoriaDele get() = dele?.memoria
     fun planeja(sim: Boolean) { planejando = sim; sessao?.planejando = sim }
     fun respondeConsulta(r: List<String?>) { consulta?.resposta?.complete(r) }
     fun respondePlano(r: Resposta) { planoPronto?.resposta?.complete(r) }
@@ -327,6 +331,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         } }
         private fun acao(id: String) = blocos.lastOrNull { it is DaAcao && it.chamada == id } as DaAcao?
         override fun plano(passos: List<Passo>) = naTela { plano = passos }
+        override fun cota(c: Cota) = app.mediuChatGpt(c, this@Motor)
         override fun recado(chave: String, args: List<String>) = naTela { RECADOS[chave]?.let { blocos += DeAviso(app.getString(it, *args.toTypedArray())) } }
         override suspend fun passouDoTeto(teto: Teto): Boolean { val sim = app.getString(R.string.x_teto_sim, teto.toString()); return espera(Consulta(listOf(Questao(app.getString(R.string.x_teto_pergunta, teto.toString()), false, listOf(Questao.Opcao(sim, "", ""), Questao.Opcao(app.getString(R.string.parar), "", ""))))), { consulta = it }) { it.resposta.await() }.firstOrNull() == sim }
         override fun cobrou(motivos: List<String>) = naTela { blocos += DeAviso(app.getString(R.string.cobrou, motivos.joinToString(" · ") { app.getString(when (it) { "resposta" -> R.string.cobrou_resposta; "plano" -> R.string.cobrou_plano; "conferir" -> R.string.cobrou_conferir; else -> R.string.cobrou_ligado }) })) }
@@ -362,7 +367,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     private companion object {
         fun imagemDe(e: JsonElement?): String? = (e as? JsonArray)?.firstNotNullOfOrNull { it.jsonObject.texto("image_url") }?.substringAfter("base64,", "")?.ifEmpty { null }
         /** Um comando "/" manda um texto longo; na conversa aparece só o nome dele. */
-        val RECADOS = mapOf("hook_diz" to R.string.x_hook_diz, "hook_falhou" to R.string.x_hook_falhou, "hook_falhou_barrou" to R.string.x_hook_falhou_barrou, "hook_encerrei" to R.string.x_hook_encerrei, "hook_continuar" to R.string.x_hook_continuar, "hook_compacta" to R.string.x_hook_compacta,
+        val RECADOS = mapOf("agente_compactou" to R.string.compactou, "agente_limite" to R.string.a_limite, "hook_diz" to R.string.x_hook_diz, "hook_falhou" to R.string.x_hook_falhou, "hook_falhou_barrou" to R.string.x_hook_falhou_barrou, "hook_encerrei" to R.string.x_hook_encerrei, "hook_continuar" to R.string.x_hook_continuar, "hook_compacta" to R.string.x_hook_compacta,
             "regra_segurou" to R.string.x_regra_segurou, "regra_voltou" to R.string.x_regra_voltou, "regra_exige" to R.string.x_regra_exige, "regra_desisti" to R.string.x_regra_desisti)
         val ROTULOS = mapOf(Dados.revisar to "/review", Dados.explicar to "/explain", Dados.iniciar to "/init")
         fun ruim(nome: String, saida: String) = nome == "shell" && !saida.endsWith("[exit code 0]") && !saida.endsWith("You are told when it ends.]")

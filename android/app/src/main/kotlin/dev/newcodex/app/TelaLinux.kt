@@ -37,7 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Ligar o Linux e instalar o que se usa nele. */
-@Composable fun TelaLinux(terminal: (String?) -> Unit, volta: () -> Unit) {
+@Composable fun TelaLinux(contas: () -> Unit, terminal: (String?) -> Unit, volta: () -> Unit) {
     val c = LocalContext.current; val app = c.app; val l = app.linux
     var certeza by remember { mutableStateOf(false) }
     val vez = app.linuxVez; val fazendo = app.linuxFazendo
@@ -59,6 +59,7 @@ import kotlinx.coroutines.withContext
                         Column(Modifier.weight(1f)) { Text(a.nome, fontSize = 16.sp); Text(if (tem) stringResource(R.string.agente_pronto) else stringResource(R.string.agente_ocupa, a.mb), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }
                         val entra = a.entra
                         if (fazendo == a.id) CircularProgressIndicator(Modifier.padding(end = 12.dp).size(20.dp), strokeWidth = 2.dp) else if (!tem) TextButton({ app.instalaAgente(a) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.instalar), fontSize = 15.sp) }
+                        else if (a.temContas) TextButton(contas, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.contas), fontSize = 15.sp) }
                         else if (entra != null) TextButton({ terminal(entra) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.agente_entrar), fontSize = 15.sp) } else { Icone(Icones.ok, cores.bom, 20.dp); Spacer(Modifier.width(12.dp)) }
                     } }
                 item { Text(stringResource(R.string.linux_instalar), Modifier.padding(20.dp, 20.dp, 20.dp, 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }

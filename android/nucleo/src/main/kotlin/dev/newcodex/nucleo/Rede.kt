@@ -19,12 +19,16 @@ open class ErroApi(val tipo: Tipo, mensagem: String, val codigo: String? = null,
 /** Um modelo que a pessoa pode escolher. */
 data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String> = emptyList(), val padrao: String? = null, val imagens: Boolean = true, val verbosidade: String? = null) {
     /** Os do OpenRouter são "autor/modelo"; os do ChatGPT nunca têm barra. */
-    val doOpenRouter get() = '/' in slug
+    val doOpenRouter get() = '/' in slug && !slug.startsWith("@")
     /** Claude pela assinatura da pessoa, com o Claude Code do Linux por motor. */
     val doClaude get() = slug.endsWith("@plan")
     val doChatGpt get() = !doOpenRouter && !doClaude && agente == null
     /** Um agente de fora, e não um modelo de um provedor nosso (Convidado.kt). */
     val agente get() = Agente.de(slug)
+    companion object {
+        fun emTexto(l: Map<String, List<Modelo>>) = buildJsonObject { l.forEach { (k, v) -> putJsonArray(k) { for (m in v) addJsonObject { put("slug", m.slug); put("contexto", m.contexto); putJsonArray("esforcos") { m.esforcos.forEach { add(it) } }; put("padrao", m.padrao); put("imagens", m.imagens) } } } }.toString()
+        fun listasDe(o: JsonElement): Map<String, List<Modelo>> = o.jsonObject.mapValues { (_, v) -> v.jsonArray.map { it.jsonObject }.map { Modelo(it.texto("slug")!!, it.inteiro("contexto") ?: 128_000, it["esforcos"]!!.jsonArray.map(::textoDe), it.texto("padrao"), it.sim("imagens")) } }
+    }
 }
 
 /** O que muda entre uma chamada e outra. `extra`: itens só desta. `resta`: milhares de tokens até compactar, para quem sabe usar isso. `umaVez`: uma pergunta à parte, que não continua. */

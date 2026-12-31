@@ -82,4 +82,5 @@
     <string name="e_arquivo_lembrete">LEMBRETE.md</string>
     <string name="e_nao_zip">Isso não é um .zip com arquivos. Escolha outro.</string>
     <string name="e_projeto">projeto</string>
+    <string name="e_modo_recusado">O %1$s não aceitou o modo que pede licença antes de agir, e por isso não começou. Atualize-o em Agentes.</string>
 </resources>

@@ -77,11 +77,11 @@ import kotlinx.coroutines.withContext
         Topo(m, gaveta, { arquivos(null) }, github, terminal) { contexto = true }
         val raiz = remember(m) { c.app.pastaDe(m.projeto) }
         fun roda(qual: String) = when (qual) { "review" -> comando(m, Dados.revisar, "/review") { ajustes = Ajuste.MODELO }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = Ajuste.MODELO }; else -> comando(m, Dados.iniciar, "/init") { ajustes = Ajuste.MODELO } }
-        CompositionLocalProvider(LocalProjeteiro provides remember(raiz, m.trabalhando) { Projeteiro(raiz) { arquivos(it) } }) { Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Inicio(m, clona, ::roda) else Conversa(m) } }
-        if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1)) { qual ->
+        CompositionLocalProvider(LocalProjeteiro provides remember(raiz, m.trabalhando) { Projeteiro(raiz) { arquivos(it) } }) { Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Inicio(m, clona, ::roda) else Conversa(m) { vai("agents") } } }
+        if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1), m.comandosDele, { texto = "/$it "; m.foco++ }) { qual ->
             texto = ""
             when (qual) {
-                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules", "background", "usage" -> vai(qual); "setup" -> c.app.etapa = 0; "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
+                "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules", "background", "usage", "agents" -> vai(qual); "setup" -> c.app.etapa = 0; "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
                 "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
                 "goal", "team", "queue" -> texto = "/$qual "; "mcp" -> mcp()
                 "review", "explain", "init" -> roda(qual)
@@ -102,10 +102,14 @@ import kotlinx.coroutines.withContext
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
-private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "setup" to R.string.ap_rever, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
-@Composable private fun Comandos(comeco: String, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "agents" to R.string.a_titulo_d, "setup" to R.string.ap_rever, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
+@Composable private fun Comandos(comeco: String, dele: List<ComandoDele>, usa: (String) -> Unit, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("/$n", Modifier.width(104.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
+    }
+    // Os do agente de fora, que ele mesmo descreve.
+    for (x in dele.filter { d -> d.nome.startsWith(comeco, true) && COMANDOS.none { it.first == d.nome } }) Row(Modifier.fillMaxWidth().clickable { usa(x.nome) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("/${x.nome}", Modifier.width(140.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(x.descricao, fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -121,7 +125,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
             Text(titulo ?: stringResource(R.string.nova_conversa), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val n = m.mudancas.size
             val gasto = if (m.dolares > 0) stringResource(R.string.gasto, String.format(java.util.Locale.getDefault(), if (m.dolares < 0.01) "%.4f" else "%.2f", m.dolares)) else null
-            val cota = if (app.modelo?.doClaude == true) app.cota?.maior()?.let { "${nomeDaJanela(c, it.id)} ${por(it.usado)}" } else null
+            val cota = (if (app.modelo?.doClaude == true) app.cota else if (app.modelo?.agente?.id == "codex" || app.modelo?.doChatGpt == true) app.cotaChatGpt else null)?.maior()?.let { "${nomeDaJanela(c, it.id)} ${por(it.usado)}" }
             val linha = listOfNotNull(cota, app.nomeDe(m.projeto).takeIf { app.listaVez >= 0 && !app.estante.ehSolta(m.projeto) }, m.ramo, if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
             if (linha.isNotEmpty()) Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -131,7 +135,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
     if (nomeia) Nomeia(stringResource(R.string.g_renomear), titulo.orEmpty(), { nomeia = false }) { n -> nomeia = false; app.escopo.launch { withContext(Dispatchers.IO) { app.estante.renomeia(m.projeto, m.conversa, n) }; app.mudouLista() } }
 }
 
-@Composable private fun Conversa(m: Motor) {
+@Composable private fun Conversa(m: Motor, entra: () -> Unit) {
     val lista = rememberLazyListState()
     // Colada no fim enquanto a pessoa não arrasta; se ela sobe para ler, o texto novo não a puxa de volta.
     var colada by remember(m.conversa) { mutableStateOf(true) }
@@ -148,7 +152,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
             }
             is DoAgente -> if (b.texto.isNotBlank()) Markdown(b.texto.trim(), Modifier.fillMaxWidth().padding(vertical = 10.dp), chegando = !b.pronto && m.trabalhando)
             is DaAcao -> LinhaDeAcao(b)
-            is DeAviso -> Column(Modifier.padding(vertical = 10.dp)) { Text(b.texto, style = Corpo.copy(fontSize = 15.sp, lineHeight = 22.sp), color = if (b.erro) cores.ruim else cores.fraco); if (b.refaz && !m.trabalhando && b === m.blocos.last()) Leve(stringResource(R.string.tentar)) { m.continua() } }
+            is DeAviso -> Column(Modifier.padding(vertical = 10.dp)) { Text(b.texto, style = Corpo.copy(fontSize = 15.sp, lineHeight = 22.sp), color = if (b.erro) cores.ruim else cores.fraco); if (b.entra && b === m.blocos.last()) Leve(stringResource(R.string.agente_entrar), entra); if (b.refaz && !m.trabalhando && b === m.blocos.last()) Leve(stringResource(R.string.tentar)) { m.continua() } }
         } }
         if (m.plano.isNotEmpty() && m.trabalhando) item(key = "plano") { Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) { for (p in m.plano) Row { Box(Modifier.width(32.dp).padding(top = 2.dp)) { if (p.status == "completed") Icone(Icones.ok, cores.bom, 20.dp) else Text(if (p.status == "in_progress") "›" else "·", color = cores.azul, modifier = Modifier.padding(start = 6.dp)) }; Text(p.step, fontSize = 15.sp, lineHeight = 22.sp, color = if (p.status == "in_progress") cores.texto else cores.fraco) } } }
         if (m.time.isNotEmpty() && (m.trabalhando || m.time.any { it.estado == Ajudante.Estado.TRABALHANDO })) item(key = "time") { Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) { for (a in m.time) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -323,7 +327,9 @@ enum class Ajuste { MODELO, PERMISSAO }
             app.modelo?.esforcos?.takeIf { it.size > 1 }?.let { e -> item { Titulo(R.string.esforco); FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for (x in e) FilterChip(app.esforco == x, { app.esforca(x) }, { Text(x) }) } } }
             item { Titulo(R.string.modelo); OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true); Spacer(Modifier.height(8.dp)) }
             if (erro.isNotEmpty()) item { Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim, fontSize = 15.sp) }
-            items(app.agentes(app.linuxVez).flatMap { it.comoModelos() }.filter { procura.isBlank() || procura.trim().lowercase() in Agente.nomeDe(it.slug).lowercase() }, key = { it.slug }) { x -> Escolha(Agente.nomeDe(x.slug), stringResource(if (x.doClaude) R.string.claude_plano else R.string.agente_local), app.modelo?.slug == x.slug) { app.escolhe(x) } }
+            val busca = procura.trim().lowercase()
+            items(app.agentes(app.linuxVez).flatMap { a -> a.comoModelos() + if (a.id == "claude") emptyList() else app.modelosDele[a.id].orEmpty() }.filter { busca.isEmpty() || busca in (Agente.nomeDe(it.slug) + " " + it.slug).lowercase() }, key = { it.slug }) { x -> val dele = Agente.modeloDe(x.slug)
+                Escolha(Agente.nomeDe(x.slug), if (x.doClaude) stringResource(R.string.claude_plano) else if (dele.isEmpty()) stringResource(R.string.agente_local) else if ('/' in dele) dele.substringBefore('/') else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }
             val l = modelos
             if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
             else items(l.filter { procura.isBlank() || procura.trim().lowercase() in it.slug.lowercase() }, key = { it.slug }) { x -> Escolha(x.slug, if (x.doOpenRouter) "OpenRouter" else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }

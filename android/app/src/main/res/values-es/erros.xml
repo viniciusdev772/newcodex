@@ -82,4 +82,5 @@
     <string name="e_arquivo_lembrete">RECORDATORIO.md</string>
     <string name="e_nao_zip">Eso no es un .zip con archivos. Elige otro.</string>
     <string name="e_projeto">proyecto</string>
+    <string name="e_modo_recusado">%1$s no aceptó el modo que pide permiso antes de actuar, y por eso no empezó. Actualízalo en Agentes.</string>
 </resources>

@@ -58,7 +58,7 @@ class App : Application() {
     /** O que a primeira tela precisa já foi lido. O Keystore leva centenas de milésimos num celular lento. */
     var pronto by mutableStateOf(false); private set
     private fun aquece() {
-        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it } }
+        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it }; runCatching { filesDir.resolve("cota-chatgpt.json").readText() }.getOrNull()?.let(Cota::le)?.let { cotaChatGpt = it }; leModelosDele() }
             // Quem já usa o app não é apresentado a ele.
             if (!prefs.getBoolean("apresentado", false)) { if (runCatching { conectado }.getOrDefault(false)) prefs.edit { putBoolean("apresentado", true) } else etapa = 0 }
             pronto = true }
@@ -91,8 +91,11 @@ class App : Application() {
     // ---------- uso das assinaturas ----------
 
     val medidor by lazy { Medidor(filesDir.resolve("uso-chatgpt.json")) }
-    /** O que se sabe do plano do Claude. null: ainda nada, ou a conta não tem limites de plano. */
+    /** O que se sabe do plano do Claude, e do ChatGPT pelo Codex. null: ainda nada, ou a conta não tem limites de plano. */
     var cota by mutableStateOf<Cota?>(null); private set
+    var cotaChatGpt by mutableStateOf<Cota?>(null); private set
+    private fun sabeChatGpt(c: Cota?) { cotaChatGpt = c; escritor.execute { val f = filesDir.resolve("cota-chatgpt.json"); if (c == null) f.delete() else f.writeText(c.texto()) } }
+    fun mediuChatGpt(c: Cota, deQuem: Motor) = naTela { sabeChatGpt(c); avisaDaCota(c.janelas, "ChatGPT", deQuem) }
     var cotaErro by mutableStateOf<Exception?>(null); private set
     var medindo by mutableStateOf(false); private set
     private var avisadas = emptySet<String>()
@@ -100,7 +103,10 @@ class App : Application() {
     /** Uma conversa contou quanto já foi. Perto do fim, a pessoa é avisada uma vez por janela. */
     fun mediu(novas: List<Janela>, deQuem: Motor) = naTela {
         sabe((cota ?: Cota(null, emptyList(), 0, parcial = true)).com(novas, System.currentTimeMillis()))
-        for (j in novas) if (j.usado >= 80) { val k = "${j.id}/${j.volta}/${if (j.usado >= 95) 95 else 80}"; if (k !in avisadas) { avisadas = avisadas + k; deQuem.avisa(getString(R.string.u_aviso, nomeDaJanela(this, j.id), por(j.usado)) + j.volta?.let { " " + getString(R.string.u_volta, quandoVolta(this, it)) }.orEmpty()) } }
+        avisaDaCota(novas, "Claude", deQuem)
+    }
+    private fun avisaDaCota(novas: List<Janela>, qual: String, deQuem: Motor) {
+        for (j in novas) if (j.usado >= 80) { val k = "$qual/${j.id}/${j.volta}/${if (j.usado >= 95) 95 else 80}"; if (k !in avisadas) { avisadas = avisadas + k; deQuem.avisa(getString(R.string.u_aviso, nomeDaJanela(this, j.id), por(j.usado), qual) + j.volta?.let { " " + getString(R.string.u_volta, quandoVolta(this, it)) }.orEmpty()) } }
     }
     val temClaude get() = agentes(linuxVez).any { it.id == "claude" }
     /** Pergunta ao Claude Code. Abri-lo leva alguns segundos, e por isso só quando a pessoa olha. */
@@ -247,6 +253,39 @@ class App : Application() {
 
     /** Os que estão instalados no Linux. `vez`: linuxVez, para a tela reler. */
     fun agentes(@Suppress("UNUSED_PARAMETER") vez: Int): List<Agente> = if (linux.instalado) Agente.TODOS.filter { it.em(linux) } else emptyList()
+    /** Os modelos que cada um oferece, vistos da última vez: abrir o programa só para listar leva segundos. */
+    val modelosDele = androidx.compose.runtime.mutableStateMapOf<String, List<Modelo>>()
+    private val arquivoDosModelos get() = filesDir.resolve("agentes.json")
+    private fun leModelosDele() { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(arquivoDosModelos.readText()).let(Modelo::listasDe) }.getOrNull()?.let { l -> naTela { modelosDele.putAll(l) } } }
+    fun conheceModelos(id: String, l: List<Modelo>) { modelosDele[id] = l; val t = Modelo.emTexto(modelosDele.toMap()); escritor.execute { arquivoDosModelos.writeText(t) } }
+    private val aqui get() = filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile
+
+    /** A conta do ChatGPT no Codex. O login acontece no programa dele, por código; o app só mostra o endereço. */
+    var codex by mutableStateOf<RetratoDele?>(null); private set
+    var codexErro by mutableStateOf<Exception?>(null); private set
+    var codexOcupado by mutableStateOf(false); private set
+    /** Onde autorizar, e o que o Codex disse para digitar lá. */
+    var codexCodigo by mutableStateOf<Pair<String, String>?>(null); private set
+    private var tarefaDoCodex: Job? = null
+    private fun acpDoCodex() = Acp(Agente.TODOS.first { it.id == "codex" }, ambiente, aqui)
+    private fun noCodex(faz: suspend () -> Unit) {
+        if (codexOcupado) return
+        codexOcupado = true; codexErro = null
+        tarefaDoCodex = escopo.launch { try { withContext(Dispatchers.Default) { faz() } } catch (e: CancellationException) { throw e } catch (e: PedeLogin) { codex = RetratoDele(null, emptyList()) } catch (e: java.io.IOException) { codexErro = e } finally { codexOcupado = false; codexCodigo = null } }
+    }
+    private suspend fun retratoDoCodex() { val r = acpDoCodex().retrato(); naTela { codex = r; if (r.modelos.isNotEmpty()) conheceModelos("codex", r.modelos); if (r.conta == null || r.cota != null) sabeChatGpt(r.cota) } }
+    fun olhaCodex() = noCodex { retratoDoCodex() }
+    fun entraNoCodex() { if (codexOcupado) return; Trabalho.entrando = true; Trabalho.liga(this); noCodex { try { acpDoCodex().entra { u, t -> naTela { codexCodigo = u to t } }; naTela { codexCodigo = null }; dormemOsParados(); retratoDoCodex() } finally { withContext(NonCancellable + Dispatchers.Main) { Trabalho.acabouLogin(this@App) } } } }
+    fun desisteDoCodex() { tarefaDoCodex?.cancel() }
+    fun saiDoCodex() = noCodex { acpDoCodex().sai(); dormemOsParados(); naTela { codex = RetratoDele(null, emptyList()); sabeChatGpt(null) } }
+    /** Quem está aberto leu a conta antiga ao abrir: na próxima mensagem, abre de novo. */
+    suspend fun dormemOsParados() { val l = withContext(Dispatchers.Main) { motores.filter { !it.trabalhando } }; withContext(Dispatchers.IO) { l.forEach { it.dormem() } } }
+    fun tiraAgente(a: Agente) = noLinux(a.id) {
+        dormemOsParados(); val r = roda(a.tira, 600); if (!r.endsWith("exit code 0")) throw java.io.IOException(r.takeLast(1500))
+        modelosDele -= a.id; if (a.id == "codex") codex = null
+        if (modelo?.let { Agente.motorDe(it) }?.id == a.id) { modelo = null; prefs.edit { remove("modelo") } }
+    }
+
     /** Instala e prova: abrir a versão mostra se o programa roda neste aparelho. */
     fun instalaAgente(a: Agente) = noLinux(a.id) {
         val r = roda(a.instala, 3600); if (!r.endsWith("exit code 0")) throw java.io.IOException(r.takeLast(1500))

@@ -1,0 +1,41 @@
+<resources>
+    <string name="a_titulo_d">Codex, OpenCode, Claude Code e Gemini</string>
+    <string name="a_dica">Cada agente é um programa no Linux do app, com a conta dele. O que ele quiser editar ou rodar passa pela sua permissão.</string>
+    <string name="a_claude">Vira modelo do app, com a sua assinatura do Claude.</string>
+    <string name="a_codex">O agente da OpenAI, com a sua assinatura do ChatGPT.</string>
+    <string name="a_opencode">Usa vários planos: ChatGPT, OpenCode Go, Copilot, SuperGrok e outros. Tem modelos grátis.</string>
+    <string name="a_gemini">O agente do Google, com uma chave de API.</string>
+    <string name="a_atualizar">Atualizar programa</string>
+    <string name="a_tirar">Desinstalar</string>
+    <string name="a_tirar_certeza">Desinstalar o %1$s? As conversas com ele ficam no app.</string>
+    <string name="a_contas_dele">Contas do OpenCode</string>
+    <string name="a_entrar_chatgpt">Entrar com o ChatGPT</string>
+    <string name="a_codigo_antes">Se pedir, ligue o login por código em ChatGPT › Configurações › Segurança.</string>
+    <string name="a_codigo">Digite este código na página que vai abrir:</string>
+    <string name="a_copia_abre">Copiar e abrir a página</string>
+    <string name="a_abre">Abrir a página</string>
+    <string name="a_olhando">Vendo a sua conta…</string>
+    <string name="a_abrindo">Abrindo o OpenCode…</string>
+    <string name="a_busca">Buscar entre %1$d provedores</string>
+    <string name="a_gratis">%1$d modelos grátis, sem conta</string>
+    <string name="a_chave">Com uma chave de API</string>
+    <string name="a_ligadas">Contas ligadas</string>
+    <string name="a_planos">Planos e contas</string>
+    <string name="a_guarda">Quem guarda os logins e as chaves é o OpenCode, neste celular.</string>
+    <string name="a_s_openai">O plano que você já tem no ChatGPT, ou uma chave</string>
+    <string name="a_s_go">Assinatura do OpenCode, com modelos abertos</string>
+    <string name="a_s_copilot">O plano que você já tem no GitHub</string>
+    <string name="a_s_xai">SuperGrok, ou uma chave</string>
+    <string name="a_s_plano">Plano de programação, com a chave dele</string>
+    <string name="a_cole_codigo">Cole o código da página</string>
+    <string name="a_cole_chave">Chave de API</string>
+    <string name="a_pega_chave">Pegar a chave no site</string>
+    <string name="a_outro_jeito">Entrar de outro jeito</string>
+    <string name="a_limite">Ele parou antes do fim: chegou ao limite dele.</string>
+    <string name="a_contexto">Isto é a memória do %1$s nesta conversa. Quem cuida dela é ele.</string>
+    <string name="a_pelo_codex">Informado pelo Codex: %1$s.</string>
+    <string name="a_so_do_app">Os tokens acima são só os que o próprio app usou, sem contar o Codex.</string>
+    <string name="a_sem_codex">Isto é só o que este app usou. Para ver quanto do plano já foi, instale o Codex em Agentes e entre com o ChatGPT.</string>
+    <plurals name="a_modelos"><item quantity="one">%1$d modelo</item><item quantity="many">%1$d modelos</item><item quantity="other">%1$d modelos</item></plurals>
+    <string name="a_conta_ou_chave">Com a sua conta ou uma chave</string>
+</resources>
