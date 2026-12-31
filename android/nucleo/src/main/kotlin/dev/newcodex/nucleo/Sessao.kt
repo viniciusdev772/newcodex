@@ -23,6 +23,8 @@ data class Uso(val entrada: Int, val cache: Int, val saida: Int, val total: Int,
 interface Tela {
     fun texto(pedaco: String) {}
     fun raciocinio(pedaco: String) {}
+    /** O texto que vem a seguir é de outra mensagem. */
+    fun mensagem() {}
     /** O que chegou pela metade não vale: a chamada vai ser refeita. */
     fun descarta() {}
     fun comecou(a: Acao) {}
@@ -57,6 +59,9 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
 
     /** Escrito enquanto ele trabalha: entra no próximo passo. */
     fun recado(conteudo: JsonElement) { recados += conteudo }
+
+    /** O recado que chegou quando ninguém mais ia lê-lo: vira o próximo pedido. */
+    fun sobrou(): JsonElement? = recados.poll()
 
     private fun guarda(vararg i: Item) = historico.guarda(*i)
     /** O que a pessoa escreveu, sem os valores dos .env. O resultado das ferramentas já chega sem eles. */
@@ -112,6 +117,7 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
         var uso: Uso? = null
         provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web, semFerramentas = mudo && modelo.doOpenRouter)) { e ->
             when (e.texto("type")) {
+                "response.output_item.added" -> if (!mudo && e.obj("item")?.texto("type") == "message") tela.mensagem()
                 "response.output_text.delta" -> if (!mudo) tela.texto(e.texto("delta").orEmpty())
                 "response.reasoning_summary_text.delta" -> if (!mudo) tela.raciocinio(e.texto("delta").orEmpty())
                 "response.output_item.done" -> itens += Item(e.obj("item")!!)

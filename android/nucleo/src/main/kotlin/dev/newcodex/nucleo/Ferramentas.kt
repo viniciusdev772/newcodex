@@ -5,7 +5,7 @@ import java.util.Base64
 import kotlinx.serialization.json.*
 
 typealias Args = JsonObject
-internal fun Args.texto(k: String) = (this[k] as? JsonPrimitive)?.content
+fun Args.texto(k: String) = (this[k] as? JsonPrimitive)?.content
 internal fun Args.inteiro(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
 internal fun Args.sim(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?: false
 
@@ -229,7 +229,7 @@ class Ferramentas(val projeto: Projeto, private val aoListar: (List<Passo>) -> U
     }
 }
 
-internal fun passosDe(a: Args): List<Passo>? = (a["steps"] as? JsonArray)?.map { p ->
+fun passosDe(a: Args): List<Passo>? = (a["steps"] as? JsonArray)?.map { p ->
     val o = p as? JsonObject ?: return null
     Passo(o.texto("step") ?: return null, o.texto("status")?.takeIf { it in listOf("pending", "in_progress", "completed") } ?: return null)
 }?.takeIf { it.isNotEmpty() }

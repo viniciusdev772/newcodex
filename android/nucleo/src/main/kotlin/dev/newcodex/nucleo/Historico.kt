@@ -24,7 +24,7 @@ class Item(val json: JsonObject) {
     }
 }
 
-internal fun textoDe(e: JsonElement?): String = when (e) {
+fun textoDe(e: JsonElement?): String = when (e) {
     is JsonPrimitive -> e.contentOrNull.orEmpty()
     is JsonArray -> e.mapNotNull { p ->
         val o = p.jsonObject

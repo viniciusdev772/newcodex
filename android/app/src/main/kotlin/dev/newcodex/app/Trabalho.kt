@@ -1,0 +1,85 @@
+package dev.newcodex.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import dev.newcodex.nucleo.Resposta
+
+/** Mantém o app acordado enquanto o agente trabalha ou um login espera o navegador. Sem isto o Android congela o processo segundos depois de a tela sair. */
+class Trabalho : Service() {
+    private var acordado: PowerManager.WakeLock? = null
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            PARA -> app.trabalhando.forEach { it.para() }
+            SIM, NAO -> app.comPergunta()?.takeIf { it.pergunta?.acao?.id == intent.getStringExtra("id") && it.pergunta?.acao?.perigo == false }?.responde(if (intent.action == SIM) Resposta.Sim else Resposta.Nao())
+        }
+        // Primeiro plano sempre, mesmo que já não haja nada: quem foi chamado assim tem 5 segundos para aparecer.
+        ServiceCompat.startForeground(this, FIXA, monta(app), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+        if (acordado == null) acordado = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "newcodex:trabalho").apply { setReferenceCounted(false) }
+        acordado?.acquire(6 * 60 * 60_000L)
+        instancia = this
+        confere()
+        return START_NOT_STICKY
+    }
+    private fun confere() { if (!precisa(app)) { instancia = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
+    override fun onDestroy() { if (instancia === this) instancia = null; acordado?.takeIf { it.isHeld }?.release(); super.onDestroy() }
+
+    companion object {
+        private const val FIXA = 1
+        private const val PERGUNTA = 2
+        private const val FIM = 3
+        private const val PARA = "para"
+        private const val SIM = "sim"
+        private const val NAO = "nao"
+        @Volatile var entrando = false
+        /** Quem para o serviço é ele mesmo: pará-lo por fora antes de ele aparecer derruba o app. */
+        private var instancia: Trabalho? = null
+        private fun precisa(app: App) = entrando || app.trabalhando.isNotEmpty()
+
+        private fun canais(c: Context) = c.getSystemService(NotificationManager::class.java).apply {
+            createNotificationChannel(NotificationChannel("trabalho", c.getString(R.string.canal_trabalho), NotificationManager.IMPORTANCE_LOW))
+            createNotificationChannel(NotificationChannel("avisos", c.getString(R.string.canal_avisos), NotificationManager.IMPORTANCE_HIGH))
+        }
+        private fun abre(c: Context) = PendingIntent.getActivity(c, 0, Intent(c, Principal::class.java), PendingIntent.FLAG_IMMUTABLE)
+        private fun manda(c: Context, acao: String, id: String = "") = PendingIntent.getService(c, (acao + id).hashCode(), Intent(c, Trabalho::class.java).setAction(acao).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        private fun base(c: Context, canal: String) = NotificationCompat.Builder(c, canal).setSmallIcon(R.drawable.aviso).setColor(0xFF1F56D8.toInt()).setContentIntent(abre(c))
+
+        private fun monta(app: App): Notification {
+            canais(app)
+            val em = app.trabalhando.firstOrNull()
+            return base(app, "trabalho").setContentTitle(if (em == null) app.getString(R.string.entrando) else app.getString(R.string.trabalhando_em, em.projeto)).setOngoing(true)
+                .apply { if (em != null) addAction(0, app.getString(R.string.parar), manda(app, PARA)) }.build()
+        }
+
+        fun liga(app: App) { app.getSystemService(NotificationManager::class.java).cancel(FIM); runCatching { ContextCompat.startForegroundService(app, Intent(app, Trabalho::class.java)) } }
+
+        /** Mostra ou tira a pergunta da barra de notificações. O que é perigoso só se aprova com o app aberto, vendo o comando inteiro. */
+        fun atualiza(app: App) {
+            val nm = canais(app)
+            val p = app.comPergunta()?.pergunta
+            if (p == null || app.aVista) { nm.cancel(PERGUNTA); return }
+            val texto = frase(app, p.acao.nome, p.acao.args)
+            nm.notify(PERGUNTA, base(app, "avisos").setContentTitle(titulo(app, p.acao)).setContentText(texto).setStyle(NotificationCompat.BigTextStyle().bigText(texto)).setAutoCancel(true)
+                .apply { if (!p.acao.perigo) { addAction(0, app.getString(R.string.permitir), manda(app, SIM, p.acao.id)); addAction(0, app.getString(R.string.recusar), manda(app, NAO, p.acao.id)) } }.build())
+        }
+
+        fun acabou(app: App, m: Motor, texto: String) {
+            instancia?.confere()
+            atualiza(app)
+            if (!app.aVista && texto.isNotEmpty()) canais(app).notify(FIM, base(app, "avisos").setContentTitle(m.projeto).setContentText(texto).setAutoCancel(true).build())
+        }
+        fun acabouLogin(app: App) { entrando = false; instancia?.confere() }
+    }
+}
