@@ -5,8 +5,8 @@ import java.io.IOException
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-/** Um limite do plano: quanto já foi, de 0 a 100, e quando volta. `id`: "five_hour", "seven_day" ou, na semana de um modelo só, o nome dele. */
-data class Janela(val id: String, val usado: Double, val volta: Long?)
+/** Um limite do plano: quanto já foi, de 0 a 100, e quando volta. `id`: "five_hour", "seven_day", "month"… ou, na semana de um modelo só, o nome dele. `detalhe`: "120 / 300", quando se sabe. */
+data class Janela(val id: String, val usado: Double, val volta: Long?, val detalhe: String? = null)
 
 /**
  * Quanto da assinatura do Claude já foi. Quem pergunta à Anthropic é o Claude Code, com o login dele: o app só lê a resposta. `get_usage` não
@@ -59,19 +59,19 @@ data class Cota(val plano: String?, val janelas: List<Janela>, val quando: Long,
 }
 
 /**
- * O que este app gastou da assinatura do ChatGPT. A OpenAI não conta a um app quanto do plano já foi (openai/codex#54219): isto é só a parte
- * dele, em blocos de dez minutos, e a hora em que o limite volta, quando ela diz.
+ * O que este app gastou de uma conta: a do ChatGPT, ou cada uma das que se usam pelo OpenCode. A OpenAI não conta a um app quanto do plano já foi
+ * (openai/codex#54219): isto é só a parte dele, em blocos de dez minutos, e a hora em que o limite volta, quando ela diz.
  */
 class Medidor(private val arquivo: File) {
-    class Parte(val pedidos: Int, val tokens: Long)
+    class Parte(val pedidos: Int, val tokens: Long, val dolares: Double = 0.0)
     private val blocos = java.util.TreeMap<Long, LongArray>()
     /** O limite acabou: quando volta, ou 0 se não disseram. null: não se sabe de limite nenhum. */
     @Volatile var limite: Long? = null; private set
-    init { runCatching { val o = Json.parseToJsonElement(arquivo.readText()).jsonObject; limite = (o["limite"] as? JsonPrimitive)?.longOrNull; o.obj("blocos")?.forEach { (k, v) -> blocos[k.toLong()] = v.jsonArray.map { it.jsonPrimitive.long }.toLongArray() } } }
+    init { runCatching { val o = Json.parseToJsonElement(arquivo.readText()).jsonObject; limite = (o["limite"] as? JsonPrimitive)?.longOrNull; o.obj("blocos")?.forEach { (k, v) -> blocos[k.toLong()] = v.jsonArray.map { it.jsonPrimitive.long }.toLongArray().copyOf(3) } } }
 
-    @Synchronized fun anota(tokens: Long, agora: Long = System.currentTimeMillis()) { blocos.getOrPut(agora / BLOCO) { LongArray(2) }.let { it[0]++; it[1] += tokens }; limite = null; grava(agora) }
+    @Synchronized fun anota(tokens: Long, agora: Long = System.currentTimeMillis(), dolares: Double = 0.0) { blocos.getOrPut(agora / BLOCO) { LongArray(3) }.let { it[0]++; it[1] += tokens; it[2] += Math.round(dolares * 1e6) }; limite = null; grava(agora) }
     @Synchronized fun acabou(volta: Long?, agora: Long = System.currentTimeMillis()) { limite = volta ?: 0; grava(agora) }
-    @Synchronized fun ultimas(horas: Int, agora: Long = System.currentTimeMillis()): Parte { val l = blocos.tailMap((agora - horas * 3_600_000L) / BLOCO, false).values; return Parte(l.sumOf { it[0] }.toInt(), l.sumOf { it[1] }) }
-    private fun grava(agora: Long) { blocos.headMap((agora - 8 * 24 * 3_600_000L) / BLOCO).clear(); runCatching { arquivo.parentFile?.mkdirs(); val novo = arquivo.resolveSibling(arquivo.name + ".novo"); novo.writeText(buildJsonObject { put("limite", limite); putJsonObject("blocos") { blocos.forEach { (k, v) -> putJsonArray("$k") { v.forEach { add(it) } } } } }.toString()); novo.renameTo(arquivo) } }
+    @Synchronized fun ultimas(horas: Int, agora: Long = System.currentTimeMillis()): Parte { val l = blocos.tailMap((agora - horas * 3_600_000L) / BLOCO, false).values; return Parte(l.sumOf { it[0] }.toInt(), l.sumOf { it[1] }, l.sumOf { it[2] } / 1e6) }
+    private fun grava(agora: Long) { blocos.headMap((agora - 31 * 24 * 3_600_000L) / BLOCO).clear(); runCatching { arquivo.parentFile?.mkdirs(); val novo = arquivo.resolveSibling(arquivo.name + ".novo"); novo.writeText(buildJsonObject { put("limite", limite); putJsonObject("blocos") { blocos.forEach { (k, v) -> putJsonArray("$k") { v.forEach { add(it) } } } } }.toString()); novo.renameTo(arquivo) } }
     private companion object { const val BLOCO = 600_000L }
 }

@@ -84,7 +84,7 @@ import kotlinx.coroutines.withContext
 /** As contas do OpenCode: planos de assinatura primeiro, e qualquer outro provedor pela busca. O servidor dele fica aberto só enquanto esta tela está à vista. */
 @Composable private fun ContasOpenCode(volta: () -> Unit) {
     val app = LocalContext.current.app; val escopo = rememberCoroutineScope(); var contas by remember { mutableStateOf<ContasDoOpenCode?>(null) }; var lista by remember { mutableStateOf<List<ProvedorDele>?>(null) }; var erro by remember { mutableStateOf("") }; var busca by remember { mutableStateOf("") }; var entra by remember { mutableStateOf<ProvedorDele?>(null) }; var ocupado by remember { mutableStateOf(true) }
-    suspend fun rele(c: ContasDoOpenCode) { val l = withContext(Dispatchers.Default) { c.provedores() }; lista = l; app.conheceModelos("opencode", l.flatMap { it.modelos }) }
+    suspend fun rele(c: ContasDoOpenCode) { val l = withContext(Dispatchers.Default) { c.provedores() }; lista = l; app.conheceContas(l); app.olhaLimites() }
     LaunchedEffect(Unit) { var c: ContasDoOpenCode? = null
         try { c = ContasDoOpenCode.abre(app.ambiente, withContext(Dispatchers.IO) { app.filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile }); contas = c; rele(c); ocupado = false; kotlinx.coroutines.awaitCancellation() }
         catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.diz(e); ocupado = false }

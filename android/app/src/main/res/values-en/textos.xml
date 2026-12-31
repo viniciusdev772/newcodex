@@ -620,7 +620,7 @@
     <string name="f_huawei">In App launch, turn off Manage automatically for NewCodex and leave the three options on.</string>
     <string name="f_inicio">Turn on autostart for NewCodex and take the app out of battery saving.</string>
     <string name="u_titulo">Subscription usage</string>
-    <string name="u_titulo_d">5-hour and weekly limits</string>
+    <string name="u_titulo_d">5-hour, weekly and monthly limits</string>
     <string name="u_c">How much of the subscription is used</string>
     <string name="u_5h">5 hours</string>
     <string name="u_semana">Week</string>

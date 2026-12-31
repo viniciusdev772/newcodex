@@ -125,7 +125,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
             Text(titulo ?: stringResource(R.string.nova_conversa), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val n = m.mudancas.size
             val gasto = if (m.dolares > 0) stringResource(R.string.gasto, String.format(java.util.Locale.getDefault(), if (m.dolares < 0.01) "%.4f" else "%.2f", m.dolares)) else null
-            val cota = (if (app.modelo?.doClaude == true) app.cota else if (app.modelo?.agente?.id == "codex" || app.modelo?.doChatGpt == true) app.cotaChatGpt else null)?.maior()?.let { "${nomeDaJanela(c, it.id)} ${por(it.usado)}" }
+            val cota = (if (app.modelo?.doClaude == true) app.cota else if (app.modelo?.agente?.id == "codex" || app.modelo?.doChatGpt == true) app.cotaChatGpt else app.modelo?.takeIf { it.doOpenCode }?.let { app.limites[DoOpenCode.conta(it)]?.cota })?.maior()?.let { "${nomeDaJanela(c, it.id)} ${por(it.usado)}" }
             val linha = listOfNotNull(cota, app.nomeDe(m.projeto).takeIf { app.listaVez >= 0 && !app.estante.ehSolta(m.projeto) }, m.ramo, if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
             if (linha.isNotEmpty()) Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -212,6 +212,7 @@ fun emDados(b: Bitmap): String { val m = maxOf(b.width, b.height); val x = if (m
             Text(titulo(c, a), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
             val t = remember(a) { frase(c, a.nome, a.args) }
             Box(Modifier.weight(1f, false).heightIn(max = 360.dp).clip(RoundedCornerShape(12.dp)).background(cores.caixa).verticalScroll(rememberScrollState())) { Text(colorido(t, a) { coresDaFrase(t, a.nome, a.args) }, Modifier.fillMaxWidth().padding(14.dp), style = Mono) }
+            if (a.nome == "generate_image") Text(remember(a) { c.app.quemDesenha() }, fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
             if (a.fora.isNotEmpty()) Text(stringResource(R.string.q_fora, a.fora.joinToString()), fontSize = 15.sp, lineHeight = 22.sp, color = cores.ruim)
             a.porque?.let { Text(stringResource(R.string.x_porque, it), fontSize = 15.sp, lineHeight = 22.sp, color = cores.azul) }
             if (a.perigo) Text(stringResource(R.string.q_perigo), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
@@ -343,4 +344,17 @@ private fun deQuem(m: Modelo) = Agente.modeloDe(m.slug).substringBefore('/').let
 @Composable private fun Escolha(t: String, d: String, sim: Boolean, aoTocar: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = aoTocar).heightIn(min = 56.dp).padding(20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Text(t, fontSize = 16.sp); Text(d, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }
     if (sim) Icone(Icones.ok, cores.azul, 20.dp)
+}
+
+/** Quem gera as imagens: o Codex, com o plano do ChatGPT, ou um modelo do OpenRouter, pago por imagem. */
+@OptIn(ExperimentalMaterial3Api::class) @Composable fun QuemDesenha(fecha: () -> Unit) { val app = LocalContext.current.app; var procura by remember { mutableStateOf("") }; val tem = app.openRouter.chave != null
+    val modelos by produceState<List<String>?>(null) { value = if (!tem) emptyList() else try { Desenhista.modelos() } catch (_: java.io.IOException) { listOf(Desenhista.PADRAO) } }
+    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { Escolha(stringResource(R.string.i_auto), stringResource(R.string.i_auto_d), app.imagensPor.isEmpty()) { app.desenhaCom(""); fecha() } }
+        item { Escolha("Codex", stringResource(R.string.i_codex_d), app.imagensPor == "codex") { app.desenhaCom("codex"); fecha() } }
+        item { Text("OpenRouter", Modifier.padding(20.dp, 14.dp, 20.dp, 2.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(if (tem) R.string.i_or_d else R.string.i_or_sem), Modifier.padding(horizontal = 20.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
+        if (tem) item { OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(20.dp, 8.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true) }
+        val l = modelos; if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
+        else items(l.filter { procura.trim().lowercase() in it }, key = { it }) { x -> Escolha(x.substringAfter('/'), x.substringBefore('/'), app.imagensPor == x) { app.desenhaCom(x); fecha() } }
+    } }
 }

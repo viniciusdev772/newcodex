@@ -100,7 +100,7 @@ class AgentesReaisTest {
         assumeTrue(base != null && Agente.TODOS.first { it.id == "opencode" }.em(l))
         api.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse {
             val m = Json.parseToJsonElement(request.body!!.utf8()).jsonObject; pedidos += m; val ms = m["messages"]!!.jsonArray.map { it.jsonObject }
-            val u = ms.indexOfLast { it.texto("role") == "user" && "RECADO" !in it.toString() }; val f = passo(ms[u]["content"].toString(), ms.drop(u).count { it.texto("role") == "tool" })
+            val u = ms.withIndex().last { (i, x) -> x.texto("role") == "user" && "RECADO" !in x.toString() && !(i > 1 && "data:image" in x.toString() && ms[i - 1].texto("role") == "tool") }.index /* a imagem de uma ferramenta vai como mensagem da pessoa */; val f = passo(ms[u]["content"].toString(), ms.drop(u).count { it.texto("role") == "tool" })
             if (f is Int) return MockResponse.Builder().code(f).setHeader("content-type", "application/json").apply { if (f == 429) setHeader("retry-after", "7200") }.body("""{"error":{"message":"dito $f"}}""").build()
             fun ev(delta: String, fim: String = "null") = "data: {\"id\":\"x\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"f\",\"choices\":[{\"index\":0,\"delta\":$delta,\"finish_reason\":$fim}]}\n\n"
             val prefixo = (m["tools"] as? JsonArray)?.firstOrNull()?.jsonObject?.obj("function")?.texto("name")?.substringBefore('_') + "_"
@@ -109,7 +109,7 @@ class AgentesReaisTest {
         } }
         api.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
         fun m(n: String) = """"$n":{"name":"$n","tool_call":true,"reasoning":true,"attachment":true,"modalities":{"input":["text","image"],"output":["text"]},"limit":{"context":50000,"output":1000},"variants":{"high":{"reasoningEffort":"high"}}}"""
-        servidor = ServidorDoOpenCode({ l }, pasta, "env HOME=${pasta.path}/.casa opencode", Json.parseToJsonElement("""{"provider":{"falso":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"http://127.0.0.1:${api.port}/v1","apiKey":"x"},"models":{${m("f")},${m("g")}}}}}""").jsonObject)
+        servidor = ServidorDoOpenCode({ l }, pasta, "env HOME=${pasta.path}/.casa opencode", Json.parseToJsonElement("""{"provider":{"falso":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"http://127.0.0.1:${api.port}/v1","apiKey":"x"},"models":{${m("f")},${m("g")},"cego":{"name":"cego","tool_call":true,"modalities":{"input":["text"],"output":["text"]},"limit":{"context":50000,"output":1000}}}}}}""").jsonObject)
     }
     private val gastos = CopyOnWriteArrayList<Uso>(); private val textos = StringBuffer(); private val projeto by lazy { pasta.resolve("app").apply { mkdirs() } }
     private fun motor() = DoOpenCode(servidor!!, projeto).also { motores += it }
@@ -164,5 +164,11 @@ class AgentesReaisTest {
         assertThrows(PedeLogin::class.java) { nossa("c2").pede("CHAVE") }
         val i = nossa("c3"); runBlocking { withTimeout(60_000) { i.turno(Json.parseToJsonElement("""[{"type":"input_text","text":"veja"},{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]"""), f) } }
         assertTrue(pedidos.last().toString().take(300), "image_url" in pedidos.last().toString()); assertEquals("pronto", i.historico.lista().last().texto)
+    }
+    @Test fun `OpenCode - a imagem de uma ferramenta chega ao modelo que ve, e quem nao ve recebe um aviso`() {
+        openCode { _, n -> if (n == 0) listOf("read_file" to """{"path":"a.png"}""") else null }
+        projeto.resolve("a.png").writeBytes(java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        nossa().pede("olhe"); val visto = pedidos.last().toString(); println(pedidos.last()["messages"]!!.jsonArray.drop(2).joinToString("\n") { it.toString().take(400) }); assertTrue("data:image/png;base64,iVBOR" in visto)
+        nossa("c2").pede("olhe", Modelo("@opencode/falso/cego", 50_000, imagens = false)); println(pedidos.last()["messages"]!!.jsonArray.drop(2).joinToString("\n") { it.toString().take(400) }); assertFalse("iVBOR" in pedidos.last().toString()); assertTrue("cannot see images" in pedidos.last().toString())
     }
 }

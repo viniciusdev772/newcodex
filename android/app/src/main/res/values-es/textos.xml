@@ -620,7 +620,7 @@
     <string name="f_huawei">En Inicio de aplicaciones, desactiva Gestionar automáticamente en NewCodex y deja activadas las tres opciones.</string>
     <string name="f_inicio">Activa el inicio automático de NewCodex y saca la app del ahorro de batería.</string>
     <string name="u_titulo">Uso de las suscripciones</string>
-    <string name="u_titulo_d">Límites de 5 horas y de la semana</string>
+    <string name="u_titulo_d">Límites de 5 horas, de la semana y del mes</string>
     <string name="u_c">Cuánto de la suscripción se ha usado</string>
     <string name="u_5h">5 horas</string>
     <string name="u_semana">Semana</string>

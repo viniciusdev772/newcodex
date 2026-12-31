@@ -21,6 +21,10 @@ interface Aparelho {
     /** Desenha um .svg ou .html em PNG; o endereço de um arquivo, se foi pedido, é `saida`. */
     suspend fun desenha(raiz: File, a: Args): ByteArray = throw IllegalArgumentException("render_image is not available here")
     val github: GitHub? get() = null
+    /** Quem gera imagens agora. null: o Codex instalado, com o plano do ChatGPT. */
+    val desenhista: Desenhista? get() = null
+    /** A imagem em PNG, venha como vier. */
+    suspend fun emPng(imagem: ByteArray): ByteArray = throw IllegalArgumentException("the image came in a format that cannot be converted here")
     /** Lido a cada comando: a pessoa pode ligar o Linux no meio da conversa. */
     val ambiente: Ambiente get() = DoAndroid
 }

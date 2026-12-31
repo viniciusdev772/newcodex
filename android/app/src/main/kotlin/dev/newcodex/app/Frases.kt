@@ -62,7 +62,7 @@ fun frase(@Suppress("UNUSED_PARAMETER") c: Context, nome: String, a: Args): Stri
     "remember" -> "${a.texto("name")} (${a.texto("scope") ?: "project"})\n${a.texto("description")}\n\n${a.texto("content")}"
     "spawn_agents" -> agentes(a).joinToString("\n\n") { "${it.first}\n${it.second}" }
     "rename_symbol" -> a.texto("changes") ?: alvo(nome, a)
-    "generate_image" -> "${a.texto("path")}\n\n${a.texto("prompt")}"
+    "generate_image" -> listOfNotNull(a.texto("path"), a.texto("prompt"), (a["references"] as? kotlinx.serialization.json.JsonArray)?.takeIf { it.isNotEmpty() }?.joinToString("\n") { textoDe(it) }).joinToString("\n\n")
     "debug", "debug_control", "play_game" -> a.entries.joinToString("\n") { (k, v) -> "$k: ${if (v is kotlinx.serialization.json.JsonPrimitive) v.content else if (v is kotlinx.serialization.json.JsonArray) v.joinToString("") { "\n  $it" } else v}" }
     "check_page" -> "${a.texto("path")}\n${a.texto("script").orEmpty()}".trim()
     else -> alvo(nome, a)

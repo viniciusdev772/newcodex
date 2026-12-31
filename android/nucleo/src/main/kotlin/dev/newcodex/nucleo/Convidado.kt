@@ -22,7 +22,8 @@ interface Ouvinte {
     fun texto(pedaco: String)
     fun raciocinio(pedaco: String)
     fun acao(p: Pedido)
-    fun acabou(id: String, ok: Boolean, saida: String)
+    /** `imagem`: a que ele fez, como endereço "data:". */
+    fun acabou(id: String, ok: Boolean, saida: String, imagem: String? = null)
     fun plano(passos: List<Passo>)
     suspend fun permissao(p: Pedido): Decisao
     /** A saída de uma ação, enquanto ela roda. */
@@ -239,7 +240,7 @@ class Acp internal constructor(private val nome: String, private val ambiente: A
                 val estado = u.txt("status")
                 if (estado == "completed" || estado == "failed") {
                     acoes -= id; val dita = saidas.remove(id)?.toString().orEmpty()
-                    if (mostra) v.o.acabou(id, estado == "completed", a.lista("content").mapNotNull { c -> if (c.txt("type") == "content") bloco(c.obj("content")) else null }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { dita }.ifEmpty { (a["rawOutput"] as? JsonPrimitive)?.contentOrNull ?: (a["rawOutput"] as? JsonObject)?.txt("output").orEmpty() })
+                    if (mostra) v.o.acabou(id, estado == "completed", a.lista("content").mapNotNull { c -> if (c.txt("type") == "content") bloco(c.obj("content")) else null }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { dita }.ifEmpty { (a["rawOutput"] as? JsonPrimitive)?.contentOrNull ?: (a["rawOutput"] as? JsonObject)?.txt("output").orEmpty() }, a.lista("content").firstNotNullOfOrNull { c -> c.obj("content")?.takeIf { it.txt("type") == "image" }?.let { m -> m.txt("data")?.let { "data:${m.txt("mimeType") ?: "image/png"};base64,$it" } } })
                 }
             }
             "plan" -> v.o.plano(u.lista("entries").map { Passo(it.txt("content").orEmpty(), it.txt("status").orEmpty()) })

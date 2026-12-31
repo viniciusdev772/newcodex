@@ -69,7 +69,7 @@ async function gera({ prompt, path: destino, references = [] }, { sinal, ui, cha
   let conversa;
   let fala = '';
   const para = () => mata(p);
-  const limite = AbortSignal.any([sinal, AbortSignal.timeout(300_000)].filter(Boolean));
+  const limite = AbortSignal.any([sinal, AbortSignal.timeout(600_000)].filter(Boolean));
   limite.addEventListener('abort', para, { once: true });
   const inicio = Date.now();
   const relogio = setInterval(() => ui?.andamento?.(chamada, tr`gerando há ${Math.round((Date.now() - inicio) / 1000)}s`), 1000);
@@ -91,7 +91,7 @@ async function gera({ prompt, path: destino, references = [] }, { sinal, ui, cha
   sinal?.throwIfAborted();
   const pasta = /^[\w-]+$/.test(conversa ?? '') && path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'generated_images', conversa);
   const feita = pasta && fs.existsSync(pasta) && fs.readdirSync(pasta).filter((f) => /\.png$/i.test(f)).sort().at(-1);
-  if (!feita) throw new Error(`the Codex CLI did not produce an image${limite.aborted ? ' within 5 minutes' : ''}: ${limpa(fala).slice(0, 500) || 'no explanation. Is it signed in? (codex login)'}`);
+  if (!feita) throw new Error(`the Codex CLI did not produce an image${limite.aborted ? ' within 10 minutes' : ''}: ${limpa(fala).slice(0, 500) || 'no explanation. Is it signed in? (codex login)'}`);
   fs.mkdirSync(path.dirname(path.resolve(destino)), { recursive: true });
   fs.copyFileSync(path.join(pasta, feita), destino, fs.constants.COPYFILE_EXCL);
   return [{ type: 'input_text', text: `${destino} created. Check it against the request:` }, paraModelo(destino)];

@@ -33,7 +33,7 @@ class ConvidadoTest {
     private fun sessao(onde: Ambiente = DoAndroid) = Sessao("c1", Projeto(pasta, tmp.root.resolve("saidas")), conversa, object : Tela {
         override fun texto(pedaco: String) { eventos += "texto $pedaco" }
         override fun comecou(a: Acao) { eventos += "comecou ${a.nome} ${a.args.texto("path")?.substringAfterLast('/') ?: a.args.texto("command") ?: ""}" }
-        override fun acabou(id: String, resultado: JsonElement, falhou: Boolean) { eventos += "acabou $id ${if (falhou) "mal" else "bem"}" }
+        override fun acabou(id: String, resultado: JsonElement, falhou: Boolean) { eventos += "acabou $id ${if (falhou) "mal" else "bem"}${if (resultado is JsonArray) " imagem ${resultado[1].jsonObject["image_url"]}" else ""}" }
         override fun plano(passos: List<Passo>) { eventos += "plano ${passos.joinToString { it.step + " " + it.status }}" }
         override suspend fun aprova(a: Acao): Resposta { eventos += "aprova ${a.nome}"; return resposta(a) }
         override suspend fun responde(perguntas: List<Questao>): List<String?> { eventos += "pergunta ${perguntas.map { it.pergunta to it.opcoes.map { o -> o.nome } }}"; return listOf("Verde") }
@@ -44,6 +44,7 @@ class ConvidadoTest {
     @Before fun abre() { pasta = tmp.newFolder("projeto").canonicalFile; conversa = tmp.root.resolve("conversas/c1.jsonl") }
     @After fun fecha() { abertas.forEach { it.dormem() } }
 
+    @Test fun `ACP - a imagem que o agente gerou aparece na conversa`() { sessao().diz(acp, "desenha"); assertTrue(eventos.toString(), eventos.any { it.startsWith("acabou ") && "data:image/png;base64,iVBORw0KGgo=" in it }) }
     @Test fun `ACP - comando, diff com foto, sem permitir para sempre, e retomada`() {
         val s = sessao(); pasta.resolve("x.txt").writeText("um\n")
         s.diz(acp, "comanda"); assertTrue(eventos.toString(), "aprova shell" in eventos && "comecou shell npm test" in eventos); assertEquals("escolha: uma", s.dito())

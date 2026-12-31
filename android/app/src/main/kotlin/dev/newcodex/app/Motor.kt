@@ -129,7 +129,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     }
 
     @Synchronized private fun provedor(m: Modelo): Provedor = provedores.getOrPut(if (m.doOpenRouter) "openrouter" else if (m.doClaude) "claude" else if (m.doOpenCode) "opencode" else "chatgpt") { novo(m) }
-    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }) else if (m.doOpenCode) DoOpenCode(app.openCode, pasta.canonicalFile) else ChatGpt(medidor = app.medidor) { app.chatGpt.token(it) }
+    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }) else if (m.doOpenCode) DoOpenCode(app.openCode, pasta.canonicalFile, app::medidorDe) else ChatGpt(medidor = app.medidor) { app.chatGpt.token(it) }
     fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
     private fun fechaConexoes() { val velhos = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; velhos.forEach { it.fecha() } }
     val terminal get() = lugar.terminal
@@ -215,9 +215,9 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         trabalhando = true; dormeAte = 0; app.mudouTrabalho(); agora = ""; mudancas = emptyList(); pasta.setLastModified(System.currentTimeMillis())
         Trabalho.liga(app)
         tarefa = app.escopo.launch {
-            var fim = app.getString(R.string.pronto)
+            var fim = app.getString(R.string.pronto); var bateu = false
             try { faz() } catch (e: CancellationException) { blocos += DeAviso(app.getString(R.string.parado)); fim = "" } catch (e: Exception) {
-                fim = emPalavras(e)
+                fim = emPalavras(e); bateu = (e as? ErroApi)?.tipo == ErroApi.Tipo.LIMITE
                 blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin && e !is HookRecusou, entra = e is PedeLogin && app.modelo?.let { Agente.motorDe(it) }?.temContas == true)
             } finally {
                 withContext(NonCancellable) {
@@ -228,6 +228,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
                     ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
                     mudancas = withContext(Dispatchers.IO) { medeMudancas() }
                     if (app.estante.ehSolta(projeto) && withContext(Dispatchers.IO) { pasta.walkTopDown().onEnter { it.name != ".git" }.any { it.isFile } }) app.estante.firma(projeto)
+                    app.modelo?.takeIf { it.doOpenCode }?.let { val conta = DoOpenCode.conta(it); if (conta in app.contasDele) app.olhaLimites(listOf(conta), forca = bateu, deQuem = this@Motor) else if (app.contasDele.isEmpty()) app.olhaOpenCode() }
                     trabalhando = false; dormeAte = 0; app.mudouTrabalho(); usado = System.currentTimeMillis(); app.mudouLista(); if (ligados().isNotEmpty()) Trabalho.segura(app)
                     Trabalho.acabou(app, this@Motor, fim)
                     if (fim == app.getString(R.string.pronto) && filaDePedidos.isNotEmpty()) { envia(filaDePedidos.removeAt(0)); return@withContext }
@@ -362,6 +363,9 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         override suspend fun joga(raiz: File, a: Args, anda: (String) -> Unit) = app.navegador.joga(raiz, a, anda)
         override suspend fun desenha(raiz: File, a: Args) = app.navegador.desenha(raiz, a)
         override val github get() = app.gitHub
+        override val desenhista get() = app.desenhista
+        override suspend fun emPng(imagem: ByteArray): ByteArray = withContext(Dispatchers.Default) { val b = android.graphics.BitmapFactory.decodeByteArray(imagem, 0, imagem.size) ?: throw IllegalArgumentException("the image came in a format this phone cannot read")
+            java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() }
     }
 
     private companion object {
