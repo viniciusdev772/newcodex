@@ -319,7 +319,7 @@ In plan mode, edits are refused by the harness, not just by the prompt. A comman
 
 ## Questions and tasks
 
-**Questions.** When a choice is yours and the project does not answer it, the agent asks with options: Enter or the number picks, space marks several, and you can write another answer or leave it to the agent. It works outside plan mode too. In `exec`, or in a goal with no answer within 3 minutes, it takes the safest option and tells you at the end.
+**Questions.** When a choice is yours and the project does not answer it, the agent asks with options: Enter or the number picks, space marks several, and you can write another answer or leave it to the agent. Several questions come in one dialog, a tab each: ← and → go between them, and you review the answers before sending. Write something and press Tab to add it as a note to the highlighted option. The option the agent recommends is marked, and one to compare by eye (a layout, a snippet) shows a preview. It works in every mode, `/bypass` included. In `exec`, or in a goal with no answer within 3 minutes per question, it takes the safest option and tells you at the end.
 
 **Tasks.** The list in the Tasks tab belongs to both of you. On long work the agent adds its own steps and marks them as it goes; with a team, each agent's step goes in progress when it starts and done when it finishes, on its own. Under each step the tab shows how many agents are working on it and their names, and who is waiting, asked something or finished; clicking that line opens the Team tab. If the list stands still, the agent is told how it looks. Clicking to check an item off is optional. With `/todo fix the login` you add yours, one per line, even while it works: it sees them on its next step. `/todo` alone shows the list, checks items off, removes them and tells the agent to do them. What you added stays there until it is done, even if the model forgets it, and the agent is held to it before finishing. The list comes back with `newcodex resume`.
 
@@ -535,7 +535,7 @@ On screen, `/mcp` shows the state of each server, signs in, reconnects, imports 
 - Commands and edits ask for approval, and so does reading outside the project folder.
 - `/auto` (or `--auto`) runs without asking, except for destructive actions or ones outside the project. `/bypass` (or `--bypass`) asks **nothing**: deleting, working outside the project, publishing and MCP go straight through, for the team too. At the end of a plan, "Implement with a team, no permissions" turns both on at once. It lasts until you close the program or type `/bypass` again, and the box stays red meanwhile.
 - Shift+Tab switches between the modes at any time, also while the agent works or with a question open, and it applies to everything, the team included. Approvals the new mode no longer needs go ahead on their own. It takes effect only after 0.8 seconds without pressing again, so that you can pass through "no permissions" without letting anything through.
-- Even with `/bypass`, it still asks before deleting your home folder or one above it, shutting down the computer or formatting a disk, and before what is sensitive in `/window`. Plan mode still changes nothing. The questions the agent asks about the work also remain. Use it with Git, and preferably in a folder or machine with nothing you cannot afford to lose.
+- `/bypass` has no exceptions: deleting your home folder, shutting down the computer, formatting a disk, and sending or buying in `/window` go straight through too, and the model is told not to ask for permission in text. A rule or hook that only wants a confirmation lets things through; one that blocks still blocks. The `/budget` limit ends the request, a program that wants a password does not get one, and an MCP server that wants data from you gets a no. Plan mode still changes nothing, and the agent can still ask about the work. Use it with Git, and preferably in a folder or machine with nothing you cannot afford to lose.
 - **There is no sandbox.** The brake recognizes destructive commands by their text, and a disguised one gets through. Whatever runs has your permissions.
 - In your home folder, `/undo` and the edits cover only what the agent changes with its tools, not what a command changes.
 - `/undo` works while the program is open. It does not cover files outside the project, ignored by `.gitignore`, or large (over 10 MB; in a heavy project the limit drops to as low as 200 KB, with a warning).
@@ -595,7 +595,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `decide.mjs` | decision model for shell commands, and the list of what it can never approve |
 | `harness.mjs`, `prova.mjs` | initial context, `AGENTS.md`, repeats and the check before finishing; weakened tests and what was really checked |
 | `objetivo.mjs` | work that takes hours: check, reminders, deadline and keeping the computer awake |
-| `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | plan mode and questions, task list, teams of sub-agents |
+| `plano.mjs`, `permissao.mjs`, `tarefas.mjs`, `equipe.mjs` | plan mode and questions, `/bypass`, task list, teams of sub-agents |
 | `especial.mjs`, `jogo.mjs` | specialized modes and the Game Dev text; which engine the project uses, and whether the game was played |
 | `prompts.mjs`, `sugere.mjs` | system prompt per model and the suggested next request |
 | **`provedores/`** | **where the models come from** |
@@ -639,7 +639,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | **`mcp/`** | **MCP servers** |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | client, OAuth sign-in, settings and approval |
 | **`tela/`** | **the terminal** |
-| `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversation, viewer, menus, mouse; the content of each tab; the queue and schedule menus |
+| `tui.mjs`, `abas.mjs`, `agenda-tela.mjs`, `questionario.mjs` | conversation, viewer, menus, mouse; the content of each tab; the queue and schedule menus; the dialog of the agent's questions |
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
 | `jogo-tela.mjs`, `pixels.mjs` | the Game Dev switch and animations, drawn with half blocks |
 | `contas-tela.mjs`, `bichinho.mjs` | the `/account` menus; `/buddy` |

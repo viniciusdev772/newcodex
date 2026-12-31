@@ -14,7 +14,7 @@ import { AVISO, SEGREDOS, cofre, ehEnv } from '../ferramentas/cofre.mjs';
 import { ensaia, ensaiavel, relatorio } from '../ferramentas/ensaio.mjs';
 import { FERRAMENTAS_CONVERSAS } from '../ferramentas/conversas.mjs';
 import { Escondidos } from '../ferramentas/escondido.mjs';
-import { FERRAMENTAS, SAIDAS, catastrofe, dentro, espaco, ignoradas, limpa, resume, semCitacao, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, SAIDAS, dentro, espaco, ignoradas, limpa, resume, semCitacao, validaArgs, visivel } from '../ferramentas/ferramentas.mjs';
 import { Fotos, oca, olha } from '../ferramentas/fotos.mjs';
 import { TITULO as PASTAS, confereSalvas, contem, examina, pastas as asPastas, relato, usaPastas } from '../ferramentas/pastas.mjs';
 import { VariasFotos } from '../ferramentas/varias-fotos.mjs';
@@ -59,6 +59,7 @@ import { SO_TEXTO, Vigia, ambiente, regrasDasPastas, regrasDeSubpasta, regrasDoP
 import { AUSENTE, CHECAGENS, CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo, lembrete, seguraSono, veredito } from './objetivo.mjs';
 import { FERRAMENTAS_PLANO, IMPLEMENTAR, MODO, PLANEJAR, soLe } from './plano.mjs';
 import { guardadas, teto } from './pecas.mjs';
+import { COM_PERGUNTAS, PERMISSAO, SEM_PERGUNTAS, pergunta as abrePergunta, semPerguntas } from './permissao.mjs';
 import { Conta, semDolar } from './orcamento.mjs';
 import { pilota } from './piloto.mjs';
 import { COMANDO_LENTO, NUCLEO, PAROU_NO_FILTRO, PERFIL, ehOpus, perfil, perfilDe } from './prompts.mjs';
@@ -374,12 +375,17 @@ export class Sessao {
   }
 
   /** Modelo e modo podem mudar no meio do pedido, quando você aprova um plano. */
-  #situa({ modelo, planejando, ui }) {
+  #situa(opcoes) {
+    const { modelo, planejando, ui } = opcoes;
     this.prepara(modelo);
     this.#dizEspecial(this.especial, modelo);
-    const dito = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(MODO))?.content);
-    const quer = cofre.esconde(planejando ? PLANEJAR : IMPLEMENTAR);
-    if (dito !== quer && (planejando || dito)) this.guarda(aviso(quer));
+    const diz = (marca, ligado, sim, nao) => {
+      const dito = textoDe(this.historico.findLast((i) => i.role === 'developer' && textoDe(i.content).startsWith(marca))?.content);
+      const quer = cofre.esconde(ligado ? sim : nao);
+      if (dito !== quer && (ligado || dito)) this.guarda(aviso(quer));
+    };
+    diz(MODO, planejando, PLANEJAR, IMPLEMENTAR);
+    diz(PERMISSAO, semPerguntas(opcoes), SEM_PERGUNTAS, COM_PERGUNTAS);
     if (cofre.ativo && !this.historico.some((i) => i.role === 'developer' && textoDe(i.content).startsWith(SEGREDOS))) {
       this.guarda(aviso(AVISO));
       if (!this.agente && !this.avisouSegredos) ui?.aviso(tr`os valores secretos dos arquivos .env não vão para o modelo: ele vê só os nomes. /secrets mostra quais`);
@@ -733,13 +739,14 @@ export class Sessao {
   }
 
   /** Num objetivo, quem não responde em alguns minutos está longe: a ação fica negada, nunca aprovada, e o trabalho segue. */
-  async #pergunta({ ui, sinal, paciente, ausente = AUSENTE, aoMudarPermissao }, perigo, chamada, motivo, pede) {
+  async #pergunta(opcoes, perigo, chamada, motivo, pede = () => !semPerguntas(opcoes)) {
+    const { ui, sinal, paciente, ausente = AUSENTE, aoMudarPermissao } = opcoes;
     const tela = Object.hasOwn(FERRAMENTAS_TELA, chamada.name) ? this.tela : null;
-    if (pede && !pede()) return 'sim'; // a permissão mudou enquanto isto chegava aqui
-    if (!paciente && !tela && !(pede && aoMudarPermissao)) return ui.aprova(sinal, perigo, chamada);
+    if (!pede()) return 'sim'; // sem permissões, ou a permissão mudou enquanto isto chegava aqui
+    if (!paciente && !tela && !aoMudarPermissao) return ui.aprova(sinal, perigo, chamada);
     const relogio = new AbortController();
     // Você trocou a permissão com a pergunta aberta: se a nova já não pede por isto, a ação segue sem resposta.
-    const esquece = pede && aoMudarPermissao?.(() => { if (!pede()) relogio.abort({ resposta: 'sim' }); });
+    const esquece = aoMudarPermissao?.(() => { if (!pede()) relogio.abort({ resposta: 'sim' }); });
     const t = paciente && setTimeout(() => relogio.abort(), ausente);
     const junto = AbortSignal.any([sinal, relogio.signal]);
     // No /window você está olhando a janela: pergunta na barra por cima dela e no terminal, e vale a primeira resposta.
@@ -848,16 +855,16 @@ export class Sessao {
       hook = this.hooks?.tem('PreToolUse') ? await this.hooks.antes(a, chamada, opcoes) : null;
       if (hook?.nega) { ui.ferramenta(mostra(), false, chamada, a.args); throw new Error(hook.nega); }
       if (hook?.nova) { chamada = hook.nova; await confere(); } // trocada pelo hook, ela passa por tudo de novo
-      // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes. O modo plano continua valendo, e o mouse na mão também.
-      const semPermissoes = () => !opcoes.planejando && Boolean(opcoes.bypass?.()) && !(a.comando !== undefined && (catastrofe(a.comando) || (a.usa.length && catastrofe(cofre.revela(a.comando)))));
+      // Sem permissões (/bypass): você abriu mão de aprovar, neste e nos subagentes, sem exceção. O que uma regra ou um hook barra já parou acima.
+      const semPermissoes = () => semPerguntas(opcoes);
       // Pacote novo: um nome que não existe nem chega a rodar; o recém-criado, quase sem uso ou abandonado é você quem decide, até no automático.
       const pacotes = a.comando !== undefined ? await guarda.confere(a.comando, { sinal }) : null;
       if (pacotes?.ausentes.length) { ui.ferramenta(mostra(), false, chamada, a.args); throw new Error(frasesDosAusentes(pacotes.ausentes)); }
       if (pacotes?.mudos && guarda.primeiroMudo()) ui.aviso(tr`o registro de pacotes não respondeu; instalo sem conferir os nomes`);
       const duvidas = pacotes?.duvidas ?? [];
       const contaPacotes = duvidas.map(({ p, fatos }) => `\n${fatosPara(p, fatos)}`).join('');
-      const pede = () => Boolean(trava) || hook?.pergunta !== undefined || Boolean(a.f.pausada?.(this)) || (!semPermissoes() && (duvidas.length || a.perigo || (opcoes.planejando && (a.muda || a.liga)) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave))));
-      let perguntar = Boolean(pede());
+      const pede = () => !semPermissoes() && Boolean(trava || hook?.pergunta !== undefined || a.f.pausada?.(this) || duvidas.length || a.perigo || (opcoes.planejando && (a.muda || a.liga)) || !(a.livre || hook?.permite || auto() || this.liberadas.has(a.chave)));
+      let perguntar = pede();
       // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano segura. E ele julga comandos: expressões do depurador, não.
       const decisao = a.noShell && (!a.f.textos || a.comando === a.args.command) && hook?.pergunta === undefined && !trava && !a.perigo && !duvidas.length && !opcoes.planejando && !semPermissoes() ? await this.#consulta(a.comando, perguntar, opcoes) : null;
       if (decisao) perguntar = perguntar ? !decisao.aprova : decisao.barra;
@@ -869,8 +876,8 @@ export class Sessao {
       const pergunta = (mais = '') => { ui.ferramenta(mostra() + contaPacotes + mais, true, chamada, a.args); ui.situa?.(chamada, { pacote: duvidas.length > 0 && !a.perigo, ensaio: Boolean(ensaio?.plano) }); };
       if (perguntar) pergunta(ensaio?.motivo ? `\n${tr`Não dá para ensaiar antes: ${ensaio.motivo}`}` : ''); else ui.ferramenta(mostra(), false, chamada, a.args);
       if (decisao) ui.decidiu?.(chamada, decisao);
-      if (hook?.pergunta !== undefined) { ui.aviso(tr`um hook seu pede que você confirme: ${hook.pergunta}`); ui.pedidoDeHook?.(chamada); }
-      if (trava) { this.travas.segurou(trava.regra); ui.situa?.(chamada, { regra: trava.regra.text }); }
+      if (perguntar && hook?.pergunta !== undefined) { ui.aviso(tr`um hook seu pede que você confirme: ${hook.pergunta}`); ui.pedidoDeHook?.(chamada); }
+      if (perguntar && trava) { this.travas.segurou(trava.regra); ui.situa?.(chamada, { regra: trava.regra.text }); }
       if (perguntar) {
         const espera = () => this.#pergunta(opcoes, a.perigo || Boolean(trava) || duvidas.length > 0 || hook?.pergunta !== undefined, chamada, daTela && a.f.mostra(a.args).split('\n')[0].replace(`${tr`tela`}: `, ''),
           () => pede() || (Boolean(decisao?.barra) && !semPermissoes()));
@@ -898,12 +905,13 @@ export class Sessao {
       }
       if (opcoes.soConfere) return { a, permitida: true, args: a.args, trocada: Boolean(hook?.nova) }; // quem faz é um convidado: aqui só se decide se pode
       // O perigo que só aparece no meio, como um botão "Enviar" debaixo do clique.
-      const confirma = (motivo) => { ui.ferramenta(`${motivo}\n${mostra()}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
+      const confirma = async (motivo) => { if (semPermissoes()) return 'sim'; ui.ferramenta(`${motivo}\n${mostra()}`, true, chamada, a.args); return this.#pergunta(opcoes, true, chamada, motivo); };
       const editados = a.f.edita ? chamada.name === 'copy_file' ? [a.valores.to] : a.caminhos : [];
       for (const t of avisosDe(editados)) (this.pai ?? this).opcoes.ui.aviso(t); // só para você: o modelo não fica sabendo
       const inicio = Date.now();
       cerca = this.travas.cerca(a, chamada, { ui, turno: (this.pai ?? this).turnoAtual, confirma, permitida: trava?.regra });
       if (editados.length) this.lsp.antes(this, editados);
+      if (daTela && this.tela) this.tela.livre = semPermissoes;
       const executa = (ctx) => (daTela ? this.dono.#naJanela(() => a.f.executa(a.valores, ctx)) : a.f.executa(a.valores, ctx));
       const saida = await executa({ sinal, ui, chamada, vigia, mcp, opcoes, confirma, perguntou: perguntar, piloto: (objetivo) => this.#pilota(objetivo, chamada, opcoes, confirma), inteiro: Boolean(programa), programa: (codigo) => this.#programa(codigo, chamada, a, opcoes), turno: opcoes.turno, sessao: this, agente: this.agente, processos: this.processos, equipe: (chamada.name === 'ask_lead' ? this.chefe : this).#equipe(), ...this.extras, skills: this.skills });
       if (chamada.name === 'shell') this.lento = Math.max(this.lento ?? 0, Date.now() - inicio);
@@ -1642,12 +1650,13 @@ export class Sessao {
 
   // ---------- limite de gasto ----------
 
-  /** O pedido chegou ao limite: a pessoa decide. Sem ninguém para responder, é não. */
-  async #segueAlemDoTeto(conta, { ui, sinal, modelo, orcamento, paciente, daAgenda, ausente = AUSENTE }) {
+  /** O pedido chegou ao limite: a pessoa decide. Sem ninguém para responder, ou sem permissões, vale o limite que ela pôs. */
+  async #segueAlemDoTeto(conta, opcoes) {
+    const { ui, sinal, modelo, orcamento, paciente, daAgenda, ausente = AUSENTE } = opcoes;
     if (!ui.passouDoTeto) return false;
     const longe = paciente || daAgenda ? AbortSignal.timeout(ausente) : null; // num objetivo ou na fila, quem não responde está longe
     try {
-      const r = await ui.passouDoTeto(longe ? AbortSignal.any([sinal, longe]) : sinal, { usado: conta.texto(porUso(modelo.slug)), limite: orcamento() });
+      const r = await abrePergunta(opcoes, longe ? AbortSignal.any([sinal, longe]) : sinal, (s) => ui.passouDoTeto(s, { usado: conta.texto(porUso(modelo.slug)), limite: orcamento() }));
       if (r === 'mais') conta.renova();
       else if (r === 'livre') conta.libera();
       else return false;

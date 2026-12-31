@@ -91,6 +91,14 @@ test('"Agir sem perguntar": mexer no mouse faz esperar e continuar, contando ao 
   assert.equal(ops(), 'foto arma foco teclas calmo arma foto');
   assert.match(barra()[0], /Esperando você largar o mouse/);
   assert.equal(tela.pausada, false);
+  // Com o /bypass é igual, e só enquanto ele está ligado.
+  let livre = true;
+  Object.assign(tela, { solta: false, livre: () => livre });
+  assert.match((await tela.usa([{ do: 'key', keys: 'w', ms: 5000 }], {}))[0].text, /for a moment/);
+  assert.equal(tela.pausada, false);
+  livre = false;
+  await tela.usa([{ do: 'key', keys: 'w', ms: 5000 }], {});
+  assert.equal(tela.pausada, true);
 });
 
 // ---------- piloto ----------

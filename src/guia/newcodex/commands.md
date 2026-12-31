@@ -46,7 +46,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 
 ## Permissions and safety
 
-- `/auto` stops asking, except for destructive actions or ones outside the project. `/bypass` asks nothing, except before the irreparable, such as deleting the home folder.
+- `/auto` stops asking, except for destructive actions or ones outside the project. `/bypass` never asks for permission; only rules and hooks that block still hold.
 - Shift+Tab cycles: ask, plan, automatic, no permissions.
 - `/secrets` lists what is hidden from the model in `.env` files. `/secrets hide <NAME>`, `show <NAME>`, `on`, `off`.
 - `/packages [on|off]` checks new packages in the public registry before installing.

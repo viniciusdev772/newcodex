@@ -21,32 +21,44 @@ function confereQuestoes(questoes) {
   for (const q of questoes) {
     if (!texto(q?.question)) throw new Error('each question needs "question"');
     if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || !q.options.every((o) => texto(o?.label))) throw new Error('each question needs 2 to 6 "options", each with a "label"');
+    if (new Set(q.options.map((o) => o.label)).size < q.options.length) throw new Error('the labels of a question must be different from each other');
+    if ([q.header, ...q.options.flatMap((o) => [o.detail, o.preview])].some((t) => (t ?? '') !== '' && typeof t !== 'string')) throw new Error('"header", "detail" and "preview" must be text');
   }
 }
+const recuada = (t) => t.replace(/\s+$/, '').split('\n').map((l) => `      ${l}`).join('\n');
+const questaoPorExtenso = (q) => `${q?.question}\n${(q?.options ?? []).map((o) => `  - ${o?.label}${o?.detail ? `: ${o.detail}` : ''}${typeof o?.preview === 'string' && o.preview.trim() ? `\n${recuada(o.preview)}` : ''}`).join('\n')}`;
+/** As linhas "-> " são lidas em outros lugares (ata.mjs, blocos.mjs). `r` é { escolhas, texto, nota }; sem nada, a pessoa deixou com o agente. */
+const respondida = (q, r) => `${q.question}\n-> ${[...r.escolhas ?? [], ...(r.texto ? [r.texto] : [])].join('; ') || 'You decide.'}${r.nota ? `\n   Their note: ${r.nota}` : ''}`;
 
 export const FERRAMENTAS_PLANO = {
   ask_user: {
     interna: true, caminhos: () => [],
-    mostra: ({ questions: qs }) => tr`perguntar ${qs.map((q) => q?.question).join(' · ')}\n${qs.map((q) => `${q?.question}\n${(q?.options ?? []).map((o) => `  - ${o?.label}${o?.detail ? `: ${o.detail}` : ''}`).join('\n')}`).join('\n')}`,
-    descricao: 'Ask the user 1 to 4 questions with options and wait for the answers. When they did not ask you to, use it for a choice that is theirs and that the project does not answer, rather than to confirm what they already asked. Put the option you recommend first and say so in its detail. They can also answer in their own words.',
-    parametros: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, multiple: { type: 'boolean', description: 'more than one option can be chosen' }, options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string', description: '1 to 5 words' }, detail: { type: 'string', description: 'one line: what it implies' } }, required: ['label'], additionalProperties: false } } }, required: ['question', 'options'], additionalProperties: false } } },
+    mostra: ({ questions: qs }) => tr`perguntar ${qs.map((q) => q?.question).join(' · ')}\n${qs.map(questaoPorExtenso).join('\n')}`,
+    descricao: `Ask the user 1 to 4 questions with options, in one dialog, and wait for the answers. When they did not ask you to, use it for a choice that is theirs and that the request, the project or an obvious default does not settle, rather than to confirm what they already asked. Send related questions together. The dialog may be all they read: say in each question what you found and what it is about. Put the option you would pick first. They can also write their own answer, add a note or leave it to you, so those need no option.`,
+    parametros: { questions: { type: 'array', items: { type: 'object', properties: {
+      header: { type: 'string', description: 'its tab, up to 12 characters' },
+      question: { type: 'string' },
+      multiple: { type: 'boolean', description: 'more than one option can be chosen' },
+      options: { type: 'array', items: { type: 'object', properties: {
+        label: { type: 'string', description: '1 to 5 words' }, detail: { type: 'string', description: 'one line: what it implies' }, recommended: { type: 'boolean' },
+        preview: { type: 'string', description: 'for options to compare by eye: ASCII layout, code or diagram, up to 12 lines' },
+      }, required: ['label'], additionalProperties: false } },
+    }, required: ['question', 'options'], additionalProperties: false } } },
     obrigatorios: ['questions'],
     async executa({ questions }, { opcoes, sinal, chamada }) {
       confereQuestoes(questions);
       if (!opcoes.ui.perguntaUsuario) return `Nobody can answer in this session. ${SOZINHO}`;
-      const respostas = [];
-      for (const [i, q] of questions.entries()) {
-        const longe = opcoes.paciente ? AbortSignal.timeout(opcoes.ausente ?? AUSENTE) : null; // num objetivo, quem não responde está longe
-        try {
-          const r = await opcoes.ui.perguntaUsuario(longe ? AbortSignal.any([sinal, longe]) : sinal, q, { i, n: questions.length }, chamada);
-          respostas.push(`${q.question}\n-> ${r === null ? 'You decide.' : [r].flat().join('; ')}`);
-        } catch (e) {
-          if (sinal.aborted || !longe?.aborted) throw e;
-          opcoes.ui.aviso(tr`ninguém respondeu à pergunta; o agente decide pelo mais seguro e conta no fim`);
-          return [...respostas, `The user is away and did not answer the rest. ${SOZINHO}`].join('\n');
-        }
+      const respostas = questions.map(() => undefined); // a tela preenche à medida que a pessoa responde
+      const ditas = () => questions.flatMap((q, i) => (respostas[i] ? [respondida(q, respostas[i])] : []));
+      const longe = opcoes.paciente ? AbortSignal.timeout((opcoes.ausente ?? AUSENTE) * questions.length) : null; // num objetivo, quem não responde está longe
+      try {
+        await opcoes.ui.perguntaUsuario(longe ? AbortSignal.any([sinal, longe]) : sinal, questions, respostas, chamada);
+      } catch (e) {
+        if (sinal.aborted || !longe?.aborted) throw e;
+        opcoes.ui.aviso(tr`ninguém respondeu à pergunta; o agente decide pelo mais seguro e conta no fim`);
+        return [...ditas(), `The user is away and did not answer the rest. ${SOZINHO}`].join('\n');
       }
-      return respostas.join('\n');
+      return questions.map((q, i) => respondida(q, respostas[i] ?? {})).join('\n');
     },
   },
   present_plan: {

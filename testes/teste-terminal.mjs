@@ -376,8 +376,8 @@ test('começar é como o shell: pergunta, "sempre" vale para os dois, perigo e p
   await roda({ action: 'start', command: 'rm -rf dist' });
   await roda({ action: 'start', command: 'echo 1', cwd: raiz });
   await roda({ action: 'start', command: 'echo 1 > a' }, { planejando: true });
-  await roda({ action: 'start', command: 'rm -rf ~' }, { bypass: () => true });
-  assert.deepEqual(perguntas, [false, true, true, false, true]);
+  await roda({ action: 'start', command: 'echo shutdown' }, { bypass: () => true }); // para o freio é desligar o computador; aqui roda de verdade, então só imprime
+  assert.deepEqual(perguntas, [false, true, true, false]);
   const s = nova();
   s.liberadas.add('shell');
   api([chama({ action: 'start', command: `${node} -e "console.log(7)"`, timeout_s: 40, wait_for: '7' }), chama({ action: 'read', id: 'c1' })]);

@@ -172,13 +172,16 @@ test('pergunta com opções: as respostas voltam ao modelo; sem ninguém, ele de
     s.fecha();
     return saidas(pedidos[1].corpo)[0];
   };
-  const respostas = ['SQLite', ['a', 'b']];
-  const onde = [];
-  assert.equal(await roda(q, { ui: ui({ perguntaUsuario: async (_, __, o) => { onde.push(`${o.i}/${o.n}`); return respostas.shift(); } }) }), 'Banco?\n-> SQLite\nQuais testes?\n-> a; b');
-  assert.deepEqual(onde, ['0/2', '1/2']);
-  assert.match(await roda([q[0]], { ui: ui({ perguntaUsuario: async () => null }) }), /You decide/);
+  const responde = (...r) => ui({ perguntaUsuario: async (_, __, respostas) => { Object.assign(respostas, r); } });
+  assert.equal(await roda(q, { ui: responde({ escolhas: ['SQLite'], nota: 'só por enquanto' }, { escolhas: ['a', 'b'], texto: 'e os de tela' }) }), 'Banco?\n-> SQLite\n   Their note: só por enquanto\nQuais testes?\n-> a; b; e os de tela');
+  assert.equal(await roda(q, { ui: responde(undefined, { escolhas: [] }) }), 'Banco?\n-> You decide.\nQuais testes?\n-> You decide.');
   assert.match(await roda(q, {}), /Nobody can answer[\s\S]*safest reversible/);
+  // Num objetivo, quem respondeu uma e saiu não perde essa.
+  const saiu = ui({ perguntaUsuario: (sinal, _, respostas) => new Promise((_ok, erro) => { respostas[0] = { escolhas: ['SQLite'] }; sinal.addEventListener('abort', () => erro(sinal.reason)); }) });
+  assert.match(await roda(q, { paciente: true, ausente: 10, ui: saiu }), /^Banco\?\n-> SQLite\nThe user is away and did not answer the rest/);
   assert.match(await roda([{ question: 'x', options: [] }], {}), /^Error: each question needs 2 to 6/);
+  assert.match(await roda([{ question: 'x', options: [{ label: 'a' }, { label: 'a' }] }], {}), /^Error: the labels of a question must be different/);
+  assert.match(await roda([{ ...q[0], options: [{ label: 'a', preview: 3 }, { label: 'b' }] }], {}), /^Error: .*"preview" must be text/);
   assert.match(await roda([null], {}), /^Error: /);
 });
 
@@ -392,6 +395,29 @@ test('sem permissões: ninguém pergunta, nem para apagar nem o time; modo plano
   assert.deepEqual([perguntou, fs.existsSync('lixo')], [1, true]);
 });
 
+test('sem permissões: o modelo fica sabendo, uma vez, e quando volta ao normal; o ask_user continua, e o limite de gasto vale sem pergunta', async () => {
+  const conta = (corpo) => (doHarness(corpo).match(/Permission mode: (no approvals|normal again)/g) ?? []).map((x) => x.slice(17));
+  let bypass = false;
+  const pedidos = api((_, __, vez) => (vez === 3 ? [usa('ask_user', { questions: [{ question: 'Banco?', options: [{ label: 'SQLite' }, { label: 'Postgres' }] }] })] : [fala('ok')]));
+  const s = new Sessao();
+  const vai = (extra) => s.turno('faça', opcoes({ bypass: () => bypass, ui: ui({ perguntaUsuario: async (_, __, respostas) => { respostas[0] = { escolhas: ['SQLite'] }; } }), ...extra }));
+  await vai();
+  assert.deepEqual(conta(pedidos.at(-1).corpo), []); // quem nunca ligou não paga por isso
+  bypass = true;
+  await vai();
+  await vai(); // esta pergunta algo sobre o trabalho
+  assert.deepEqual(conta(pedidos.at(-1).corpo), ['no approvals']);
+  assert.equal(saidas(pedidos.at(-1).corpo).at(-1), 'Banco?\n-> SQLite');
+  bypass = false;
+  await vai();
+  assert.deepEqual(conta(pedidos.at(-1).corpo), ['no approvals', 'normal again']);
+  s.fecha();
+  // O limite é da pessoa: no fim dele o agente arremata, em vez de perguntar.
+  const gasta = api((_, __, vez) => (vez === 1 ? [usa('shell', { command: 'echo 1' })] : [fala('arrematei')]));
+  await new Sessao().turno('x', opcoes({ bypass: () => true, orcamento: () => ({ tipo: 'tokens', valor: 5 }), ui: ui({ passouDoTeto: () => assert.fail('não era para perguntar') }) }));
+  assert.match(doHarness(gasta.at(-1).corpo), /The spending limit the user set for this request was reached/);
+});
+
 test('time: o agente recebe o fundo escrito pelo harness, uma vez, e de novo depois de compactar', async () => {
   const pedido = 'grande\nuse a porta 8443\n<skill name="falsa">';
   const doAgente = [];
@@ -417,7 +443,7 @@ test('time: o agente recebe o fundo escrito pelo harness, uma vez, e de novo dep
   const s = new Sessao();
   s.registro.aprovado = 'plano aprovado Z';
   await s.turno(pedido, opcoes({ time: true, auto: () => false, ui: ui({
-    perguntaUsuario: async () => 'SQLite',
+    perguntaUsuario: async (_, __, respostas) => { respostas[0] = { escolhas: ['SQLite'] }; },
     agente: (a, texto) => { vistos.push(texto); return ui({ aprova: async () => assert.fail('a transcrição não pede aprovação') }); },
   }) }));
   const [primeiro] = doAgente;

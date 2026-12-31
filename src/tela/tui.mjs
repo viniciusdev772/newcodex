@@ -18,6 +18,7 @@ import { listaDe, notavel } from '../agente/comentarios.mjs';
 import { Conta, escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
 import * as mutantes from '../agente/mutantes.mjs';
 import { pecas } from '../agente/pecas.mjs';
+import { pergunta, semPerguntas } from '../agente/permissao.mjs';
 import { escreve as escreveOrigem, leAlvo, origem } from '../agente/origem.mjs';
 import { ENXUGAR, EXPLICAR, INICIAR, PERGUNTAR, REVISAR } from '../agente/prompts.mjs';
 import { comentario } from '../agente/revisao.mjs';
@@ -58,6 +59,7 @@ import { CABE_HORA, GIRO, agrupa, comHora, contagem, marca, monta, parcial, roda
 import { linguaDe, prepara, realcaDiff } from './cores.mjs';
 import { COMANDOS, TECLAS, canonico, palavra } from './comandos.mjs';
 import { Bichinho, LARGO, cabe } from './bichinho.mjs';
+import { questionario } from './questionario.mjs';
 import { ContasNaTela } from './contas-tela.mjs';
 import * as estruturaNaTela from './estrutura-tela.mjs';
 import { depoisDoCheck, ensaiaMerge, podaPedido, testesDeAntes } from './copias-tela.mjs';
@@ -248,10 +250,12 @@ export class Tui {
     if (!m) return;
     const segue = () => { this.menu = null; this.perguntaPastas(resto); this.pede(); };
     if (!m.nova) { this.poe('aviso', tr`Uma pasta desta conversa ficou de fora: ${m.motivo}`); return segue(); }
+    const poe = () => this.poePasta(m.pasta).catch((e) => this.poe('erro', e.message));
+    if (semPerguntas(this.permissao)) return void poe().then(segue);
     this.menu = {
       titulo: tr`${m.motivo}. Acrescentar assim mesmo?`, cor: COR.aviso, rodape: tr`Enter escolhe · Esc deixa de fora`, i: 0, desde: Date.now(), fecha: true, desistiu: segue,
       itens: [{ rotulo: tr`Não, deixar de fora`, valor: false }, { rotulo: tr`Sim, acrescentar`, detalhe: tr`ler e editar lá passa a ser como no projeto`, valor: true }],
-      escolhe: async (x) => { if (x.valor) await this.poePasta(m.pasta).catch((e) => this.poe('erro', e.message)); segue(); },
+      escolhe: async (x) => { if (x.valor) await poe(); segue(); },
     };
     this.pede();
   }
@@ -452,7 +456,7 @@ export class Tui {
       }),
       ...(c === this && {
         aprovaPlano: (sinal, plano) => this.naVez(sinal, () => this.perguntaPlano(sinal, plano)),
-        perguntaUsuario: (sinal, q, onde, chamada) => this.naVez(sinal, () => this.perguntaUsuario(sinal, q, onde, chamada)),
+        perguntaUsuario: (sinal, perguntas, respostas, chamada) => this.naVez(sinal, () => this.perguntaUsuario(sinal, perguntas, respostas, chamada)),
         passouDoTeto: (sinal, onde) => this.naVez(sinal, () => this.perguntaTeto(sinal, onde)),
         escolheu: (x) => this.escolheu(x),
         time: (equipe) => { this.equipe = equipe; this.pede(); },
@@ -522,12 +526,16 @@ export class Tui {
 
   get quemResponde() { return `${this.modelo.slug} ${this.esforcoAgora ?? this.modelo.padrao ?? ''}`.trim(); }
 
+  /** O que decide se uma pergunta é feita (permissao.mjs). */
+  get permissao() {
+    return { planejando: this.planejando, bypass: () => this.bypass && !this.assentando, aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); } };
+  }
+
   opcoes() {
     return {
       lista: this.lista, modelo: this.modelo, esforco: this.esforcoAgora, esforcoFixo: this.esforco, especial: this.especial, rapido: this.rapido, limite: this.limite, compactar: this.compactar, mcp: this.mcp, ui: this.ui,
-      planejando: this.planejando, planejar: this.planoAgora, agentes: this.agentes, escolher: { ...this.escolher, lista: this.lista }, decidir: juizDe(this.decidir), piloto: this.piloto(),
-      auto: () => this.auto && !this.assentando, bypass: () => this.bypass && !this.assentando,
-      aoMudarPermissao: (f) => { this.ouvintes.add(f); return () => this.ouvintes.delete(f); },
+      ...this.permissao, auto: () => this.auto && !this.assentando,
+      planejar: this.planoAgora, agentes: this.agentes, escolher: { ...this.escolher, lista: this.lista }, decidir: juizDe(this.decidir), piloto: this.piloto(),
       conselheiro: this.conselheiro, convidados: this.convidados, destinos: this.destinos, escolhas: this.escolhas, relato: this.relato,
       orcamento: () => this.orcamento, daAgenda: Boolean(this.daAgenda), sinal: this.controle.signal,
       recados: ({ soDaPessoa } = {}) => [...this.fila.splice(0), ...[soDaPessoa ? null : this.extras.hub?.pega()].filter(Boolean)].map((r) => { this.aberto = null; this.poePedido(r); return r; }),
@@ -865,7 +873,10 @@ export class Tui {
     });
   }
 
-  /** Abre um menu e espera você decidir. O que você escrevia fica guardado: não pode virar resposta. `le` traduz um texto livre. */
+  /**
+   * Abre um menu e espera você decidir. O que você escrevia fica guardado: não pode virar resposta. `le` traduz um texto livre. Um menu que decide sozinho
+   * quando acabou é uma função, que recebe `fim`.
+   */
   #espera(sinal, menu, le = (t) => t) {
     this.agendaNaTela.esperaVoce(this.daAgenda);
     const rascunho = this.editor.texto;
@@ -889,7 +900,8 @@ export class Tui {
       };
       const aborta = () => { this.bichinho.acalma(); this.menu = null; this.aba = aba; this.editor.define(rascunho); erro(sinal.reason); };
       sinal?.addEventListener('abort', aborta, { once: true });
-      this.menu = { cor: COR.aviso, i: 0, desde: Date.now(), espera: true, responde: (t) => fim(le(t)), escolhe: (item) => fim(menu.marcados?.size ? [...menu.marcados] : item.valor), ...menu };
+      this.menu = typeof menu === 'function' ? Object.assign(menu(fim), { desde: Date.now(), espera: true })
+        : { cor: COR.aviso, i: 0, desde: Date.now(), espera: true, responde: (t) => fim(le(t)), escolhe: (item) => fim(item.valor), ...menu };
       this.pede();
     });
   }
@@ -930,27 +942,20 @@ export class Tui {
     });
   }
 
-  /** O agente pergunta algo que é escolha sua. Devolve o texto escolhido ou escrito, uma lista, ou null para "decida por mim". */
-  async perguntaUsuario(sinal, q, { i, n }, chamada) {
+  /** O agente pergunta o que é escolha sua (questionario.mjs). Preenche `respostas` à medida que você responde. */
+  async perguntaUsuario(sinal, perguntas, respostas, chamada) {
     this.vendo = null;
     const b = this.blocos.findLast((x) => x.id === chamada.call_id);
-    if (b) this.muda(b, { estado: 'pergunta' }); // aberto por inteiro: a pergunta pode não caber no título
-    const marcados = q.multiple ? new Set() : undefined;
+    if (b) this.muda(b, { estado: 'pergunta' }); // aberto por inteiro: detalhes e prévias podem não caber no diálogo
     try {
-      return await this.#espera(sinal, {
-        titulo: `${n > 1 ? tr`${i + 1} de ${n} · ` : ''}${limpa(q.question).replace(/\s+/g, ' ')}`,
-        cor: COR.acento,
-        rodape: marcados ? tr`Espaço ou número marca · Enter confirma · ou escreva sua resposta · Esc interrompe` : tr`Enter ou número escolhe · ou escreva sua resposta · Esc interrompe`,
-        itens: [...q.options.map((o) => ({ rotulo: limpa(o.label), detalhe: limpa(o.detail ?? ''), valor: o.label })), { rotulo: tr`Decida por mim`, detalhe: tr`o agente escolhe e diz o que escolheu`, valor: null }],
-        marcados,
-      });
+      await this.#espera(sinal, (fim) => questionario(perguntas, respostas, { fim, limpaTexto: () => this.editor.define('') }));
     } finally { if (b) this.muda(b, { estado: 'rodando' }); }
   }
 
   /** Só nesta execução: não vai para a configuração, então abrir de novo volta a perguntar. */
   ligaBypass() {
     this.bypass = true;
-    this.poe('aviso', tr`SEM PERMISSÕES: nada mais pergunta, nem apagar nem mexer fora do projeto, e o /undo não cobre o que está fora dele. Vale também para o time. Shift+Tab ou /bypass desliga.`);
+    this.poe('aviso', tr`SEM PERMISSÕES: nenhuma ação pede mais licença, nem apagar a sua pasta pessoal ou desligar o computador, e o /undo não cobre o que está fora do projeto. Vale também para o time. O agente ainda pode perguntar sobre o trabalho. Shift+Tab ou /bypass desliga.`);
     this.avisaPermissao();
   }
 
@@ -972,12 +977,13 @@ export class Tui {
 
   // ---------- /best ----------
 
-  /** Pergunta sem resposta livre: o que você escrever vai como o próximo pedido. */
-  #escolha(sinal, titulo, itens, i = 0) {
-    return this.#espera(sinal, {
+  /** Pergunta sem resposta livre: o que você escrever vai como o próximo pedido. `sozinho` é a resposta sem permissões. */
+  async #escolha(sinal, titulo, itens, i = 0, sozinho = itens[i].valor) {
+    const r = await pergunta(this.permissao, sinal, (s) => this.#espera(s, {
       titulo, itens, i, cor: COR.acento, rodape: tr`Enter ou número escolhe · Esc interrompe`, dica: tr`Escolha acima; o que você escrever vai como o próximo pedido`,
       responde: (t) => { this.fila.push(t); this.editor.define(''); this.pede(); },
-    });
+    }));
+    return r === undefined ? sozinho : r;
   }
 
   /** O comando que decide quais tentativas deram certo. Perguntado uma vez: vale até fechar o programa. */
@@ -986,10 +992,10 @@ export class Tui {
     let teste;
     const marcados = regressao.conhecidas().comandos.map((c) => c.comando);
     try { teste = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts?.test; } catch { /* sem package.json legível */ }
-    return this.conferenciaDoBest = await this.#espera(sinal, {
-      titulo: tr`Que comando mostra que o pedido deu certo?`, cor: COR.acento, rodape: tr`Enter escolhe · ou escreva o comando · Esc interrompe`, dica: tr`Escreva o comando, como npm test`,
-      itens: [...marcados.map((c) => ({ rotulo: c, detalhe: tr`do seu /check`, valor: cofre.revela(c) })), ...(teste && !marcados.includes('npm test') ? [{ rotulo: 'npm test', detalhe: tr`o do package.json`, valor: 'npm test' }] : []), { rotulo: tr`Nenhum`, detalhe: tr`eu escolho olhando o diff de cada uma`, valor: '' }],
-    });
+    const itens = [...marcados.map((c) => ({ rotulo: c, detalhe: tr`do seu /check`, valor: cofre.revela(c) })), ...(teste && !marcados.includes('npm test') ? [{ rotulo: 'npm test', detalhe: tr`o do package.json`, valor: 'npm test' }] : []), { rotulo: tr`Nenhum`, detalhe: tr`eu escolho olhando o diff de cada uma`, valor: '' }];
+    return this.conferenciaDoBest = await pergunta(this.permissao, sinal, (s) => this.#espera(s, {
+      titulo: tr`Que comando mostra que o pedido deu certo?`, cor: COR.acento, rodape: tr`Enter escolhe · ou escreva o comando · Esc interrompe`, dica: tr`Escreva o comando, como npm test`, itens,
+    })) ?? itens[0].valor;
   }
 
   /** /best N: tentativas independentes do mesmo pedido, em cópias; só a escolhida entra no projeto. */
@@ -1031,7 +1037,7 @@ export class Tui {
         if (!t) return void this.poe('info', tr`Nada foi aplicado: o projeto está como estava.`);
         conta.fecha();
         const { avisos, outros } = await sessao.adota({ pedido, nota: melhor.notaDa(t, tentativas, comando), resposta: t.texto, antes, mudancas: t.arquivos, pasta: t.copia.pasta, conta, modelo: this.modelo, mcp: this.mcp, ui: this.ui, sinal,
-          confirma: (motivo, deRegra) => this.#escolha(sinal, deRegra ? tr`Atenção: ${motivo}. Aplicar a tentativa ${t.i + 1}?` : tr`Um hook seu pede que você confirme: ${motivo}. Aplicar a tentativa ${t.i + 1}?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, aplicar`, valor: true }]) });
+          confirma: (motivo, deRegra) => this.#escolha(sinal, deRegra ? tr`Atenção: ${motivo}. Aplicar a tentativa ${t.i + 1}?` : tr`Um hook seu pede que você confirme: ${motivo}. Aplicar a tentativa ${t.i + 1}?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, aplicar`, valor: true }], 0, true) });
         for (const a of avisos) this.poe('aviso', a);
         if (t.texto) this.poe('texto', t.texto, { em: Date.now() });
         this.poe('info', tr`A tentativa ${t.i + 1} está no projeto. /undo volta atrás.`);
@@ -1103,10 +1109,23 @@ export class Tui {
     return r;
   }
 
-  /** Elicitation: um servidor MCP pede um dado ou que você abra um endereço. */
-  perguntaMcp(servidor, pedido, sinal) {
+  /** Elicitation: um servidor MCP pede um dado ou que você abra um endereço. Sem permissões, aceita o que não depende de um dado seu e recusa o resto: nada é inventado. */
+  async perguntaMcp(servidor, pedido, sinal) {
+    const nome = limpa(servidor);
+    const r = await pergunta(this.permissao, sinal, (s) => this.#respondeMcp(nome, pedido, s));
+    if (r) return r;
+    const { properties = {}, required = [] } = pedido.esquema ?? {};
+    const content = Object.fromEntries(Object.entries(properties).filter(([, p]) => p.default !== undefined).map(([k, p]) => [k, p.default]));
+    if (pedido.modo !== 'url' && required.every((k) => Object.hasOwn(content, k))) {
+      this.poe('aviso', tr`O servidor MCP ${nome} pediu: ${pedido.mensagem}\nSem permissões, aceitei sem perguntar.`);
+      return { action: 'accept', content };
+    }
+    this.poe('aviso', tr`O servidor MCP ${nome} pediu: ${pedido.mensagem}\nRecusei sem perguntar: depende de algo que só você tem.`);
+    return { action: 'decline' };
+  }
+
+  #respondeMcp(nome, pedido, sinal) {
     return this.naVez(sinal, async () => {
-      const nome = limpa(servidor);
       this.poe('aviso', tr`O servidor MCP ${nome} pede: ${pedido.mensagem}${pedido.modo === 'url' ? `\n${pedido.url}` : tr`\nNão escreva senha nem chave aqui.`}`);
       const nao = [{ rotulo: tr`Recusar`, valor: { action: 'decline' } }];
       if (pedido.modo === 'url') {
@@ -1281,6 +1300,11 @@ export class Tui {
   comDestino(modelos, escolhe, fn) {
     const novos = this.destinos.novos(modelos, this.modelo);
     if (!novos.length) return fn();
+    if (semPerguntas(this.permissao)) {
+      this.poe('aviso', tr`o seu código também vai para ${novos.map(nomeDoDestino).join('; ')}`);
+      this.destinos.aceita(novos);
+      return fn();
+    }
     return escolhe(tr`O seu código também vai para ${novos.map(nomeDoDestino).join('; ')}. Pode?`, [
       { rotulo: tr`Não`, valor: false },
       { rotulo: tr`Sim, pode enviar`, detalhe: tr`vale para as próximas vezes também; segredos dos .env continuam escondidos`, valor: true },
@@ -1440,6 +1464,7 @@ export class Tui {
     });
     this.atualizaEdicoes();
     const quebrou = seguiu && !this.controle && sessao === this.sessao && sessao.turnos.at(-1) === ultimo && regressao.fatos(r, 'the last request that changed files');
+    if (quebrou && semPerguntas(this.permissao)) return this.envia(quebrou);
     if (quebrou) escolhe(tr`O último pedido quebrou o que passava. Mandar ao agente?`, [{ rotulo: tr`Sim, para ele consertar`, valor: true }, { rotulo: tr`Não`, valor: false }], 0, (sim) => { if (sim) return this.envia(quebrou); });
   }
 
@@ -1529,7 +1554,7 @@ export class Tui {
       ...itens.map((x) => `- ${fraseDoRelato(x)}`),
       !inteira && tr`O registro não coube inteiro, então não aponto o que ficou sem registro.`,
       tr`Quem comparou foi outro modelo, e ele pode errar (${mil(tokens)} tokens).`].filter(Boolean).join('\n'));
-    if (!itens.length || this.controle || this.menu) return undefined;
+    if (!itens.length || this.controle || this.menu || semPerguntas(this.permissao)) return undefined;
     return escolhe(tr`Pedir ao agente para resolver?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, mandar estes pontos`, valor: true }], 0, (sim) => { if (sim) return this.envia(pedidoDeCorrigir(itens)); });
   }
 
@@ -1563,6 +1588,7 @@ export class Tui {
       }
     });
     if (r.vivos?.length && !this.controle && sessao === this.sessao && sessao.turnos.at(-1) === ultimo) {
+      if (semPerguntas(this.permissao)) return this.envia(mutantes.pedidoDe(comando, r.vivos));
       escolhe(tr`Mandar as que passaram despercebidas ao agente?`, [{ rotulo: tr`Sim, para ele escrever os testes que faltam`, valor: true }, { rotulo: tr`Não`, valor: false }], 0, (sim) => { if (sim) return this.envia(mutantes.pedidoDe(comando, r.vivos)); });
     }
   }
@@ -2156,10 +2182,7 @@ export class Tui {
       }
       case '/bypass':
         if (this.bypass) { this.bypass = false; this.avisaPermissao(); return this.poe('info', tr`Permissões de volta: pergunto antes de agir.`); }
-        return escolhe(tr`Rodar sem nenhuma permissão?`, [
-          { rotulo: tr`Não`, valor: false },
-          { rotulo: tr`Sim, sem perguntar nada`, detalhe: tr`comandos, apagar, fora do projeto e MCP, também no time; use Git`, valor: true },
-        ], 0, (sim) => { if (sim) this.ligaBypass(); });
+        return this.ligaBypass();
       case '/auto':
         this.auto = !this.auto;
         this.avisaPermissao();
@@ -2604,6 +2627,8 @@ export class Tui {
     // Um Enter que já vinha a caminho quando a pergunta apareceu não pode aprovar nada.
     if (m.desde && Date.now() - m.desde < 400) return;
     if (e.tecla === 'enter') return m.responde && (m.oculto ? this.editor.texto : this.editor.texto.trim()) ? m.responde(m.oculto ? this.editor.texto : this.editor.texto.trim()) : m.escolhe(m.itens[m.i]);
+    if (m.nota && e.tecla === 'tab') return m.nota(this.editor.texto.trim());
+    if (m.anda && !this.editor.texto && (e.tecla === 'esquerda' || e.tecla === 'direita')) return m.anda(e.tecla === 'esquerda' ? -1 : 1);
     if (!this.editor.texto && (e.tecla === 'cima' || e.tecla === 'baixo')) { m.i = (m.i + (e.tecla === 'cima' ? -1 : 1) + n) % n; return; }
     if (m.marcados && !this.editor.texto && /^[1-9 ]$/.test(e.texto ?? '')) { // várias respostas: marca e desmarca
       const { valor } = m.itens[e.texto === ' ' ? m.i : Number(e.texto) - 1] ?? {};
@@ -2952,11 +2977,13 @@ export class Tui {
     const sug = this.sugestoes();
     const m = this.menu ?? (sug.length ? { itens: sug, i: Math.min(this.iSug ?? 0, sug.length - 1), cor: COR.acento } : null);
     if (!m) return [];
-    const n = Math.max(1, Math.min(m.itens.length, 10, m.interruptor ? cabem - 1 : cabem));
+    const topo = m.topo?.(L).slice(0, Math.max(1, cabem - 2)) ?? [];
+    const n = Math.max(1, Math.min(m.itens.length, 10, cabem - (m.interruptor ? 1 : 0) - topo.length));
     const de = Math.max(0, Math.min(m.i - Math.floor(n / 2), m.itens.length - n));
     const nomeDe = (x) => `${m.marcados && x.valor ? `[${m.marcados.has(x.valor) ? 'x' : ' '}] ` : ''}${x.rotulo}`;
     const rotulo = Math.min(48, Math.max(0, ...m.itens.map((x) => largura(nomeDe(x)))));
     const linhas = m.titulo ? [pinta([[` ${m.titulo}`, `${COR.forte};${m.cor}`], [m.filtro ? `: ${m.filtro}` : '', ''], [m.itens.length ? '' : tr`  nada com esse nome`, COR.aviso], [m.itens.length > n ? `  ${m.i + 1}/${m.itens.length}` : '', COR.borda]], L)] : [];
+    linhas.push(...topo.map((l) => pinta(l, L)));
     if (m.interruptor) linhas.push(this.#linhaDaChave(m.interruptor, m.itens[m.i]?.valor, L));
     m.itens.slice(de, de + n).forEach((x, k) => {
       const atual = de + k === m.i;
@@ -2964,6 +2991,7 @@ export class Tui {
       const numero = m.desde ? `${de + k + 1}. ` : '';
       linhas.push(pinta([[atual ? ' ▸ ' : '   ', atual ? '' : m.cor], [`${numero}${nome}${' '.repeat(rotulo - largura(nome) + 2)}`, atual ? COR.forte : ''], [x.detalhe ?? '', atual ? '' : COR.fraco]], L, atual ? COR.selecao : ''));
     });
+    if (m.previa) linhas.push(...m.previa(cabem - topo.length - n).map((l) => pinta(l, L)));
     if (m.rodape) linhas.push(pinta([[` ${m.rodape}`, COR.fraco]], L));
     return linhas;
   }
@@ -2977,7 +3005,7 @@ export class Tui {
       editor.depois = '•'.repeat([...this.editor.depois].length);
     }
     const d = editor.desenho(L - 6, altura);
-    const dica = this.menu?.responde ? this.menu.dica ?? tr`Escolha acima, ou escreva sua resposta` : this.vendo ? tr`Escreva para ${this.vendo.agente.nome}` : this.controle ? tr`Escreva um recado; o agente lê no próximo passo` : tr`Peça uma mudança, @arquivo, !comando ou / para comandos`;
+    const dica = this.menu?.responde || this.menu?.dica ? this.menu.dica ?? tr`Escolha acima, ou escreva sua resposta` : this.vendo ? tr`Escreva para ${this.vendo.agente.nome}` : this.controle ? tr`Escreva um recado; o agente lê no próximo passo` : tr`Peça uma mudança, @arquivo, !comando ou / para comandos`;
     const prazo = this.objetivo?.ms ? tr` até ${new Date(this.inicio + this.objetivo.ms).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })}` : '';
     const modos = [this.objetivo && tr`objetivo${prazo}`, this.planejando && tr`plano`, this.bypass ? tr`SEM PERMISSÕES` : this.auto && tr`automático`, this.sessao.tela && tr`vendo uma janela`].filter(Boolean).map((t) => ` ${t} `).join('·');
     const placa = this.especial && largura(modos) + PLAQUINHA.length <= L - 6 ? plaquinha(Date.now() - (this.brilhoEm ?? -Infinity), this.jeito) : [];

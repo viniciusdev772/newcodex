@@ -195,7 +195,7 @@ test('falha que a pessoa deixou passar, e a de um hook importado do Claude Code,
   x.fecha();
 });
 
-test('allow poupa a pergunta comum e nunca a do perigo nem o modo plano; ask pergunta até com tudo liberado', async () => {
+test('allow poupa a pergunta comum e nunca a do perigo nem o modo plano; ask pergunta até no automático, e no /bypass não', async () => {
   const diz = (d) => no(`console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: '${d}', permissionDecisionReason: 'porque sim' } }))`);
   meus({ PreToolUse: [grupo(diz('allow'))] });
   const perguntas = [];
@@ -215,9 +215,18 @@ test('allow poupa a pergunta comum e nunca a do perigo nem o modo plano; ask per
   x = abre();
   perguntas.length = 0;
   api([usa('write_file', { path: 'c.txt', content: 'x' })]);
-  await x.turno('oi', opcoes({ ui, bypass: () => true }));
+  await x.turno('oi', opcoes({ ui }));
   assert.deepEqual(perguntas, [['write_file', true]]); // sem "sempre nesta conversa"
   assert.match(saidas(x)[0], /^The user denied this action\. \(One of the user's hooks asked for this confirmation: porque sim\)/);
+  api([usa('write_file', { path: 'c.txt', content: 'x' })]);
+  await x.turno('de novo', opcoes({ ui, bypass: () => true }));
+  assert.deepEqual([perguntas.length, fs.existsSync('c.txt')], [1, true]); // sem permissões, nem o hook faz perguntar
+  x.fecha();
+  meus({ PreToolUse: [grupo([diz('ask'), diz('deny')])] });
+  x = abre();
+  api([usa('write_file', { path: 'd.txt', content: 'x' })]);
+  await x.turno('oi', opcoes({ ui, bypass: () => true }));
+  assert.deepEqual([perguntas.length, fs.existsSync('d.txt')], [1, false]); // mas o que ele barra continua barrado
   x.fecha();
 });
 
