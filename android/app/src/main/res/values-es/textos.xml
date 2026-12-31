@@ -433,4 +433,35 @@
     <string name="n_plano">Plan</string>
     <string name="peca">Escribe tu pedido</string>
     <string name="n_ensinar">Crear AGENTS.md</string>
+    <string name="b_abrir">Abrir en el navegador</string>
+    <string name="b_rodar">Ejecutar el proyecto</string>
+    <string name="b_subindo">Iniciando el servidor…</string>
+    <string name="b_parou">El servidor se detuvo</string>
+    <string name="b_parar">Detener servidor</string>
+    <string name="b_reiniciar">Reiniciar servidor</string>
+    <string name="b_endereco">Dirección o puerto</string>
+    <string name="b_ir">Avanzar</string>
+    <string name="b_tamanho">Tamaño de pantalla</string>
+    <string name="b_celular">Teléfono</string>
+    <string name="b_tablet">Tableta</string>
+    <string name="b_computador">Computadora</string>
+    <string name="b_console">Consola</string>
+    <string name="b_console_vazio">La página no dijo nada.</string>
+    <string name="b_servidor">Servidor</string>
+    <string name="b_mostrar">Mostrar al agente</string>
+    <string name="b_nesta">"En esta pantalla (%1$s), "</string>
+    <string name="b_chrome">Abrir en Chrome u otro</string>
+    <string name="b_copiar">Copiar dirección</string>
+    <string name="b_limpar">Borrar datos del sitio</string>
+    <string name="b_sem_servidor">Abrir sin servidor</string>
+    <string name="b_sem_servidor_d">Solo el HTML del proyecto, directo de los archivos</string>
+    <string name="b_instala">Instala las dependencias antes</string>
+    <string name="b_linux">Esto necesita el Linux de la app. Actívalo en Ajustes.</string>
+    <string name="b_nenhum">No encontré un comando conocido para ejecutar este proyecto.</string>
+    <string name="b_pedir">Pedir al agente que lo corrija</string>
+    <string name="b_pedir_rodar">Pedir al agente que lo ejecute</string>
+    <string name="b_rode">Averigua cómo ejecutar este proyecto, inicia el servidor en segundo plano y dime la dirección.</string>
+    <string name="b_nao_subiu">El servidor no inició con `%1$s`. Encuentra la causa y corrige:</string>
+    <string name="b_memoria">La página usó demasiada memoria y se cerró.</string>
+    <plurals name="b_erros"><item quantity="one">%1$d error</item><item quantity="many">%1$d errores</item><item quantity="other">%1$d errores</item></plurals>
 </resources>

@@ -47,6 +47,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Historico.kt`, `Registro.kt` | a conversa em `.jsonl` e os fatos exatos para compactar | `compacta.mjs` |
 | `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
 | `Estante.kt` | a lista de conversas: títulos, nomes dados pela pessoa, fixas, sem projeto (`soltas`) e busca | só daqui |
+| `Locais.kt` | como um projeto sobe o servidor dele, e que endereços locais respondem; quem liga é `Servidor.kt` e quem mostra é `Ver.kt`, em `app/` | só daqui |
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
 | `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |
 | `Realce.kt` | cores do código, com a biblioteca SyntaxMP: linguagem nova entra em `IRMAS` ou numa versão nova dela, nunca com leitor próprio | só daqui |

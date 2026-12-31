@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.10.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.11.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -29,6 +29,12 @@ Escrever vem antes de escolher um projeto. Uma conversa sem projeto ganha uma pa
 Um projeto é uma pasta, e cada pedido diferente é uma conversa dele. Várias trabalham ao mesmo tempo, no mesmo projeto ou em outros. A gaveta mostra só conversas, agrupadas por projeto; no topo ficam as que esperam você, as que trabalham e as que terminaram sem você ver. Dá para buscar, renomear, fixar e apagar (`Estante.kt`). As ferramentas do projeto ficam no menu da conversa, e o que é do app, em Configurações.
 
 Duas conversas no mesmo projeto mexem nos mesmos arquivos. O agente é avisado quando um arquivo mudou desde que ele o leu, e desfazer numa conversa não toca no que outra escreveu depois. Não há uma cópia do projeto por conversa: para separar de verdade, use um ramo e outro projeto.
+
+## Servidor local e navegador
+
+`Ver.kt` é o navegador do app. Sem servidor, a página é lida direto dos arquivos, sem porta aberta, e recarrega quando um arquivo que ela usou muda. Com servidor, `Locais.kt` (núcleo) descobre como o projeto sobe (`package.json`, Django, Laravel, Rails, MkDocs, PHP), lê os endereços que qualquer comando anunciou e só mostra os que respondem.
+
+`ServidorLocal` é o servidor que a pessoa liga: um por projeto, continua com a tela fechada, e o agente é avisado para usá-lo em vez de subir outro. A saída fica em `saidas/<projeto>/dev-server.log`, que ele pode ler. O navegador tem console, tamanhos de tela e envia o que está à vista para a conversa. Só abre endereços do aparelho; um site de fora vai para o navegador da pessoa, e é nele que login com Google, câmera e localização funcionam.
 
 ## Arquivos
 

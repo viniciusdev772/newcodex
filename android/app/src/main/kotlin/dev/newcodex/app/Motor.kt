@@ -103,8 +103,15 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     /** Os comandos que o agente deixou rodando. */
     fun ligados() = sessao?.processos?.rodando.orEmpty()
     fun paraLigado(p: Processos.Ligado) { Thread { p.c.para("stopped by the user"); Trabalho.confere() }.start() }
-    /** O endereço de um servidor local que algum deles anunciou. Só escolhe o que o botão Ver abre. */
-    fun servidor(): String? = (app.motoresDe(projeto).flatMap { it.ligados() }.map { it.c.tudo() } + (if (terminal.rodando) listOf(terminal.linhas.last().saida) else emptyList())).asReversed().firstNotNullOfOrNull { t -> SERVIDOR.findAll(limpa(t)).lastOrNull()?.let { "http://localhost:${it.groupValues[1]}/" } }
+    val servidor get() = lugar.servidor
+    val locais get() = lugar.locais
+    /** O que o agente já sabe do servidor da pessoa. Só é dito quando muda. */
+    private var ditoDoServidor = ""
+    private fun contaDoServidor(s: Sessao) {
+        val sv = lugar.servidor; val j = sv.jeito
+        val t = if (sv.rodando && j != null) "The user runs this project's dev server from the app: `${j.linha}`${lugar.locais.firstOrNull()?.let { ", answering at $it" }.orEmpty()}. Use it instead of starting another one, and do not stop it. Its output: ${sv.registro.path}" else if (ditoDoServidor.isEmpty()) "" else "The dev server the user was running from the app has stopped."
+        if (t != ditoDoServidor && t.isNotEmpty()) { ditoDoServidor = t; s.historico.guarda(Item.aviso(t)) }
+    }
     fun mudouPermissao(p: Permissao) {
         sessao?.permissao = p
         // Com a pergunta aberta, se a permissão nova já não pede por isto, a ação segue.
@@ -126,7 +133,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         Agente.motorDe(modelo)?.takeIf { !it.em(app.linux) }?.let { blocos += DeAviso(app.getString(R.string.agente_falta, it.nome), erro = true); return }
         suspend fun faz(c: JsonElement) = if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, app.esforco)
         roda {
-            ligaMcp()
+            ligaMcp(); withContext(Dispatchers.IO) { contaDoServidor(s) }
             if (agente == null) s.turno(conteudo, modelo, app.esforco, objetivo, emTime) else faz(conteudo)
             while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
         }
@@ -314,7 +321,6 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     }
 
     private companion object {
-        val SERVIDOR = Regex("https?://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::\\]):(\\d{2,5})")
         fun imagemDe(e: JsonElement?): String? = (e as? JsonArray)?.firstNotNullOfOrNull { it.jsonObject.texto("image_url") }?.substringAfter("base64,", "")?.ifEmpty { null }
         /** Um comando "/" manda um texto longo; na conversa aparece só o nome dele. */
         val ROTULOS = mapOf(Dados.revisar to "/review", Dados.explicar to "/explain", Dados.iniciar to "/init")

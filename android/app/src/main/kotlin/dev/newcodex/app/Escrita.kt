@@ -49,14 +49,14 @@ import kotlinx.coroutines.withContext
 @Composable fun Bandeja(m: Motor, revisa: () -> Unit, terminal: () -> Unit) {
     val c = LocalContext.current; val app = c.app
     // Um servidor anuncia o endereço na saída dele, a qualquer momento.
-    val vivos by produceState(0 to null as String?, m, m.trabalhando) { while (true) { value = app.motoresDe(m.projeto).sumOf { it.ligados().size } to withContext(Dispatchers.Default) { m.servidor() }; delay(2000) } }
-    val (rodando, servidor) = vivos
+    val rodando by produceState(0, m, m.trabalhando) { while (true) { value = app.motoresDe(m.projeto).sumOf { it.ligados().size }; if (value > 0 || m.terminal.rodando || m.servidor.rodando || m.locais.isNotEmpty()) app.olhaLocais(m.projeto); delay(2000) } }
+    val servidor = m.locais.firstOrNull(); val subindo = servidor == null && m.servidor.rodando
     val pagina = remember(m.mudancas) { servidor == null && m.mudancas.any { it.arquivo.substringAfterLast('.').lowercase() in WEB } && Ver.paginaDe(app.pastaDe(m.projeto)) != null }
     val muda = m.mudancas.isNotEmpty() && !m.trabalhando
-    if (servidor == null && !pagina && !muda && rodando == 0) return
+    if (servidor == null && !subindo && !pagina && !muda && rodando == 0) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
         if (muda) Pastilha(Icones.lupa, pluralStringResource(R.plurals.revisar, m.mudancas.size, m.mudancas.size), cores.azul, revisa) { Text("+${m.mudancas.sumOf { it.mais }}", color = cores.bom, fontSize = 13.sp); Text("−${m.mudancas.sumOf { it.menos }}", color = cores.ruim, fontSize = 13.sp) }
-        if (servidor != null) Pastilha(Icones.play, servidor.removePrefix("http://").trimEnd('/'), cores.azul, { Ver.abre(c, m) }) else if (pagina) Pastilha(Icones.play, stringResource(R.string.n_ver_pagina), cores.azul, { Ver.abre(c, m) })
+        if (servidor != null) Pastilha(Icones.play, Ver.curto(servidor), cores.azul, { Ver.abre(c, m) }) else if (subindo) Pastilha(Icones.play, stringResource(R.string.b_subindo), cores.fraco, { Ver.abre(c, m) }) else if (pagina) Pastilha(Icones.play, stringResource(R.string.n_ver_pagina), cores.azul, { Ver.abre(c, m) })
         if (rodando > 0) Pastilha(Icones.terminal, pluralStringResource(R.plurals.n_rodando, rodando, rodando), cores.texto, terminal)
     }
 }

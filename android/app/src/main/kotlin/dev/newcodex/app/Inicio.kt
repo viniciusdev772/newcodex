@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.newcodex.nucleo.Estante
+import dev.newcodex.nucleo.Locais
 import dev.newcodex.nucleo.Repositorio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,7 +42,7 @@ import kotlinx.coroutines.withContext
 // ---------- a conversa em branco ----------
 
 /** O que dá para dizer do projeto sem perguntar a ninguém. */
-private class Fatos(val temArquivos: Boolean, val temGuia: Boolean, val ramo: String?, val mudados: Int, val recentes: List<Estante.Conversa>)
+private class Fatos(val roda: Boolean, val temArquivos: Boolean, val temGuia: Boolean, val ramo: String?, val mudados: Int, val recentes: List<Estante.Conversa>)
 private class Sugestao(val icone: ImageVector, val titulo: String, val faz: () -> Unit)
 
 /**
@@ -49,16 +50,17 @@ private class Sugestao(val icone: ImageVector, val titulo: String, val faz: () -
  * quer "crie um jogo". Fica embaixo, perto do polegar e de onde se escreve.
  */
 @OptIn(ExperimentalLayoutApi::class) @Composable fun Inicio(m: Motor, clona: () -> Unit, roda: (String) -> Unit) {
-    val app = LocalContext.current.app; val novo = m.projeto == NOVO; var escolhendo by remember { mutableStateOf(false) }
+    val c = LocalContext.current; val app = c.app; val novo = m.projeto == NOVO; var escolhendo by remember { mutableStateOf(false) }
     val fatos by produceState<Fatos?>(null, m, app.listaVez) { value = withContext(Dispatchers.IO) {
         val pasta = app.pastaDe(m.projeto); val nomes = pasta.list().orEmpty().filter { it != ".git" }
         val conversas = app.estante.le((if (novo) app.projetos() else listOf(m.projeto)).associateWith { 0L }).flatMap { it.conversas }.sortedByDescending { it.quando }.take(3)
         val git = if (pasta.resolve(".git").exists()) runCatching { Repositorio(pasta) { null }.situacao() }.getOrNull() else null
-        Fatos(nomes.isNotEmpty(), nomes.any { it == "AGENTS.md" || it == "CLAUDE.md" }, git?.ramo?.ifEmpty { null }, git?.mudados?.size ?: 0, conversas)
+        Fatos(!novo && (Ver.paginaDe(pasta) != null || Locais.jeitos(pasta).isNotEmpty()), nomes.isNotEmpty(), nomes.any { it == "AGENTS.md" || it == "CLAUDE.md" }, git?.ramo?.ifEmpty { null }, git?.mudados?.size ?: 0, conversas)
     } }
     val f = fatos
     fun completa(t: String) { m.rascunho = t; m.foco++ }
     val ideias = if (f == null) emptyList() else if (!novo && f.temArquivos) listOfNotNull(
+        if (f.roda) Sugestao(Icones.play, stringResource(R.string.b_rodar)) { Ver.abre(c, m) } else null,
         if (f.mudados > 0) Sugestao(Icones.lupa, stringResource(R.string.n_revisar)) { roda("review") } else null,
         Sugestao(Icones.livro, stringResource(R.string.n_entender)) { roda("explain") },
         stringResource(R.string.n_erro_t).let { t -> Sugestao(Icones.erro, stringResource(R.string.n_erro)) { completa(t) } },
