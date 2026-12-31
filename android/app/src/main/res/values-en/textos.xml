@@ -47,7 +47,6 @@
     <string name="anexar">Attach image</string>
     <string name="menu">Projects and conversations</string>
     <string name="ver">View</string>
-    <string name="projetos">Projects</string>
     <string name="novo_projeto">New project</string>
     <string name="nome">Name</string>
     <string name="criar">Create</string>
@@ -59,7 +58,6 @@
     <string name="apagar_certeza">Delete %1$s, with its files and conversations? This cannot be undone.</string>
     <string name="apagar">Delete</string>
     <string name="contas">Accounts</string>
-    <string name="mais">More options</string>
     <string name="sem_mudancas">No changes</string>
     <string name="desfazer">Undo all</string>
     <string name="desfazer_certeza">Put these files back as they were before the last request?</string>
@@ -149,7 +147,6 @@
     <string name="instrucoes_dica">Write how you want the agent to work in every project. For example: \"Keep answers short. Prefer plain JavaScript.\" It applies from the next conversation on.</string>
     <string name="clonar">Get from GitHub</string>
     <string name="dono_nome">owner/name or https address</string>
-    <string name="baixar">Download</string>
     <string name="baixando">Downloading %1$s</string>
     <string name="com_github">Connect GitHub</string>
     <string name="com_github_d">Opens GitHub with everything filled in. Select \"All repositories\", generate the token, copy it and paste it here. It allows creating repositories, commits, issues, pull requests, Actions and more.</string>
@@ -208,9 +205,7 @@
     <string name="usou_skill">Used skill</string>
     <string name="q_lembrar">Save this memory?</string>
     <string name="q_esquecer">Forget this?</string>
-    <string name="projeto">Project</string>
     <string name="trocar_projeto">Switch project</string>
-    <string name="ver_todas">See all conversations</string>
     <string name="ver_menos">See fewer</string>
     <string name="terminal">Terminal</string>
     <string name="comando">command</string>
@@ -385,4 +380,27 @@
     <plurals name="arq_itens"><item quantity="one">%d item</item><item quantity="other">%d items</item></plurals>
     <plurals name="arq_apagados"><item quantity="one">%d deleted</item><item quantity="other">%d deleted</item></plurals>
     <plurals name="arq_apagar_varios"><item quantity="one">Delete %d item?</item><item quantity="other">Delete %d items?</item></plurals>
+    <string name="g_buscar">Search conversations</string>
+    <string name="g_config">Settings</string>
+    <string name="g_agora">Now</string>
+    <string name="g_fixado">Pinned</string>
+    <string name="g_fixar">Pin to top</string>
+    <string name="g_desafixar">Unpin</string>
+    <string name="g_nova_em">New conversation in %1$s</string>
+    <string name="g_sem_conversas">No conversations yet.</string>
+    <string name="g_ver_mais">Show %1$d more</string>
+    <string name="g_adicionar">Add project</string>
+    <string name="g_renomear">Rename conversation</string>
+    <string name="g_apagar_certeza">Delete the conversation \"%1$s\"? The project files stay. This cannot be undone.</string>
+    <string name="g_espera">Waiting for you</string>
+    <string name="g_pronta">Finished</string>
+    <string name="g_agora_mesmo">now</string>
+    <string name="g_linux">Linux</string>
+    <string name="g_contas_d">ChatGPT, OpenRouter, GitHub and agents</string>
+    <string name="g_instrucoes_d">They apply to every project</string>
+    <string name="g_saberes_d">What the agent remembers, and skills to download</string>
+    <string name="g_mcp_d">Outside tools for the agent to use</string>
+    <string name="g_linux_d">Programs of the environment where commands run</string>
+    <string name="desfez_menos">Left as is, because another conversation changed it later: %1$s</string>
+    <plurals name="trabalhando"><item quantity="one">%1$d conversation working</item><item quantity="other">%1$d conversations working</item></plurals>
 </resources>

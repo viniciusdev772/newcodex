@@ -36,6 +36,7 @@ val cores @Composable @ReadOnlyComposable get() = LocalCores.current
 private fun traco(d: String) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
     .addPath(PathParser().parsePathString(d).toNodes(), stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
 object Icones {
+    val ajustes = traco("M4,8 H12.5 M17.5,8 H20 M15,10.5 A2.5,2.5 0 1 1 15,5.5 A2.5,2.5 0 1 1 15,10.5 M4,16 H6.5 M11.5,16 H20 M9,18.5 A2.5,2.5 0 1 1 9,13.5 A2.5,2.5 0 1 1 9,18.5"); val alfinete = traco("M9,4 H15 L14.3,10 L17,13.5 H7 L9.7,10 Z M12,13.5 V20"); val frente = traco("M9,6 L15,12 L9,18")
     val lupa = traco("M10.5,17 A6.5,6.5 0 1 1 10.5,4 A6.5,6.5 0 1 1 10.5,17 M15.2,15.2 L20,20")
     val menu = traco("M4,8 H20 M4,16 H15"); val play = traco("M8,5.5 V18.5 L18.5,12 Z"); val mais = traco("M12,5 V19 M5,12 H19"); val sobe = traco("M12,19 V5 M6,11 L12,5 L18,11")
     val mic = traco("M9,6.5 A3,3 0 0 1 15,6.5 V11.5 A3,3 0 0 1 9,11.5 Z M5.5,11.5 A6.5,6.5 0 0 0 18.5,11.5 M12,18 V21"); val ok = traco("M5,12.5 L9.5,17 L19,7.5"); val x = traco("M6,6 L18,18 M18,6 L6,18"); val volta = traco("M15,5 L8,12 L15,19")

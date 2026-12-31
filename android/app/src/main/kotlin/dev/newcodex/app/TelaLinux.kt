@@ -132,7 +132,7 @@ private val ENDERECO = Regex("https?://[^\\s\"'<>]+")
                 if (l.saida.isNotBlank()) Text(comEnderecos(l.saida.trimEnd()), style = Mono.copy(fontSize = 13.sp, lineHeight = 19.sp))
                 l.fim?.takeIf { it != "exit code 0" }?.let { Text(it, style = Mono.copy(fontSize = 13.sp), color = cores.ruim) }
             } } }
-            item { m.ligados().forEach { p -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Text(p.c.texto, Modifier.weight(1f).padding(start = 10.dp), style = Mono.copy(fontSize = 13.sp), maxLines = 2); Leve(stringResource(R.string.parar)) { m.paraLigado(p) } } } }
+            item { app.motoresDe(m.projeto).flatMap { it.ligados() }.forEach { p -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Text(p.c.texto, Modifier.weight(1f).padding(start = 10.dp), style = Mono.copy(fontSize = 13.sp), maxLines = 2); Leve(stringResource(R.string.parar)) { m.paraLigado(p) } } } }
         }
         Text(t.onde.removePrefix(app.pastaDe(m.projeto).canonicalPath).ifEmpty { m.projeto }.trimStart('/'), Modifier.padding(16.dp, 4.dp), fontSize = 13.sp, color = cores.fraco, maxLines = 1)
         // Sem corretor nem maiúscula: é comando.

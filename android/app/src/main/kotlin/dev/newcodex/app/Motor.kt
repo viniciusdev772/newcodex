@@ -10,6 +10,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
 /** O que aparece na conversa. Cada um é estável: chegar texto novo redesenha só o bloco dele. */
@@ -29,8 +30,15 @@ class PlanoPronto(val texto: String, val resposta: CompletableDeferred<Resposta>
 class Pergunta(val acao: Acao, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
 
 /** Uma conversa sobre um projeto, do jeito que a tela a vê. Todo estado muda na thread principal. */
-class Motor(private val app: App, val projeto: String) {
+class Motor(private val app: App, val projeto: String, arquivo: File?) {
+    /** O nome do arquivo dela, sem o ".jsonl". Uma nova já tem o seu, mas o arquivo só nasce com o primeiro pedido. */
+    val conversa = arquivo?.name?.removeSuffix(".jsonl") ?: "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
+    val chave get() = "$projeto/$conversa"
+    private val lugar = app.lugar(projeto)
     private val pasta = app.pastaDe(projeto).apply { mkdirs() }
+    /** O que a pessoa estava escrevendo: trocar de conversa não perde. */
+    var rascunho by mutableStateOf(app.rascunhoDe(projeto)); val imagens = mutableStateListOf<String>()
+    var usado = System.currentTimeMillis()
     private val conversas = app.filesDir.resolve("conversas").resolve(projeto)
     val blocos = mutableStateListOf<Bloco>()
     var trabalhando by mutableStateOf(false); private set
@@ -51,9 +59,8 @@ class Motor(private val app: App, val projeto: String) {
     private var sessao: Sessao? = null
     private var tarefa: Job? = null
     private var provedores = HashMap<String, Provedor>()
-    val mcp = Mcp({ app.ambiente }, pasta.canonicalFile)
+    val mcp get() = lugar.mcp
     val oficina = Oficina({ app.ambiente }, pasta.canonicalFile)
-    private var mcpLido = 0
     var senha by mutableStateOf<PedidoDeSenha?>(null); private set
     fun respondeSenha(t: String?) { senha?.resposta?.complete(t) }
     fun mudouConselheiro() { sessao?.conselheiro = app.conselheiro?.let { it to null } }
@@ -61,17 +68,15 @@ class Motor(private val app: App, val projeto: String) {
     /** Pedidos que esperam a vez, um depois do outro. */
     val filaDePedidos = mutableStateListOf<String>()
 
-    init { abre(app.conversasDe(projeto).firstOrNull()) }
+    /** Nada foi dito nela ainda. */
+    val vazia get() = blocos.isEmpty() && !abrindo && !trabalhando
+    /** Fechá-la não perde nada: tudo o que importa está no disco. */
+    val largavel get() = !trabalhando && !abrindo && !esperaVoce && filaDePedidos.isEmpty() && ligados().isEmpty() && rascunho.isBlank() && imagens.isEmpty()
 
     /** Lê a conversa do disco fora da thread principal: uma longa tem megabytes. */
-    fun abre(arquivo: File?) {
-        if (trabalhando) return
-        abrindo = true
-        sessao?.let { s -> Thread { s.fecha() }.start() }
-        blocos.clear(); plano = emptyList(); mudancas = emptyList(); dolares = 0.0; time = emptyList()
-        val velhas = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; Thread { velhas.forEach { it.fecha() } }.start() // encerrar um programa leva um instante
+    init {
         app.escopo.launch {
-            val id = arquivo?.name?.removeSuffix(".jsonl") ?: "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
+            val id = conversa
             val (s, prontos) = withContext(Dispatchers.IO) {
                 val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" } }) { m -> provedor(m) }
                 s to blocosDe(s.historico.lista())
@@ -84,19 +89,17 @@ class Motor(private val app: App, val projeto: String) {
             abrindo = false
         }
     }
-    val conversa get() = sessao?.id
 
     @Synchronized private fun provedor(m: Modelo): Provedor = provedores.getOrPut(if (m.doOpenRouter) "openrouter" else if (m.doClaude) "claude" else "chatgpt") { novo(m) }
     private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile) else ChatGpt { app.chatGpt.token(it) }
     fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
     private fun fechaConexoes() { val velhos = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; velhos.forEach { it.fecha() } }
-    val terminal by lazy { Terminal(app, pasta.canonicalFile) }
+    val terminal get() = lugar.terminal
     /** Os comandos que o agente deixou rodando. */
     fun ligados() = sessao?.processos?.rodando.orEmpty()
     fun paraLigado(p: Processos.Ligado) { Thread { p.c.para("stopped by the user"); Trabalho.confere() }.start() }
-    val temLigado get() = ligados().isNotEmpty() || terminal.rodando
     /** O endereço de um servidor local que algum deles anunciou. Só escolhe o que o botão Ver abre. */
-    fun servidor(): String? = (ligados().map { it.c.tudo() } + (if (terminal.rodando) listOf(terminal.linhas.last().saida) else emptyList())).asReversed().firstNotNullOfOrNull { t -> SERVIDOR.findAll(limpa(t)).lastOrNull()?.let { "http://localhost:${it.groupValues[1]}/" } }
+    fun servidor(): String? = (app.motoresDe(projeto).flatMap { it.ligados() }.map { it.c.tudo() } + (if (terminal.rodando) listOf(terminal.linhas.last().saida) else emptyList())).asReversed().firstNotNullOfOrNull { t -> SERVIDOR.findAll(limpa(t)).lastOrNull()?.let { "http://localhost:${it.groupValues[1]}/" } }
     fun mudouPermissao(p: Permissao) {
         sessao?.permissao = p
         // Com a pergunta aberta, se a permissão nova já não pede por isto, a ação segue.
@@ -125,11 +128,14 @@ class Motor(private val app: App, val projeto: String) {
 
     /** Os servidores MCP abrem no primeiro pedido, e de novo quando a lista muda. Um que falha não impede o trabalho. */
     private suspend fun ligaMcp() {
-        if (mcpLido == app.mcpVez) return
-        val l = ServidorMcp.le(app.mcpTexto); mcpLido = app.mcpVez
-        if (l.any { it.ligado }) agora = app.getString(R.string.mcp_ligando)
-        mcp.liga(l); agora = ""
-        for ((n, e) in mcp.estado) if (e.isNotEmpty()) blocos += DeAviso(app.getString(R.string.mcp_falhou, n, e), erro = true)
+        val ligou = lugar.vezDoMcp.withLock {
+            if (lugar.mcpLido == app.mcpVez) return
+            val l = ServidorMcp.le(app.mcpTexto); lugar.mcpLido = app.mcpVez
+            if (l.any { it.ligado }) agora = app.getString(R.string.mcp_ligando)
+            try { mcp.liga(l) } catch (e: CancellationException) { lugar.mcpLido = 0; throw e }; agora = ""
+            mcp.estado.toMap()
+        }
+        for ((n, e) in ligou) if (e.isNotEmpty()) blocos += DeAviso(app.getString(R.string.mcp_falhou, n, e), erro = true)
     }
     /** Põe na fila, ou manda já se nada está rodando. */
     fun enfileira(t: String) { if (trabalhando) filaDePedidos += t else envia(t) }
@@ -158,7 +164,7 @@ class Motor(private val app: App, val projeto: String) {
     }
 
     private fun roda(faz: suspend () -> Unit) {
-        sono?.cancel()
+        sono?.cancel(); usado = System.currentTimeMillis()
         trabalhando = true; agora = ""; mudancas = emptyList(); pasta.setLastModified(System.currentTimeMillis())
         Trabalho.liga(app)
         tarefa = app.escopo.launch {
@@ -174,7 +180,7 @@ class Motor(private val app: App, val projeto: String) {
                     pergunta = null; consulta = null; planoPronto = null; senha = null; agora = ""
                     ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
                     mudancas = withContext(Dispatchers.IO) { medeMudancas() }
-                    trabalhando = false
+                    trabalhando = false; usado = System.currentTimeMillis(); app.mudouLista()
                     Trabalho.acabou(app, this@Motor, fim)
                     if (fim == app.getString(R.string.pronto) && filaDePedidos.isNotEmpty()) { envia(filaDePedidos.removeAt(0)); return@withContext } // parado ou com erro, a fila espera
                     // Um agente parado ocupa centenas de megabytes; a conversa dele continua no próximo pedido.
@@ -184,9 +190,9 @@ class Motor(private val app: App, val projeto: String) {
         }
     }
     private var sono: Job? = null
-    /** Encerra os programas dos agentes de fora. Fora da thread principal. */
-    /** O projeto foi apagado: nada dele continua. Fora da thread principal. */
-    fun fecha() { sessao?.fecha(); fechaConexoes(); mcp.fecha(); oficina.fecha() }
+    /** Nada dela continua rodando. Fora da thread principal. */
+    fun fecha() { sono?.cancel(); sessao?.fecha(); fechaConexoes(); oficina.fecha() }
+    /** Encerra os programas dos agentes de fora, que voltam no próximo pedido. Fora da thread principal. */
     fun dormem() { sessao?.dormem(); oficina.dorme(); synchronized(this) { provedores.values.toList() }.forEach { it.dorme() } }
     fun compacta() {
         val s = sessao ?: return; val m = app.modelo ?: return
@@ -210,8 +216,8 @@ class Motor(private val app: App, val projeto: String) {
     fun desfaz() {
         if (trabalhando) return
         app.escopo.launch {
-            withContext(Dispatchers.IO) { sessao?.let { s -> s.fotos.desfaz(); s.historico.guarda(Item.aviso("The user undid the file changes of the last request with the app's undo button. The files are as they were before it. Do not redo them unless asked.")) } }
-            mudancas = emptyList(); blocos += DeAviso(app.getString(R.string.desfeito))
+            val ficaram = withContext(Dispatchers.IO) { sessao?.let { s -> val l = s.fotos.desfaz().map { it.relativeToOrSelf(pasta.canonicalFile).path }; s.historico.guarda(Item.aviso("The user undid the file changes of the last request with the app's undo button. The files are as they were before it." + (if (l.isEmpty()) "" else " Except ${l.joinToString()}: another conversation changed them later, so they were left as they are.") + " Do not redo them unless asked.")); l } }.orEmpty()
+            mudancas = emptyList(); blocos += DeAviso(app.getString(R.string.desfeito) + if (ficaram.isEmpty()) "" else "\n" + app.getString(R.string.desfez_menos, ficaram.joinToString()))
         }
     }
 
@@ -326,10 +332,3 @@ class Motor(private val app: App, val projeto: String) {
         }
     }
 }
-
-/** O começo do primeiro pedido, para achar a conversa na lista. Lê só o começo do arquivo. */
-fun tituloDe(arquivo: File): String? = arquivo.useLines { l ->
-    l.take(12).mapNotNull { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }.firstNotNullOfOrNull { o ->
-        if (o.texto("role") == "user") textoDe(o["content"]) else (o["registro"] as? JsonObject)?.get("pedidos")?.jsonArray?.firstOrNull()?.jsonPrimitive?.content
-    }
-}?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(80)
