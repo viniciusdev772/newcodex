@@ -29,16 +29,18 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
             if (u != null) buildJsonObject { put("type", "image"); putJsonObject("source") { put("type", "base64"); put("media_type", u.substringAfter("data:").substringBefore(';')); put("data", u.substringAfter("base64,")) } }
             else (o.texto("text") ?: o.texto("refusal"))?.takeIf { it.isNotEmpty() }?.let(::texto) } else textoDe(c).let { if (it.isEmpty()) emptyList() else listOf(texto(it)) }
         /** O que é nosso e da pessoa, na ordem, como uma mensagem dele. */
-        private fun blocosDe(itens: List<Item>) = itens.flatMap { i -> if (i.tipo != "message" || i.papel == "assistant") emptyList() else if (i.papel == "user") partes(i.json["content"]) else listOf(texto("<newcodex_harness>\n${i.texto}\n</newcodex_harness>")) }
+        internal fun blocosDe(itens: List<Item>) = itens.flatMap { i -> if (i.tipo != "message" || i.papel == "assistant") emptyList() else if (i.papel == "user") partes(i.json["content"]) else listOf(texto("<newcodex_harness>\n${i.texto}\n</newcodex_harness>")) }
         /** A conversa do começo. O que veio de outro modelo, ou de antes de reabrir, vai como transcrição. */
-        internal fun doComeco(itens: List<Item>): Pair<String, List<JsonObject>> {
+        internal fun doComeco(itens: List<Item>, nota: String = NOTA): Pair<String, List<JsonObject>> {
             val n = itens.indexOfFirst { !(it.tipo == "message" && it.papel == "developer") }.let { if (it < 0) itens.size else it }
             val resto = itens.drop(n); val ultimo = resto.indexOfLast { it.tipo != "message" || it.papel == "assistant" }
             val antes = resto.take(ultimo + 1)
-            return (itens.take(n).map { it.texto } + NOTA).joinToString("\n\n") to
+            return (itens.take(n).map { it.texto } + nota).joinToString("\n\n") to
                 (if (antes.isEmpty()) emptyList() else listOf(texto("<conversation_so_far>\nThis conversation started before this session. It is a record: CALL and OUTPUT are tools you already ran.\n\n${transcreve(antes)}\n</conversation_so_far>")) + blocosDe(antes.filter { it.papel == "developer" })) + blocosDe(resto.drop(ultimo + 1))
         }
-        private fun paraMcp(saida: JsonElement): JsonElement = if (saida is JsonArray) JsonArray(saida.map { p -> if (p.jsonObject.texto("type") == "input_file") buildJsonObject { put("type", "input_text"); put("text", "[file ${p.jsonObject.texto("filename").orEmpty()} omitted: it cannot be shown through this connection. Extract its text with a command]") } else p }) else textoDe(saida).ifEmpty { "(no output)" }.let(::JsonPrimitive)
+        internal fun comResta(v: JsonElement, k: Int): JsonElement { val nota = "[context: about ${k}k tokens left before this conversation is summarized]"
+            return if (v is JsonArray) JsonArray(v + buildJsonObject { put("type", "input_text"); put("text", nota) }) else JsonPrimitive("${textoDe(v)}\n$nota") }
+        internal fun paraMcp(saida: JsonElement): JsonElement = if (saida is JsonArray) JsonArray(saida.map { p -> if (p.jsonObject.texto("type") == "input_file") buildJsonObject { put("type", "input_text"); put("text", "[file ${p.jsonObject.texto("filename").orEmpty()} omitted: it cannot be shown through this connection. Extract its text with a command]") } else p }) else textoDe(saida).ifEmpty { "(no output)" }.let(::JsonPrimitive)
     }
 
     private sealed interface Chegou
@@ -197,9 +199,6 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
             else if (!terminou && !currentCoroutineContext().isActive) { withContext(NonCancellable + Dispatchers.IO) { desliga() }; if (respondeu && c.extra.isEmpty()) sabe = Sabe(h, h.geracao, h.tamanho) }
         }
     }
-
-    private fun comResta(v: JsonElement, k: Int): JsonElement { val nota = "[context: about ${k}k tokens left before this conversation is summarized]"
-        return if (v is JsonArray) JsonArray(v + buildJsonObject { put("type", "input_text"); put("text", nota) }) else JsonPrimitive("${textoDe(v)}\n$nota") }
 
     /** O que ele diz quando não dá para responder. As frases são dele, para a pessoa ler. */
     private fun erro(m: JsonObject, limitou: Boolean, volta: Long?): IOException {

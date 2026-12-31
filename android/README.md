@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.16.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.17.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -96,14 +96,24 @@ Nem tudo é método que falta. Fechar um `InflaterInputStream` no Android destr�
 - **Claude** (`Cota.kt`): 5 horas, semana e semana por modelo, com a hora em que cada um volta. A tela pergunta ao Claude Code (`get_usage`), que não chama o modelo nem gasta cota; o login continua só dele. Esse pedido ainda é experimental no Claude Code. A cada resposta ele também conta sozinho (`rate_limit_event`), mas desde dezembro de 2026 as 5 horas às vezes não vêm ali. Aos 80% e aos 95%, a conversa avisa.
 - **ChatGPT** (`Medidor`): a OpenAI não informa a um app quanto do plano já foi ([openai/codex#54219](https://github.com/openai/codex/issues/54219)). A tela mostra o que este app usou nas últimas 5 horas e em 7 dias, diz quando o limite volta se a OpenAI disser, e abre o total no site.
 
+## OpenCode
+
+Os modelos das contas do OpenCode são modelos do app, como os da assinatura do Claude: ele entra só como motor (`DoOpenCode.kt`), sem as ferramentas dele. O laço, as ferramentas, as permissões, o desfazer, `/goal`, `/team`, os hooks e a compactação são os nossos.
+
+- **Como:** um `opencode serve` só, dividido entre conversas e subagentes, neste aparelho e com senha. Cada conversa é uma sessão dele em que tudo é negado, menos as nossas ferramentas, que chegam por MCP com um nome só dela. A chamada volta como `function_call`, e o resultado vai na chamada seguinte, enquanto ele espera.
+- **Contas** (`TelaAgentes.kt`, `ContasDoOpenCode.kt`): planos do ChatGPT, OpenCode Go, Copilot, SuperGrok e mais de 300 provedores. Os logins ficam com ele. O slug é `@opencode/provedor/modelo`, e a lista vista por último fica em `agentes.json`.
+- **`npm_config_offline`:** sem isso a 1.19.6 tenta instalar pacotes ao abrir uma pasta, gasta um núcleo inteiro parada e congela quando um pedido é interrompido. O preço: sete provedores raros, que dependem do npm (Salad, watsonx, Merge, QVAC, Cloudflare AI Gateway, AIHubMix e SAP), não funcionam.
+- O `opencode.json` de um projeto é ignorado: quem clona um repositório não ganha a configuração dele.
+- Não há busca na web com esses modelos: ela era uma ferramenta dele.
+- O gasto de um passo só chega depois das ferramentas daquele passo; até lá, o tamanho da conversa é estimado.
+
 ## Agentes de fora
 
-Codex, OpenCode e Gemini CLI rodam no Linux por ACP 1 (`Convidado.kt`), com as ferramentas **deles** para ler, editar e rodar, e com as **nossas** por MCP para o resto: perguntar à pessoa, memória, skills, GitHub, navegador, depurador e os servidores MCP dela (`OFERTAS`, em `Sessao.kt`). O que pedem para fazer passa por `Sessao.recusa`, a mesma regra das nossas; quem executa é o agente. `/goal` e `/team` não valem com eles.
+Codex e Gemini CLI rodam no Linux por ACP 1 (`Convidado.kt`), com as ferramentas **deles** para ler, editar e rodar, e com as **nossas** por MCP para o resto: perguntar à pessoa, memória, skills, GitHub, navegador, depurador e os servidores MCP dela (`OFERTAS`, em `Sessao.kt`). O que pedem para fazer passa por `Sessao.recusa`, a mesma regra das nossas; quem executa é o agente. `/goal` e `/team` não valem com eles.
 
-- **Contas** (`TelaAgentes.kt`): o Codex entra com o ChatGPT por código, pelo `authenticate` do ACP. O OpenCode, pela API do servidor dele (`ContasDoOpenCode.kt`), aberto só com a tela à vista, neste aparelho e com senha: planos do ChatGPT, OpenCode Go, Copilot, SuperGrok e mais de 300 provedores. Os logins ficam com eles; o app não os guarda.
-- **Modelo e esforço** trocam no meio da conversa (`session/set_config_option`). O slug é `@agente/modelo`. A lista vista por último fica em `agentes.json`.
+- **Conta do Codex** (`TelaAgentes.kt`): entra com o ChatGPT por código, pelo `authenticate` do ACP. O login fica com ele; o app não o guarda.
+- **Modelo e esforço** trocam no meio da conversa (`session/set_config_option`). O slug é `@agente/modelo`.
 - **Codex:** abre no modo `external-sandbox`. No modo normal, todo comando dele falha aqui, porque a caixa de proteção dele (bubblewrap) não monta no celular, e quem aprova as mudanças é um modelo, e não a pessoa. Neste, ele pede licença para cada edição e para cada comando. Se não aceitar o modo, o pedido não começa. Um recado escrito no meio entra no trabalho (`_session/steering`).
-- **OpenCode:** edita sem perguntar por padrão; o app o abre com a configuração que pede. Planejando, usa o agente `plan` dele.
 - **Uso do plano do ChatGPT:** o Codex informa 5 horas e semana (`quota/status`), e a tela de uso mostra.
 - Perguntas deles viram as perguntas do app (`elicitation`), e os comandos deles aparecem no `/`.
 
@@ -126,7 +136,7 @@ Todas as do CLI existem aqui, menos `hub`, `use_window` e `screen`. Um modelo as
 - `code` precisa de um servidor de linguagem instalado no Linux; `generate_image`, do Codex com login.
 - `run_before` copia o projeto e desfaz nele o que as ferramentas de arquivo mudaram. O que um comando de shell mudou não tem foto e fica como está agora.
 - `play_game` e `render_image` usam o navegador do Android, numa tela virtual. Teclas e toques são eventos do sistema; o Android não deixa um app imitar o mouse por inteiro, então ele é feito por script (`isTrusted` falso).
-- `ask_advisor` (`/advisor`), `/review with` e `talk_to_agent` (Codex, Gemini e OpenCode instalados) são portados em Kotlin.
+- `ask_advisor` (`/advisor`), `/review with` e `talk_to_agent` (Codex e Gemini instalados) são portados em Kotlin.
 - As menos usadas ficam atrás da busca de ferramentas do ChatGPT e do Claude; pelo OpenRouter vão inteiras em toda chamada.
 
 ## O que muda em relação ao computador

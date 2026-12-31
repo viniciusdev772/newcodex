@@ -236,7 +236,7 @@ class App : Application() {
     private var catalogoLido = 0L to emptyList<Modelo>()
     suspend fun catalogo(): List<Modelo> {
         if (System.currentTimeMillis() - catalogoLido.first < 30 * 60_000) return catalogoLido.second
-        val l = agentes(linuxVez).filter { it.id == "claude" }.flatMap { it.comoModelos() } + (if (chatGpt.email != null) runCatching { ChatGpt { chatGpt.token(it) }.modelos() }.getOrDefault(emptyList()) else emptyList()) + (if (openRouter.chave != null) runCatching { OpenRouter { openRouter.chave }.modelos() }.getOrDefault(emptyList()) else emptyList())
+        val l = agentes(linuxVez).flatMap { a -> when (a.id) { "claude" -> a.comoModelos(); "opencode" -> modelosDele[a.id].orEmpty(); else -> emptyList() } } + (if (chatGpt.email != null) runCatching { ChatGpt { chatGpt.token(it) }.modelos() }.getOrDefault(emptyList()) else emptyList()) + (if (openRouter.chave != null) runCatching { OpenRouter { openRouter.chave }.modelos() }.getOrDefault(emptyList()) else emptyList())
         catalogoLido = System.currentTimeMillis() to l
         return l
     }
@@ -257,8 +257,14 @@ class App : Application() {
     val modelosDele = androidx.compose.runtime.mutableStateMapOf<String, List<Modelo>>()
     private val arquivoDosModelos get() = filesDir.resolve("agentes.json")
     private fun leModelosDele() { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(arquivoDosModelos.readText()).let(Modelo::listasDe) }.getOrNull()?.let { l -> naTela { modelosDele.putAll(l) } } }
-    fun conheceModelos(id: String, l: List<Modelo>) { modelosDele[id] = l; val t = Modelo.emTexto(modelosDele.toMap()); escritor.execute { arquivoDosModelos.writeText(t) } }
+    fun conheceModelos(id: String, l: List<Modelo>) { modelosDele[id] = l; catalogoLido = 0L to emptyList(); val t = Modelo.emTexto(modelosDele.toMap()); escritor.execute { arquivoDosModelos.writeText(t) } }
     private val aqui get() = filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile
+    /** O motor dos modelos das contas do OpenCode, um só para todas as conversas. */
+    val openCode by lazy { ServidorDoOpenCode({ ambiente }, aqui) }
+    private var olhandoOpenCode = false
+    /** Os modelos que as contas dele alcançam, sem a pessoa precisar abrir a tela de contas. */
+    fun olhaOpenCode() { if (olhandoOpenCode || Agente.TODOS.none { it.id == "opencode" && it in agentes(linuxVez) }) return; olhandoOpenCode = true
+        escopo.launch { try { val l = withContext(Dispatchers.Default) { ContasDoOpenCode.abre(ambiente, aqui).use { it.provedores() } }; conheceModelos("opencode", l.flatMap { it.modelos }) } catch (_: java.io.IOException) {} finally { olhandoOpenCode = false } } }
 
     /** A conta do ChatGPT no Codex. O login acontece no programa dele, por código; o app só mostra o endereço. */
     var codex by mutableStateOf<RetratoDele?>(null); private set
@@ -290,7 +296,7 @@ class App : Application() {
     fun instalaAgente(a: Agente) = noLinux(a.id) {
         val r = roda(a.instala, 3600); if (!r.endsWith("exit code 0")) throw java.io.IOException(r.takeLast(1500))
         val v = roda(a.confere, 120); if (!v.endsWith("exit code 0")) throw java.io.IOException(getString(R.string.agente_nao_abre, a.nome) + "\n\n" + v.takeLast(1500))
-        if (modelo == null) escolhe(a.comoModelos().first())
+        if (modelo == null) escolhe(a.comoModelos().first()); if (a.id == "opencode") naTela { olhaOpenCode() }
     }
 
     // ---------- o que ele sabe ----------
