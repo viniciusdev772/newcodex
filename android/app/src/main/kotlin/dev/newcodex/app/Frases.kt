@@ -42,6 +42,15 @@ fun medida(nome: String, a: Args): String = contagem(nome, a)?.let { (m, n) -> l
 fun titulo(c: Context, a: Acao): String = c.getString(when (a.nome) { !in Dados.ferramentas -> R.string.q_acao; "shell" -> R.string.q_rodar; "delete_file" -> R.string.q_apagar; "read_file", "list_dir", "search", "find_files" -> R.string.q_ler; "git_write" -> R.string.q_git; "remember" -> R.string.q_lembrar; "forget" -> R.string.q_esquecer; "spawn_agents" -> R.string.q_delegar; "github_api" -> R.string.q_github; "web_fetch" -> R.string.q_web; "check_page" -> R.string.q_pagina; "run_before", "debug", "debug_control", "terminal" -> R.string.q_rodar; "play_game" -> R.string.q_jogar; "generate_image" -> R.string.q_imagem; "render_image" -> R.string.q_pagina; "read_mcp_resource" -> R.string.q_ler; "rename_symbol" -> R.string.q_editar; else -> R.string.q_editar })
 
 /** Tudo o que vai acontecer, para ler antes de aprovar. Nada aqui é cortado em silêncio. */
+/** As cores do que `frase` mostra: um patch com a linguagem de cada arquivo, um comando, ou o conteúdo de um arquivo novo. */
+fun coresDaFrase(t: String, nome: String, a: Args): List<Realce.Faixa> = when (nome) {
+    "shell", "run_before", "terminal" -> Realce.faixas(t, "bash"); "run_program" -> Realce.faixas(t, "js"); "apply_patch", "rename_symbol" -> Realce.faixas(t, "diff"); "edit_file" -> Realce.remendo(t, a.texto("path").orEmpty())
+    "write_file", "check_page", "github_api" -> { val de = t.indexOf('\n') + 1; if (de == 0) emptyList() else Realce.faixas(t.substring(de), when (nome) { "write_file" -> a.texto("path").orEmpty(); "check_page" -> "js"; else -> "json" }).map { Realce.Faixa(it.de + de, it.ate + de, it.tipo) } }
+    else -> emptyList()
+}
+/** E do que voltou: um arquivo lido, ou um diff. */
+fun coresDaSaida(t: String, nome: String, a: Args): List<Realce.Faixa> = if (nome == "read_file") Realce.faixas(t, a.texto("path").orEmpty()) else if (t.startsWith("diff --git ")) Realce.faixas(t, "diff") else emptyList()
+
 fun frase(@Suppress("UNUSED_PARAMETER") c: Context, nome: String, a: Args): String = limpa(when (nome) {
     !in Dados.ferramentas -> estranha(nome, a)
     "shell" -> a.texto("command").orEmpty()

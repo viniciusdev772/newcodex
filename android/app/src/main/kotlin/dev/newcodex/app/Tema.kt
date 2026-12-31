@@ -15,9 +15,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** A Folha: uma página limpa, uma cor só. Verde e vermelho aparecem apenas em resultado, diff e perigo. */
-@Immutable class Cores(val fundo: Color, val texto: Color, val fraco: Color, val linha: Color, val caixa: Color, val azul: Color, val noAzul: Color, val bom: Color, val ruim: Color, val fundoBom: Color, val fundoRuim: Color, /** Só no código. */ val palavra: Color, val numero: Color)
-private val CLARO = Cores(Color(0xFFFFFFFF), Color(0xFF15181E), Color(0xFF5B6270), Color(0xFFE4E7EC), Color(0xFFF4F5F8), Color(0xFF1F56D8), Color.White, Color(0xFF19703F), Color(0xFFB3261E), Color(0xFFE8F5EC), Color(0xFFFCECEA), Color(0xFF8A3FC4), Color(0xFFA3530B))
-private val ESCURO = Cores(Color(0xFF111317), Color(0xFFE8EAEF), Color(0xFFA0A7B5), Color(0xFF2A2E37), Color(0xFF1B1E25), Color(0xFF8DB1FF), Color(0xFF0C1A3A), Color(0xFF6FD39A), Color(0xFFFF9A90), Color(0xFF15291E), Color(0xFF321B1B), Color(0xFFCFA3FF), Color(0xFFF2B880))
+@Immutable class Cores(val fundo: Color, val texto: Color, val fraco: Color, val linha: Color, val caixa: Color, val azul: Color, val noAzul: Color, val bom: Color, val ruim: Color, val fundoBom: Color, val fundoRuim: Color, /** Só no código. */ val palavra: Color, val numero: Color, val classe: Color)
+private val CLARO = Cores(Color(0xFFFFFFFF), Color(0xFF15181E), Color(0xFF5B6270), Color(0xFFE4E7EC), Color(0xFFF4F5F8), Color(0xFF1F56D8), Color.White, Color(0xFF19703F), Color(0xFFB3261E), Color(0xFFE8F5EC), Color(0xFFFCECEA), Color(0xFF8A3FC4), Color(0xFFA3530B), Color(0xFF0B6B78))
+private val ESCURO = Cores(Color(0xFF111317), Color(0xFFE8EAEF), Color(0xFFA0A7B5), Color(0xFF2A2E37), Color(0xFF1B1E25), Color(0xFF8DB1FF), Color(0xFF0C1A3A), Color(0xFF6FD39A), Color(0xFFFF9A90), Color(0xFF15291E), Color(0xFF321B1B), Color(0xFFCFA3FF), Color(0xFFF2B880), Color(0xFF7ED4E0))
 private val LocalCores = staticCompositionLocalOf { CLARO }
 val cores @Composable @ReadOnlyComposable get() = LocalCores.current
 

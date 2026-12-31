@@ -9,6 +9,7 @@ dependencies {
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.google.re2j:re2j:1.9")
+    implementation("com.gallatinapps.syntaxmp:syntaxmp-tokenizer:0.3.0") // as cores do código: leitores prontos de 39 linguagens, só Kotlin
     implementation("org.eclipse.jgit:org.eclipse.jgit:6.4.0.202211300538-r") // não suba sem rodar confere-api.py: as seguintes chamam o que só existe do Android 13 em diante; o que esta chama, app/build.gradle.kts troca
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")

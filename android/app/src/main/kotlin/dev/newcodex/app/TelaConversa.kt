@@ -171,7 +171,8 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
         }
         if (b.aberto) {
             val muda = Dados.ferramentas[b.nome]?.edita == true || b.nome == "shell" || b.nome !in Dados.ferramentas
-            val t = remember(b, b.saida) { (if (muda) frase(c, b.nome, b.args).take(8000) + if (b.saida.isEmpty()) "" else "\n\n" else "") + b.saida.take(8000) }
+            val cima = remember(b) { if (muda) frase(c, b.nome, b.args).take(8000) else "" }; val saida = b.saida.take(8000); val vao = if (cima.isEmpty() || saida.isEmpty()) "" else "\n\n"
+            val t = colorido(cima + vao + saida, b) { val d = cima.length + vao.length; coresDaFrase(cima, b.nome, b.args) + coresDaSaida(saida, b.nome, b.args).map { Realce.Faixa(it.de + d, it.ate + d, it.tipo) } }
             val foto = remember(b.imagem) { b.imagem?.let { runCatching { val x = Base64.decode(it, Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(x, 0, x.size) }.getOrNull() } }
             if (foto != null) androidx.compose.foundation.Image(foto.asImageBitmap(), null, Modifier.heightIn(max = 420.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, cores.linha, RoundedCornerShape(12.dp)))
             Box(Modifier.heightIn(max = 320.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).verticalScroll(rememberScrollState())) { androidx.compose.foundation.text.selection.SelectionContainer { Caixa(t) } }
@@ -228,7 +229,7 @@ private fun reduz(c: Context, uri: Uri): String {
             a.de?.let { Text(stringResource(R.string.pede_agente, it), fontSize = 14.sp, color = cores.fraco) }
             Text(titulo(c, a), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
             val t = remember(a) { frase(c, a.nome, a.args) }
-            Box(Modifier.weight(1f, false).heightIn(max = 360.dp).clip(RoundedCornerShape(12.dp)).background(cores.caixa).verticalScroll(rememberScrollState())) { Text(t, Modifier.fillMaxWidth().padding(14.dp), style = Mono) }
+            Box(Modifier.weight(1f, false).heightIn(max = 360.dp).clip(RoundedCornerShape(12.dp)).background(cores.caixa).verticalScroll(rememberScrollState())) { Text(colorido(t, a) { coresDaFrase(t, a.nome, a.args) }, Modifier.fillMaxWidth().padding(14.dp), style = Mono) }
             if (a.fora.isNotEmpty()) Text(stringResource(R.string.q_fora, a.fora.joinToString()), fontSize = 15.sp, lineHeight = 22.sp, color = cores.ruim)
             if (a.perigo) Text(stringResource(R.string.q_perigo), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
             if (dizendo) {

@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
                 Text(stringResource(R.string.loja_leia), style = Corpo)
                 if (b.scripts.isNotEmpty()) Text(stringResource(R.string.loja_scripts, b.scripts.joinToString(", ")), style = Corpo, color = cores.ruim)
                 if (b.escondidos.isNotEmpty()) Text(stringResource(R.string.loja_escondido, b.escondidos.take(8).joinToString("\n")), style = Corpo, color = cores.ruim)
-                Text(b.texto.take(60_000), style = Mono)
+                val t = b.texto.take(60_000); Text(colorido(t) { dev.newcodex.nucleo.Realce.faixas(t, "md") }, style = Mono)
             }
             Cheio(stringResource(R.string.instalar), !ocupado, Modifier.fillMaxWidth().padding(20.dp, 12.dp)) { faz { withContext(Dispatchers.IO) { app.loja.instala(b, app.pastaDeSkills) }; volta() } }
         } else {

@@ -95,11 +95,8 @@ private fun leComeco(f: File): String = runCatching { f.inputStream().use { e ->
 
 @Composable private fun Codigo(f: File, solta: Boolean, busca: String?, muda: (String) -> Unit) {
     val c = cores; val escopo = rememberCoroutineScope(); val lista = rememberLazyListState(); var qual by remember(busca) { mutableIntStateOf(0) }
-    val linhas by produceState<List<AnnotatedString>?>(null, f, c) { value = withContext(Dispatchers.IO) { val t = leComeco(f).replace("\r\n", "\n"); val lingua = f.extension.lowercase().ifEmpty { f.name.lowercase() }
-        val faixas = Realce.faixas(t, lingua); val saida = ArrayList<AnnotatedString>(); var p = 0; var k = 0
-        for (l in t.split('\n')) { val fim = p + l.length; while (k < faixas.size && faixas[k].ate <= p) k++
-            saida += buildAnnotatedString { append(l.take(4000)); var i = k; while (i < faixas.size && faixas[i].de < fim) { val x = faixas[i]; val a = maxOf(x.de, p) - p; val b = minOf(x.ate, fim) - p; if (a < b && b <= length) addStyle(corDe(x.tipo, c), a, b); i++ } }; p = fim + 1 }
-        saida } }
+    val linhas by produceState<List<AnnotatedString>?>(null, f, c) { value = withContext(Dispatchers.IO) { val t = leComeco(f).replace("\r\n", "\n"); val faixas = Realce.porLinha(t, f.name)
+        t.split('\n').mapIndexed { i, l -> pinta(l.take(4000), faixas[i], c) } } }
     val l = linhas ?: return
     val achados = remember(l, busca) { if (busca.isNullOrEmpty()) emptyList() else l.indices.filter { l[it].text.contains(busca, true) } }
     LaunchedEffect(achados, qual) { achados.getOrNull(qual)?.let { lista.scrollToItem(maxOf(0, it - 3)) } }
