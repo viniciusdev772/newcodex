@@ -46,6 +46,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Linux.kt`, `Shell.kt` | o Alpine pelo proot, e rodar comandos nele ou no shell do Android | só daqui |
 | `Historico.kt`, `Registro.kt` | a conversa em `.jsonl` e os fatos exatos para compactar | `compacta.mjs` |
 | `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
+| `Marcacao.kt` | leitor de Markdown e cores de código; quem desenha é `Markdown.kt`, em `app/` | só daqui |
 | `Git.kt`, `Antigo.kt` | JGit, e o que ele chama e o Android 8 não tem | só daqui |
 
 Nas telas, `Motor.kt` é uma conversa como a tela a vê, `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Principal.kt` cuida da navegação e `Frases.kt` põe cada ação em palavras.

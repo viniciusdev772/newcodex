@@ -315,4 +315,12 @@
     <string name="revisao_limpa">Ningún revisor encontró problemas.</string>
     <string name="senha_titulo">Un programa pide una contraseña</string>
     <string name="senha_dica">Va directo al programa. El modelo no la ve y no se guarda.</string>
+    <string name="md_detalhes">Detalles</string>
+    <string name="md_feito">hecho</string>
+    <string name="md_copiado">Copiado</string>
+    <string name="md_nota">Nota</string>
+    <string name="md_dica">Consejo</string>
+    <string name="md_importante">Importante</string>
+    <string name="md_aviso">Aviso</string>
+    <string name="md_cuidado">Cuidado</string>
 </resources>
