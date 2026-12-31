@@ -880,10 +880,8 @@ test('modo plano: Shift+Tab, aprovação com time e texto que vira ajuste', asyn
   t.controle = null;
   await t.comando('/bypass'); // de novo, desliga
   assert.equal(t.bypass, false);
-  await t.comando('/bypass'); t.evento({ tecla: 'enter' }); await dorme(1); // o Enter distraído não liga
-  assert.equal(t.bypass, false);
-  await t.comando('/bypass'); t.evento({ texto: '2' }); await dorme(1);
-  assert.equal(t.bypass, true);
+  await t.comando('/bypass'); // liga direto: quem escreveu o comando já disse que quer
+  assert.deepEqual([t.bypass, Boolean(t.menu)], [true, false]);
   t.bypass = false;
   t.modelo = { ...t.modelo, esforcos: ['low', 'high'] };
   await t.comando('/dual high low');
@@ -942,22 +940,65 @@ test('pergunta do agente: opções à vista, uma ou várias, resposta escrita, e
   const q = { question: 'Qual banco usar?', options: [{ label: 'SQLite', detail: 'sem servidor' }, { label: 'Postgres' }] };
   const c = chamada('ask_user');
   t.ui.ferramenta('perguntar Qual banco usar?\nQual banco usar?\n  - SQLite', false, c, { questions: [q] });
-  const pede = (extra) => { const p = t.ui.perguntaUsuario(t.controle.signal, { ...q, ...extra }, { i: 0, n: 2 }, c); t.menu.desde = 1; return p; };
+  const pede = (...perguntas) => { const r = []; const p = t.ui.perguntaUsuario(t.controle.signal, perguntas, r, c).then(() => r); t.menu.desde = 1; return p; };
+  const tecla = (...ts) => ts.forEach((x) => { t.menu.desde = 1; t.evento({ tecla: x }); });
+  const escreve = (...ts) => ts.forEach((x) => t.evento({ texto: x }));
   t.editor.insere('meu rascunho');
-  let p = pede();
-  assert.match(t.ve(), /1 de 2 · Qual banco usar\?[\s\S]*1\. SQLite +sem servidor[\s\S]*3\. Decida por mim/);
-  t.evento({ tecla: 'enter' });
-  assert.equal(await p, 'SQLite');
+  let p = pede(q);
+  assert.match(t.ve(), /Qual banco usar\?[\s\S]*1\. SQLite +sem servidor[\s\S]*3\. Decida por mim/);
+  assert.doesNotMatch(t.ve(), /Revisar/); // uma só: acaba na resposta
+  tecla('enter');
+  assert.deepEqual(await p, [{ escolhas: ['SQLite'] }]);
   assert.equal(t.editor.texto, 'meu rascunho');
-  p = pede(); t.evento({ texto: '3' }); assert.equal(await p, null);
-  p = pede(); t.evento({ texto: 'o que já existe' }); t.evento({ tecla: 'enter' }); assert.equal(await p, 'o que já existe');
-  p = pede({ multiple: true });
-  t.evento({ texto: ' ' }); t.evento({ texto: '2' }); t.evento({ texto: '1' }); t.evento({ texto: '1' });
+  p = pede(q); escreve('3'); assert.deepEqual(await p, [{ escolhas: [] }]);
+  p = pede(q); escreve('o que já existe'); tecla('enter'); assert.deepEqual(await p, [{ escolhas: [], texto: 'o que já existe' }]);
+  p = pede(q); tecla('baixo'); escreve('na versão 17'); tecla('tab'); assert.deepEqual(await p, [{ escolhas: ['Postgres'], nota: 'na versão 17' }]);
+  p = pede({ ...q, multiple: true });
+  escreve(' ', '2', '1', '1');
   assert.match(t.ve(), /\[x\] SQLite[\s\S]*\[x\] Postgres/);
-  t.evento({ tecla: 'enter' });
-  assert.deepEqual((await p).sort(), ['Postgres', 'SQLite']);
+  tecla('enter');
+  assert.deepEqual(await p, [{ escolhas: ['SQLite', 'Postgres'] }]);
+  p = pede({ ...q, multiple: true }); escreve('2', 'e um cache'); tecla('enter'); // as marcadas mais o que você escreveu
+  assert.deepEqual(await p, [{ escolhas: ['Postgres'], texto: 'e um cache' }]);
   t.ui.resultado('ask_user', 'Qual banco usar?\n-> SQLite', c);
   assert.match(t.ve(), /✓ Perguntou Qual banco usar\? +SQLite +▸/);
+});
+
+test('várias perguntas num diálogo: abas, recomendada, prévia, ida e volta, revisão antes de enviar, e cabe em janela pequena', async () => {
+  const perguntas = [
+    { header: 'Banco', question: 'Qual banco usar?', options: [{ label: 'SQLite' }, { label: 'Postgres', recommended: true, detail: 'já está no servidor' }] },
+    { header: 'Menu', question: 'Onde fica o menu?', options: [{ label: 'Em cima', preview: '+------+\n| menu |\n+------+' }, { label: 'Do lado', preview: '+--+---+\n|m |   |' }] },
+    { question: 'Precisa de testes?', options: [{ label: 'Sim' }, { label: 'Não' }] },
+  ];
+  const abre = (largo, alto) => {
+    const t = monta(largo, alto); t.controle = new AbortController(); t.inicio = Date.now();
+    const r = []; const fim = t.ui.perguntaUsuario(t.controle.signal, perguntas, r, chamada('ask_user'));
+    return { t, r, fim, tecla: (...ts) => ts.forEach((x) => { t.menu.desde = 1; t.evento({ tecla: x }); }) };
+  };
+  const { t, r, fim, tecla } = abre(110, 34);
+  assert.match(t.ve(), /· Banco +· Menu +· 3 +Revisar[\s\S]*▸ 2\. Postgres +recomendada · já está no servidor/);
+  tecla('enter');
+  assert.deepEqual(r, [{ escolhas: ['Postgres'] }]);
+  t.evento({ tecla: 'enter' }); // o Enter repetido não responde a seguinte
+  assert.equal(r.length, 1);
+  assert.match(t.ve(), /✓ Banco[\s\S]*Onde fica o menu\?[\s\S]*│ \| menu \|/);
+  const altura = t.quadro.findIndex((l) => l.includes('Onde fica o menu?'));
+  tecla('baixo');
+  assert.match(t.ve(), /│ \|m \| +\|/);
+  assert.equal(t.quadro.findIndex((l) => l.includes('Onde fica o menu?')), altura, 'a tela não pula entre as opções');
+  tecla('direita'); t.menu.desde = 1; t.evento({ texto: '1' }); // pulou a do menu: volta para ela
+  assert.match(t.ve(), /✓ 3 [\s\S]*Onde fica o menu\?[\s\S]*▸ 2\. Do lado/);
+  tecla('direita', 'direita');
+  assert.match(t.ve(), /Confira antes de enviar[\s\S]*▸ 1\. Enviar as respostas[\s\S]*Menu +sem resposta: o agente decide/);
+  tecla('baixo', 'enter'); // abre a do banco, para mudar
+  assert.match(t.ve(), /Respondida: Postgres/);
+  t.menu.desde = 1; t.evento({ texto: '1' });
+  assert.match(t.ve(), /Onde fica o menu\?/);
+  tecla('enter');
+  assert.match(t.ve(), /Confira antes de enviar[\s\S]*Banco +SQLite[\s\S]*Menu +Do lado/);
+  tecla('enter'); await fim;
+  assert.deepEqual(r, [{ escolhas: ['SQLite'] }, { escolhas: ['Do lado'] }, { escolhas: ['Sim'] }]);
+  for (const [l, a] of [[60, 14], [24, 10]]) { const j = abre(l, a); j.t.ve(); j.tecla('direita'); j.t.ve(); j.tecla('direita', 'direita'); j.t.ve(); } // `monta` confere o tamanho de cada quadro
 });
 
 test('aba Tarefas: os agentes de cada item, os de fora e o clique que leva ao Time', () => {
@@ -1042,6 +1083,17 @@ test('skills, memória e MCP na tela: sugestão, lista, aprovação do projeto e
   t.menu.desde = 1; t.evento({ texto: 'x' }); t.editor.define('3'); t.evento({ tecla: 'enter' }); await dorme(1);
   t.menu.desde = 1; t.evento({ tecla: 'enter' });
   assert.deepEqual(await p, { action: 'accept', content: { cidade: 'Palmas', dias: 3, avisar: true } });
+
+  // Sem permissões: aceita o que não depende de você, recusa o resto, e fecha a pergunta que já estava aberta.
+  const pede = (esquema, modo = 'form') => t.perguntaMcp('mapa', { modo, mensagem: 'Confirma?', esquema, url: 'https://x.test/' });
+  const cidade = { required: ['cidade'], properties: { cidade: { type: 'string' } } };
+  const aberta = pede(cidade); await dorme(1);
+  assert.ok(t.menu);
+  t.ligaBypass();
+  assert.deepEqual([await aberta, t.menu], [{ action: 'decline' }, null]);
+  assert.deepEqual(await pede({ properties: { modo: { type: 'string', default: 'rápido' }, nota: { type: 'string' } } }), { action: 'accept', content: { modo: 'rápido' } });
+  assert.deepEqual(await pede(undefined, 'url'), { action: 'decline' });
+  assert.equal(t.menu, null);
 });
 
 test('comandos: sugestão com setas, menu de modelo e clique que abre uma ação', () => {

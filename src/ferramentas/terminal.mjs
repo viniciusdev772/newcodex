@@ -4,6 +4,7 @@
 import { setTimeout as dorme } from 'node:timers/promises';
 import path from 'node:path';
 import { AUSENTE } from '../agente/objetivo.mjs';
+import { pergunta } from '../agente/permissao.mjs';
 import { tr } from '../idioma.mjs';
 import { cofre } from './cofre.mjs';
 import { Emulador } from './emulador.mjs';
@@ -281,7 +282,8 @@ async function pedeSenha(p, { opcoes, ui, sinal, chamada }) {
   if (!ui.pedeSenha) { t.recusou = true; return 'Nobody can type a password in this session. Do not make one up: close the program or use a way that needs no password, and report it.'; }
   const longe = opcoes?.paciente ? AbortSignal.timeout(opcoes.ausente ?? AUSENTE) : null; // num objetivo, quem não responde está longe
   try {
-    const r = await ui.pedeSenha(longe ? AbortSignal.any([sinal, longe]) : sinal, { comando: t.command, linha: t.linhaAtual }, chamada);
+    const r = await pergunta(opcoes, longe ? AbortSignal.any([sinal, longe]) : sinal, (s) => ui.pedeSenha(s, { comando: t.command, linha: t.linhaAtual }, chamada));
+    if (r === undefined) { t.recusou = true; return 'Not asked: the user turned approvals and prompts off, so nobody types it. Do not make one up: close the program or use a way that needs no password, and report it.'; }
     if (r === null) { t.recusou = true; return 'The user chose not to type it. Do not ask again and do not make one up: close the program or use another way.'; }
     if (t.fim === undefined) t.segredo(r);
     return '';

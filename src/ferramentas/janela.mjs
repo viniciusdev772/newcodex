@@ -86,6 +86,7 @@ export class Tela {
   armada = false; // o ajudante está de olho no mouse e no Esc
   pausada = false; // você mexeu no mouse: a próxima ação pergunta
   solta = false; // "Agir sem perguntar": mouse mexido só faz esperar
+  livre = () => false; // o /bypass, que você liga e desliga no meio: o mesmo que `solta`
   aoEsc = () => {};
   aoRecado = () => {}; // você escreveu ou ditou na barra
   #aoResponder = null;
@@ -172,7 +173,7 @@ export class Tela {
   /** Você pegou o mouse. Solto, espera você largar e segue; senão, a próxima ação pergunta. Devolve o que contar ao modelo. */
   async #cede(sinal) {
     this.pausada = true;
-    if (!this.solta) return PAROU;
+    if (!this.solta && !this.livre()) return PAROU;
     this.diz(tr`Esperando você largar o mouse… Esc ou Parar encerra`);
     await this.pede('calmo', { ms: 1500 }, sinal);
     sinal?.throwIfAborted();

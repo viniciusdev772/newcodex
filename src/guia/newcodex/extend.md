@@ -24,7 +24,7 @@ Which one to use: a fact or a preference is memory, a rule that always holds is 
 
 ## Rules that are locks
 
-`/rules don't touch migrations/`: one call to a light model proposes the lock, the user sees what it catches and what it does not, and turns it on for this project or all. From then on it holds you, your agents, programs, `/best` attempts and `exec`, even in `/bypass`. A rule about taste cannot be a lock; it goes to `AGENTS.md`. The user can also type it, with `--ask` (ask instead of blocking) and `--all` (every project) after `add`:
+`/rules don't touch migrations/`: one call to a light model proposes the lock, the user sees what it catches and what it does not, and turns it on for this project or all. From then on it holds you, your agents, programs, `/best` attempts and `exec`, even in `/bypass`. A rule about taste cannot be a lock; it goes to `AGENTS.md`. The user can also type it, with `--ask` (ask instead of blocking; in `/bypass` it lets things through) and `--all` (every project) after `add`:
 
 - `/rules add edit migrations/ !migrations/README.md`: no editing, creating, moving or deleting there. Paths work like `.gitignore`.
 - `/rules add read .env.production`: no reading, searching or naming it in a command.

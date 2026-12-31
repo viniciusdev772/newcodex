@@ -48,7 +48,9 @@ function tela(resposta = 'sim') {
   const u = { avisos: [], perguntas: 0, mensagem() {}, texto() {}, raciocinio() {}, aviso: (t) => u.avisos.push(t), ferramenta() {}, resultado() {}, uso() {}, aprova: async () => { u.perguntas++; return resposta; } };
   return u;
 }
-const opcoes = (ui, extra) => ({ modelo: { slug: 'm' }, ui, auto: () => true, bypass: () => true, sinal: new AbortController().signal, ...extra });
+/** A mesma tela no automático: sem permissões, uma regra que só pergunta não segura nada. */
+const perguntando = (resposta) => Object.assign(tela(resposta), { soAuto: true });
+const opcoes = (ui, extra) => ({ modelo: { slug: 'm' }, ui, auto: () => true, bypass: () => !ui.soAuto,sinal: new AbortController().signal, ...extra });
 const saidas = (corpo) => corpo.input.filter((i) => i.type?.endsWith('_call_output')).map((i) => (typeof i.output === 'string' ? i.output : JSON.stringify(i.output)));
 /** Um script do Node num arquivo: o mesmo comando em qualquer shell. */
 const no = (codigo) => { const f = `s${n}-${Math.random().toString(36).slice(2, 7)}.cjs`; fs.writeFileSync(f, codigo); return `node ${f}`; };
@@ -133,15 +135,19 @@ test('no agente, sem permissões ligadas: editar, criar, mover e o programa são
   s.fecha();
 });
 
-test('perguntar em vez de barrar: pergunta até no /bypass, e o "não" vale', async () => {
+test('perguntar em vez de barrar: pergunta até no automático, e o "não" vale; sem permissões, segue', async () => {
   poe('migrations/1.sql');
   regra('pergunte antes de mexer em migrations', { type: 'edit', paths: ['migrations'] }, { effect: 'ask' });
-  const nao = tela('');
+  const livre = tela('');
+  const c = await roda(livre, [usa('write_file', { path: 'migrations/2.sql', content: 'x' })]);
+  assert.deepEqual([livre.perguntas, fs.existsSync('migrations/2.sql'), guardadas()[0].held ?? 0], [0, true, 0]);
+  c.s.fecha();
+  const nao = perguntando('');
   const a = await roda(nao, [usa('delete_file', { path: 'migrations/1.sql' })]);
   assert.equal(nao.perguntas, 1);
   assert.match(a.ditos[0], /denied this action\. \(The user's rule "pergunte antes/);
   a.s.fecha();
-  const sim = tela();
+  const sim = perguntando();
   const b = await roda(sim, [usa('read_file', { path: 'migrations/1.sql' })], [usa('delete_file', { path: 'migrations/1.sql' })]);
   assert.equal(sim.perguntas, 1);
   assert.equal(fs.existsSync('migrations/1.sql'), false);
@@ -170,7 +176,7 @@ test('o que um comando mudou só se sabe depois: a pessoa e o modelo ficam saben
 test('o que a pessoa permitiu ao ser perguntada não vira "mudou apesar da regra", e um cd antes do > não escapa', async () => {
   poe('migrations/1.sql', 'um\n');
   regra('pergunte antes', { type: 'edit', paths: ['migrations'] }, { effect: 'ask' });
-  const ui = tela();
+  const ui = perguntando();
   const { s, ditos } = await roda(ui, [usa('shell', { command: 'cd migrations; echo x > 1.sql' })], [usa('move_file', { from: 'migrations/1.sql', to: 'fora.sql' })]);
   assert.equal(ui.perguntas, 2);
   assert.ok(fs.existsSync('fora.sql'));
@@ -504,7 +510,7 @@ test('na tela de verdade: /rules e /hidden abrem, e a pergunta da regra diz de q
   await t.comando('/hidden');
   assert.match(t.blocos.at(-1).texto, /Nada escondido/);
   api([usa('write_file', { path: 'migrations/1.sql', content: 'x' })]);
-  t.bypass = true;
+  t.auto = true;
   t.controle = new AbortController();
   const fim = t.sessao.turno('x', t.opcoes());
   for (let i = 0; i < 200 && !t.menu; i++) await new Promise((r) => { setTimeout(r, 10); });

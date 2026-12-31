@@ -318,7 +318,7 @@ No modo plano, edição é recusada pelo harness, não só pelo prompt. Comando 
 
 ## Perguntas e tarefas
 
-**Perguntas.** Quando a escolha é sua e o projeto não responde, o agente pergunta com opções: Enter ou o número escolhe, espaço marca várias, e dá para escrever outra resposta ou deixar com ele ("Decida por mim"). Vale também fora do modo plano. No `exec`, ou num objetivo sem resposta em 3 minutos, ele decide pelo mais seguro e conta no fim.
+**Perguntas.** Quando a escolha é sua e o projeto não responde, o agente pergunta com opções: Enter ou o número escolhe, espaço marca várias, e dá para escrever outra resposta ou deixar com ele ("Decida por mim"). Várias perguntas vêm num diálogo só, uma aba para cada: ← e → andam entre elas, e você revisa as respostas antes de enviar. Escreva algo e tecle Tab para juntar como nota à opção em destaque. A opção que o agente recomenda vem marcada, e uma que se compara no olho (um layout, um trecho de código) mostra uma prévia. Vale em todo modo, inclusive no `/bypass`. No `exec`, ou num objetivo sem resposta em 3 minutos por pergunta, ele decide pelo mais seguro e conta no fim.
 
 **Tarefas.** A lista da aba Tarefas é dos dois. Em trabalho longo o agente põe os passos dele e marca à medida que faz; com um time, o item de cada agente fica em andamento quando ele começa e feito quando ele termina, sozinho. Embaixo de cada item a aba mostra quantos agentes trabalham nele e os nomes, e quem espera, perguntou ou terminou; clicar nesse trecho abre a aba Time. Se a lista ficar parada, o agente é avisado de como ela está. Clicar para riscar é opcional. Com `/todo corrigir o login` você põe os seus, um por linha, inclusive com ele trabalhando: ele vê no próximo passo. `/todo` sozinho mostra a lista, risca, tira e manda fazer. O que você pôs continua nela até estar feito, mesmo que o modelo esqueça, e ele é cobrado antes de encerrar. A lista volta com `newcodex resume`.
 
@@ -534,7 +534,7 @@ Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprov
 - Comandos e edições pedem aprovação, assim como leitura fora da pasta do projeto.
 - `/auto` (ou `--auto`) roda sem perguntar, menos em ação destrutiva ou fora do projeto. `/bypass` (ou `--bypass`) não pergunta **nada**: apagar, mexer fora do projeto, publicar e MCP passam direto, também para o time. No fim de um plano, "Implementar com um time, sem permissões" liga os dois de uma vez. Vale até você fechar o programa ou digitar `/bypass` de novo, e a caixa fica vermelha enquanto isso.
 - Shift+Tab troca entre os modos a qualquer momento, também com o agente trabalhando ou com uma pergunta aberta, e vale para tudo, inclusive o time. As aprovações que o modo novo dispensa seguem sozinhas. Ele só vale depois de 0,8 segundo parado, para você poder passar pelo "sem permissões" sem liberar nada.
-- Mesmo com o `/bypass`, ainda pergunta para apagar a sua pasta pessoal ou uma acima dela, desligar o computador ou formatar disco, e para o que é delicado no `/window`. O modo plano continua sem mudar nada. As perguntas que o agente faz sobre o trabalho também continuam. Use com Git, e de preferência numa pasta ou máquina sem nada que você não aceite perder.
+- O `/bypass` não tem exceção: apagar a sua pasta pessoal, desligar o computador, formatar disco e enviar ou comprar no `/window` também passam direto, e o modelo é avisado para não pedir licença por escrito. Uma regra ou um hook que só pede confirmação deixa passar; o que barra continua barrando. O limite do `/budget` encerra o pedido, um programa que pede senha fica sem ela, e um servidor MCP que pede um dado seu recebe não. O modo plano continua sem mudar nada, e o agente ainda pode perguntar sobre o trabalho. Use com Git, e de preferência numa pasta ou máquina sem nada que você não aceite perder.
 - **Não há sandbox.** O freio reconhece comandos destrutivos pelo texto, e um comando disfarçado passa. O que roda usa as suas permissões.
 - Na pasta pessoal, `/undo` e as edições cobrem só o que o agente editar pelas ferramentas, não o que um comando mudar.
 - `/undo` vale enquanto o programa está aberto. Não cobre arquivos fora do projeto, ignorados pelo `.gitignore` ou grandes (acima de 10 MB; em projeto pesado o limite desce até 200 KB, com aviso).
@@ -594,7 +594,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `decide.mjs` | modelo de decisão nos comandos de shell, e a lista do que ele não pode aprovar |
 | `harness.mjs`, `prova.mjs` | contexto inicial, `AGENTS.md`, repetição e cobrança antes de encerrar; teste afrouxado e o que foi conferido de fato |
 | `objetivo.mjs` | trabalho de horas: conferência, lembretes, prazo e sono do computador |
-| `plano.mjs`, `tarefas.mjs`, `equipe.mjs` | modo plano e perguntas, lista de tarefas, time de subagentes |
+| `plano.mjs`, `permissao.mjs`, `tarefas.mjs`, `equipe.mjs` | modo plano e perguntas, `/bypass`, lista de tarefas, time de subagentes |
 | `especial.mjs`, `jogo.mjs` | modos especializados e o texto do Game Dev; que engine o projeto usa, e se o jogo foi jogado |
 | `prompts.mjs`, `sugere.mjs` | system prompt por modelo e sugestão do próximo pedido |
 | **`provedores/`** | **de onde vêm os modelos** |
@@ -638,7 +638,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`mcp/`** | **servidores MCP** |
 | `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente, login OAuth, configuração e aprovação |
 | **`tela/`** | **o terminal** |
-| `tui.mjs`, `abas.mjs`, `agenda-tela.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba; os menus da fila e da agenda |
+| `tui.mjs`, `abas.mjs`, `agenda-tela.mjs`, `questionario.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba; os menus da fila e da agenda; o diálogo das perguntas do agente |
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
 | `jogo-tela.mjs`, `pixels.mjs` | a chave e as animações do Game Dev, desenhadas em meios blocos |
 | `contas-tela.mjs`, `bichinho.mjs` | os menus do `/account`; o `/buddy` |

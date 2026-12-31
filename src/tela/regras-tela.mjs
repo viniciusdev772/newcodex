@@ -46,7 +46,8 @@ const explica = (t, trava) => limpa(travas.explica(trava, { servidores: servidor
 
 function propoe(t, regra, { locks, effect, fora }, escolhe, mudou) {
   t.poe('texto', [tr`**A sua regra:** ${uma(regra, 400)}`, tr`**A trava que a faz valer:**`, locks.map((x) => explica(t, x)).join('\n'), fora && tr`**Fica de fora, segundo o modelo:** ${uma(fora, 500)}`,
-    tr`Depois de ligada, quem a faz valer é o NewCodex, e não o modelo: em todo modo, também no automático, no /bypass, nos subagentes e no exec. Ela não é um sandbox.`].filter(Boolean).join('\n\n'));
+    tr`Depois de ligada, quem a faz valer é o NewCodex, e não o modelo: em todo modo, também no automático, no /bypass, nos subagentes e no exec. Ela não é um sandbox.`,
+    effect === 'ask' && tr`No /bypass nada pergunta: lá, uma regra que só pede confirmação deixa passar. Para segurar também lá, ela precisa barrar.`].filter(Boolean).join('\n\n'));
   const raiz = travas.raizDoProjeto();
   const pergunta = locks.some((x) => x.type !== 'check');
   const todas = [{ scope: raiz, effect: 'block', rotulo: pergunta ? tr`Ligar neste projeto, barrando` : tr`Ligar neste projeto` }, ...(pergunta ? [{ scope: raiz, effect: 'ask', rotulo: tr`Ligar neste projeto, perguntando a mim` }] : []),
