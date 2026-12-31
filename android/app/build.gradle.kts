@@ -2,22 +2,27 @@ import com.android.build.api.instrumentation.*
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
+import org.objectweb.asm.commons.ClassRemapper
+import org.objectweb.asm.commons.SimpleRemapper
 
 plugins { id("com.android.application"); kotlin("plugin.compose") }
 
-/** O JGit grava cada arquivo com InputStream.transferTo, que o Android só tem do 13 em diante. Aqui a chamada vira a nossa (Antigo.kt); sem isto, baixar um repositório derruba o app em aparelhos mais velhos. */
-abstract class TrocaTransferTo : AsmClassVisitorFactory<InstrumentationParameters.None> {
+/** O JGit foi escrito para o Java do computador. Aqui, o que no Android falta ou se comporta diferente passa a ser o nosso (Antigo.kt); sem isto, baixar um repositório falha. */
+abstract class AjustaJGit : AsmClassVisitorFactory<InstrumentationParameters.None> {
     override fun isInstrumentable(classData: ClassData) = classData.className.startsWith("org.eclipse.jgit.")
-    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor = object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
-        override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): MethodVisitor = object : MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
-            override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
-                if (opcode == Opcodes.INVOKEVIRTUAL && name == "transferTo" && descriptor == "(Ljava/io/OutputStream;)J") super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/newcodex/nucleo/Antigo", "transferTo", "(Ljava/io/InputStream;Ljava/io/OutputStream;)J", false)
-                else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor {
+        val leitor = ClassRemapper(nextClassVisitor, SimpleRemapper(mapOf("java/util/zip/InflaterInputStream" to "dev/newcodex/nucleo/LeitorQuePoupa")))
+        return object : ClassVisitor(Opcodes.ASM9, leitor) {
+            override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): MethodVisitor = object : MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+                override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+                    if (opcode == Opcodes.INVOKEVIRTUAL && name == "transferTo" && descriptor == "(Ljava/io/OutputStream;)J") super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/newcodex/nucleo/Antigo", "transferTo", "(Ljava/io/InputStream;Ljava/io/OutputStream;)J", false)
+                    else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+                }
             }
         }
     }
 }
-androidComponents { onVariants { it.instrumentation.transformClassesWith(TrocaTransferTo::class.java, InstrumentationScope.ALL) {} } }
+androidComponents { onVariants { it.instrumentation.transformClassesWith(AjustaJGit::class.java, InstrumentationScope.ALL) {} } }
 
 // A assinatura nunca entra no repositório: quem a tem pode publicar atualizações do app. Sem ela, sai um APK assinado para teste.
 val chave: String? = System.getenv("NEWCODEX_CHAVE")
@@ -29,8 +34,9 @@ android {
         applicationId = "dev.newcodex.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        versionCode = 4
+        versionName = "0.4.0"
     }
     signingConfigs {
         if (chave != null) create("nossa") {
@@ -47,6 +53,8 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     androidResources { localeFilters += listOf("pt", "en", "es") }
+    // O Android só executa o proot se ele for extraído do APK ao instalar.
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/*.so" } }
     packaging { resources.excludes += setOf("META-INF/*.version", "META-INF/versions/9/OSGI-INF/**", "kotlin/**", "DebugProbesKt.bin") }
 }
 

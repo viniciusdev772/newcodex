@@ -97,7 +97,44 @@ class App : Application() {
     }
     fun largaDownload() { download?.cancel(); if (!temDownload) baixando = null }
 
+    // ---------- Linux ----------
+
+    val linux by lazy {
+        val nativos = File(applicationInfo.nativeLibraryDir)
+        Linux(filesDir.resolve("linux"), nativos, when (nativos.name) { "arm64" -> "aarch64"; "arm" -> "armv7"; else -> nativos.name }, outras = listOf(pastaDeSkills, filesDir.resolve("saidas")))
+    }
+    val ambiente: Ambiente get() = if (linux.instalado) linux else DoAndroid
+    /** O que está sendo feito ("" nada, "linux", ou o id do pacote); `linuxVez` muda quando algo ficou pronto. */
+    var linuxFazendo by mutableStateOf(""); private set
+    var linuxQuanto by mutableStateOf(0); private set
+    var linuxErro by mutableStateOf(""); private set
+    var linuxVez by mutableStateOf(0); private set
+    fun naTela(faz: () -> Unit) { escopo.launch(Dispatchers.Main) { faz() } }
+
+    private fun noLinux(oque: String, faz: suspend () -> Unit) {
+        if (linuxFazendo.isNotEmpty()) return
+        linuxFazendo = oque; linuxErro = ""; linuxQuanto = 0
+        Trabalho.liga(this)
+        escopo.launch { try { faz() } catch (e: Exception) { linuxErro = e.message ?: e.toString() } finally { linuxFazendo = ""; linuxVez++; Trabalho.confere() } }
+    }
+    /** Instala e prova: se o proot não abrir neste aparelho, a pessoa fica sabendo agora, com o motivo. */
+    fun ligaLinux() = noLinux("linux") {
+        linux.instala { q -> naTela { linuxQuanto = q } }
+        val r = roda("uname -m && cat /etc/alpine-release", 60)
+        if (!r.endsWith("exit code 0")) { withContext(Dispatchers.IO) { linux.remove() }; throw java.io.IOException(getString(R.string.linux_falhou) + "\n\n" + r.takeLast(1500)) }
+        linuxVez++
+        linuxFazendo = "base"; linuxQuanto = 0
+        instalaApk(Linux.PACOTES.first { it.id == "base" })
+    }
+    fun instalaNoLinux(p: Linux.Companion.Pacote) = noLinux(p.id) { instalaApk(p) }
+    private suspend fun instalaApk(p: Linux.Companion.Pacote) { val r = roda("apk add --no-cache ${p.apk}", 1800); if (!r.endsWith("exit code 0")) throw java.io.IOException(r.takeLast(1500)) }
+    private suspend fun roda(c: String, segundos: Int): String = withContext(Dispatchers.IO) { val x = Comando(linux, c, filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile); if (!x.espera(segundos * 1000L)) x.para("timed out"); limpa(x.tudo()) + "\n" + (x.fim ?: "timed out") }
+    fun apagaLinux() = noLinux("apaga") { withContext(Dispatchers.IO) { linux.remove() } }
+
     // ---------- o que ele sabe ----------
+
+    val loja by lazy { LojaDeSkills({ gitHub?.token }) }
+
 
     fun memoriaDe(p: String) = Memoria(filesDir.resolve("memoria").resolve("projetos").resolve(p), filesDir.resolve("memoria").resolve("geral"))
     val pastaDeSkills: File get() = filesDir.resolve("skills")
@@ -113,7 +150,7 @@ class App : Application() {
 
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
-        motores.remove(nome)?.para()
+        motores.remove(nome)?.let { m -> m.para(); m.ligados().forEach(m::paraLigado); if (m.terminal.rodando) m.terminal.para() }
         filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively()
         for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
         if (projeto == nome) projetos().firstOrNull().let { projeto = it; prefs.edit { putString("projeto", it) } }
@@ -121,6 +158,7 @@ class App : Application() {
     fun conversasDe(nome: String): List<File> = filesDir.resolve("conversas").resolve(nome).listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().sortedByDescending { it.lastModified() }
 
     fun motor(nome: String): Motor = motores.getOrPut(nome) { Motor(this, nome) }
+    val temLigado get() = motores.values.any { it.temLigado }
     val trabalhando get() = motores.values.filter { it.trabalhando }
     fun comPergunta() = motores.values.firstOrNull { it.pergunta != null }
 }

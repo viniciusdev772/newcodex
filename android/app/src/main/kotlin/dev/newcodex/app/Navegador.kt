@@ -27,9 +27,11 @@ class Navegador(private val app: App) {
     private val vez = Mutex()
 
     suspend fun abre(raiz: File, a: Args): JsonElement = vez.withLock { withContext(Dispatchers.Main) {
-        val f = raiz.resolve(a.texto("path")!!.trimStart('/')).canonicalFile
-        require(f.toPath().startsWith(raiz.canonicalFile.toPath()) && f.isFile) { "$f is not a file of the project" }
-        require(f.extension.lowercase() in listOf("html", "htm", "svg")) { "check_page opens .html, .htm and .svg files" }
+        val pedido = a.texto("path")!!
+        val servidor = pedido.takeIf { p -> android.net.Uri.parse(p).let { it.scheme == "http" && it.host in listOf("localhost", "127.0.0.1") } }
+        val f = raiz.resolve(if (servidor != null) "." else pedido.trimStart('/')).canonicalFile
+        if (servidor == null) require(f.toPath().startsWith(raiz.canonicalFile.toPath()) && f.isFile) { "$f is not a file of the project" }
+        if (servidor == null) require(f.extension.lowercase() in listOf("html", "htm", "svg")) { "check_page opens .html, .htm and .svg files" }
         // A mesma raiz da tela Ver, para "/estilo.css" achar o mesmo arquivo.
         val base = Ver.paginaDe(raiz)?.parentFile?.canonicalFile?.takeIf { f.toPath().startsWith(it.toPath()) } ?: raiz.canonicalFile
         val largo = (a["wide"] as? JsonPrimitive)?.booleanOrNull == true
@@ -40,19 +42,19 @@ class Navegador(private val app: App) {
         try {
             val linhas = ArrayList<String>()
             // Endereço próprio: testar não mexe no que a pessoa salvou usando a página.
-            val host = "t${UUID.randomUUID()}.newcodex.invalid"
+            val host = servidor?.let { android.net.Uri.parse(it).host!! } ?: "t${UUID.randomUUID()}.newcodex.invalid"
             val abriu = CompletableDeferred<Unit>()
             janela = object : Presentation(app, tela.display) {
                 override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContentView(monta(this.context, base, host, linhas, abriu).also { web = it }) }
             }.apply { show() }
             val w0 = web!!
-            w0.loadUrl("https://$host/" + f.relativeTo(base).invariantSeparatorsPath.split('/').joinToString("/") { android.net.Uri.encode(it) })
+            w0.loadUrl(servidor ?: "https://$host/" + f.relativeTo(base).invariantSeparatorsPath.split('/').joinToString("/") { android.net.Uri.encode(it) })
             if (withTimeoutOrNull(20_000) { abriu.await() } == null) linhas += "[the page did not finish loading in 20s]"
             delay((((a["wait_ms"] as? JsonPrimitive)?.intOrNull) ?: 1000).coerceIn(0, 20_000).toLong())
             val devolveu = a.texto("script")?.takeIf { it.isNotBlank() }?.let { s -> roda(w0, s).also { delay(200) } }
             val foto = foto(leitor, w0, w, h)
             buildJsonArray {
-                addJsonObject { put("type", "input_text"); put("text", listOfNotNull("Opened ${f.relativeTo(raiz.canonicalFile)} at ${(w * 160 / dpi)}x${h * 160 / dpi}.", devolveu?.let { "Script result: $it" }, if (linhas.isEmpty()) "No console errors." else "Console:\n${linhas.joinToString("\n")}").joinToString("\n")) }
+                addJsonObject { put("type", "input_text"); put("text", listOfNotNull("Opened ${servidor ?: f.relativeTo(raiz.canonicalFile)} at ${(w * 160 / dpi)}x${h * 160 / dpi}.", devolveu?.let { "Script result: $it" }, if (linhas.isEmpty()) "No console errors." else "Console:\n${linhas.joinToString("\n")}").joinToString("\n")) }
                 if (foto != null) addJsonObject { put("type", "input_image"); put("image_url", "data:image/jpeg;base64,$foto") }
             }
         } finally { janela?.dismiss(); web?.destroy(); tela.release(); leitor.close() }
@@ -63,7 +65,7 @@ class Navegador(private val app: App) {
         settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; settings.mediaPlaybackRequiresUserGesture = true
         settings.cacheMode = WebSettings.LOAD_NO_CACHE
         webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = if (request.url.host == host) Ver.arquivo(base, request.url.path.orEmpty()).also { if (it.statusCode == 404 && request.url.path != "/favicon.ico") synchronized(linhas) { linhas += "[404] ${request.url.path}" } } else null
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = if (request.url.host == host && request.url.scheme == "https") Ver.arquivo(base, request.url.path.orEmpty()).also { if (it.statusCode == 404 && request.url.path != "/favicon.ico") synchronized(linhas) { linhas += "[404] ${request.url.path}" } } else null
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.isForMainFrame && request.url.host != host
             override fun onPageFinished(view: WebView, url: String?) { abriu.complete(Unit) }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { abriu.completeExceptionally(IllegalArgumentException("the page crashed the browser, probably out of memory")); return true }

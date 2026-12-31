@@ -64,6 +64,7 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
     private var piso = 0
     /** As mudanças do último pedido, para rever e desfazer. */
     val fotos get() = ferramentas.fotos
+    val processos get() = ferramentas.processos
 
     val contexto get() = contado.first + historico.desde(minOf(contado.second, historico.tamanho)).sumOf(::estima)
 
@@ -93,11 +94,13 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
         if (dev.none { it.texto.startsWith(Dados.nucleo.take(40)) }) guarda(Item.aviso(listOfNotNull(Dados.nucleoCom(so), if (so != null) Dados.agente else null, projeto.regras(), skills?.catalogo()?.let(projeto::esconde), if (so == null) memoria?.indice()?.let(projeto::esconde) else null, "# Environment\n${ambiente()}").joinToString("\n\n")))
         val quer = Dados.perfilDe(modelo.slug)
         if (dev.lastOrNull { it.texto.startsWith(Dados.perfil) }?.texto != quer) guarda(Item.aviso(quer))
+        // Ligar o Linux ou instalar algo no meio da conversa muda o que os comandos encontram.
+        if (so == null) aparelho.ambiente.paraModelo().let { onde -> if (dev.lastOrNull { it.texto.startsWith("# Shell\n") }?.texto != onde) guarda(Item.aviso(onde)) }
         val modo = dev.lastOrNull { it.texto.startsWith(Dados.modo) }?.texto
         val querModo = if (planejando) Dados.planejar else Dados.implementar
         if (modo != querModo && (planejando || modo != null)) guarda(Item.aviso(querModo))
     }
-    private fun ambiente() = "OS: Android. Shell: sh (toybox). Directory: ${projeto.raiz}. Date: ${LocalDate.now()}.\n\n${Repositorio(projeto.raiz) { null }.resumo()?.let { projeto.esconde(it) + "\n\n" }.orEmpty()}Files:\n" + runCatching { Arvore.mostra(projeto.raiz, 2, 80) }.getOrDefault("(cannot list)")
+    private fun ambiente() = "OS: Android. Directory: ${projeto.raiz}. Date: ${LocalDate.now()}.\n\n${Repositorio(projeto.raiz) { null }.resumo()?.let { projeto.esconde(it) + "\n\n" }.orEmpty()}Files:\n" + runCatching { Arvore.mostra(projeto.raiz, 2, 80) }.getOrDefault("(cannot list)")
 
     suspend fun turno(pedido: JsonElement, modelo: Modelo, esforco: String? = null) = withContext(Dispatchers.Default) {
         ferramentas.fotos = Fotos()
@@ -122,7 +125,9 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
             executa(chamadas, repete)
             var chegou = false
             while (true) { val r = recados.poll() ?: break; chegou = true; guarda(daPessoa(r)); chamadasPor(textoDe(r)) }
-            if (chamadas.isNotEmpty() || chegou) continue
+            val acabaram = processos.novidades()
+            if (acabaram.isNotEmpty()) guarda(Item.aviso(acabaram))
+            if (chamadas.isNotEmpty() || chegou || acabaram.isNotEmpty()) continue
             plano?.takeIf(::soFaltaUm)?.let { p -> p.map { it.copy(status = "completed") }.let { plano = it; historico.registro.plano = it; tela.plano(it) } }
             return@withContext
         }
@@ -221,7 +226,7 @@ class Sessao(val id: String, private val projeto: Projeto, arquivo: File?, priva
         val fora = Ferramentas.caminhos(c.nome, args).filter { !projeto.dentro(it) && !(f.le && projeto.nossa(it)) }
         val perigo = (c.nome == "shell" && Dados.perigoso(args.texto("command")!!)) || (f.edita && fora.isNotEmpty()) ||
             (c.nome == "git_write" && args.texto("action") == "discard") || (c.nome == "github_api" && args.texto("method") == "DELETE")
-        val soLe = f.le || c.nome in conversas || (c.nome == "github_api" && args.texto("method") == "GET")
+        val soLe = f.le || c.nome in conversas || c.nome == "background_command" || (c.nome == "github_api" && args.texto("method") == "GET")
         if (planejando) require(!f.edita) { "plan mode is on: nothing changes until the user approves a plan. Use present_plan." }
         return Analise(Acao(c.chamada, c.nome, args, perigo, fora), soLe && fora.isEmpty(), !soLe)
     }

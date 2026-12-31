@@ -17,12 +17,15 @@ interface Aparelho {
     /** Abre a página do projeto num navegador de verdade: imagem, erros e o que o script devolveu. */
     suspend fun pagina(raiz: File, a: Args): JsonElement = throw IllegalArgumentException("check_page is not available here")
     val github: GitHub? get() = null
+    /** Lido a cada comando: a pessoa pode ligar o Linux no meio da conversa. */
+    val ambiente: Ambiente get() = DoAndroid
 }
 
 /** As ferramentas do modelo sobre um projeto. Quem decide se podem rodar é a Sessao. */
 class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object : Aparelho {}, private val memoria: Memoria? = null, val skills: Skills? = null, private val web: Web = Web(), private val aoListar: (List<Passo>) -> Unit = {}) {
     private val git = Repositorio(projeto.raiz) { aparelho.github }
     val vistos = Vistos()
+    val processos = Processos()
     @Volatile var fotos = Fotos()
 
     companion object {
@@ -69,11 +72,8 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
         "write_file" -> JsonPrimitive(escreve(a))
         "move_file", "copy_file" -> JsonPrimitive(leva(a, move = nome == "move_file"))
         "delete_file" -> JsonPrimitive(apaga(a))
-        "shell" -> {
-            val saida = Shell.roda(a.texto("command")!!, projeto.raiz, a.inteiro("timeout_s") ?: 120) { aoSair(projeto.esconde(it)) }
-            val corte = saida.lastIndexOf("\n[")
-            JsonPrimitive(projeto.resume(limpa(saida.substring(0, corte))) + saida.substring(corte))
-        }
+        "shell" -> JsonPrimitive(shell(a, aoSair))
+        "background_command" -> emOutra { processos.le(a.texto("id")!!, a.inteiro("wait_s") ?: 0, a.sim("stop")) }.let { (novo, estado) -> JsonPrimitive(projeto.resume(limpa(novo.trimEnd())).ifEmpty { "(no new output)" } + "\n" + estado) }
         "update_plan" -> JsonPrimitive(planeja(a))
         "git_read" -> JsonPrimitive(projeto.resume(limpa(emOutra { git.le(a) })))
         "git_write" -> JsonPrimitive(projeto.esconde(emOutra { git.muda(a) }))
@@ -88,6 +88,22 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
     }
 
     private fun semMemoria() = memoria ?: throw IllegalArgumentException("memory is not available here")
+    /** O que passa do prazo continua em segundo plano em vez de morrer: matar um build de minutos é jogar o trabalho fora. Cancelar mata. */
+    private suspend fun shell(a: Args, aoSair: (String) -> Unit): String {
+        val fundo = a.sim("background")
+        require(!fundo || !processos.cheio) { "too many background commands; stop one with background_command" }
+        val prazo = (a.inteiro("timeout_s") ?: 120).coerceIn(1, 28_800)
+        var mostra = true
+        val c = Comando(aparelho.ambiente, a.texto("command")!!, projeto.raiz) { if (mostra) aoSair(projeto.esconde(it)) }
+        // Em segundo plano, um instante antes de soltar: porta ocupada e comando errado aparecem já na resposta.
+        val acabou = try { emOutra { c.espera(if (fundo) 2500L else prazo * 1000L) } } catch (e: kotlinx.coroutines.CancellationException) { c.para("interrupted by the user"); throw e }
+        mostra = false
+        val texto = projeto.resume(limpa(c.tudo()))
+        if (acabou) return "$texto\n[${c.fim}]"
+        if (processos.cheio) { c.para("timed out after ${prazo}s, process killed"); return "$texto\n[${c.motivo}]" }
+        return "$texto\n" + processos.poe(c, if (fundo) "running" else "still running after ${prazo}s${c.silencio()}, so it goes on")
+    }
+
     /** O Git bloqueia a thread; cancelar a interrompe. */
     private suspend fun <T> emOutra(faz: () -> T): T = kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO, faz)
     private fun arquivo(a: Args, k: String) = projeto.arquivo(a.texto(k).orEmpty())

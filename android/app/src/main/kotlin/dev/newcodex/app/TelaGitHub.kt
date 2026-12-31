@@ -72,7 +72,7 @@ private class NoAr(val repo: String?, val detalhe: GitHubApi.Detalhe?, val abert
     val c = LocalContext.current; val app = c.app; val escopo = rememberCoroutineScope()
     val r = remember(m) { Repositorio(app.pastaDe(m.projeto).canonicalFile) { app.gitHub } }
     var vez by remember { mutableIntStateOf(0) }; var fazendo by remember { mutableStateOf(false) }; var dito by remember { mutableStateOf("") }; var ruim by remember { mutableStateOf(false) }
-    var ramos by remember { mutableStateOf(false) }; var mensagem by remember { mutableStateOf("") }; var pr by remember { mutableStateOf(false) }
+    var ramos by remember { mutableStateOf(false) }; var mensagem by remember { mutableStateOf("") }; var pr by remember { mutableStateOf(false) }; var publica by remember { mutableStateOf(false) }
     val s by produceState<Result<Repositorio.Situacao>?>(null, vez, m.trabalhando) { value = withContext(Dispatchers.IO) { runCatching { r.situacao() } } }
     val ramo = s?.getOrNull()?.ramo
     val ar by produceState<NoAr?>(null, vez, ramo) { if (ramo != null) value = withContext(Dispatchers.IO) { val repo = r.noGitHub(); if (repo == null) NoAr(null, null, emptyList(), emptyList(), null, "") else noAr(app, repo, ramo) } }
@@ -95,6 +95,7 @@ private class NoAr(val repo: String?, val detalhe: GitHubApi.Detalhe?, val abert
                 Borda(stringResource(R.string.receber), livre, Modifier.weight(1f)) { acao("pull") }
                 Cheio(stringResource(R.string.enviar_git), livre && x.temCommit && app.gitHub != null, Modifier.weight(1f)) { acao("push") }
             } }
+            if (ar != null && ar?.repo == null && app.gitHub != null) item(key = "publica") { Column(Modifier.padding(horizontal = 20.dp)) { Cheio(stringResource(R.string.publicar), livre) { publica = true } } }
             if (dito.isNotEmpty()) item(key = "dito") { Text(dito, Modifier.padding(20.dp, 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = if (ruim) cores.ruim else cores.fraco) }
             if (x.mudados.isNotEmpty()) item(key = "commit") { Column(Modifier.padding(20.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                 Text(pluralStringResource(R.plurals.mudados, x.mudados.size, x.mudados.size), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -122,6 +123,15 @@ private class NoAr(val repo: String?, val detalhe: GitHubApi.Detalhe?, val abert
     }
     val x = s?.getOrNull()
     if (ramos && x != null) Ramos(x, { ramos = false }) { nome, novo -> ramos = false; acao(if (novo) "branch" else "switch", "name" to nome) }
+    if (publica && x != null) Publica(m.projeto, { publica = false }) { nome, privado -> publica = false; fazendo = true; escopo.launch { try {
+        val cheio = app.gitHubApi.criaRepo(nome, privado)
+        withContext(Dispatchers.IO) {
+            fun muda(vararg p: Pair<String, String>) = r.muda(JsonObject(p.associate { it.first to JsonPrimitive(it.second) }))
+            if (!x.temCommit) muda("action" to "commit", "message" to c.getString(R.string.primeiro_commit))
+            muda("action" to "set_remote", "url" to "https://github.com/$cheio.git"); muda("action" to "push")
+        }
+        dito = "https://github.com/$cheio"; ruim = false
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = (e.message ?: e.toString()) + if (e is ErroApi && e.codigo == "403") "\n" + c.getString(R.string.falta_permissao) else ""; ruim = true } finally { fazendo = false; vez++ } } }
     val repo = ar?.repo; val d = ar?.detalhe
     if (pr && x != null && repo != null && d != null) NovoPr({ pr = false }) { titulo, texto -> pr = false; fazendo = true; escopo.launch { try { withContext(Dispatchers.IO) { r.muda(JsonObject(mapOf("action" to JsonPrimitive("push")))) }; val url = app.gitHubApi.criaPr(repo, titulo, texto, x.ramo, d.ramoPadrao); dito = url; ruim = false; abreNoNavegador(c, url) } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = e.message ?: e.toString(); ruim = true } finally { fazendo = false; vez++ } } }
 }
@@ -144,6 +154,11 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
         LazyColumn(Modifier.heightIn(max = 300.dp)) { items(s.ramos.filter { nome.lowercase() in it.lowercase() }) { r -> Text(r, Modifier.fillMaxWidth().clickable { if (r == s.ramo) fecha() else vai(r, false) }.padding(vertical = 13.dp), fontSize = 16.sp, fontWeight = if (r == s.ramo) FontWeight.SemiBold else FontWeight.Normal, color = cores.texto) } }
     } })
 }
+@Composable private fun Publica(sugere: String, fecha: () -> Unit, cria: (String, Boolean) -> Unit) {
+    var nome by remember { mutableStateOf(sugere.map { if (it.isLetterOrDigit() && it.code < 128 || it in "-_.") it else '-' }.joinToString("").trim('-')) }; var privado by remember { mutableStateOf(true) }
+    AlertDialog(fecha, { TextButton({ cria(nome.trim(), privado) }, enabled = nome.isNotBlank()) { Text(stringResource(R.string.criar)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.publicar), fontSize = 20.sp) },
+        text = { Column { OutlinedTextField(nome, { nome = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.nome)) }); Row(Modifier.fillMaxWidth().clickable { privado = !privado }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(if (privado) R.string.repo_privado else R.string.repo_publico), Modifier.weight(1f), style = Corpo); Switch(privado, { privado = it }) } } })
+}
 @Composable private fun NovoPr(fecha: () -> Unit, cria: (String, String) -> Unit) {
     var titulo by remember { mutableStateOf("") }; var texto by remember { mutableStateOf("") }
     AlertDialog(fecha, { TextButton({ cria(titulo.trim(), texto.trim()) }, enabled = titulo.isNotBlank()) { Text(stringResource(R.string.criar)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.abrir_pr), fontSize = 20.sp) },
@@ -151,7 +166,7 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
 }
 
 /** O que o agente sabe além da conversa: as lembranças, que ele escreve, e as skills, que você instala. */
-@Composable fun TelaSaberes(m: Motor, volta: () -> Unit) {
+@Composable fun TelaSaberes(m: Motor, loja: () -> Unit, volta: () -> Unit) {
     val app = LocalContext.current.app; val escopo = rememberCoroutineScope()
     var vez by remember { mutableIntStateOf(0) }; var qual by remember { mutableStateOf("") }; var andando by remember { mutableStateOf(false) }; var erro by remember { mutableStateOf("") }; var abre by remember { mutableStateOf<java.io.File?>(null) }
     abre?.let { f -> TelaTexto(f, f.name) { abre = null; vez++ }; return }
@@ -164,6 +179,7 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
             if (tudo.first.isEmpty()) item { Text(stringResource(R.string.memoria_vazia), Modifier.padding(20.dp, 8.dp), style = Corpo, color = cores.fraco) }
             items(tudo.first, key = { it.arquivo.path }) { l -> LinhaDeRepo(l.nome, l.descricao + if (l.escopo == "general") " · " + stringResource(R.string.todos_projetos) else "") { abre = l.arquivo } }
             item { Text("Skills", Modifier.padding(20.dp, 24.dp, 20.dp, 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.skills_dica), Modifier.padding(20.dp, 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
+            item { Cheio(stringResource(R.string.achar_skills), modifier = Modifier.padding(20.dp, 8.dp), aoTocar = loja) }
             items(tudo.second, key = { it.pasta.path }) { k -> LinhaDeRepo(k.nome, k.descricao) { abre = k.arquivo } }
             item { Column(Modifier.padding(20.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(qual, { qual = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.dono_nome)) })

@@ -16,9 +16,9 @@ import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
 import { VERSAO } from '../src/versao.mjs';
 
-const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'update_plan', 'ask_user', 'present_plan', 'remember', 'recall', 'forget', 'use_skill'];
+const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'background_command', 'update_plan', 'ask_user', 'present_plan', 'remember', 'recall', 'forget', 'use_skill'];
 /** Ferramentas que só existem no computador: a linha do prompt que manda usar uma delas sai, como já acontece com os subagentes. */
-const FORA = ['run_program', 'background_command'];
+const FORA = ['run_program'];
 
 /** Troca que falha alto: se o prompt de src/ mudar, o build para aqui em vez de levar o texto errado para o celular. */
 function troca(texto, de, para) {
@@ -37,8 +37,8 @@ nucleo = nucleo.slice(0, nucleo.indexOf('\nFiles you create are already on'));
 // O que muda no celular: a expressão roda em RE2 (tempo linear, nunca trava) e o shell é o do Android.
 const F = structuredClone(Object.fromEntries(NOMES.map((n) => { const { descricao, parametros, obrigatorios, livre, le, edita } = FERRAMENTAS[n]; return [n, { descricao, parametros, obrigatorios, livre, le, edita }]; })));
 F.search.descricao = troca(F.search.descricao, 'a JavaScript regex', 'an RE2 regex (no lookaround or backreferences)');
-F.shell.descricao = "Run a command with Android's sh in the project directory. Only the system's own tools exist (toybox: ls, grep, sed, find, tar...): there is no node, python or package manager, and git is only in the git tools. No stdin. It is killed after timeout_s (default 120, max 3600).";
-delete F.shell.parametros.background;
+if (!/^Run a \w+ command in the project directory/.test(F.shell.descricao)) throw new Error('exporta.mjs: a descrição de shell mudou');
+F.shell.descricao = F.shell.descricao.replace(/^Run a \w+ command/, 'Run a shell command') + ' What is installed there is under "# Shell".';
 F.present_plan.descricao = troca(F.present_plan.descricao, ', asks for changes, or hands it to a team of sub-agents', ' or asks for changes');
 F.ask_user.descricao = troca(F.ask_user.descricao, 'write their own answer, add a note or leave it to you', 'write their own answer or leave it to you');
 const planejar = troca(PLANEJAR, ' Say which parts are independent of each other and which files each one needs, since the user may hand them to a team.', '');
@@ -51,14 +51,14 @@ Object.assign(F, {
   git_read: { le: true, descricao: 'Look at the Git repository of the project: status, diff of uncommitted changes against the last commit, log, one commit (show), or branches.',
     parametros: { what: lista(['status', 'diff', 'log', 'show', 'branches']), path: { ...P, description: 'Limit to this file or directory' }, count: { ...N, description: 'For log, default 20' }, commit: { ...P, description: 'For show: hash or branch' } }, obrigatorios: ['what'] },
   git_write: { descricao: 'Change the Git repository of the project. commit takes every change, or only those in paths, and never adds a new .env file. branch creates and switches. pull fetches and merges. full_history downloads the older commits: repositories come with only the latest ones. push sends the current branch, never forced. discard throws away uncommitted changes in paths. Commit or push only when the user asked for it.',
-    parametros: { action: lista(['init', 'commit', 'branch', 'switch', 'fetch', 'pull', 'push', 'full_history', 'discard']), message: P, name: { ...P, description: 'Branch name' }, paths: { type: 'array', items: P } }, obrigatorios: ['action'] },
+    parametros: { action: lista(['init', 'commit', 'branch', 'switch', 'fetch', 'pull', 'push', 'set_remote', 'full_history', 'discard']), message: P, name: { ...P, description: 'Branch name' }, url: { ...P, description: 'For set_remote: the https address of origin' }, paths: { type: 'array', items: P } }, obrigatorios: ['action'] },
   github_api: { descricao: 'Call the GitHub REST API with the account the user connected: issues, pull requests, checks, files of other repositories. GET runs without asking.',
     parametros: { method: lista(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']), path: { ...P, description: 'e.g. /repos/owner/name/pulls?state=open' }, body: { ...P, description: 'JSON text' } }, obrigatorios: ['method', 'path'] },
   explore: { descricao: 'Send up to 4 read-only agents to research the project at the same time, each with its own question, and get their reports. For heavy reading where only the conclusion matters; do small lookups yourself. Each one spends quota and knows nothing of this conversation: say in its task everything it needs.',
     parametros: { agents: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'One or two words, in the language of the user' }, task: { type: 'string', description: 'The question, what is already known (path:line) and what the report must answer' } }, required: ['name', 'task'], additionalProperties: false } } }, obrigatorios: ['agents'] },
   web_fetch: { descricao: 'Read a public web page or text file by its address. HTML comes back as plain text.', parametros: { url: P, offset: { ...N, description: 'Character to start from, for a long page' } }, obrigatorios: ['url'] },
   check_page: { descricao: 'Open an HTML page of the project in a real browser on the phone, without showing it, and get a screenshot, the console errors and the result of script. Use it to see and test what you made: script runs in the page after wait_ms and can click, call functions and return a value (await is allowed).',
-    parametros: { path: { ...P, description: 'e.g. index.html' }, script: { ...P, description: 'JavaScript function body; what it returns comes back' }, wait_ms: { ...N, description: 'Default 1000, max 20000' }, wide: { type: 'boolean', description: 'Desktop size instead of phone' } }, obrigatorios: ['path'] },
+    parametros: { path: { ...P, description: 'e.g. index.html, or http://localhost:5173 for a server you left running' }, script: { ...P, description: 'JavaScript function body; what it returns comes back' }, wait_ms: { ...N, description: 'Default 1000, max 20000' }, wide: { type: 'boolean', description: 'Desktop size instead of phone' } }, obrigatorios: ['path'] },
 });
 const TODAS = Object.keys(F);
 

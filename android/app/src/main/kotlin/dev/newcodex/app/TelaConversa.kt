@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: () -> Unit, github: () -> Unit, saberes: () -> Unit) {
+@Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: () -> Unit, github: () -> Unit, saberes: () -> Unit, terminal: () -> Unit, linux: () -> Unit) {
     val c = LocalContext.current
     var texto by rememberSaveable { mutableStateOf("") }
     val imagens = remember { mutableStateListOf<String>() }
@@ -67,7 +67,7 @@ import kotlinx.coroutines.withContext
         if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1)) { qual ->
             texto = ""
             when (qual) {
-                "plan" -> m.planeja(!m.planejando); "new" -> m.abre(null); "compact" -> m.compacta(); "undo" -> revisa(); "model" -> ajustes = true; "files" -> arquivos(); "github" -> github(); "memory", "skills" -> saberes()
+                "plan" -> m.planeja(!m.planejando); "new" -> m.abre(null); "compact" -> m.compacta(); "undo" -> revisa(); "model" -> ajustes = true; "files" -> arquivos(); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
                 "review" -> comando(m, Dados.revisar, "/review") { ajustes = true }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = true }; "init" -> comando(m, Dados.iniciar, "/init") { ajustes = true }
             }
         }
@@ -80,7 +80,7 @@ import kotlinx.coroutines.withContext
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
-private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_conversa, "review" to R.string.c_review, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "model" to R.string.escolha_modelo)
+private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_conversa, "review" to R.string.c_review, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("/$n", Modifier.width(96.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
@@ -98,7 +98,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "new" to R.string.nova_
             val linha = listOfNotNull(m.ramo, if (n > 0) pluralStringResource(R.plurals.mudados, n, n) else null, gasto).joinToString(" · ")
             if (linha.isNotEmpty()) Text(linha, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1)
         }
-        TextButton({ if (Ver.paginaDe(c.app.pastaDe(m.projeto)) == null) Toast.makeText(c, R.string.sem_pagina, Toast.LENGTH_LONG).show() else c.startActivity(Intent(c, Ver::class.java).putExtra("projeto", m.projeto)) }, Modifier.height(48.dp)) {
+        TextButton({ val servidor = m.servidor(); if (servidor == null && Ver.paginaDe(c.app.pastaDe(m.projeto)) == null) Toast.makeText(c, R.string.sem_pagina, Toast.LENGTH_LONG).show() else c.startActivity(Intent(c, Ver::class.java).putExtra("projeto", m.projeto).putExtra("servidor", servidor)) }, Modifier.height(48.dp)) {
             Icone(Icones.play, tamanho = 20.dp); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.ver), fontSize = 15.sp)
         }
     }

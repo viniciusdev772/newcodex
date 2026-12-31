@@ -39,5 +39,9 @@ object Icones {
     val menu = traco("M4,8 H20 M4,16 H15"); val play = traco("M8,5.5 V18.5 L18.5,12 Z"); val mais = traco("M12,5 V19 M5,12 H19"); val sobe = traco("M12,19 V5 M6,11 L12,5 L18,11")
     val mic = traco("M9,6.5 A3,3 0 0 1 15,6.5 V11.5 A3,3 0 0 1 9,11.5 Z M5.5,11.5 A6.5,6.5 0 0 0 18.5,11.5 M12,18 V21"); val ok = traco("M5,12.5 L9.5,17 L19,7.5"); val x = traco("M6,6 L18,18 M18,6 L6,18"); val volta = traco("M15,5 L8,12 L15,19")
     val para = traco("M7,7 H17 V17 H7 Z"); val pontos = traco("M12,5 V5.01 M12,12 V12.01 M12,19 V19.01"); val recarrega = traco("M19,12 A7,7 0 1 1 16.5,6.6 M17,3 V7 H13"); val baixo = traco("M6,9 L12,15 L18,9")
+    val pasta = traco("M3.5,18.5 V6 H9.5 L11.5,8.5 H20.5 V18.5 Z"); val ramo = traco("M7,8.5 V15.5 M7,8.5 A2,2 0 1 1 7,4.5 A2,2 0 1 1 7,8.5 M7,19.5 A2,2 0 1 1 7,15.5 A2,2 0 1 1 7,19.5 M17,9.5 A2,2 0 1 1 17,5.5 A2,2 0 1 1 17,9.5 C17,13 12,12 7.5,15.5")
+    val terminal = traco("M4,5 H20 V19 H4 Z M7.5,9.5 L10.5,12 L7.5,14.5 M12.5,15 H16.5"); val chip = traco("M7,7 H17 V17 H7 Z M10,3.5 V7 M14,3.5 V7 M10,17 V20.5 M14,17 V20.5 M3.5,10 H7 M3.5,14 H7 M17,10 H20.5 M17,14 H20.5")
+    val estrela = traco("M12,4 L14.4,9.2 L20,9.9 L15.9,13.8 L17,19.4 L12,16.6 L7,19.4 L8.1,13.8 L4,9.9 L9.6,9.2 Z"); val lapis = traco("M5,19 L6,15 L15.5,5.5 L18.5,8.5 L9,18 Z M13.5,7.5 L16.5,10.5")
+    val pessoa = traco("M12,12 A3.8,3.8 0 1 1 12,4.4 A3.8,3.8 0 1 1 12,12 M4.5,20 C5,16 8,14.5 12,14.5 C16,14.5 19,16 19.5,20")
 }
 @Composable fun Icone(i: ImageVector, cor: Color = LocalContentColor.current, tamanho: Dp = 24.dp, dito: String? = null) = Icon(i, dito, Modifier.size(tamanho), cor)

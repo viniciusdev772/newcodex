@@ -54,10 +54,18 @@ class GitHubApi(private val conta: () -> GitHub?, private val http: OkHttpClient
     suspend fun execucoes(repo: String, ramo: String): List<Execucao> = lista("/repos/$repo/actions/runs?per_page=5&branch=${java.net.URLEncoder.encode(ramo, "UTF-8")}").map { o -> Execucao(limpa(o.txt("name")), o.txt("conclusion").ifEmpty { o.txt("status") }, o.txt("html_url")) }.distinctBy { it.nome }
     /** O endereço do pull request criado. */
     suspend fun criaPr(repo: String, titulo: String, texto: String, de: String, para: String): String = pede("/repos/$repo/pulls", buildJsonObject { put("title", titulo); put("body", texto); put("head", de); put("base", para) }).first.jsonObject.txt("html_url")
+    /** Cria na conta da pessoa e devolve "dono/nome". Privado, a não ser que ela diga o contrário. */
+    suspend fun criaRepo(nome: String, privado: Boolean, descricao: String = ""): String = pede("/user/repos", buildJsonObject { put("name", nome); put("private", privado); if (descricao.isNotEmpty()) put("description", descricao) }).first.jsonObject.txt("full_name")
     suspend fun prDoRamo(repo: String, ramo: String): String? = lista("/repos/$repo/pulls?state=open&head=${repo.substringBefore('/')}:${java.net.URLEncoder.encode(ramo, "UTF-8")}").firstOrNull()?.txt("html_url")
 
     companion object {
-        /** A página do GitHub que cria o token já com nome, prazo e permissões preenchidos. Falta só escolher os repositórios. */
-        const val CRIA_TOKEN = "https://github.com/settings/personal-access-tokens/new?name=NewCodex+Android&description=App+NewCodex&expires_in=90&contents=write&pull_requests=write&issues=write&workflows=write&actions=read"
+        /**
+         * A página do GitHub que cria o token já com nome, prazo e permissões preenchidos. Falta escolher "All repositories": sem isso ele não
+         * serve ao repositório que for criado depois. `administration` cria repositórios e muda os ajustes deles (também deixa apagar; o app
+         * pergunta sempre antes de um DELETE).
+         */
+        const val CRIA_TOKEN = "https://github.com/settings/personal-access-tokens/new?name=NewCodex+Android&description=App+NewCodex&expires_in=90&administration=write&contents=write&pull_requests=write&issues=write&workflows=write&actions=write&pages=write&deployments=write&environments=write&statuses=write&repository_hooks=write&secrets=write&actions_variables=write&security_events=read&discussions=write&gists=write&starring=write"
+        /** O token clássico: menos cuidadoso, mas serve também às organizações de que a pessoa participa e aos repositórios de outros. */
+        const val CRIA_CLASSICO = "https://github.com/settings/tokens/new?description=NewCodex+Android&scopes=repo,workflow,gist,read:org,read:user,write:discussion"
     }
 }

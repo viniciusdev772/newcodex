@@ -110,7 +110,7 @@ class Skills(private val projeto: File, val pessoais: File) {
                 if (descricao.isNotEmpty()) achadas.putIfAbsent(nome, Skill(nome, descricao, dir, pessoal))
                 return
             }
-            if (nivel < 4) dir.listFiles { x -> x.isDirectory && x.name != "node_modules" && x.name != ".git" && !java.nio.file.Files.isSymbolicLink(x.toPath()) }.orEmpty().sortedBy { it.name }.forEach { anda(it, nivel + 1, pessoal) }
+            if (nivel < 4) dir.listFiles { x -> x.isDirectory && x.name != "node_modules" && x.name != ".git" && !x.name.startsWith(".nova-") && !java.nio.file.Files.isSymbolicLink(x.toPath()) }.orEmpty().sortedBy { it.name }.forEach { anda(it, nivel + 1, pessoal) }
         }
         for (o in listOf(".agents", ".codex", ".claude")) anda(projeto.resolve(o).resolve("skills"), 0, false)
         anda(pessoais, 0, true)

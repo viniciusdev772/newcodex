@@ -87,10 +87,13 @@ class FerramentasTest {
         assertEquals("oi\nerro\n\n[exit code 3]", roda("shell", "command" to "echo oi; echo erro >&2; exit 3"))
         assertTrue("characters omitted" in roda("shell", "command" to "seq 1 20000"))
         val inicio = System.currentTimeMillis()
-        assertTrue("timed out after 1s" in roda("shell", "command" to "(sleep 2; touch vivo) & sleep 20", "timeout_s" to 1))
+        assertTrue("in the background as c1" in roda("shell", "command" to "(sleep 2; touch vivo) & echo oi; sleep 20", "timeout_s" to 1))
+        assertEquals("(no new output)", roda("background_command", "id" to "c1").lines()[0])
+        assertTrue("[c1: stopped by you]" in roda("background_command", "id" to "c1", "stop" to true))
+        assertTrue("[c2: exit code 4]" in roda("shell", "command" to "sleep 3; echo fim; exit 4", "background" to true).let { roda("background_command", "id" to "c2", "wait_s" to 5) })
         val j = launch(Dispatchers.IO) { f.roda("shell", args("command" to "(sleep 2; touch vivo) & sleep 20")) }
         delay(300); j.cancelAndJoin()
-        assertTrue(System.currentTimeMillis() - inicio < 5000)
+        assertTrue(System.currentTimeMillis() - inicio < 9000)
         delay(2300)
         assertFalse("um filho sobreviveu", File(raiz, "vivo").exists())
     }

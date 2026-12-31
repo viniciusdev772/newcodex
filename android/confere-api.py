@@ -26,7 +26,15 @@ def refs(b):
         return '(' + ''.join(args) + ')' + tipo(ret)
     for i in range(nm):
         c, p, n = struct.unpack_from('<HHI', b, mo + 8 * i)
-        yield tipo(c), texto(n), proto(p)
+        yield i, tipo(c), texto(n), proto(p)
+
+def chamado(b, i):
+    """Alguém chama o método `i`? Só `invoke-super` (0x6f) é uma classe que o sobrescreve: num Android sem ele, ninguém chega lá."""
+    idx = struct.pack('<H', i); o = b.find(idx)
+    while o >= 0:
+        if o % 2 == 0 and o >= 2 and b[o - 2] in (0x6e, 0x70, 0x71, 0x72, 0x74, 0x76, 0x77, 0x78): return True
+        o = b.find(idx, o + 1)
+    return False
 
 apk, versoes, minimo = sys.argv[1], sys.argv[2], int(sys.argv[3])
 classes = {}
@@ -49,11 +57,12 @@ ruins = set()
 with zipfile.ZipFile(apk) as z:
     for n in z.namelist():
         if not re.fullmatch(r'classes\d*\.dex', n): continue
-        for c, m, p in refs(z.read(n)):
+        b = z.read(n)
+        for i, c, m, p in refs(b):
             if not re.match(r'L(java|javax)/', c): continue
             d = desde(c[1:-1], m + p)
             if d is None: ruins.add((c[1:-1], '(a classe não existe)', '')) 
-            elif d > minimo or d == 0: ruins.add((c[1:-1], m + p, f'API {d}' if d else 'não existe'))
+            elif (d > minimo or d == 0) and chamado(b, i): ruins.add((c[1:-1], m + p, f'API {d}' if d else 'não existe'))
 ruins = {r for r in ruins if not any(k in r[0] or r[1].startswith(k) for k in SABIDOS)}
 for r in sorted(ruins): print(*r)
 sys.exit(bool(ruins))

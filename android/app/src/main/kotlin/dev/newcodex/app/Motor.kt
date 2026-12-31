@@ -56,6 +56,7 @@ class Motor(private val app: App, val projeto: String) {
     fun abre(arquivo: File?) {
         if (trabalhando) return
         abrindo = true
+        sessao?.processos?.let { p -> Thread { p.paraTudo() }.start() }
         blocos.clear(); plano = emptyList(); mudancas = emptyList(); dolares = 0.0
         fechaConexoes()
         app.escopo.launch {
@@ -78,6 +79,13 @@ class Motor(private val app: App, val projeto: String) {
     private fun novo(openRouter: Boolean): Provedor = if (openRouter) OpenRouter { app.openRouter.chave } else ChatGpt { app.chatGpt.token(it) }
     fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
     @Synchronized private fun fechaConexoes() { provedores.values.forEach { it.fecha() }; provedores.clear() }
+    val terminal by lazy { Terminal(app, pasta.canonicalFile) }
+    /** Os comandos que o agente deixou rodando. */
+    fun ligados() = sessao?.processos?.rodando.orEmpty()
+    fun paraLigado(p: Processos.Ligado) { Thread { p.c.para("stopped by the user"); Trabalho.confere() }.start() }
+    val temLigado get() = ligados().isNotEmpty() || terminal.rodando
+    /** O endereço de um servidor local que algum deles anunciou. Só escolhe o que o botão Ver abre. */
+    fun servidor(): String? = (ligados().map { it.c.tudo() } + (if (terminal.rodando) listOf(terminal.linhas.last().saida) else emptyList())).asReversed().firstNotNullOfOrNull { t -> SERVIDOR.findAll(limpa(t)).lastOrNull()?.let { "http://localhost:${it.groupValues[1]}/" } }
     fun mudouPermissao(p: Permissao) {
         sessao?.permissao = p
         // Com a pergunta aberta, se a permissão nova já não pede por isto, a ação segue.
@@ -220,15 +228,17 @@ class Motor(private val app: App, val projeto: String) {
     }
 
     private inner class Maos : Aparelho {
+        override val ambiente get() = app.ambiente
         override suspend fun pagina(raiz: File, a: Args) = app.navegador.abre(raiz, a)
         override val github get() = app.gitHub
     }
 
     private companion object {
+        val SERVIDOR = Regex("https?://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::\\]):(\\d{2,5})")
         fun imagemDe(e: JsonElement?): String? = (e as? JsonArray)?.firstNotNullOfOrNull { it.jsonObject.texto("image_url") }?.substringAfter("base64,", "")?.ifEmpty { null }
         /** Um comando "/" manda um texto longo; na conversa aparece só o nome dele. */
         val ROTULOS = mapOf(Dados.revisar to "/review", Dados.explicar to "/explain", Dados.iniciar to "/init")
-        fun ruim(nome: String, saida: String) = nome == "shell" && !saida.endsWith("[exit code 0]")
+        fun ruim(nome: String, saida: String) = nome == "shell" && !saida.endsWith("[exit code 0]") && !saida.endsWith("You are told when it ends.]")
 
         /** A conversa guardada de volta em blocos. */
         fun blocosDe(itens: List<Item>): List<Bloco> {

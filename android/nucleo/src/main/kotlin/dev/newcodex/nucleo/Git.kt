@@ -162,6 +162,7 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
                     "Switched to $n."
                 }
                 "fetch" -> { val f = g.fetch().setRemoveDeletedRefs(true).com(conta(), url(r)).call(); f.trackingRefUpdates.joinToString("\n") { "${it.localName.removePrefix("refs/remotes/")}: ${it.result}" }.ifEmpty { "Already up to date." } }
+                "set_remote" -> { val u = enderecoDe(exige(a, "url")); r.config.apply { setString("remote", "origin", "url", u); setString("remote", "origin", "fetch", "+refs/heads/*:refs/remotes/origin/*"); save() }; "origin is now $u." }
                 "full_history" -> if (!raso) "The whole history is already here." else { g.fetch().setUnshallow(true).com(conta(), url(r)).call(); "Downloaded the older commits." }
                 "pull" -> {
                     if (raso) {
