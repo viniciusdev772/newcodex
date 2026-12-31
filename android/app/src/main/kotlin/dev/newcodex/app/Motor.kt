@@ -20,6 +20,7 @@ enum class Estado { RODANDO, FEITO, FALHOU }
 class DaAcao(val chamada: String, val nome: String, val args: Args, val dele: Boolean = false) : Bloco() { var estado by mutableStateOf(Estado.RODANDO); var saida by mutableStateOf(""); var aberto by mutableStateOf(false); var imagem by mutableStateOf<String?>(null) }
 class DeAviso(val texto: String, val erro: Boolean = false, val refaz: Boolean = false) : Bloco()
 
+class RetratoDoAgente(val nome: String, val estado: Ajudante.Estado, val fazendo: String)
 class Mudanca(val arquivo: String, val linhas: List<LinhaDoDiff>, val mais: Int, val menos: Int)
 /** O que o agente perguntou com opções, ou o plano que ele quer aprovar. */
 class Consulta(val perguntas: List<Questao>, val resposta: CompletableDeferred<List<String?>> = CompletableDeferred())
@@ -48,7 +49,12 @@ class Motor(private val app: App, val projeto: String) {
     var dolares by mutableStateOf(0.0); private set
     private var sessao: Sessao? = null
     private var tarefa: Job? = null
-    private var provedores = HashMap<Boolean, Provedor>()
+    private var provedores = HashMap<String, Provedor>()
+    val mcp = Mcp({ app.ambiente }, pasta.canonicalFile)
+    private var mcpLido = 0
+    var time by mutableStateOf<List<RetratoDoAgente>>(emptyList()); private set
+    /** Pedidos que esperam a vez, um depois do outro. */
+    val filaDePedidos = mutableStateListOf<String>()
 
     init { abre(app.conversasDe(projeto).firstOrNull()) }
 
@@ -56,13 +62,13 @@ class Motor(private val app: App, val projeto: String) {
     fun abre(arquivo: File?) {
         if (trabalhando) return
         abrindo = true
-        sessao?.let { s -> Thread { s.processos.paraTudo(); s.dormem() }.start() }
-        blocos.clear(); plano = emptyList(); mudancas = emptyList(); dolares = 0.0
-        fechaConexoes()
+        sessao?.let { s -> Thread { s.fecha() }.start() }
+        blocos.clear(); plano = emptyList(); mudancas = emptyList(); dolares = 0.0; time = emptyList()
+        val velhas = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; Thread { velhas.forEach { it.fecha() } }.start() // encerrar um programa leva um instante
         app.escopo.launch {
             val id = arquivo?.name?.removeSuffix(".jsonl") ?: "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = { m -> novo(m.doOpenRouter) }) { m -> provedor(m.doOpenRouter) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo) { m -> provedor(m) }
                 s to blocosDe(s.historico.lista())
             }
             s.permissao = app.permissao; planejando = false
@@ -75,10 +81,10 @@ class Motor(private val app: App, val projeto: String) {
     }
     val conversa get() = sessao?.id
 
-    @Synchronized private fun provedor(openRouter: Boolean): Provedor = provedores.getOrPut(openRouter) { novo(openRouter) }
-    private fun novo(openRouter: Boolean): Provedor = if (openRouter) OpenRouter { app.openRouter.chave } else ChatGpt { app.chatGpt.token(it) }
+    @Synchronized private fun provedor(m: Modelo): Provedor = provedores.getOrPut(if (m.doOpenRouter) "openrouter" else if (m.doClaude) "claude" else "chatgpt") { novo(m) }
+    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile) else ChatGpt { app.chatGpt.token(it) }
     fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
-    @Synchronized private fun fechaConexoes() { provedores.values.forEach { it.fecha() }; provedores.clear() }
+    private fun fechaConexoes() { val velhos = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; velhos.forEach { it.fecha() } }
     val terminal by lazy { Terminal(app, pasta.canonicalFile) }
     /** Os comandos que o agente deixou rodando. */
     fun ligados() = sessao?.processos?.rodando.orEmpty()
@@ -93,7 +99,7 @@ class Motor(private val app: App, val projeto: String) {
     }
 
     /** `imagens` em data: URL. Enquanto ele trabalha, a mensagem entra no próximo passo. */
-    fun envia(texto: String, imagens: List<String> = emptyList(), rotulo: String = texto) {
+    fun envia(texto: String, imagens: List<String> = emptyList(), rotulo: String = texto, objetivo: Objetivo? = null, emTime: Boolean = false) {
         val s = sessao ?: return
         val modelo = app.modelo ?: return
         blocos += DaPessoa(rotulo, imagens.size)
@@ -103,13 +109,35 @@ class Motor(private val app: App, val projeto: String) {
         }
         if (trabalhando) { s.recado(conteudo); return }
         val agente = modelo.agente
-        if (agente != null && !agente.em(app.linux)) { blocos += DeAviso(app.getString(R.string.agente_falta, agente.nome), erro = true); return }
+        Agente.motorDe(modelo)?.takeIf { !it.em(app.linux) }?.let { blocos += DeAviso(app.getString(R.string.agente_falta, it.nome), erro = true); return }
         suspend fun faz(c: JsonElement) = if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, app.esforco)
         roda {
-            faz(conteudo)
+            ligaMcp()
+            if (agente == null) s.turno(conteudo, modelo, app.esforco, objetivo, emTime) else faz(conteudo)
             while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
         }
     }
+
+    /** Os servidores MCP abrem no primeiro pedido, e de novo quando a lista muda. Um que falha não impede o trabalho. */
+    private suspend fun ligaMcp() {
+        if (mcpLido == app.mcpVez) return
+        val l = ServidorMcp.le(app.mcpTexto); mcpLido = app.mcpVez
+        if (l.any { it.ligado }) agora = app.getString(R.string.mcp_ligando)
+        mcp.liga(l); agora = ""
+        for ((n, e) in mcp.estado) if (e.isNotEmpty()) blocos += DeAviso(app.getString(R.string.mcp_falhou, n, e), erro = true)
+    }
+    /** Põe na fila, ou manda já se nada está rodando. */
+    fun enfileira(t: String) { if (trabalhando) filaDePedidos += t else envia(t) }
+    /** /goal continue: o que ficou aberto, ou o que a pessoa interrompeu. */
+    fun objetivo(t: String) {
+        val r = sessao?.historico?.registro
+        val o = if (t.trim() == "continue") (r?.objetivo ?: r?.pausado)?.let { Objetivo(it) } else Objetivo.le(t).takeIf { it.texto.isNotBlank() }
+        if (o == null) { blocos += DeAviso(app.getString(R.string.objetivo_nenhum)); return }
+        if (trabalhando) { blocos += DeAviso(app.getString(R.string.objetivo_ocupado)); return }
+        if (app.modelo?.agente != null) { blocos += DeAviso(app.getString(R.string.so_nossos), erro = true); return }
+        envia(o.texto, rotulo = "/goal ${t.trim()}", objetivo = o)
+    }
+    fun emTime(t: String) { if (app.modelo?.agente != null) blocos += DeAviso(app.getString(R.string.so_nossos), erro = true) else if (!trabalhando) envia(t, rotulo = "/team $t", emTime = true) else envia(t) }
 
     private fun roda(faz: suspend () -> Unit) {
         sono?.cancel()
@@ -130,6 +158,7 @@ class Motor(private val app: App, val projeto: String) {
                     mudancas = withContext(Dispatchers.IO) { medeMudancas() }
                     trabalhando = false
                     Trabalho.acabou(app, this@Motor, fim)
+                    if (fim == app.getString(R.string.pronto) && filaDePedidos.isNotEmpty()) { envia(filaDePedidos.removeAt(0)); return@withContext } // parado ou com erro, a fila espera
                     // Um agente parado ocupa centenas de megabytes; a conversa dele continua no próximo pedido.
                     sono = app.escopo.launch { delay(180_000); withContext(Dispatchers.IO) { dormem() } }
                 }
@@ -138,10 +167,12 @@ class Motor(private val app: App, val projeto: String) {
     }
     private var sono: Job? = null
     /** Encerra os programas dos agentes de fora. Fora da thread principal. */
-    fun dormem() { sessao?.dormem() }
+    /** O projeto foi apagado: nada dele continua. Fora da thread principal. */
+    fun fecha() { sessao?.fecha(); fechaConexoes(); mcp.fecha() }
+    fun dormem() { sessao?.dormem(); synchronized(this) { provedores.values.toList() }.forEach { it.dorme() } }
     fun compacta() {
         val s = sessao ?: return; val m = app.modelo ?: return
-        m.agente?.let { a -> if (!trabalhando) { if (a.id == "claude" && blocos.isNotEmpty()) envia("/compact") else blocos += DeAviso(app.getString(R.string.agente_compacta, a.nome)) }; return } // a conversa é dele
+        m.agente?.let { a -> if (!trabalhando) blocos += DeAviso(app.getString(R.string.agente_compacta, a.nome)); return } // a conversa é dele
         if (!trabalhando && blocos.isNotEmpty()) roda { s.compacta(m, app.esforco) }
     }
     val temModelo get() = app.modelo != null
@@ -221,6 +252,9 @@ class Motor(private val app: App, val projeto: String) {
         }
         private fun acao(id: String) = blocos.lastOrNull { it is DaAcao && it.chamada == id } as DaAcao?
         override fun plano(passos: List<Passo>) = naTela { plano = passos }
+        override fun cobrou(motivos: List<String>) = naTela { blocos += DeAviso(app.getString(R.string.cobrou, motivos.joinToString(" · ") { app.getString(when (it) { "resposta" -> R.string.cobrou_resposta; "plano" -> R.string.cobrou_plano; "conferir" -> R.string.cobrou_conferir; else -> R.string.cobrou_ligado }) })) }
+        override fun time(agentes: List<Ajudante>) { val r = agentes.map { RetratoDoAgente(it.nome, it.estado, if (it.estado == Ajudante.Estado.PERGUNTOU) it.duvida else it.fazendo.ifEmpty { it.tarefa }) }; naTela { time = r } }
+        override fun objetivo(v: Objetivo.Veredito?) = naTela { if (v == null) agora = app.getString(R.string.objetivo_conferindo) else blocos += DeAviso(app.getString(when (v.estado) { Objetivo.Estado.DONE -> R.string.objetivo_feito; Objetivo.Estado.MISSING -> R.string.objetivo_falta; Objetivo.Estado.BLOCKED -> R.string.objetivo_travado; Objetivo.Estado.PRAZO -> R.string.objetivo_prazo }) + if (v.itens.isEmpty()) "" else "\n${v.itens}") }
         override fun uso(u: Uso) = naTela { dolares += u.dolares }
         override fun tentaDeNovo(erro: IOException, emMs: Long) = naTela { agora = app.getString(R.string.tentando, (emMs + 999) / 1000) }
         override fun compactou(antes: Int, depois: Int) = naTela { blocos += DeAviso(app.getString(R.string.compactou)) }
@@ -263,6 +297,7 @@ class Motor(private val app: App, val projeto: String) {
                 i.ehChamada && i.nome == Sessao.FALA -> deAgentes += i.chamada
                 i.chamada in deAgentes -> i.texto.substringAfter(Sessao.RESPOSTA, "").let { if (it.isNotBlank()) saida += DoAgente(it).apply { pronto = true } }
                 i.ehChamada && i.nome == "present_plan" -> runCatching { Ferramentas.valida(i.nome, i.bruto) }.getOrNull()?.let { saida += DoAgente(it.texto("plan").orEmpty()).apply { pronto = true } }
+                i.ehChamada && i.json.texto("namespace")?.startsWith("mcp_") == true -> DaAcao(i.chamada, "${i.json.texto("namespace")!!.removePrefix("mcp_")}: ${i.nome}", runCatching { Json.parseToJsonElement(i.bruto).jsonObject }.getOrDefault(JsonObject(emptyMap()))).also { saida += it; abertas[i.chamada] = it }
                 i.ehChamada && i.nome != "update_plan" && i.nome != "ask_user" -> runCatching { Ferramentas.valida(i.nome, i.bruto) }.getOrNull()?.let { a -> DaAcao(i.chamada, i.nome, a).also { saida += it; abertas[i.chamada] = it } }
                 i.tipo.endsWith("_call_output") -> abertas.remove(i.chamada)?.let { b -> val t = i.texto; b.imagem = imagemDe(i.json["output"]); b.saida = t.take(20_000); b.estado = if (t.startsWith("Error:") || t.startsWith(Registro.NEGADO) || t.startsWith("Interrupted") || ruim(b.nome, t)) Estado.FALHOU else Estado.FEITO }
             }

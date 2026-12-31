@@ -18,7 +18,7 @@ import kotlinx.serialization.json.*
  * A volta da conversa com um agente de fora: um servidor MCP só deste aparelho, por onde ele pede permissão. É o src/acp/ponte.mjs.
  * O endereço é secreto e vai por arquivo: outro app do celular alcança a porta, mas não sabe o caminho.
  */
-internal class Ponte(private val ferramentas: JsonArray, private val evento: (JsonObject) -> JsonObject = { JsonObject(emptyMap()) }, private val chama: suspend (String, JsonObject) -> String) : Closeable {
+internal class Ponte(private val ferramentas: JsonArray, private val evento: (JsonObject) -> JsonObject = { JsonObject(emptyMap()) }, private val chama: suspend (String, JsonObject) -> JsonElement) : Closeable {
     private companion object { const val PULSO = 10_000L; const val TETO = 40_000_000 }
     private val servidor = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val caminho = "/mcp/" + Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(24).also { SecureRandom().nextBytes(it) })
@@ -60,12 +60,18 @@ internal class Ponte(private val ferramentas: JsonArray, private val evento: (Js
 
     private suspend fun responde(m: JsonObject): JsonObject {
         val p = m.obj("params")
-        fun conteudo(t: String, erro: Boolean) = buildJsonObject { putJsonArray("content") { addJsonObject { put("type", "text"); put("text", t) } }; if (erro) put("isError", true) }
+        /** O resultado de uma ferramenta nossa, no formato do MCP: texto e imagens. */
+        fun conteudo(r: JsonElement, erro: Boolean) = buildJsonObject {
+            putJsonArray("content") { for (x in r as? JsonArray ?: JsonArray(listOf(r))) { val u = (x as? JsonObject)?.texto("image_url"); addJsonObject {
+                if (u != null) { put("type", "image"); put("mimeType", u.substringAfter("data:").substringBefore(';')); put("data", u.substringAfter("base64,")) } else { put("type", "text"); put("text", (x as? JsonObject)?.texto("text") ?: textoDe(x)) }
+            } } }
+            if (erro) put("isError", true)
+        }
         val r = when (m.texto("method")) {
             "initialize" -> buildJsonObject { put("protocolVersion", p?.texto("protocolVersion") ?: "2025-06-18"); putJsonObject("capabilities") { putJsonObject("tools") {} }; putJsonObject("serverInfo") { put("name", "newcodex"); put("version", Dados.versao) } }
             "ping" -> JsonObject(emptyMap())
             "tools/list" -> buildJsonObject { put("tools", ferramentas) }
-            "tools/call" -> try { conteudo(chama(p?.texto("name").orEmpty(), p?.obj("arguments") ?: JsonObject(emptyMap())), false) } catch (e: CancellationException) { throw e } catch (e: Exception) { conteudo("Error: ${e.message}", true) }
+            "tools/call" -> try { conteudo(chama(p?.texto("name").orEmpty(), p?.obj("arguments") ?: JsonObject(emptyMap())), false) } catch (e: CancellationException) { throw e } catch (e: Exception) { conteudo(JsonPrimitive("Error: ${e.message}"), true) }
             else -> return buildJsonObject { putJsonObject("error") { put("code", -32601); put("message", "Method not found") } }
         }
         return buildJsonObject { put("result", r) }

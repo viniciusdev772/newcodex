@@ -50,7 +50,7 @@ class Principal : ComponentActivity() {
     companion object { var rascunho by mutableStateOf<String?>(null) }
 }
 
-private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL }
+private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
@@ -72,10 +72,11 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         Tela.LOJA -> TelaLoja { tela = Tela.SABERES }
         Tela.LINUX -> TelaLinux({ comando -> if (nome != null) { if (comando != null) app.motor(nome).terminal.roda(comando); tela = Tela.TERMINAL } }) { tela = Tela.CONVERSA }
         Tela.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { tela = Tela.LINUX }) { tela = Tela.CONVERSA }
+        Tela.MCP -> if (nome != null) TelaMcp(app.motor(nome)) { tela = Tela.CONVERSA }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { tela = Tela.CONVERSA }
         Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 320.dp)) { Gaveta(fecha) { fecha(); tela = it } } }, drawerState = gaveta) {
             BackHandler(gaveta.isOpen) { fecha() }
-            if (nome != null) key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { if (app.motor(nome).mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }) { tela = Tela.LINUX } }
+            if (nome != null) key(nome) { TelaConversa(app.motor(nome), { escopo.launch { gaveta.open() } }, { if (app.motor(nome).mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }) { tela = Tela.LINUX } }
         }
     }
 }
@@ -130,6 +131,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         HorizontalDivider()
         Column(Modifier.padding(vertical = 6.dp)) {
             Opcao("Linux", Icones.chip) { vai(Tela.LINUX) }
+            Opcao(stringResource(R.string.mcp), Icones.ramo) { vai(Tela.MCP) }
             Opcao(stringResource(R.string.saberes), Icones.estrela) { vai(Tela.SABERES) }
             Opcao(stringResource(R.string.instrucoes), Icones.lapis) { vai(Tela.REGRAS) }
             Opcao(stringResource(R.string.contas), Icones.pessoa) { vai(Tela.CONTAS) }

@@ -20,12 +20,15 @@ class ErroApi(val tipo: Tipo, mensagem: String, val codigo: String? = null, val 
 data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String> = emptyList(), val padrao: String? = null, val imagens: Boolean = true, val verbosidade: String? = null) {
     /** Os do OpenRouter são "autor/modelo"; os do ChatGPT nunca têm barra. */
     val doOpenRouter get() = '/' in slug
+    /** Claude pela assinatura da pessoa, com o Claude Code do Linux por motor. */
+    val doClaude get() = slug.endsWith("@plan")
+    val doChatGpt get() = !doOpenRouter && !doClaude && agente == null
     /** Um agente de fora, e não um modelo de um provedor nosso (Convidado.kt). */
     val agente get() = Agente.de(slug)
 }
 
-/** O que muda entre uma chamada e outra. `extra`: itens só desta. */
-class Chamada(val modelo: Modelo, val esforco: String?, val cache: String, val historico: Historico, val extra: List<Item> = emptyList(), val web: Boolean = true, val semFerramentas: Boolean = false, val so: Set<String>? = null)
+/** O que muda entre uma chamada e outra. `extra`: itens só desta. `resta`: milhares de tokens até compactar, para quem sabe usar isso. `umaVez`: uma pergunta à parte, que não continua. */
+class Chamada(val modelo: Modelo, val esforco: String?, val cache: String, val historico: Historico, val extra: List<Item> = emptyList(), val web: Boolean = true, val semFerramentas: Boolean = false, val ferramentas: Caixa = Caixa(), val resta: Int? = null, val umaVez: Boolean = false)
 
 /** Fala com um provedor e entrega os eventos da Responses API, na ordem. */
 interface Provedor {
@@ -34,6 +37,10 @@ interface Provedor {
     /** O histórico foi trocado ou algo falhou: a próxima chamada manda tudo de novo. */
     fun esquece() {}
     fun fecha() {}
+    /** Solta o que ocupa memória; a próxima chamada continua de onde parou. */
+    fun dorme() {}
+    /** Quanto cabe na conversa: o provedor pode informar menos que a lista. */
+    fun janela(modelo: Modelo) = modelo.contexto
 }
 
 internal val JSON = "application/json".toMediaType()
@@ -82,9 +89,10 @@ private val FINAIS = setOf("response.completed", "response.failed", "response.in
 
 /** Os campos antes de `input`, iguais para os dois provedores. */
 private fun comeco(c: Chamada, ferramentas: String) = buildString {
-    append("{\"model\":").append(aspas(c.modelo.slug)).append(",\"tools\":").append(ferramentas)
+    append("{\"model\":").append(aspas(c.modelo.slug))
+    if (ferramentas != "[]") append(",\"tools\":").append(ferramentas).append(",\"parallel_tool_calls\":true")
     if (c.semFerramentas) append(",\"tool_choice\":\"none\"")
-    append(",\"parallel_tool_calls\":true,\"store\":false")
+    append(",\"store\":false")
     if (c.modelo.esforcos.isNotEmpty() || !c.modelo.doOpenRouter) append(",\"reasoning\":{\"effort\":").append(aspas(c.esforco ?: c.modelo.padrao ?: "medium")).append(",\"summary\":\"auto\"}")
     c.modelo.verbosidade?.let { append(",\"text\":{\"verbosity\":").append(aspas(it)).append('}') }
 }
@@ -128,7 +136,7 @@ class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: Str
     }
 
     override suspend fun pede(c: Chamada, evento: suspend (JsonObject) -> Unit) {
-        val ferramentas = "[${Dados.ferramentasPara(false, c.so)}${if (c.web) ",{\"type\":\"web_search\"}" else ""}]"
+        val ferramentas = listOf(c.ferramentas.chatGpt, if (c.web) "{\"type\":\"web_search\"}" else "").filter { it.isNotEmpty() }.joinToString(",", "[", "]")
         val cabeca = comeco(c, ferramentas) + ",\"prompt_cache_key\":${aspas(c.cache)}"
         if (falhas < 2) {
             val f = try { liga().also { falhas = 0 } } catch (e: IOException) { currentCoroutineContext().ensureActive(); if (e is ErroApi) throw e; falhas++; null } // rede que bloqueia WebSocket: segue por HTTP
@@ -222,7 +230,7 @@ class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: Str
 // ---------- OpenRouter ----------
 
 /** A conversa no formato de lá. Como ela só cresce, cada item é traduzido uma vez, e não a conversa inteira a cada passo. */
-internal class Tradutor(private val modelo: Modelo) {
+internal class Tradutor(private val modelo: Modelo, private val caixa: Caixa = Caixa()) {
     private val openai = modelo.slug.removePrefix("~").startsWith("openai/")
     private val prontos = ArrayList<String>()
     private var lidos = 0
@@ -248,7 +256,7 @@ internal class Tradutor(private val modelo: Modelo) {
             if (comecou && !openai) mensagem("user", JsonPrimitive("<harness>\n${i.texto}\n</harness>")) else mensagem("developer", i.json["content"] ?: JsonPrimitive(""))
         }
         i.ehChamada -> buildJsonObject {
-            put("type", "function_call"); put("call_id", i.chamada); put("name", i.nome)
+            put("type", "function_call"); put("call_id", i.chamada); put("name", caixa.nomePlano(i))
             put("arguments", if (i.tipo == "custom_tool_call") buildJsonObject { put(Dados.ferramentas[i.nome]?.livre ?: "patch", i.bruto) }.toString()
                 else i.bruto.ifEmpty { "{}" }.let { t -> if (runCatching { Json.parseToJsonElement(t) }.isSuccess) t else buildJsonObject { put("invalid_json", t) }.toString() })
         }
@@ -268,7 +276,7 @@ class OpenRouter(private val http: OkHttpClient = clienteHttp, private val api: 
         val t = tradutor?.takeIf { it.first == c.modelo && it.second == qual }?.third ?: Tradutor(c.modelo).also { tradutor = Triple(c.modelo, qual, it) }
         val prontos = t.traduz(c.historico.lista())
         val pedacos = buildList {
-            add(comeco(c, "[${Dados.ferramentasPara(true, c.so)}${if (c.web) ",{\"type\":\"openrouter:web_search\"}" else ""}]"))
+            add(comeco(c, listOf(c.ferramentas.openRouter, if (c.web) "{\"type\":\"openrouter:web_search\"}" else "").filter { it.isNotEmpty() }.joinToString(",", "[", "]")))
             add(",\"stream\":true,\"session_id\":${aspas(c.cache)}") // mantém a conversa no mesmo provedor, onde está o cache
             if (c.modelo.slug.removePrefix("~").startsWith("anthropic/")) add(",\"cache_control\":{\"type\":\"ephemeral\"}")
             add(",\"input\":[")
@@ -284,7 +292,7 @@ class OpenRouter(private val http: OkHttpClient = clienteHttp, private val api: 
                     "response.failed" -> throw erro(e.obj("response")?.obj("error"))
                     "error" -> throw erro(e.obj("error") ?: e)
                     "response.reasoning_text.delta", "response.reasoning_summary_text.delta" -> { if (raciocinio == null) raciocinio = tipo; if (raciocinio == tipo) evento(JsonObject(e + ("type" to JsonPrimitive("response.reasoning_summary_text.delta")))) }
-                    "response.output_item.added", "response.output_item.done" -> evento(JsonObject(e + ("item" to paraCa(e.obj("item")!!, c.modelo.slug))))
+                    "response.output_item.added", "response.output_item.done" -> evento(JsonObject(e + ("item" to paraCa(e.obj("item")!!, c.modelo.slug, c.ferramentas))))
                     else -> evento(e)
                 }
             }
@@ -292,20 +300,17 @@ class OpenRouter(private val http: OkHttpClient = clienteHttp, private val api: 
     }
 
     /** De lá para o histórico. `de` marca o que só volta para o mesmo modelo. */
-    private fun paraCa(i: JsonObject, slug: String): JsonObject = when (i.texto("type")) {
+    private fun paraCa(i: JsonObject, slug: String, caixa: Caixa): JsonObject = when (i.texto("type")) {
         "message" -> buildJsonObject {
             put("type", "message"); put("role", "assistant"); put("status", "completed")
             put("content", JsonArray((i["content"] as? JsonArray).orEmpty().map { p -> if (p.jsonObject.texto("type") == "output_text") buildJsonObject { put("type", "output_text"); put("text", p.jsonObject.texto("text")); putJsonArray("annotations") {} } else p }))
         }
         "function_call" -> {
-            val nome = i.texto("name").orEmpty()
-            val livre = Dados.ferramentas[nome]?.livre
-            buildJsonObject {
-                put("type", if (livre == null) "function_call" else "custom_tool_call"); put("call_id", i.texto("call_id")); put("name", nome)
-                if (nome in Dados.ferramentas) put("namespace", "workspace")
-                val bruto = i.texto("arguments").orEmpty()
-                if (livre == null) put("arguments", bruto) else put("input", runCatching { Json.parseToJsonElement(bruto).jsonObject.texto(livre).orEmpty() }.getOrDefault(bruto))
-            }
+            val nome = i.texto("name").orEmpty(); val bruto = i.texto("arguments").orEmpty()
+            val args = runCatching { Json.parseToJsonElement(bruto).jsonObject }.getOrNull()
+            val pronta = caixa.comoChamada(nome, args ?: JsonObject(emptyMap()), i.texto("call_id").orEmpty())
+            // O texto dele, letra por letra: o cache depende disso, e o erro de um JSON quebrado explica ao modelo.
+            if (Dados.ferramentas[nome]?.livre == null) JsonObject(pronta + ("arguments" to JsonPrimitive(bruto))) else if (args == null) JsonObject(pronta + ("input" to JsonPrimitive(bruto))) else pronta
         }
         else -> JsonObject(i + ("de" to JsonPrimitive(slug)))
     }

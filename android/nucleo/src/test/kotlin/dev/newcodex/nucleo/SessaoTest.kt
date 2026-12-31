@@ -42,7 +42,9 @@ class SessaoTest {
     @After fun fecha() = srv.close()
 
     private inner class Falsa(var resposta: (Acao) -> Resposta = { fail("não devia perguntar: ${it.nome}"); Resposta.Sim }) : Tela {
-        val texto = StringBuffer(); val feitos = CopyOnWriteArrayList<String>(); val tentou = CopyOnWriteArrayList<String>(); val compactou = CopyOnWriteArrayList<Pair<Int, Int>>()
+        val texto = StringBuffer(); val feitos = CopyOnWriteArrayList<String>(); val tentou = CopyOnWriteArrayList<String>(); val compactou = CopyOnWriteArrayList<Pair<Int, Int>>(); val cobrou = CopyOnWriteArrayList<List<String>>(); val vereditos = CopyOnWriteArrayList<Objetivo.Estado>()
+        override fun cobrou(motivos: List<String>) { cobrou += motivos }
+        override fun objetivo(v: Objetivo.Veredito?) { if (v != null) vereditos += v.estado }
         override fun texto(pedaco: String) { texto.append(pedaco) }
         override fun acabou(id: String, resultado: JsonElement, falhou: Boolean) { feitos += "$id:$falhou" }
         override fun tentaDeNovo(erro: IOException, emMs: Long) { tentou += erro.message.orEmpty() }
@@ -59,6 +61,7 @@ class SessaoTest {
         srv.enqueue(sse(eventos(chama("1", "read_file", """{"path":"a.js"}"""), chama("2", "list_dir", "{}"))))
         srv.enqueue(sse(eventos(chama("3", "edit_file", """{"path":"a.js","old_text":"um","new_text":"dois"}"""))))
         srv.enqueue(sse(listOf("""{"type":"response.output_text.delta","delta":"Pron"}""", """{"type":"response.output_text.delta","delta":"to"}""") + eventos(fala("Pronto"))))
+        srv.enqueue(sse(eventos(fala("Pronto, sem teste a rodar")))) // a cobrança: mudou código e nada rodou depois
         val pediu = mutableListOf<String>()
         val tela = Falsa { pediu += it.nome; Resposta.Sim }
         val s = sessao(tela)
@@ -73,6 +76,7 @@ class SessaoTest {
         // O começo da conversa é igual byte a byte: é disso que o cache do servidor depende.
         assertEquals(primeiro.getValue("input").jsonArray.toList(), segundo.getValue("input").jsonArray.take(4))
         assertEquals("a.js: 1 replacement(s).", saidas(recebido())["3"])
+        assertTrue("ran nothing afterwards" in recebido().getValue("input").toString()); assertEquals(listOf("conferir"), tela.cobrou.single())
         s.fotos.desfaz(); assertEquals("um", raiz.resolve("a.js").readText())
     }
 
@@ -86,7 +90,7 @@ class SessaoTest {
         assertEquals("o perigoso pergunta mesmo depois de um sempre", listOf("1", "3!", "4!", "5"), pediu)
         recebido(); assertTrue(saidas(recebido()).getValue("3").let { it.startsWith("The user denied") && it.endsWith("They said: não apague") })
         pediu.clear(); s.permissao = Permissao.AUTOMATICO
-        srv.enqueue(sse(eventos(chama("6", "write_file", """{"path":"n","content":"x"}"""), chama("7", "shell", """{"command":"git push --force"}""")))); srv.enqueue(sse(eventos(fala("ok"))))
+        srv.enqueue(sse(eventos(chama("6", "write_file", """{"path":"n.md","content":"x"}"""), chama("7", "shell", """{"command":"git push --force"}""")))); srv.enqueue(sse(eventos(fala("ok"))))
         s.roda("x"); assertEquals(listOf("7!"), pediu)
         pediu.clear(); s.permissao = Permissao.SEM_PERGUNTAS
         srv.enqueue(sse(eventos(chama("8", "shell", """{"command":"rm -rf nada"}""")))); srv.enqueue(sse(eventos(fala("ok"))))
@@ -97,7 +101,7 @@ class SessaoTest {
         srv.enqueue(sse(eventos(chama("1", "write_file", """{"path":"n","content":"x"}"""), chama("2", "ask_user", """{"questions":[{"question":"Cor?","options":[{"label":"Azul"},{"label":"Verde"}]}]}"""))))
         srv.enqueue(sse(eventos(chama("3", "present_plan", """{"plan":"fazer n"}"""))))
         srv.enqueue(sse(eventos(chama("4", "write_file", """{"path":"n","content":"x"}"""))))
-        srv.enqueue(sse(eventos(fala("ok"))))
+        repeat(2) { srv.enqueue(sse(eventos(fala("ok")))) }
         val tela = object : Tela {
             override suspend fun aprova(a: Acao) = Resposta.Sim
             override suspend fun responde(perguntas: List<Questao>) = listOf("Verde")
@@ -110,28 +114,80 @@ class SessaoTest {
         assertTrue(Dados.implementar in recebido().getValue("input").toString())
     }
 
-    @Test fun `exploradores leem ao mesmo tempo, e so leem`() {
-        raiz.resolve("a.js").writeText("um")
+    private fun AG(nome: String, papel: String, arquivos: String = "[]") = """{"name":"$nome","role":"$papel","task":"TAREFA-$nome","known":null,"plan":["um"],"limits":null,"check":"ver","files":$arquivos,"context":"brief","effort":null,"model":null,"step":null}"""
+
+    @Test fun `o time trabalha junto, com aprovacao, e ninguem mexe no arquivo do outro`() {
         val base = srv.url("/").toString().trimEnd('/')
         srv.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                val o = j(request.body!!.utf8()); val entrada = o.getValue("input").toString()
-                val nomes = o.getValue("tools").jsonArray.mapNotNull { it.jsonObject.texto("name") }
-                return when {
-                    "TAREFA" in entrada && "function_call_output" !in entrada -> { assertFalse("write_file" in nomes || "shell" in nomes); assertFalse("run_program" in entrada || "Use apply_patch" in entrada); sse(eventos(chama("e1", "read_file", """{"path":"a.js"}"""), chama("e2", "write_file", """{"path":"mau","content":"x"}"""))) }
-                    "TAREFA" in entrada && "You are a subagent" in entrada -> { assertTrue("unknown tool" in entrada); sse(eventos(fala("achei " + if ("TAREFA1" in entrada) "1" else "2"))) }
-                    "achei 1" in entrada -> sse(eventos(fala("fim")))
-                    else -> sse(eventos(chama("x", "explore", """{"agents":[{"name":"um","task":"TAREFA1"},{"name":"dois","task":"TAREFA2"}]}""")))
+                val o = j(request.body!!.utf8()); val entrada = o.getValue("input").toString(); val nomes = o.getValue("tools").jsonArray.mapNotNull { it.jsonObject.texto("name") }
+                if ("You are a subagent" !in entrada) {
+                    assertTrue("spawn_agents" in nomes && "ask_lead" !in nomes)
+                    return when { "a finished" in entrada || ("## a: finished" in entrada && "## b: finished" in entrada) -> sse(eventos(fala("fim")))
+                        "asks (reply" in entrada && "Answer delivered" !in entrada -> sse(eventos(chama("m", "message_agent", """{"name":"b","message":"azul"}""")))
+                        "Started:" in entrada -> sse(eventos(chama("w${entrada.length}", "wait_agents", "{}")))
+                        else -> sse(eventos(chama("x", "spawn_agents", """{"agents":[${AG("a", "implement", "[\"src\"]")},${AG("b", "explore")}]}"""))) }
                 }
+                assertTrue("ask_lead" in nomes && "spawn_agents" !in nomes && "present_plan" !in nomes); assertTrue("Background from the lead" in entrada && "faça em time" in entrada)
+                return if ("TAREFA-a" in entrada && "Your files" in entrada) when { "function_call_output" !in entrada -> sse(eventos(chama("a1", "write_file", """{"path":"src/x.md","content":"do a"}"""), chama("a2", "shell", """{"command":"sleep 1"}"""))); else -> sse(eventos(fala("fiz x"))) }
+                else when { "function_call_output" !in entrada -> sse(eventos(chama("b1", "ask_lead", """{"question":"que cor?"}"""))); "belongs to agent" !in entrada && "b2" !in entrada -> { assertTrue("azul" in entrada); sse(eventos(chama("b2", "write_file", """{"path":"src/x.md","content":"do b"}"""))) }; else -> sse(eventos(fala("vi tudo"))) }
             }
         }
-        val tela = Falsa { assertEquals("explore", it.nome); Resposta.Sim }
+        val pediu = CopyOnWriteArrayList<String>(); val vistos = CopyOnWriteArrayList<String>()
+        val tela = object : Tela { override suspend fun aprova(a: Acao): Resposta { pediu += "${a.de}:${a.nome}"; return Resposta.Sim }; override fun time(agentes: List<Ajudante>) { vistos += agentes.joinToString { "${it.nome}=${it.estado}" } } }
         val s = Sessao("s9", Projeto(raiz, pasta.root.resolve("saidas")), arquivo, tela, novoProvedor = { OpenRouter(http, base) { "k" } }) { p0 }.also { p0 = OpenRouter(http, base) { "k" } }
-        s.roda("pesquise")
-        assertEquals("## um\nachei 1\n\n## dois\nachei 2", s.historico.lista().first { it.tipo == "function_call_output" }.texto)
-        assertEquals("fim", s.historico.lista().last().texto); assertFalse(raiz.resolve("mau").exists())
+        s.roda("faça em time")
+        assertEquals("fim", s.historico.lista().last().texto); assertTrue(raiz.resolve("src/x.md").exists())
+        assertTrue(pediu.toString(), "null:spawn_agents" in pediu && "a:write_file" in pediu); assertTrue(vistos.last(), vistos.last() == "a=PRONTO, b=PRONTO")
+        s.fotos.desfaz(); assertFalse("o desfazer cobre o time", raiz.resolve("src/x.md").exists())
     }
     private lateinit var p0: Provedor
+
+    @Test fun `time - arquivos que se cruzam e nomes ruins sao recusados inteiros`() {
+        val e = Equipe(roda = { _, _, _ -> "ok" })
+        fun cria(vararg a: String) = runCatching { e.cria(a.map { j(it) }, null, null) }.exceptionOrNull()?.message.orEmpty()
+        assertTrue("overlap" in cria(AG("a", "implement", "[\"src\"]"), AG("b", "implement", "[\"src/b.js\"]")))
+        assertTrue("overlap" in cria(AG("a", "implement", "[\"src/**\"]"), AG("b", "implement", "[\"SRC/x\"]")))
+        assertTrue("leaves the project" in cria(AG("a", "implement", "[\"../x\"]"))); assertTrue("each agent needs" in cria(AG("a b", "explore")))
+        assertEquals(0, e.agentes.size); assertEquals("", cria(AG("a", "implement", "[\"src/a\"]"), AG("b", "implement", "[\"src/b\"]")))
+        assertTrue(runBlocking { e.espera() }.contains("finished"))
+    }
+
+    @Test fun `objetivo - so encerra quando a conferencia confirma`() {
+        val base = srv.url("/").toString().trimEnd('/'); val vieram = CopyOnWriteArrayList<String>()
+        srv.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse {
+            val entrada = request.body!!.utf8(); vieram += entrada
+            return if ("You check whether a coding agent" in entrada) { assertFalse("sem ferramentas", "\"tools\"" in entrada); sse(listOf("""{"type":"response.output_text.delta","delta":"${if ("feito agora" in entrada) "DONE" else "MISSING\\n- o arquivo b"}"}""") + eventos(fala("x"))) }
+            else sse(eventos(fala(if ("found this missing" in entrada) "feito agora" else "quase")))
+        } }
+        val tela = Falsa(); val s = Sessao("g", Projeto(raiz, pasta.root.resolve("saidas")), arquivo, tela, novoProvedor = { OpenRouter(http, base) { "k" } }) { p0 }.also { p0 = OpenRouter(http, base) { "k" } }
+        runBlocking { withTimeout(20_000) { s.turno(JsonPrimitive("migrar tudo"), modelo, null, Objetivo.le("2h migrar tudo")) } }
+        assertEquals(listOf(Objetivo.Estado.DONE), tela.vereditos.toList()); assertEquals("feito agora", s.historico.lista().last { it.papel == "assistant" }.texto)
+        assertTrue(vieram.any { "- o arquivo b" in it }); assertNull(s.historico.registro.objetivo)
+        assertEquals(5_400_000L, Objetivo.le("1h30 x").ms); assertNull(Objetivo.le("3 horas de vídeo").ms); assertEquals(Objetivo.Estado.MISSING, Objetivo.veredito("talvez").estado)
+        assertEquals(Objetivo.Estado.BLOCKED, Objetivo.veredito("**BLOCKED**\n- a senha").estado)
+    }
+
+    @Test fun `MCP por HTTP - lista, pergunta antes de chamar, e o erro volta para o modelo`() {
+        val mcp = MockWebServer().apply { dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse {
+            assertEquals("Bearer t", request.headers["authorization"]); val m = j(request.body!!.utf8()); val id = m["id"]
+            fun r(t: String) = MockResponse.Builder().setHeader("content-type", "text/event-stream").setHeader("mcp-session-id", "s").body("data: {\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$t}\n\n").build()
+            return when (m.texto("method")) { "initialize" -> r("""{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"instructions":"use com calma"}""")
+                "tools/list" -> { assertEquals("s", request.headers["mcp-session-id"]); assertEquals("2025-06-18", request.headers["mcp-protocol-version"]); r("""{"tools":[{"name":"soma","description":"soma dois","inputSchema":{"type":"object","properties":{"a":{"type":"integer"}}}}]}""") }
+                "tools/call" -> if (m.obj("params")!!.obj("arguments")!!.inteiro("a") == 1) r("""{"content":[{"type":"text","text":"dois"}]}""") else r("""{"content":[{"type":"text","text":"não dá"}],"isError":true}"""); else -> MockResponse(code = 202) }
+        } }; start() }
+        val m = Mcp({ DoAndroid }, raiz, http)
+        runBlocking { m.liga(ServidorMcp.le("""{"mcpServers":{"Conta 1":{"url":"${mcp.url("/mcp")}","headers":{"authorization":"Bearer t"}},"quebrado":{"command":"sh","args":["-c","exit 3"]}}}""")) }
+        assertEquals("", m.estado["Conta 1"]); assertTrue(m.estado["quebrado"], "exit code 3" in m.estado["quebrado"]!!)
+        srv.enqueue(sse(eventos(chama("1", "mcp_conta_1__soma", """{"a":1}"""), chama("2", "mcp_conta_1__soma", """{"a":2}""")))); srv.enqueue(sse(eventos(fala("ok"))))
+        val pediu = mutableListOf<String>()
+        val p = OpenRouter(http, srv.url("/").toString().trimEnd('/')) { "k" }
+        Sessao("m", Projeto(raiz, pasta.root.resolve("saidas")), arquivo, Falsa { pediu += it.nome; Resposta.Sim }, mcp = m) { p }.roda("some")
+        assertEquals(listOf("conta_1: soma", "conta_1: soma"), pediu)
+        val primeiro = recebido(); assertTrue("mcp_conta_1__soma" in primeiro.getValue("tools").toString()); assertTrue("use com calma" in primeiro.getValue("input").toString())
+        val r = saidas(recebido()); assertEquals("dois", r["1"]); assertEquals("Error: não dá", r["2"])
+        m.fecha(); mcp.close()
+    }
 
     @Test fun `cai, insiste e nao repete o que chegou pela metade`() {
         srv.enqueue(MockResponse.Builder().code(503).body("""{"error":{"message":"cheio","code":503}}""").build())

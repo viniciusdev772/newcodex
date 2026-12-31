@@ -23,6 +23,13 @@ object Dados {
     val agente = t("agente")
     val memoria = t("memoria")
     val skills = t("skills")
+    val lider = t("lider")
+    internal val conferir = t("conferir")
+    internal val fechaObjetivo = t("fechaObjetivo")
+    internal val pausaObjetivo = t("pausaObjetivo")
+    internal val comandoLento = t("comandoLento")
+    internal fun abreObjetivo(texto: String) = t("objetivo") + texto
+    internal val marcaObjetivo = t("objetivo").lineSequence().first() + "\n"
     internal val credencial = t("credencial")
     val perfis: Map<String, String> = raiz.getValue("perfis").jsonObject.mapValues { it.value.jsonPrimitive.content }
 
@@ -34,6 +41,7 @@ object Dados {
         if (openRouter) raiz.getValue("openrouter").jsonArray.filter(deste).joinToString(",")
         else raiz.getValue("chatgpt").jsonObject.let { c -> JsonObject(c + ("tools" to JsonArray(c.getValue("tools").jsonArray.filter(deste)))) }.toString()
     }
+    internal fun planas(so: Set<String>?): List<JsonObject> = raiz.getValue("openrouter").jsonArray.map { it.jsonObject }.filter { so == null || it.texto("name") in so }
     /** O prompt sem as linhas que mandam usar uma ferramenta que não está em `so`. */
     fun nucleoCom(so: Set<String>?): String = if (so == null) nucleo else (ferramentas.keys - so).let { fora -> nucleo.lineSequence().filter { l -> fora.none { it in l } }.joinToString("\n") }
 

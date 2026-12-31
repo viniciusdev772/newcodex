@@ -46,7 +46,8 @@ class App : Application() {
         super.onCreate()
         val p = prefs
         p.getString("modelo", null)?.let { s ->
-            modelo = Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null))
+            // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
+            modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null))
         }
         esforco = p.getString("esforco", null)
         permissao = Permissao.entries.firstOrNull { it.name == p.getString("permissao", null) } ?: Permissao.PERGUNTA
@@ -131,6 +132,23 @@ class App : Application() {
     private suspend fun roda(c: String, segundos: Int): String = withContext(Dispatchers.IO) { val x = Comando(linux, c, filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile); if (!x.espera(segundos * 1000L)) x.para("timed out"); limpa(x.tudo()) + "\n" + (x.fim ?: "timed out") }
     fun apagaLinux() = noLinux("apaga") { withContext(Dispatchers.IO) { motores.values.toList().forEach { it.dormem() }; linux.remove() } }
 
+    /** Os modelos que as contas da pessoa alcançam. O time escolhe daqui; meia hora de validade. */
+    private var catalogoLido = 0L to emptyList<Modelo>()
+    suspend fun catalogo(): List<Modelo> {
+        if (System.currentTimeMillis() - catalogoLido.first < 30 * 60_000) return catalogoLido.second
+        val l = agentes(linuxVez).filter { it.id == "claude" }.flatMap { it.comoModelos() } + (if (chatGpt.email != null) runCatching { ChatGpt { chatGpt.token(it) }.modelos() }.getOrDefault(emptyList()) else emptyList()) + (if (openRouter.chave != null) runCatching { OpenRouter { openRouter.chave }.modelos() }.getOrDefault(emptyList()) else emptyList())
+        catalogoLido = System.currentTimeMillis() to l
+        return l
+    }
+
+    // ---------- MCP ----------
+
+    /** O texto dos servidores fica cifrado, como os logins: costuma levar um token. `mcpVez` muda quando ele muda. */
+    var mcpVez by mutableStateOf(1); private set
+    var mcpTexto: String
+        get() = guarda.le("mcp").orEmpty()
+        set(t) { ServidorMcp.le(t); guarda.grava("mcp", t.ifBlank { null }); mcpVez++ }
+
     // ---------- agentes de fora ----------
 
     /** Os que estão instalados no Linux. `vez`: linuxVez, para a tela reler. */
@@ -161,7 +179,7 @@ class App : Application() {
 
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
-        motores.remove(nome)?.let { m -> m.para(); m.ligados().forEach(m::paraLigado); Thread { m.dormem() }.start(); if (m.terminal.rodando) m.terminal.para() }
+        motores.remove(nome)?.let { m -> m.para(); m.ligados().forEach(m::paraLigado); Thread { m.fecha() }.start(); if (m.terminal.rodando) m.terminal.para() }
         filesDir.resolve("memoria/projetos").resolve(nome).deleteRecursively()
         for (p in listOf("projetos", "conversas", "saidas")) filesDir.resolve(p).resolve(nome).deleteRecursively()
         if (projeto == nome) projetos().firstOrNull().let { projeto = it; prefs.edit { putString("projeto", it) } }
