@@ -1,0 +1,87 @@
+# CLAUDE.md do app Android
+
+App próprio em Kotlin. O laço do agente é daqui; os textos que o modelo lê vêm de `../src/`. O que o app faz e no que difere do computador está em `README.md`: atualize-o junto com o código. As regras do `CLAUDE.md` da raiz também valem.
+
+## Regras
+
+- **Nada de emulador**: quem testa em aparelho é o dono do projeto. Teste o núcleo na JVM, gere o APK e entregue. Não diga que algo funciona no celular sem ele ter confirmado.
+- A chave de assinatura (`.jks`) e a senha nunca entram no repositório. Confira antes do commit: `git diff --cached --name-only | grep -E 'jks|senha|local.prop|\.apk'` não pode mostrar nada.
+- A versão do app (`versionCode` e `versionName`, em `app/build.gradle.kts`) não tem relação com a do `package.json`, que publica no npm. Todo APK entregue sobe o `versionCode`.
+- O app nunca lê, pede ou guarda o login do Claude Code nem o dos outros agentes: a pessoa entra no programa deles, pelo terminal.
+
+## O que vem de `src/`
+
+A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferramentas, `PERIGOS`) e `igualdade.json` (respostas do JavaScript para os testes). `Dados.kt` lê o primeiro. Nada é copiado à mão, e **quem já instalou só recebe a mudança com um APK novo**.
+
+| Mudou em `src/` | No app |
+| --- | --- |
+| `prompts.mjs`: `NUCLEO`, `PERFIS`, `REVISAR`, `EXPLICAR`, `INICIAR`, `COMANDO_LENTO` | muda no próximo build |
+| `prompts.mjs`: `PAROU_NO_FILTRO`, `PERGUNTAR`, `ENXUGAR` | não é usado |
+| `PLANEJAR`, `IMPLEMENTAR`, `AGENTE`, `LIDER`, `CONFERIR`, `abreObjetivo`, `RESUMIR`, regras de memória e de skills | muda no próximo build |
+| descrição ou parâmetros de uma ferramenta de `NOMES` | muda no próximo build; a execução é em `Ferramentas.kt` |
+| `PERIGOS` | muda no próximo build |
+| `harness.mjs`, `claudecode.mjs`, `equipe.mjs`, `patch.mjs`, `openrouter.mjs`, `compacta.mjs`, `acp/`: a lógica | **não muda**: porte à mão |
+
+- `troca()` adapta frases ao celular e **derruba o build** se a frase original sumir. Mudou a frase em `src/`? Mude a mesma em `exporta.mjs`.
+- Textos escritos direto em Kotlin: as cobranças (`Vigia.kt`), o lembrete do objetivo (`Objetivo`, no mesmo arquivo), a nota de conexão do Claude (`ClaudeDoPlano.kt`), a do Linux (`Linux.kt`), a dos agentes ACP (`apresenta`, em `Convidado.kt`) e o fundo de um subagente (`Registro.paraAgente`).
+
+## Onde fica cada coisa
+
+`nucleo/` não conhece o Android e é testado na JVM. `app/` são as telas em Compose.
+
+| Arquivo do núcleo | Papel | Origem |
+| --- | --- | --- |
+| `Sessao.kt` | o laço, as permissões, a compactação e o time | `agente.mjs` |
+| `Vigia.kt` | cobranças antes de encerrar; `Objetivo` é o `/goal` | `harness.mjs`, `objetivo.mjs` |
+| `Equipe.kt` | subagentes: quem roda, espera e pergunta | `equipe.mjs` |
+| `Caixa.kt` | as ferramentas da sessão no formato de cada provedor, MCP incluído | `openrouter.mjs` |
+| `Rede.kt` | ChatGPT (WebSocket e HTTP) e OpenRouter | `rede.mjs`, `openrouter.mjs` |
+| `ClaudeDoPlano.kt` | Claude pela assinatura, com o Claude Code só de motor | `claudecode.mjs` |
+| `Convidado.kt` | Codex, Gemini e OpenCode por ACP, com as ferramentas deles | `acp/` |
+| `Ponte.kt` | servidor MCP local por onde o Claude chama as nossas ferramentas; `Falante` é um programa que conversa por linhas | `acp/ponte.mjs` |
+| `Mcp.kt` | cliente dos servidores MCP da pessoa | `mcp/mcp.mjs` |
+| `Linux.kt`, `Shell.kt` | o Alpine pelo proot, e rodar comandos nele ou no shell do Android | só daqui |
+| `Historico.kt`, `Registro.kt` | a conversa em `.jsonl` e os fatos exatos para compactar | `compacta.mjs` |
+| `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
+| `Git.kt`, `Antigo.kt` | JGit, e o que ele chama e o Android 8 não tem | só daqui |
+
+Nas telas, `Motor.kt` é uma conversa como a tela a vê, `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Principal.kt` cuida da navegação e `Frases.kt` põe cada ação em palavras.
+
+## Invariantes
+
+- **Um caminho só para permissões**: toda ferramenta passa por `Sessao.usa` → `analisa` → `recusa`. O que um agente ACP pede também passa por `recusa`. Não crie atalho.
+- **O histórico só cresce.** Só a compactação o troca (`geracao` muda). As ferramentas também fazem parte do cache: mantenha a ordem delas.
+- Toda chamada de ferramenta guardada precisa de resposta, mesmo interrompida, ou o servidor recusa a conversa.
+- **Sem palpite por regex**: ao modelo só vão fatos. A exceção é `PERIGOS`.
+- `Tela` pode ser chamada de qualquer thread; em `Motor`, todo estado muda na principal. Encerrar um programa (`fecha`, `dorme`) nunca na principal.
+- Mais de uns 32 processos juntos, e o Android mata os comandos do app; memória também é curta. Por isso o time tem 3 agentes ao mesmo tempo e o Claude fecha após 3 minutos parado.
+
+## Receitas
+
+- **Texto que a pessoa lê**: em `app/src/main/res/values/`, `values-en/` e `values-es/textos.xml`, nas três línguas.
+- **Ferramenta que já existe em `src/`**: nome em `NOMES` (`exporta.mjs`), execução em `Ferramentas.faz`, frases em `Frases.kt`. Se o prompt tinha uma linha cortada por `FORA`, tire-a de lá.
+- **Ferramenta só do celular**: descrição em inglês no `Object.assign(F, …)` de `exporta.mjs`, e o resto igual.
+- **Comando `/`**: em `COMANDOS` e no `when` de `TelaConversa.kt`, em inglês; os que levam texto são lidos em `manda`.
+- **Provedor novo**: implemente `Provedor`, com os eventos da Responses API, e ligue-o em `Motor.novo`, `Modelo` e `App.catalogo`.
+- **Biblioteca nova ou de versão nova**: rode `confere-api.py` no APK. A JVM dos testes tem métodos que o Android 8 não tem. O JGit fica na 6.4.
+- **Atualizar o proot**: `traz-proot.py`, e confira `LICENCAS-proot.md`.
+
+## Testar e gerar o APK
+
+Precisa de Node 24, JDK 17 ou mais novo, `npm ci --ignore-scripts` na raiz e, para o APK, o SDK do Android.
+
+```
+cd android
+./gradlew :nucleo:test                               # o de todo dia
+./gradlew :nucleo:test --tests '*ConvidadoTest*'     # um arquivo
+NEWCODEX_CHAVE=<arquivo.jks> NEWCODEX_SENHA=<senha> ./gradlew :app:assembleRelease
+python3 confere-api.py app/build/outputs/apk/release/app-release.apk "$ANDROID_HOME"/platforms/android-37*/data/api-versions.xml 26
+```
+
+O APK sai em `app/build/outputs/apk/release/app-release.apk`. Sem a chave ele leva a assinatura de teste e não instala por cima do oficial.
+
+- Nomes de teste com acento quebram a compilação se o locale for POSIX: use `LC_ALL=C.UTF-8`, ou escreva o nome sem acento.
+- Avisos do compilador são erros no núcleo.
+- `NEWCODEX_LINUX=1` instala um Alpine de verdade (rede e proot). `NEWCODEX_CLAUDE=<pasta>` testa o Claude Code publicado contra uma API de mentira: só no Linux x86_64, e com um proot que conheça `statx` em `NEWCODEX_PROOT` (o 5.1 do Debian não conhece).
+- Os agentes de mentira são os do computador, em `../testes/acp/`.
+- O CI (`.github/workflows/android.yml`) roda a cada mudança em `android/` ou `src/`: testes, compilação e `confere-api.py`. Ele não assina nem distribui o APK.
