@@ -9,7 +9,7 @@ const de = (n) => args[args.indexOf(n) + 1];
 const url = JSON.parse(fs.readFileSync(de('--mcp-config'), 'utf8')).mcpServers.newcodex?.url;
 const sistema = fs.readFileSync(de('--system-prompt-file'), 'utf8');
 const sessao = args.includes('--resume') ? de('--resume') : `motor-${process.pid}`;
-if (process.env.MOTOR_REGISTRO) fs.appendFileSync(process.env.MOTOR_REGISTRO, `${JSON.stringify({ args, chave: process.env.ANTHROPIC_API_KEY ?? null, sistema: sistema.length })}\n`);
+if (process.env.MOTOR_REGISTRO) fs.appendFileSync(process.env.MOTOR_REGISTRO, `${JSON.stringify({ args, chave: process.env.ANTHROPIC_API_KEY ?? null, sistema: sistema.length, ajustes: JSON.parse(fs.readFileSync(de('--settings'), 'utf8')) })}\n`);
 const diz = (m) => process.stdout.write(`${JSON.stringify({ session_id: sessao, ...m })}\n`);
 const ev = (event) => diz({ type: 'stream_event', parent_tool_use_id: null, event });
 let n = 0;
