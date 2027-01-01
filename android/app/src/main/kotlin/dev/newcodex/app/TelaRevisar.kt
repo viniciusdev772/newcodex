@@ -22,7 +22,7 @@ import dev.newcodex.nucleo.Realce
 
 @Composable fun TelaRevisar(m: Motor, volta: () -> Unit) {
     val c = LocalContext.current; val l = m.mudancas
-    var qual by remember { mutableIntStateOf(0) }; var certeza by remember { mutableStateOf(false) }
+    var qual by remember { mutableIntStateOf(0) }; var certeza by remember { mutableStateOf(false) }; var tocada by remember { mutableStateOf<Int?>(null) }
     BackHandler { if (qual > 0) qual-- else volta() }
     val x = l.getOrNull(qual) ?: run { LaunchedEffect(Unit) { volta() }; return }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -37,7 +37,7 @@ import dev.newcodex.nucleo.Realce
         else key(qual) { val cs = cores; val pintadas by produceState<List<androidx.compose.ui.text.AnnotatedString>?>(null, x, cs) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { val f = Realce.doDiff(x.linhas, x.arquivo); x.linhas.mapIndexed { i, d -> pinta(d.texto, f[i], cs) } } }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) { itemsIndexed(x.linhas) { i, d ->
             val (fundo, cor) = when (d.tipo) { '+' -> cores.fundoBom to cores.bom; '-' -> cores.fundoRuim to cores.ruim; else -> Color.Transparent to cores.fraco }
-            Row(Modifier.fillMaxWidth().background(fundo).clickable(d.tipo != '…') { Principal.rascunho = c.getString(R.string.na_linha, x.arquivo, d.numero); volta() }.padding(end = 12.dp, top = 2.dp, bottom = 2.dp)) {
+            Row(Modifier.fillMaxWidth().background(fundo).clickable(d.tipo != '…') { if (d.tipo == ' ' || m.trabalhando) { Principal.rascunho = c.getString(R.string.na_linha, x.arquivo, d.numero); volta() } else tocada = i }.padding(end = 12.dp, top = 2.dp, bottom = 2.dp)) {
                 Text(if (d.numero > 0) "${d.numero}" else "", Modifier.width(44.dp), style = Mono.copy(fontSize = 12.sp), color = cores.fraco, textAlign = TextAlign.End)
                 Text(if (d.tipo == '-') "−" else d.tipo.toString(), Modifier.width(22.dp), style = Mono, color = cor, textAlign = TextAlign.Center); Text(pintadas?.get(i) ?: androidx.compose.ui.text.AnnotatedString(d.texto), style = Mono)
             }
@@ -51,5 +51,8 @@ import dev.newcodex.nucleo.Realce
             }
         }
     }
+    tocada?.let { i -> AlertDialog({ tocada = null }, {}, title = { Text(stringResource(R.string.k_rec_titulo), fontSize = 18.sp) }, text = { Column {
+        for ((t, faz) in listOf<Pair<Int, () -> Unit>>(R.string.pedir_mudanca to { Principal.rascunho = c.getString(R.string.na_linha, x.arquivo, x.linhas[i].numero); volta() }, R.string.k_rec_trecho to { m.recusa(x, i) }, R.string.k_rec_arquivo to { m.recusa(x, null) }))
+            TextButton({ tocada = null; faz() }, Modifier.fillMaxWidth()) { Text(stringResource(t), Modifier.fillMaxWidth(), fontSize = 16.sp) } } }, containerColor = cores.fundo) }
     if (certeza) Certeza(stringResource(R.string.desfazer_certeza), stringResource(R.string.desfazer), { certeza = false }) { certeza = false; m.desfaz(); volta() }
 }

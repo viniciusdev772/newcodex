@@ -63,7 +63,7 @@
     <string name="concluir">Listo</string>
     <string name="voltar">Volver</string>
     <string name="de_arquivos">%1$d de %2$d archivos</string>
-    <string name="toque_linha">Toca una línea para pedir un cambio en ella.</string>
+    <string name="toque_linha">Toca una línea para pedir un cambio en ella o deshacer solo esa parte.</string>
     <string name="na_linha">En %1$s, línea %2$d: </string>
     <string name="binario">Archivo sin texto para mostrar.</string>
     <string name="modelo">Modelo</string>
@@ -772,6 +772,14 @@
     <string name="k_conta_nao_ha">No hay una cuenta %1$s. Usa su número en la pantalla Cuentas o el correo.</string>
     <string name="k_conta_projeto">Las conversaciones nuevas de este proyecto usan la cuenta %1$s. Las que ya existen siguen en la cuenta en que nacieron. /account off lo deshace.</string>
     <string name="k_conta_padrao">Las conversaciones nuevas de este proyecto vuelven a usar la cuenta elegida en Cuentas.</string>
+    <string name="k_rec_titulo">¿Qué hacer con este cambio?</string>
+    <string name="k_rec_trecho">Deshacer solo esta parte</string>
+    <string name="k_rec_arquivo">Deshacer este archivo</string>
+    <string name="k_auto_chip">auto</string>
+    <string name="k_auto_esforco_d">Antes de cada solicitud, un modelo ligero elige cuánto pensar. Tocar un nivel lo vuelve a fijar.</string>
+    <string name="k_auto_modelo">Modelo automático</string>
+    <string name="k_auto_modelo_d">En la primera solicitud de cada conversación, un modelo ligero elige entre los de ChatGPT. Elegir uno lo vuelve a fijar.</string>
+    <string name="k_auto_escolheu">Elegido para esta solicitud: %1$s</string>
     <string name="k_ocupado">Espera a que termine la solicitud, o detenla, para usar /%1$s.</string>
     <string name="k_git">Instalando Git en el Linux de la app</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d llamada</item><item quantity="many">%1$d llamadas</item><item quantity="other">%1$d llamadas</item></plurals>

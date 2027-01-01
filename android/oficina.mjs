@@ -114,7 +114,7 @@ async function ve({ id, olha: o }) {
   abertas.set(id, ctl);
   try {
     const { olha } = await import('./olha.mjs');
-    diz({ id, ok: true, visto: await olha(o, { sinal: ctl.signal, diz: (x) => diz({ id, ...x }) }) });
+    diz({ id, ok: true, visto: await olha(o, { sinal: ctl.signal, lsp, diz: (x) => diz({ id, ...x }) }) });
   } catch (e) { diz({ id, ok: false, saida: String(e?.message ?? e) }); } finally { abertas.delete(id); }
 }
 

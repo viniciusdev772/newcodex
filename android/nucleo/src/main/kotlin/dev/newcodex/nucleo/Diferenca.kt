@@ -20,6 +20,21 @@ object Diferenca {
         return encolhe(tudo)
     }
 
+    /** O trecho mudado em volta da linha `i` do diff: as linhas vizinhas que entraram ou saíram. Vazio numa linha igual. */
+    fun trecho(l: List<LinhaDoDiff>, i: Int): IntRange {
+        fun muda(k: Int) = l.getOrNull(k)?.tipo in setOf('+', '-')
+        if (!muda(i)) return IntRange.EMPTY
+        var a = i; while (muda(a - 1)) a--; var b = i; while (muda(b + 1)) b++; return a..b }
+    /** O arquivo de agora sem o trecho: o que entrou sai, e o que saiu volta, com o fim de linha que tinha. */
+    fun recusa(antes: String, depois: String, l: List<LinhaDoDiff>, t: IntRange): String {
+        val velhas = antes.split('\n'); val agora = depois.split('\n').toMutableList(); val bloco = l.slice(t); val entrou = bloco.filter { it.tipo == '+' }.map { it.numero }
+        // Sem nenhuma linha nova, o lugar é logo depois da linha igual que vem antes do trecho; no começo do arquivo, o topo.
+        val onde = entrou.minOrNull()?.minus(1) ?: l.getOrNull(t.first - 1)?.takeIf { it.tipo == ' ' }?.numero ?: 0
+        for (n in entrou.sortedDescending()) agora.removeAt(n - 1)
+        agora.addAll(onde, bloco.filter { it.tipo == '-' }.map { velhas[it.numero - 1] })
+        return agora.joinToString("\n")
+    }
+
     fun conta(l: List<LinhaDoDiff>) = l.count { it.tipo == '+' } to l.count { it.tipo == '-' }
     private fun separa(t: String) = if (t.isEmpty()) emptyList() else t.removeSuffix("\n").split('\n').map { it.removeSuffix("\r") }
 

@@ -467,18 +467,20 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     /** Leituras vizinhas rodam juntas; o que muda algo roda sozinho, na ordem. Toda chamada recebe um resultado, mesmo interrompida: sem ele o servidor recusaria a conversa. */
     private suspend fun executa(chamadas: List<Item>) {
         val livre = { c: Item -> try { analisa(c).livre } catch (_: IllegalArgumentException) { false } }
-        var i = 0
+        var i = 0; val editados = ArrayList<String>()
         try {
             while (i < chamadas.size) {
                 var fim = i + 1
                 if (livre(chamadas[i])) while (fim < chamadas.size && livre(chamadas[fim])) fim++
                 val grupo = chamadas.subList(i, fim)
                 val saidas = coroutineScope { grupo.map { c -> async { usa(c) } }.awaitAll() }
+                grupo.forEachIndexed { k, c -> if (Dados.ferramentas[c.nome]?.edita == true && textoDe(saidas[k]).let { !it.startsWith("Error:") && !it.startsWith(Registro.NEGADO) }) editados += runCatching { Ferramentas.caminhos(c.nome, Ferramentas.valida(c.nome, c.bruto)) }.getOrDefault(emptyList()).map { projeto.arquivo(it).path } }
+                // Uma vez por passo, e não por edição: quando ele muda três arquivos de uma vez, o estado no meio não interessa.
+                val erros = if (fim == chamadas.size) dono.extras.conferente?.erros(editados, id).orEmpty() else ""
                 guarda(*grupo.mapIndexed { k, c ->
                     val dito = textoDe(saidas[k]); val falhou = dito.startsWith("Error:"); if (dito.startsWith(Registro.NEGADO)) vigia.negou = true
                     val aviso = vigia.registra(c.nome, c.bruto, if (falhou) emptyList() else runCatching { Ferramentas.caminhos(c.nome, Ferramentas.valida(c.nome, c.bruto)) }.getOrDefault(emptyList()), dito, falhou) + if (k == grupo.lastIndex && fim == chamadas.size && chamadas.none { it.nome == "update_plan" }) lembraLista() else ""
-                    val s = saidas[k]
-                    Item.saida(c, if (aviso.isEmpty()) s else if (s is JsonArray) JsonArray(s + buildJsonObject { put("type", "input_text"); put("text", aviso.trim()) }) else JsonPrimitive(dito + aviso))
+                    Item.saida(c, comMais(saidas[k], aviso + if (k == grupo.lastIndex && erros.isNotEmpty()) "\n\n$erros" else ""))
                 }.toTypedArray())
                 i = fim
             }
@@ -773,6 +775,25 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         val faltou = time.agentes.filter { it !in prontos }.map { quem.getValue(it.nome).first.slug }
         "${Dados.conferirRevisao}\n\nReviewed: uncommitted changes, with new files.${if (foco.isBlank()) "" else " I asked to focus on: $foco"}\nReviewers: ${prontos.joinToString { quem.getValue(it.nome).first.slug }}.${if (faltou.isEmpty()) "" else " Did not finish: ${faltou.joinToString()}."}${if (grupos.size > 40) " Only the 40 most serious of ${grupos.size} findings are below; say so in the answer." else ""}\n\nFindings (JSON):\n${JsonArray(grupos.take(40))}"
     }
+
+    private var falhasDaEscolha = 0
+    /**
+     * /effort auto e /model auto: antes de o pedido entrar, um modelo leve escolhe quanto pensar e, no primeiro pedido da conversa, com qual modelo. Nunca lança: na
+     * dúvida, ou depois de 4 segundos, fica como estava. `usado`: o esforço do pedido anterior, que só muda se valer perder o cache.
+     */
+    suspend fun escolhe(pedido: JsonElement, modelo: Modelo, esforco: String?, lista: List<Modelo>, autoModelo: Boolean, autoEsforco: Boolean, usado: String?, objetivo: Objetivo?, time: Boolean): Pair<Modelo, String?> {
+        val r = historico.registro; val primeiro = r.vezes == 0 && historico.lista().none { it.tipo != "message" || it.papel == "assistant" }
+        val opcoes = Escolha.opcoes(autoModelo && primeiro && modelo.doChatGpt, autoEsforco, lista, modelo, esforco); val padrao = modelo to (if (autoEsforco && !primeiro) usado ?: esforco else esforco)
+        if (opcoes.size < 2 || modelo.slug.endsWith(":free") || falhasDaEscolha >= 3) return padrao
+        val (quem, quanto) = Escolha.leve(modelo, lista); val partes = pedido as? JsonArray
+        val material = Escolha.material(projeto.esconde(objetivo?.texto ?: textoDosPedacos(pedido)), partes?.count { (it as? JsonObject)?.texto("type") == "input_image" } ?: 0, r.ultimosPedidosCurtos(projeto::esconde), projeto.esconde(r.ultimaResposta).takeLast(800), planejando, objetivo != null, time, usado.takeIf { !primeiro && autoEsforco }, contexto.toInt())
+        val dito = try { emSilencio(quem, quanto ?: "", Escolha.instrucao(opcoes, autoModelo && primeiro && modelo.doChatGpt, autoEsforco), material, 4000) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        val o = opcoes.firstOrNull { it.nome == dito?.trim() }; falhasDaEscolha = if (o == null) falhasDaEscolha + 1 else 0
+        return if (o == null) padrao else o.modelo to o.esforco
+    }
+
+    /** O que a pessoa recusou ao revisar: uma decisão dela, que o modelo precisa saber. */
+    fun recusou(linhas: List<String>) { guarda(Item.aviso(projeto.esconde(Dados.avisoDeRecusa(linhas.joinToString("\n") { "- $it" })))) }
 
     /** Uma tentativa do /best: o projeto dela é uma cópia, e o que uma regra exige no fim se confere no projeto de verdade. */
     private var emCopia = false

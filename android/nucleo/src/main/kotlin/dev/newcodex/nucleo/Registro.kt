@@ -139,6 +139,7 @@ class Registro {
         return partes.joinToString("\n\n")
     }
 
+    internal fun ultimosPedidosCurtos(esconde: (String) -> String) = pedidos.takeLast(3).map(esconde)
     internal fun ultimosPedidos(n: Int) = pedidos.takeLast(n).joinToString("\n") { p -> "- ${recua(if (p.length > 1500) "${p.take(1500)} [...]" else p, 2)}" }
 
     /** O que um subagente recebe sem o líder escrever: sai do histórico cru, sem modelo no meio. */

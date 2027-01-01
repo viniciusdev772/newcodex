@@ -22,6 +22,7 @@ class Oficina(private val ambiente: () -> Ambiente, private val pasta: File) {
     private var programa: Falante? = null
     /** Os terminais abertos de cada conversa: o que está escrito neles diz o que um Enter faria. */
     val terminais = ConcurrentHashMap<String, JsonObject>()
+    internal val ligada get() = programa != null
     val temTerminal get() = programa != null && terminais.values.any { it.isNotEmpty() }
 
     @Synchronized private fun liga(): Falante {

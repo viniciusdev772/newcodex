@@ -63,7 +63,7 @@
     <string name="concluir">Done</string>
     <string name="voltar">Back</string>
     <string name="de_arquivos">%1$d of %2$d files</string>
-    <string name="toque_linha">Tap a line to ask for a change to it.</string>
+    <string name="toque_linha">Tap a line to ask for a change to it or to undo only that part.</string>
     <string name="na_linha">In %1$s, line %2$d: </string>
     <string name="binario">No text to show in this file.</string>
     <string name="modelo">Model</string>
@@ -772,6 +772,14 @@
     <string name="k_conta_nao_ha">There is no account %1$s. Use its number on the Accounts screen, or the email.</string>
     <string name="k_conta_projeto">New conversations in this project use the account %1$s. Existing ones stay with the account they started in. /account off undoes it.</string>
     <string name="k_conta_padrao">New conversations in this project use the account chosen under Accounts again.</string>
+    <string name="k_rec_titulo">What to do with this change?</string>
+    <string name="k_rec_trecho">Undo only this part</string>
+    <string name="k_rec_arquivo">Undo this file</string>
+    <string name="k_auto_chip">auto</string>
+    <string name="k_auto_esforco_d">Before every request, a light model chooses how much to think. Tapping a level fixes it again.</string>
+    <string name="k_auto_modelo">Automatic model</string>
+    <string name="k_auto_modelo_d">In the first request of every conversation, a light model chooses among the ChatGPT ones. Choosing one fixes it again.</string>
+    <string name="k_auto_escolheu">Chosen for this request: %1$s</string>
     <string name="k_ocupado">Wait for the request to finish, or stop it, to use /%1$s.</string>
     <string name="k_git">Installing Git in the app\'s Linux</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d call</item><item quantity="other">%1$d calls</item></plurals>

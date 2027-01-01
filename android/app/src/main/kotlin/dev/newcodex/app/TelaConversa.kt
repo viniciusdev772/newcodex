@@ -96,6 +96,8 @@ import kotlinx.coroutines.withContext
             "/compact" -> { if (resto == "pick") contexto = true else m.compacta(resto.ifEmpty { null }); texto = ""; return }
             "/budget" -> { val t = Teto.le(resto); if (resto == "off" || t != null) { c.app.limita(gasto = t); texto = "" }; Toast.makeText(c, if (t != null) c.getString(R.string.x_teto_agora, t.toString()) else c.getString(if (resto == "off") R.string.x_teto_nenhum else R.string.x_teto_como), Toast.LENGTH_LONG).show(); return }
             "/queue" -> if (resto.isNotEmpty()) { m.enfileira(resto); texto = ""; return }
+            "/effort" -> if (resto == "auto") { c.app.escolheSozinho(esforco = true); m.avisa(c.getString(R.string.k_auto_esforco_d)); texto = ""; return } else if (resto in c.app.modelo?.esforcos.orEmpty()) { c.app.esforca(resto); texto = ""; return }
+            "/model" -> if (resto == "auto" && c.app.modelo?.doChatGpt == true) { c.app.escolheSozinho(modelo = true); m.avisa(c.getString(R.string.k_auto_modelo_d)); texto = ""; return }
             "/account" -> if (resto.isNotEmpty()) { m.trocaConta(resto); texto = ""; return }
             "/add-dir" -> { m.pastas(resto); texto = ""; return }
             "/rename" -> if (resto.isNotEmpty() && m.blocos.isNotEmpty()) { c.app.escopo.launch { withContext(Dispatchers.IO) { c.app.estante.renomeia(m.projeto, m.conversa, resto) }; c.app.mudouLista() }; texto = ""; return }
@@ -380,7 +382,9 @@ enum class Ajuste { MODELO, PERMISSAO }
             item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
             item { Row(Modifier.fillMaxWidth().clickable { m.planeja(!m.planejando) }.padding(20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(stringResource(R.string.modo_plano), fontSize = 16.sp); Text(stringResource(R.string.c_plan), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }; Switch(m.planejando, { m.planeja(it) }) } }
             return@LazyColumn }
-            app.modelo?.esforcos?.takeIf { it.size > 1 }?.let { e -> item { Titulo(R.string.esforco); FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for (x in e) FilterChip(app.esforco == x, { app.esforca(x) }, { Text(x) }) } } }
+            app.modelo?.esforcos?.takeIf { it.size > 1 }?.let { e -> item { Titulo(R.string.esforco); FlowRow(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { FilterChip(app.autoEsforco, { app.escolheSozinho(esforco = !app.autoEsforco) }, { Text(stringResource(R.string.k_auto_chip)) }); for (x in e) FilterChip(!app.autoEsforco && app.esforco == x, { app.esforca(x) }, { Text(x) }) }
+                if (app.autoEsforco) Text(stringResource(R.string.k_auto_esforco_d), Modifier.padding(20.dp, 6.dp), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) } }
+            if (app.modelo?.doChatGpt == true) item { Escolha(stringResource(R.string.k_auto_modelo), stringResource(R.string.k_auto_modelo_d), app.autoModelo) { app.escolheSozinho(modelo = !app.autoModelo) } }
             item { Titulo(R.string.modelo); OutlinedTextField(procura, { procura = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = { Text(stringResource(R.string.buscar_modelo)) }, singleLine = true); Spacer(Modifier.height(8.dp)) }
             if (erro.isNotEmpty()) item { Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim, fontSize = 15.sp) }
             val busca = procura.trim().lowercase()

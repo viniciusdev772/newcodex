@@ -99,6 +99,25 @@ class ModosTest {
         p.pastas = emptyList(); s.diz("e agora?"); assertTrue("removed the added folders" in s.avisos().last { it.startsWith(Projeto.PASTAS) })
     }
 
+    @Test fun `um modelo leve escolhe o esforco, e o modelo so no primeiro pedido`() {
+        val luna = Modelo("gpt-6-luna", 1, listOf("low", "high"), "low"); val lista = listOf(grande, luna); var diz = "gpt-6-luna high"
+        val s = sessao(Falso { c -> if (c.cache.endsWith("-aparte")) diz else "feito" })
+        fun escolhe(usado: String? = null) = runBlocking { s.escolhe(JsonPrimitive("arrume o login"), grande, "high", lista, true, true, usado, null, false) }.let { (m, e) -> "${m.slug} $e" }
+        assertEquals("gpt-6-luna high", escolhe()); val instrucao = veio.last().historico.lista().first().texto; assertEquals("gpt-6-luna low", "${veio.last().modelo.slug} ${veio.last().esforco}")
+        assertTrue(instrucao, "Options:\n- gpt-6.3-astra: high, xhigh (default: high)\n- gpt-6-luna: low, high (default: low)\n" in instrucao && "\u0001" !in instrucao)
+        diz = "o astra, claro"; assertEquals("gpt-6.3-astra high", escolhe()) // fora das opções: fica como estava
+        s.diz("vá", grande, "high"); diz = "xhigh"; assertEquals("gpt-6.3-astra xhigh", escolhe("high")); assertTrue("The last request used high" in veio.last().historico.lista().last().texto)
+        diz = "?"; assertEquals("gpt-6.3-astra xhigh", escolhe("xhigh"))
+    }
+
+    @Test fun `um trecho recusado volta, e o resto da mudanca fica`() {
+        val antes = "a\nb\nc\nd\ne\nf\ng\nh\ni\n"; val depois = "a\nB\nc\nd\ne\nf\ng\ni\nj\n"; val l = Diferenca.linhas(antes, depois)
+        fun sem(texto: String, tipo: Char) = Diferenca.recusa(antes, depois, l, Diferenca.trecho(l, l.indexOfFirst { it.tipo == tipo && it.texto == texto }))
+        assertEquals("a\nb\nc\nd\ne\nf\ng\ni\nj\n", sem("B", '+')); assertEquals("a\nB\nc\nd\ne\nf\ng\nh\ni\nj\n", sem("h", '-')); assertEquals("a\nB\nc\nd\ne\nf\ng\ni\n", sem("j", '+'))
+        assertTrue(Diferenca.trecho(l, l.indexOfFirst { it.tipo == ' ' }).isEmpty()); assertEquals("x\n", Diferenca.linhas("x\n", "").let { Diferenca.recusa("x\n", "", it, Diferenca.trecho(it, 0)) })
+        val s = sessao(Falso { "ok" }); s.recusou(listOf("a.js:2 + B")); assertTrue(s.avisos().last(), "- a.js:2 + B\nEach one is a decision of theirs" in s.avisos().last())
+    }
+
     @Test fun `a hora de cada mensagem fica no disco e nao vai ao modelo`() {
         val f = tmp.root.resolve("c.jsonl"); Historico(f).guarda(Item.mensagem("user", "oi"), Item.aviso("nota"))
         val l = Historico(f).lista(); assertTrue(l[0].em!! > 1_700_000_000_000); assertNull(l[1].em); assertFalse("\"em\"" in l[0].cru); assertTrue("\"em\"" in f.readText())

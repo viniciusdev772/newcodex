@@ -12,7 +12,10 @@ import { textoDe } from '../src/agente/compacta.mjs';
 import * as escolhas from '../src/agente/escolhas.mjs';
 import { SO_TEXTO, regrasDoProjeto } from '../src/agente/harness.mjs';
 import { automatica, conhecidas, fatos, linhas, passou } from '../src/agente/regressao.mjs';
+import { afrouxou, confere, ehCodigo, ehTeste, laudo } from '../src/agente/prova.mjs';
 import * as relatos from '../src/agente/relato.mjs';
+import { noFim as testesVelhos } from '../src/agente/testes-velhos.mjs';
+import { doFim } from '../src/estrutura/fim.mjs';
 import { FERRAMENTAS, ignoradas } from '../src/ferramentas/ferramentas.mjs';
 import { Fotos } from '../src/ferramentas/fotos.mjs';
 import { VariasFotos } from '../src/ferramentas/varias-fotos.mjs';
@@ -175,10 +178,33 @@ async function confereSozinho(t) {
   t.pedido = fatos(r) ?? undefined;
 }
 
-/** As leituras do fim do pedido que a pessoa ligou: /verify on e /choices on. */
+/** A última conferência da ata, como o Vigia da CLI a guarda: { comando, codigo, velha }. `velha`: o código mudou depois dela. */
+function ultimaDe(ata) {
+  let ultima = null;
+  for (const x of ata) {
+    if (x.comando && x.codigo !== undefined && confere(x.alvo)) ultima = { comando: x.alvo, codigo: x.codigo, velha: false };
+    else if (ultima && x.estado === 'ok' && FERRAMENTAS[x.nome]?.edita) ultima.velha = true;
+  }
+  return ultima;
+}
+
+/** O que dá para provar do pedido que acabou, medido: a última conferência, os testes que ficaram mais fracos, os de antes no código novo, a função repetida e o que mudou para quem usa. */
+async function prova({ sessao: { fotos, turnos: [turno] }, sinal, ui, poe }) {
+  if (!turno || turno.antes === turno.depois) return;
+  const { antes, depois } = turno;
+  const mudou = await fotos.mudancas(antes, depois);
+  const testes = mudou.some((m) => m.tipo !== 'A' && ehTeste(m.path)) ? mudou.filter((m) => ehTeste(m.path)).slice(0, 200) : [];
+  const achados = afrouxou(await Promise.all(testes.map(async ({ path: p }) => ({ path: p, diff: await fotos.diff(antes, depois, p) }))));
+  const velhos = await testesVelhos({ fotos, antes, agora: depois, mudancas: mudou, sinal, ui }).catch(() => []);
+  sinal.throwIfAborted();
+  for (const { tom, texto } of [...laudo({ codigo: mudou.filter((m) => ehCodigo(m.path)), ultima: ultimaDe(turno.ata), achados }), ...velhos, ...await doFim(fotos, antes, depois, mudou)]) poe(tom === 'ok' ? 'info' : tom, texto);
+}
+
+/** O fim do pedido: a prova e as leituras que a pessoa ligou, /verify on e /choices on. */
 async function lePedido(t) {
   const { sessao, sinal } = t;
   const [turno] = sessao.turnos;
+  await prova({ sessao, sinal, ui: t.ui, poe: (tom, texto) => t.poe(tom, texto) });
   const quer = leJson(AJUSTES);
   if (!turno?.resposta || !(quer.escolhas || quer.relato)) return;
   const mudou = await sessao.mudou();

@@ -201,13 +201,21 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     private fun faltaMotor(m: Modelo) = Agente.motorDe(m)?.takeIf { !it.em(app.linux) }?.let { blocos += DeAviso(app.getString(R.string.agente_falta, it.nome), erro = true) } != null
     private suspend fun pede(s: Sessao, modelo: Modelo, conteudo: JsonElement, objetivo: Objetivo? = null, emTime: Boolean = false) {
         val agente = modelo.agente
-        suspend fun faz(c: JsonElement) { if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, esforcoDe(modelo)) }
         app.guardaConta(chave, conta) // antes de o pedido entrar: depois dele, a conversa já não está em branco
         ligaMcp(); withContext(Dispatchers.IO) { contaDoServidor(s) }
-        if (agente == null) s.turno(conteudo, modelo, esforcoDe(modelo), objetivo, emTime) else faz(conteudo)
+        // /effort auto e /model auto. Com o modelo automático, a conversa fica com o que foi escolhido no primeiro pedido: trocar no meio perderia o cache.
+        var vez = (escolhido?.first?.takeIf { app.autoModelo && modelo.doChatGpt } ?: modelo).let { it to esforcoDe(it) }
+        if (agente == null && (app.autoEsforco || app.autoModelo) && !(planejando && app.planejador != null)) {
+            val lista = if (modelo.doChatGpt) withContext(Dispatchers.IO) { app.catalogo() } else emptyList()
+            vez = s.escolhe(conteudo, vez.first, vez.second, lista, app.autoModelo, app.autoEsforco, escolhido?.second, objetivo, emTime)
+            if (vez != escolhido) { escolhido = vez; diz(R.string.k_auto_escolheu, "${Agente.nomeDe(vez.first.slug)} ${vez.second.orEmpty()}".trim()) }
+        }
+        suspend fun faz(c: JsonElement) { if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, vez.first, vez.second) }
+        if (agente == null) s.turno(conteudo, vez.first, vez.second, objetivo, emTime) else faz(conteudo)
         while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
         if (agente != null) noFim(s, projeto, "auto")?.let { faz(JsonPrimitive(it)) } // o laço é dele: a conferência só cabe depois
-        noFim(s, TODOS, "leituras"); drena()
+        // A prova do fim do pedido usa o Git do Linux: ela não o instala sozinha, e sem ele só rodam as leituras que a pessoa ligou.
+        noFim(s, TODOS, "leituras", sempre = withContext(Dispatchers.IO) { app.linux.raiz.resolve("usr/bin/git").isFile && s.fotos.mudados().isNotEmpty() }); drena()
     }
 
     // ---------- os comandos que o app faz sozinho ----------
@@ -337,9 +345,26 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         roda { val pedido = s.discute(modelos, assunto) { quem, dito -> val faz: () -> Unit = { blocos += DoAgente("**$quem**\n\n$dito").apply { pronto = true } }; poe(faz) }; drena(); pede(s, m, JsonPrimitive(pedido)) }
     }
 
+    /** O modelo e o esforço que a escolha automática deu ao último pedido. */
+    private var escolhido: Pair<Modelo, String?>? = null
+
+    /** Ao revisar: desfaz um trecho da mudança, ou o arquivo inteiro com `linha` null, e conta ao agente. */
+    fun recusa(x: Mudanca, linha: Int?) {
+        val s = sessao ?: return; if (trabalhando) return
+        app.escopo.launch {
+            try { withContext(Dispatchers.IO) {
+                val f = pasta.canonicalFile.resolve(x.arquivo).canonicalFile; val antes = s.fotos.antes().let { a -> require(f in a) { x.arquivo }; a[f] }; val t = linha?.let { Diferenca.trecho(x.linhas, it) }
+                if (t == null) { if (antes == null) f.delete() else { f.parentFile?.mkdirs(); f.writeBytes(antes) } } else {
+                    val novo = Diferenca.recusa(antes?.decodeToString().orEmpty(), f.readText(), x.linhas, t); if (antes == null && novo.isBlank()) f.delete() else f.writeText(novo) }
+                s.recusou(listOf(if (t == null) "${x.arquivo}: every change" else x.linhas.slice(t).let { l -> "${x.arquivo}:${l.first().numero} ${l.take(6).joinToString(" / ") { "${it.tipo} ${it.texto.trim().take(120)}" }}${if (l.size > 6) " (and ${l.size - 6} more lines)" else ""}" }))
+            } } catch (e: CancellationException) { throw e } catch (e: Exception) { blocos += DeAviso(emPalavras(e), erro = true) }
+            mudancas = withContext(Dispatchers.IO) { medeMudancas() }
+        }
+    }
+
     private val conferencias get() = app.getSharedPreferences("conferencias", android.content.Context.MODE_PRIVATE)
     /** O que a pessoa ligou para o fim dos pedidos: /check auto no projeto, /verify on e /choices on em todos. */
-    private suspend fun noFim(s: Sessao, onde: String, nome: String): String? = if (!app.linux.instalado || !withContext(Dispatchers.IO) { conferencias.getBoolean(onde, false) }) null else try { naOficina(s, nome, "") } catch (e: CancellationException) { throw e } catch (e: Exception) {
+    private suspend fun noFim(s: Sessao, onde: String, nome: String, sempre: Boolean = false): String? = if (!app.linux.instalado || !(sempre || withContext(Dispatchers.IO) { conferencias.getBoolean(onde, false) })) null else try { naOficina(s, nome, "") } catch (e: CancellationException) { throw e } catch (e: Exception) {
         val faz: () -> Unit = { blocos += DeAviso(emPalavras(e)) }; poe(faz); null } // o pedido já acabou: uma conferência com defeito não o derruba
     /** Os comandos da CLI que rodam com o código dela (android/comandos.mjs). */
     fun daCli(nome: String, arg: String) {

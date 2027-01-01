@@ -24,7 +24,9 @@ class Anthropic(private val http: OkHttpClient = clienteHttp, private val api: S
         /** O maior lado de um PNG, GIF, WebP ou JPEG, pelo cabeçalho. 0 se não der para saber. */
         internal fun tamanho(dados: String): Int {
             val b = runCatching { Base64.getDecoder().decode(dados.take(48)) }.getOrDefault(ByteArray(0)); if (b.size < 30) return 0
-            fun nome(i: Int, n: Int) = String(b, i, n, Charsets.ISO_8859_1); fun le(i: Int, n: Int) = (0 until n).sumOf { int(b, i + it) shl (8 * it) }; fun be(x: ByteArray, i: Int) = (int(x, i) shl 8) or int(x, i + 1)
+            fun nome(i: Int, n: Int) = String(b, i, n, Charsets.ISO_8859_1)
+            fun le(i: Int, n: Int) = (0 until n).sumOf { int(b, i + it) shl (8 * it) }
+            fun be(x: ByteArray, i: Int) = (int(x, i) shl 8) or int(x, i + 1)
             return when {
                 nome(12, 4) == "IHDR" -> maxOf((be(b, 16) shl 16) or be(b, 18), (be(b, 20) shl 16) or be(b, 22))
                 nome(0, 4) == "GIF8" -> maxOf(le(6, 2), le(8, 2))

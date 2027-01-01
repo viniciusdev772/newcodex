@@ -210,6 +210,7 @@ class App : Application() {
             // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
             modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null), p.getBoolean("temRapido", false))
         }
+        autoEsforco = p.getBoolean("autoEsforco", false); autoModelo = p.getBoolean("autoModelo", false)
         horas = p.getBoolean("horas", false); bichinho = p.getBoolean("bichinho", false); nomeDoBichinho = p.getString("nomeDoBichinho", "")!!
         olhaPacotes = p.getBoolean("olhaPacotes", true); juiz = p.getString("juiz", Conferente.JUIZ)!!
         rapido = p.getBoolean("rapido", false); jogo = p.getBoolean("jogo", false); planejador = leModelo(p.getString("planejador", null)); semSegredos = p.getBoolean("semSegredos", false); liberados = p.getStringSet("segredosLiberados", emptySet())!!.toSet()
@@ -236,6 +237,11 @@ class App : Application() {
     /** /game: o modo Game Dev. */
     var jogo by mutableStateOf(false); private set
     fun joga(sim: Boolean) { jogo = sim; prefs.edit { putBoolean("jogo", sim) }; motores.forEach { it.mudouModos() } }
+
+    /** /effort auto e /model auto: um modelo leve escolhe antes de cada pedido. Escolher um nível ou um modelo volta a fixar. */
+    var autoEsforco by mutableStateOf(false); private set
+    var autoModelo by mutableStateOf(false); private set
+    fun escolheSozinho(esforco: Boolean = autoEsforco, modelo: Boolean = autoModelo) { autoEsforco = esforco; autoModelo = modelo; prefs.edit { putBoolean("autoEsforco", esforco); putBoolean("autoModelo", modelo) } }
 
     /** /schedule: os pedidos marcados. Rodam na conversa em que foram feitos, ou numa nova se ela foi apagada, com a permissão que estiver valendo. */
     val agenda by lazy { Agenda(filesDir.resolve("agendados.json")) }
@@ -274,10 +280,10 @@ class App : Application() {
     val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || anthropic.chave != null || agentes(linuxVez).isNotEmpty())
 
     fun escolhe(m: Modelo) {
-        modelo = m; esforco = m.padrao
+        modelo = m; esforco = m.padrao; if (autoModelo) escolheSozinho(modelo = false)
         prefs.edit { putString("modelo", m.slug); putInt("contexto", m.contexto); putString("esforcos", m.esforcos.joinToString(",")); putString("padrao", m.padrao); putBoolean("imagens", m.imagens); putString("verbosidade", m.verbosidade); putString("esforco", m.padrao); putBoolean("temRapido", m.rapido) }
     }
-    fun esforca(e: String) { esforco = e; prefs.edit { putString("esforco", e) } }
+    fun esforca(e: String) { esforco = e; prefs.edit { putString("esforco", e) }; if (autoEsforco) escolheSozinho(esforco = false) }
     fun permite(p: Permissao) { permissao = p; prefs.edit { putString("permissao", p.name) }; motores.forEach { it.mudouPermissao(p) } }
 
     // ---------- projetos ----------

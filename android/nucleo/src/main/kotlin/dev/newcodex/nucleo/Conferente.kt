@@ -52,6 +52,10 @@ class Conferente(private val oficina: Oficina, private val lingua: () -> String,
     /** Roda o comando numa cópia do projeto e conta o que ele faria. */
     suspend fun ensaia(comando: String, anda: (String) -> Unit): String = olha("ensaio", anda) { put("comando", comando) }.texto("texto").orEmpty()
 
+    /** Os erros novos que um servidor de linguagem já ligado vê depois destas edições. Com a oficina fechada, nenhum está ligado. */
+    suspend fun erros(caminhos: List<String>, conversa: String): String = if (!oficina.ligada || caminhos.isEmpty()) "" else semParar {
+        olha("erros") { putJsonArray("caminhos") { for (c in caminhos) add(c) }; put("conversa", conversa) }.texto("erros") }.orEmpty()
+
     /** O fato para o modelo e os avisos para a pessoa, se o texto tem algo que não aparece na tela. */
     suspend fun escondido(texto: String, onde: String, caminho: String?, desde: Int, conversa: String): Pair<String, List<String>>? = if (!SUSPEITO.containsMatchIn(texto) || !temLinux()) null else semParar {
         olha("escondido") { put("texto", texto); put("onde", onde); caminho?.let { put("caminho", it) }; put("desde", desde); put("conversa", conversa) }.let { r -> r.texto("fato").orEmpty() to (r["avisos"] as? JsonArray).orEmpty().map(::textoDe) } }

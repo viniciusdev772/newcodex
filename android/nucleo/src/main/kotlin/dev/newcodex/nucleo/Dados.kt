@@ -38,9 +38,11 @@ object Dados {
     internal val aprender = t("aprender")
     internal val sugerir = t("sugerir")
     internal val proporRegra = t("proporRegra")
+    internal fun escolha(qual: String) = raiz.getValue("escolha").jsonObject.getValue(qual).jsonPrimitive.content
+    internal fun avisoDeRecusa(linhas: String) = t("recusa").replace("- \u0000", linhas)
     internal fun anthropic(qual: String) = raiz.getValue("anthropic").jsonObject.getValue(qual).jsonPrimitive.content
     /** Dólares por milhão de tokens: entrada, saída e cache lido. */
-    internal val precosDaAnthropic: Map<String, Triple<Double, Double, Double>> by lazy { raiz.getValue("anthropic").jsonObject.getValue("modelos").jsonObject.mapValues { (_, v) -> fun n(k: String) = v.jsonObject.getValue(k).jsonPrimitive.double; Triple(n("entrada"), n("saida"), n("lido")) } }
+    internal val precosDaAnthropic: Map<String, Triple<Double, Double, Double>> by lazy { raiz.getValue("anthropic").jsonObject.getValue("modelos").jsonObject.mapValues { (_, v) -> val (e, s, l) = listOf("entrada", "saida", "lido").map { v.jsonObject.getValue(it).jsonPrimitive.double }; Triple(e, s, l) } }
     /** O que lê quem compara as tentativas do /best. */
     val julgar = t("julgar")
     private val debate = raiz.getValue("debate").jsonObject

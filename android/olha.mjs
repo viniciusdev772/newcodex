@@ -9,6 +9,7 @@ import { tr, usaIdioma } from '../src/idioma.mjs';
 
 const duvidas = new Map(); // comando -> os pacotes que esperam o sim da pessoa
 const vistos = new Map(); // conversa -> Escondidos
+const quem = new Map(); // conversa -> o objeto pelo qual o Lsp sabe de quem é cada edição
 
 const OLHAM = {
   /** { ausentes } é o que o modelo lê quando um nome não existe; { duvidas }, o que a pessoa lê antes de decidir, e { fatos }, o que o modelo lê se ela negar. */
@@ -30,6 +31,13 @@ const OLHAM = {
     const e = ensaiavel(comando);
     if (!e?.plano) return { texto: e?.motivo ? tr`Não dá para ensaiar antes: ${e.motivo}` : tr`Não deu para ensaiar: ${comando}` };
     return { texto: relatorio(await ensaia(comando, e.plano, { sinal, ui: { aviso: (andamento) => diz({ andamento }), andamento() {} } })) };
+  },
+  /** Os erros que apareceram com as edições deste passo, se um servidor de linguagem já está ligado. Não liga nenhum. */
+  async erros({ caminhos, conversa }, { sinal, lsp }) {
+    if (!lsp) return {};
+    if (!quem.has(conversa)) quem.set(conversa, {});
+    lsp.mudou(quem.get(conversa), caminhos);
+    return { erros: await lsp.novos(quem.get(conversa), sinal) };
   },
   /** { fato } vai ao modelo, e { avisos }, à pessoa: uma vez por conteúdo. */
   escondido({ texto, onde, caminho, desde, conversa }) {

@@ -119,6 +119,17 @@ test('/choices: a lista, a troca por uma resposta escrita, e a leitura no fim do
   assert.equal((await roda('choices', 'off', o)).leituras, false);
 });
 
+test('a prova do fim do pedido: a última conferência, e o teste que ficou mais fraco', async () => {
+  grava({ 'soma.js': 'module.exports = 1;\n', 'soma.test.js': "test.skip('a', () => {\n});\n" });
+  const mudados = { 'soma.js': b64('module.exports = 0;\n'), 'soma.test.js': b64("test('a', () => {\n  assert.equal(1, 1);\n});\n") };
+  const itens = [diz('user', 'mude'), ...chama('p1', 'edit_file', { path: 'soma.js', old_text: '0', new_text: '1' }, 'soma.js: 1 replacement(s).'), ...chama('p2', 'shell', { command: 'npm test' }, 'ok\n[exit code 0]'), diz('assistant', 'feito')];
+  const r = await roda('leituras', '', { mudados, itens });
+  assert.match(textos(r), /npm test passou depois da última mudança/);
+  assert.match(textos(r), /pulad/);
+  const depois = [...itens.slice(0, 5), ...chama('p3', 'edit_file', { path: 'soma.js', old_text: '1', new_text: '2' }, 'soma.js: 1 replacement(s).'), itens[5]];
+  assert.match(textos(await roda('leituras', '', { mudados, itens: depois })), /o código mudou depois do último teste/);
+});
+
 test('/why acha o pedido nesta conversa e em outra, e as outras não ficam no Linux', async () => {
   grava({ 'a.js': 'const nova = 1;\nconst velha = 2;\n' });
   const daqui = await roda('why', 'a.js:1', { mudados: { 'a.js': b64('const velha = 2;\n') }, itens: [diz('user', 'some os números'), diz('assistant', 'feito')] });

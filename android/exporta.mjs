@@ -22,6 +22,8 @@ import { DESLIGADO, TITULO as TITULO_DO_JOGO, fatoDoProjeto, guiaDe, textoDo } f
 import { pedeJogar } from '../src/agente/jogo.mjs';
 import { avisaTarefas } from '../src/agente/tarefas.mjs';
 import { JULGAR } from '../src/agente/melhor.mjs';
+import { instrucao } from '../src/agente/escolha.mjs';
+import { avisaRecusas } from '../src/agente/revisao.mjs';
 import { BETAS, BUSCA_DA_WEB, MODELOS, VERSAO_DA_API, paraLa as paraAnthropic } from '../src/provedores/anthropic.mjs';
 import { CONCLUIR, RODADAS, paraConcluir, regras as regrasDoDebate } from '../src/acp/debate.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
@@ -116,6 +118,11 @@ const jogo = {
 const dados = {
   debate: { regras: regrasDoDebate('\0', ['\x01']), acordo: paraConcluir({ falas: [], acordo: true }).trimEnd(), aberto: paraConcluir({ falas: [], acordo: false }).trimEnd(), concluir: CONCLUIR, rodadas: RODADAS },
   anthropic: { versao: VERSAO_DA_API, betas: BETAS, busca: BUSCA_DA_WEB, modelos: MODELOS },
+  escolha: Object.fromEntries([['ambos', true, true], ['modelo', true, false], ['esforco', false, true]].map(([nome, modelo, esforco]) => {
+    const m = { slug: '\x01', padrao: '\x03' };
+    return [nome, instrucao([{ nome: modelo ? '\x01' : '\x02', modelo: m, esforco: '\x02' }], { escolher: { modelo, esforco } })];
+  })),
+  recusa: avisaRecusas([{ linha: '\0' }]),
   julgar: JULGAR, jogo, tarefas: troca(avisaTarefas([['poe', '\0']]), '- added: \0', '\0'),
   agente, memoria: REGRAS, credencial: CREDENCIAL.source, skills: AJUDA,
   versao: VERSAO, nucleo, perfil: PERFIL, perfis, lider: LIDER, conferir: CONFERIR, objetivo: abreObjetivo(''), fechaObjetivo: FECHA_OBJETIVO, pausaObjetivo: PAUSA_OBJETIVO, comandoLento: COMANDO_LENTO, resumir: RESUMIR, codigoVale: CODIGO_VALE, modo: MODO, planejar, implementar: IMPLEMENTAR, revisar, explicar: EXPLICAR, iniciar: INICIAR,
