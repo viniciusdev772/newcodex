@@ -85,9 +85,10 @@ async function principal([apk, saida, velho]) {
   const diff = git('diff', `${de}..HEAD`, ...onde, ':!android/app/src/main/res/values-*', ':!src/idiomas', ':!android/resumos', ':!*.md', ':!*Test.kt');
 
   // Só se ele foi escrito agora: o de uma versão já publicada não diz o que mudou depois dela.
-  let textos = null;
+  const feito = igual && anterior.novidades[0]?.ia ? anterior.novidades[0].textos : null; // publicar de novo a mesma versão não perde o resumo
+  let textos = feito;
   const escrito = path.join(import.meta.dirname, 'resumos', `${versionName}.json`);
-  if (fs.existsSync(escrito) && (!anterior || git('diff', '--name-only', `${de}..HEAD`, '--', escrito))) textos = texto(fs.readFileSync(escrito, 'utf8'));
+  if (!textos && fs.existsSync(escrito) && (!anterior || git('diff', '--name-only', `${de}..HEAD`, '--', escrito))) textos = texto(fs.readFileSync(escrito, 'utf8'));
   const chave = process.env.OPENROUTER_API_KEY;
   if (!textos && !chave) console.log(`::warning::Sem resumos/${versionName}.json novo nem o segredo OPENROUTER_API_KEY: vão os títulos das mudanças no lugar do resumo por IA.`);
   for (let i = 0; chave && !textos && i < 2; i++) try { textos = await resume({ commits, diff }, { chave, modelo: process.env.MODELO_DO_RESUMO || undefined }); } catch (e) { console.log(`::warning::O resumo por IA falhou: ${e.message}`); }

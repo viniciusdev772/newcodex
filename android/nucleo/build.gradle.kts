@@ -37,4 +37,8 @@ sourceSets {
     main { resources.srcDir(files(layout.buildDirectory.dir("exportado/dados")).builtBy(exporta)); resources.srcDir(files(layout.buildDirectory.dir("exportado-oficina")).builtBy(oficina)) }
     test { resources.srcDir(files(layout.buildDirectory.dir("exportado/provas")).builtBy(exporta)) }
 }
-tasks.test { testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true } }
+tasks.test {
+    // O que os testes usam e o Gradle não vê. Sem dizer, o cache do CI daria por passado um teste que precisa rodar de novo.
+    inputs.files(listOf("testes/acp", "src", "package-lock.json").map { rootDir.parentFile.resolve(it) }).withPathSensitivity(PathSensitivity.RELATIVE)
+    for (v in listOf("CLAUDE", "COMANDOS", "LINUX", "MCP", "MUSICA", "PROOT").map { "NEWCODEX_$it" }) inputs.property(v, providers.environmentVariable(v)).optional(true)
+    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true } }
