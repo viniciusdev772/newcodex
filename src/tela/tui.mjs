@@ -51,7 +51,7 @@ import * as anthropic from '../provedores/anthropic.mjs';
 import * as opencode from '../provedores/opencode.mjs';
 import { daAnthropic, daAssinatura, doOpenCode, doPlano, porUso } from '../provedores/qual.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
-import { usoDeTudo } from '../provedores/uso.mjs';
+import { pertoDoLimite, usoDeTudo } from '../provedores/uso.mjs';
 import { AgendaNaTela } from './agenda-tela.mjs';
 import { comandoRegras, ofereceVolta } from './regras-tela.mjs';
 import { achaSkills } from './skills-tela.mjs';
@@ -649,6 +649,7 @@ export class Tui {
 
   /** Fim do pedido: o que mudou, arquivo por arquivo. */
   async poeResumo(ms) {
+    void pertoDoLimite(this.modelo.slug).then((l) => { for (const x of l) this.poe('aviso', x); }); // sem esperar: a resposta já acabou
     const t = this.sessao.turnos.at(-1);
     const arquivos = t?.antes && t.depois ? await this.sessao.fotos.resumo(t.antes, t.depois).catch(() => []) : [];
     if (!arquivos.length) { for (const p of t?.prova ?? []) if (p.leitura) this.poe(p.tom, p.texto); return; } // sem o quadro das mudanças, o /verify on fala aqui

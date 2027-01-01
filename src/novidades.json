@@ -1,4 +1,9 @@
 {
+  "0.38.0": {
+    "pt": "**Novo**\n- **Limite das contas do OpenCode**: depois de um pedido num modelo delas, um aviso quando você passa de 80% e de 95% do limite.\n\n**Mudou**\n- O app Android tem agora os mesmos comandos daqui, menos os que são do terminal.",
+    "en": "**New**\n- **Limits of your OpenCode accounts**: after a request on one of their models, a warning when you pass 80% and 95% of the limit.\n\n**Changed**\n- The Android app now has the same commands as here, except the ones that belong to the terminal.",
+    "es": "**Nuevo**\n- **Límite de las cuentas de OpenCode**: después de una petición en uno de sus modelos, un aviso cuando pasas del 80% y del 95% del límite.\n\n**Cambió**\n- La app de Android tiene ahora los mismos comandos que aquí, salvo los que son del terminal."
+  },
   "0.37.0": {
     "pt": "**Novo**\n- **/music**: músicas livres, shows, rádios do mundo todo e os seus arquivos. `/music working` toca só enquanto o agente trabalha, e o silêncio avisa que ele terminou.\n- **/github**: issues, pull requests e CI do repositório, pelo seu `gh`, e o agente para resolver, revisar ou consertar.",
     "en": "**New**\n- **/music**: free music, live shows, radio from the whole world and your own files. `/music working` plays only while the agent works, and silence tells you it has finished.\n- **/github**: issues, pull requests and CI of the repository, through your `gh`, and the agent to solve, review or fix them.",

@@ -296,6 +296,7 @@
  "Enviar e abrir um pull request": "Enviar y abrir un pull request",
  "Envie este ramo e abra um pull request com o gh, com um título e uma descrição curtos do que muda e por quê. Se o ramo for o principal, crie outro antes. Me dê o endereço no fim.": "Envía esta rama y abre un pull request con gh, con un título y una descripción cortos de qué cambia y por qué. Si es la rama principal, crea otra antes. Dame la dirección al final.",
  "rascunho": "borrador",
+ "{0}: você já usou {1}% do limite do {2}": "{0}: ya usaste el {1}% del límite de {2}",
  "dá um nome a esta conversa: /rename login com Google": "da un nombre a esta conversación: /rename login con Google",
  "fixa esta conversa no começo do /resume, ou solta": "fija esta conversación al principio de /resume, o la suelta",
  "apaga esta conversa do disco; pergunta antes": "borra esta conversación del disco; pregunta antes",

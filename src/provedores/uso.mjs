@@ -125,6 +125,26 @@ export function mostra({ nome, plano, janelas = [], saldos = [], erro }) {
 
 const PROVEDORES = { openai: 'ChatGPT', 'github-copilot': 'GitHub Copilot', xai: 'SuperGrok', 'opencode-go': 'OpenCode Go', openrouter: 'OpenRouter' };
 
+const avisadas = new Set(); // janela e faixa de que a pessoa já foi avisada
+const olhadas = new Map(); // conta -> quando foi perguntada
+/**
+ * Depois de um pedido num modelo das contas do OpenCode: o que passou de 80% e, de novo, de 95% do limite, uma vez por janela. Pergunta no máximo a cada
+ * 5 minutos, e nunca lança. `pergunta(id)` é trocável nos testes.
+ */
+export async function pertoDoLimite(slug, { agora = Date.now(), pergunta = async (id) => (id === 'opencode-go' ? limitesDoGo() : (await doOpenCode([id]))[0]) } = {}) {
+  if (!ehDoOpenCode(slug)) return [];
+  const id = slug.split('/')[1];
+  if (agora - (olhadas.get(id) ?? -Infinity) < 300_000) return [];
+  olhadas.set(id, agora);
+  const r = await Promise.resolve(pergunta(id)).catch(() => null);
+  return (r?.janelas ?? []).filter((j) => j.usado >= 80).flatMap((j) => {
+    const chave = [id, j.id, j.volta, j.usado >= 95].join('\0');
+    if (avisadas.has(chave)) return [];
+    avisadas.add(chave);
+    return [`${tr`${nomeDaJanela(j.id)}: você já usou ${Math.round(j.usado)}% do limite do ${PROVEDORES[id] ?? id}`}${j.volta ? tr`, volta em ${quando(j.volta)}` : ''}.`];
+  });
+}
+
 /** Pergunta a todas as contas ao mesmo tempo. Uma que falha diz por quê, e as outras aparecem. */
 export async function usoDeTudo() {
   enxuga();

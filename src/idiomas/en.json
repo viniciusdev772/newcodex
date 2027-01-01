@@ -296,6 +296,7 @@
  "Enviar e abrir um pull request": "Push and open a pull request",
  "Envie este ramo e abra um pull request com o gh, com um título e uma descrição curtos do que muda e por quê. Se o ramo for o principal, crie outro antes. Me dê o endereço no fim.": "Push this branch and open a pull request with gh, with a short title and description of what changes and why. If it is the main branch, create another one first. Give me the address at the end.",
  "rascunho": "draft",
+ "{0}: você já usou {1}% do limite do {2}": "{0}: you have used {1}% of the {2} limit",
  "dá um nome a esta conversa: /rename login com Google": "names this conversation: /rename sign in with Google",
  "fixa esta conversa no começo do /resume, ou solta": "pins this conversation at the top of /resume, or unpins it",
  "apaga esta conversa do disco; pergunta antes": "deletes this conversation from the disk; asks first",

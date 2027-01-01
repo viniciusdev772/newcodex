@@ -786,7 +786,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         val opcoes = Escolha.opcoes(autoModelo && primeiro && modelo.doChatGpt, autoEsforco, lista, modelo, esforco); val padrao = modelo to (if (autoEsforco && !primeiro) usado ?: esforco else esforco)
         if (opcoes.size < 2 || modelo.slug.endsWith(":free") || falhasDaEscolha >= 3) return padrao
         val (quem, quanto) = Escolha.leve(modelo, lista); val partes = pedido as? JsonArray
-        val material = Escolha.material(projeto.esconde(objetivo?.texto ?: textoDosPedacos(pedido)), partes?.count { (it as? JsonObject)?.texto("type") == "input_image" } ?: 0, r.ultimosPedidosCurtos(projeto::esconde), projeto.esconde(r.ultimaResposta).takeLast(800), planejando, objetivo != null, time, usado.takeIf { !primeiro && autoEsforco }, contexto.toInt())
+        val material = Escolha.material(projeto.esconde(objetivo?.texto ?: textoDosPedacos(pedido)), partes?.count { (it as? JsonObject)?.texto("type") == "input_image" } ?: 0, r.ultimosPedidosCurtos(projeto::esconde), projeto.esconde(r.ultimaResposta).takeLast(800), planejando, objetivo != null, time, usado.takeIf { !primeiro && autoEsforco }, contexto)
         val dito = try { emSilencio(quem, quanto ?: "", Escolha.instrucao(opcoes, autoModelo && primeiro && modelo.doChatGpt, autoEsforco), material, 4000) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         val o = opcoes.firstOrNull { it.nome == dito?.trim() }; falhasDaEscolha = if (o == null) falhasDaEscolha + 1 else 0
         return if (o == null) padrao else o.modelo to o.esforco

@@ -10,7 +10,7 @@ process.env.USERPROFILE = process.env.HOME = raiz;
 process.env.XDG_DATA_HOME = path.join(raiz, 'dados');
 after(() => fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }));
 await import('../src/agente/agente.mjs');
-const { anota, doClaude, doCodex, enxuga, gastou, mostra, usoDeTudo } = await import('../src/provedores/uso.mjs');
+const { anota, doClaude, doCodex, enxuga, gastou, mostra, pertoDoLimite, usoDeTudo } = await import('../src/provedores/uso.mjs');
 const { doOpenCode } = await import('../src/provedores/limites.mjs');
 
 test('Claude: 5 horas, semana e a semana de um modelo; sem plano, nada', () => {
@@ -51,6 +51,23 @@ test('em palavras: barra, volta, saldo, e a falha dita', () => {
   const t = mostra({ nome: 'Claude', plano: 'max', janelas: [{ id: 'five_hour', usado: 45, volta: Date.UTC(2030, 0, 1, 12) }, { id: 'month', usado: 20, detalhe: '60 / 300' }], saldos: [{ tipo: 'saldo', valor: 3, moeda: 'USD' }] });
   assert.match(t, /^\*\*Claude\*\* \(max\)\n- `█████░░░░░` 45% · 5 horas, volta em .*\n- `██░░░░░░░░` 20% · mês \(60 \/ 300\)\n- saldo: US\$ 3,00$/);
   assert.equal(mostra({ nome: 'X', erro: 'sem_api' }), '**X**\n- este provedor não informa o uso');
+});
+
+test('o aviso de limite das contas do OpenCode: em 80% e em 95%, uma vez por janela', async () => {
+  let usado = 50;
+  let perguntas = 0;
+  const pergunta = async () => { perguntas++; return { janelas: [{ id: 'five_hour', usado, volta: 1_900_000_000_000 }] }; };
+  const ve = (min, slug = '@opencode/opencode-go/kimi') => pertoDoLimite(slug, { agora: min * 60_000, pergunta });
+  assert.deepEqual(await ve(0), []);
+  usado = 83;
+  assert.deepEqual(await ve(1), []); // perguntou há um minuto
+  assert.match((await ve(6))[0], /^5 horas: você já usou 83% do limite do OpenCode Go, volta em /);
+  assert.deepEqual(await ve(12), []);
+  usado = 96;
+  assert.equal((await ve(18)).length, 1);
+  assert.equal(perguntas, 4);
+  assert.deepEqual(await ve(30, 'gpt-6.3-astra'), []);
+  assert.deepEqual(await pertoDoLimite('@opencode/xai/grok', { pergunta: async () => { throw new Error('sem rede'); } }), []);
 });
 
 test('as contas do OpenCode: pergunta só a quem emitiu o login, e a chave nunca volta', async () => {
