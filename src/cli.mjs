@@ -9,6 +9,7 @@ import { Sessao, limpaVelhos } from './agente/agente.mjs';
 import { leModelos } from './agente/bench.mjs';
 import { OPCOES_BENCH, comandoBench } from './agente/bench-cli.mjs';
 import { porExtenso } from './agente/escolhas.mjs';
+import { conversas } from './agente/estante.mjs';
 import { frase as fraseDoRelato } from './agente/relato.mjs';
 import { frase, notavel } from './agente/comentarios.mjs';
 import { Destinos, nomeDe, nomeDoDestino } from './agente/conselheiro.mjs';
@@ -36,7 +37,7 @@ import { aprova, comandoMcp, configMcp, importaveis } from './mcp/mcp-config.mjs
 import { abreNavegador, autorizador } from './mcp/mcp-login.mjs';
 import { conecta } from './mcp/mcp.mjs';
 import { PASTA, conta, gravaJson, leJson, login, logout, usaConta } from './provedores/auth.mjs';
-import { entra as entraNaConta, qual } from './provedores/contas.mjs';
+import { contas, entra as entraNaConta, qual } from './provedores/contas.mjs';
 import * as anthropic from './provedores/anthropic.mjs';
 import * as openrouter from './provedores/openrouter.mjs';
 import { daAnthropic, daAssinatura, doPlano } from './provedores/qual.mjs';
@@ -77,6 +78,7 @@ const AJUDA = () => [
   tr`  -C, --dir <pasta>     pasta do projeto`,
   tr`      --add-dir <pasta> outra pasta ou repositório que faz parte da conversa; pode repetir`,
   tr`      --account <nome>  usa esta conta sua só nesta execução`,
+  tr`      --conversation <id> com resume: abre esta conversa, na pasta e na conta dela`,
   tr`  -l, --lang <idioma>   idioma da tela nesta execução: en, pt ou es`,
   tr`  -v, --version         mostra a versão`,
 ].join('\n');
@@ -88,7 +90,7 @@ const { values: op, positionals } = parseArgs({
   args: cru[0] === 'mcp' ? ['mcp'] : cru,
   allowPositionals: true,
   options: {
-    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), game: chave(), dir: texto('C'), lang: texto('l'), budget: texto(), advisor: texto(), account: texto(), 'add-dir': { type: 'string', multiple: true },
+    auto: chave('a'), bypass: chave(), plan: chave('p'), goal: chave('g'), model: texto('m'), effort: texto('e'), fast: chave('f'), game: chave(), dir: texto('C'), lang: texto('l'), budget: texto(), advisor: texto(), account: texto(), conversation: texto(), 'add-dir': { type: 'string', multiple: true },
     ...(cru[0] === 'bench' && OPCOES_BENCH),
     task: texto(), // só para o /schedule --os: a tarefa que o agendador do sistema chamou
     new: chave(), code: chave(), help: chave('h'), version: chave('v'),
@@ -404,6 +406,14 @@ async function principal() {
       return exec(`${t.objetivo?.ms ? `${t.objetivo.ms / 60_000}min ` : ''}${t.texto}`, t.pastas);
     });
   }
+  if (op.conversation !== undefined) {
+    if (cmd !== 'resume') throw new Error(tr`--conversation vai com resume: newcodex resume --conversation <id>`);
+    const c = conversas({ todas: true }).find((x) => x.id === op.conversation);
+    if (!c) throw new Error(tr`Não achei a conversa ${limpa(op.conversation)}. Dentro do NewCodex, /resume all mostra todas.`);
+    if (!fs.existsSync(c.pasta)) throw new Error(tr`A pasta desta conversa não existe mais: ${limpa(c.pasta)}`);
+    op.dir = c.pasta;
+    op.account ??= contas().find((x) => x.id === c.conta)?.nome;
+  }
   if (op.dir) process.chdir(op.dir);
   if (process.platform === 'win32' && process.cwd().includes('~')) {
     // A mesma pasta tem dois nomes no Windows (RUNNER~1 e runneradmin). O Git responde com o longo: com o curto aqui, os caminhos não se encontram.
@@ -441,7 +451,7 @@ async function principal() {
   if (cmd === 'acp') return editor();
   if (cmd === 'exec') return exec(resto.join(' '));
   if (!process.stdin.isTTY || !process.stdout.isTTY) return exec(positionals.join(' '));
-  if (cmd === 'resume') return conversa(resto.join(' '), { retomar: true, avisos });
+  if (cmd === 'resume') return conversa(resto.join(' '), { retomar: op.conversation ?? true, avisos });
   if (cmd === 'setup') return conversa(resto.join(' '), { refazer: true, avisos });
   return conversa(positionals.join(' '), { avisos });
 }

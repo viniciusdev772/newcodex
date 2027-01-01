@@ -33,13 +33,13 @@ import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/s
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { comandoDe } from '../hooks/hooks-config.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
-import { ehDeAgente, ehDeHook } from '../hooks/nomes.mjs';
+import { ehDeAgente } from '../hooks/nomes.mjs';
 import { FERRAMENTAS_HUB, HUB } from '../hub/ligacao.mjs';
 import { FERRAMENTAS_DEPURA } from '../depura/depurador.mjs';
 import { doFim } from '../estrutura/fim.mjs';
 import { ESTRUTURA } from '../estrutura/indice.mjs';
 import { Lsp } from '../lsp/lsp.mjs';
-import { PASTA, PRINCIPAL, contaEmUso } from '../provedores/auth.mjs';
+import { PASTA, contaEmUso } from '../provedores/auth.mjs';
 import { pede as pedeAnthropic } from '../provedores/anthropic.mjs';
 import { nomePlano, pede } from '../provedores/openrouter.mjs';
 import { ClaudeCode } from '../provedores/claudecode.mjs';
@@ -47,6 +47,7 @@ import { daAnthropic, daAssinatura, deLa, doPlano, porUso } from '../provedores/
 import { anota as anotaUso } from '../provedores/uso.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import * as escolhas from './escolhas.mjs';
+import { conversas } from './estante.mjs';
 import { DESLIGADO, TITULO as ESPECIAL, esforcoDe, especialDe, fatoDoProjeto, guiaDe, textoDo } from './especial.mjs';
 import { deNavegador, doJogo, linhaDoJogo, pedeJogar } from './jogo.mjs';
 import * as relatos from './relato.mjs';
@@ -220,15 +221,7 @@ export class Sessao {
   }
 
   /** Sessões desta pasta, da mais nova para a mais velha. */
-  static lista() {
-    if (!fs.existsSync(SESSOES)) return [];
-    return fs.readdirSync(SESSOES).filter((f) => f.endsWith('.jsonl') && !f.includes('.agente-')).sort().reverse().flatMap((f) => {
-      const linhas = leLinhas(path.join(SESSOES, f));
-      if (linhas[0]?.cwd !== process.cwd()) return [];
-      const primeira = linhas[0].registro?.pedidos?.[0] ?? textoDe(linhas.find((i) => i.role === 'user' && !ehDeHook(i))?.content);
-      return [{ id: f.slice(0, -6), titulo: primeira.replace(/\s+/g, ' ').slice(0, 70), conta: linhas[0].conta ?? PRINCIPAL }];
-    });
-  }
+  static lista() { return conversas(); }
 
   /** `pastas` são as pedidas agora, além das que a conversa já tinha. As que não valem mais como antes ficam em `pastasMudadas`. */
   static abre(id, extras, pastas = []) {

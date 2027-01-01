@@ -14,11 +14,11 @@ const SESSOES = path.join(PASTA, 'sessoes');
 const GRANDE = 400_000; // caracteres numa linha: é imagem ou arquivo, não conversa
 const CONVERSAS = 6;
 const TRECHOS = 3;
-const simples = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export const simples = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const quando = (id) => id.slice(0, 16).replace(/T(\d\d)-(\d\d)/, ' $1:$2');
 
 /** Mensagens de uma conversa: { quem, texto }. O que o harness escreveu fica de fora; não foi dito por ninguém. */
-function mensagens(texto) {
+export function mensagens(texto) {
   return texto.split('\n').slice(1).flatMap((l) => {
     if (!l || l.length > GRANDE) return [];
     let i;

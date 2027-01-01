@@ -62,6 +62,7 @@ import { COMANDOS, TECLAS, canonico, palavra } from './comandos.mjs';
 import { Bichinho, LARGO, cabe } from './bichinho.mjs';
 import { questionario } from './questionario.mjs';
 import { ContasNaTela } from './contas-tela.mjs';
+import * as estante from './estante-tela.mjs';
 import * as estruturaNaTela from './estrutura-tela.mjs';
 import { depoisDoCheck, ensaiaMerge, podaPedido, testesDeAntes } from './copias-tela.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
@@ -143,6 +144,7 @@ export class Tui {
 
   // ---------- ciclo de vida ----------
 
+  /** `retomar`: a última conversa da pasta, ou a do id dado. */
   abre({ primeiro, retomar } = {}) {
     const encerra = (e) => { this.tela.sai(); console.error(e); process.exit(1); };
     process.on('uncaughtException', encerra); // sem isto o erro sumiria junto com a tela alternativa
@@ -159,13 +161,14 @@ export class Tui {
     process.stdin.setEncoding('utf8').on('data', (d) => this.recebe(d)).on('end', () => this.sai());
     process.stdout.on('resize', () => { this.tela.limpa(); this.pede(); });
     const daPasta = retomar ? Sessao.lista() : [];
-    const ultima = daPasta.find((s) => s.conta === contaEmUso().id);
+    const pedida = typeof retomar === 'string';
+    const ultima = daPasta.find((s) => (pedida ? s.id === retomar : s.conta === contaEmUso().id));
     if (ultima) this.retoma(ultima.id);
     else {
       this.troca(new Sessao({ extras: this.extras, pastas: this.pastas }));
       if (retomar) this.poe('aviso', tr`Nenhuma conversa anterior nesta pasta; começando uma nova.`);
     }
-    if (daPasta.length && daPasta[0] !== ultima) this.poe('aviso', tr`A conversa mais nova desta pasta é de outra conta (${this.contasNaTela.de(daPasta[0].conta)}). /resume abre.`);
+    if (!pedida && daPasta.length && daPasta[0] !== ultima) this.poe('aviso', tr`A conversa mais nova desta pasta é de outra conta (${this.contasNaTela.de(daPasta[0].conta)}). /resume abre.`);
     if (contemPastaPessoal(process.cwd())) {
       this.poe('info', tr`Esta é a sua pasta pessoal: aqui o /undo cobre o que o agente editar, mas não o que um comando mudar. Na pasta do projeto (newcodex -C pasta) ele cobre tudo, e o agente acha o código sozinho.`);
     }
@@ -2301,12 +2304,10 @@ export class Tui {
         return escolhe(tr`Limite de gasto por pedido`, limites.map((l) => ({ rotulo: l ? mostraOrcamento(l) : tr`sem limite`, detalhe: [ehAtual(l) && tr`o de agora`, l?.tipo === 'tokens' && tr`fora do cache, mais o gerado`, l?.tipo === 'dolares' && tr`só em modelo pago por uso`].filter(Boolean).join(' · '), valor: l })), limites.findIndex(ehAtual), (l) => this.usaOrcamento(l));
       }
       case '/new': return parado() && this.troca(new Sessao({ extras: this.extras, pastas: this.pastas }), 'clear');
-      case '/resume': {
-        if (!parado()) return;
-        const s = Sessao.lista().filter((x) => x.id !== this.sessao.id).slice(0, 30);
-        if (!s.length) return this.poe('info', tr`Nenhuma outra conversa nesta pasta.`);
-        return escolhe(tr`Retomar conversa`, s.map((x) => ({ rotulo: limpa(x.titulo) || tr`(vazia)`, detalhe: [x.id.slice(0, 16).replace('T', ' '), this.contasNaTela.de(x.conta)].filter(Boolean).join(' · '), valor: x })), 0, (x) => this.contasNaTela.retoma(x));
-      }
+      case '/resume': return parado() && estante.retomaUma(this, arg, escolhe);
+      case '/rename': return estante.renomeiaEsta(this, arg);
+      case '/pin': return estante.fixaEsta(this);
+      case '/delete': return parado() && estante.apagaEsta(this, escolhe);
       case '/undo': {
         if (!parado()) return;
         const r = await this.sessao.desfaz();

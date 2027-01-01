@@ -105,7 +105,8 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/compact`, `/context` | libera contexto, ou limita quanto usar; `/compact pick` deixa você [escolher o que fica](#contexto-e-compactação) |
 | `/init` | cria o `AGENTS.md`, ou confere com o código o que você já tem |
 | `/trim` | tira os [comentários desnecessários](#comentário-desnecessário) do último pedido |
-| `/new`, `/resume` | começa uma conversa, ou abre uma anterior |
+| `/new`, `/resume` | começa uma conversa, ou abre uma anterior: `/resume all` lista as de todas as pastas, e com um texto procura no que foi dito |
+| `/rename`, `/pin`, `/delete` | dá um nome a esta conversa, deixa no começo do `/resume` ou apaga do disco |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memória](#memória) e [o que ele aprendeu](#aprende-com-o-que-deu-certo) |
 | `/agent`, `/discuss` | [conversa com o Claude Code e outros agentes](#outros-agentes), e põe modelos para discutir um assunto |
 | `/anthropic` | [Claude](#anthropic) com a sua chave de API |
@@ -592,6 +593,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `conselheiro.mjs`, `revisores.mjs` | `/advisor`; `/review with` |
 | `regressao.mjs`, `mutantes.mjs` | `/check` e `/mutate` |
 | `bench.mjs`, `bench-cli.mjs`, `melhor.mjs`, `tentativa.mjs`, `tentativa-filho.mjs` | `newcodex bench` e `/best`; uma tentativa, no próprio processo |
+| `estante.mjs` | as conversas guardadas: nomes, fixas e busca |
 | `agenda.mjs`, `horario.mjs`, `sistema.mjs` | fila e agenda; leitura da hora; os agendadores do sistema |
 | `horas.mjs` | hora de cada mensagem |
 | `travas.mjs` | `/rules`: as travas e o que elas comparam |
@@ -649,7 +651,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs`, `questionario.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba; os menus da fila e da agenda; o diálogo das perguntas do agente |
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
 | `jogo-tela.mjs`, `pixels.mjs` | a chave e as animações do Game Dev, desenhadas em meios blocos |
-| `contas-tela.mjs`, `bichinho.mjs` | os menus do `/account`; o `/buddy` |
+| `contas-tela.mjs`, `bichinho.mjs`, `estante-tela.mjs` | os menus do `/account`; o `/buddy`; `/resume`, `/rename`, `/pin` e `/delete` |
 | `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | os menus dos comandos acima, e o desenho do mapa |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |

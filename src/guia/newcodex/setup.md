@@ -8,7 +8,7 @@ Windows without Node: `newcodex.exe` (portable) from https://github.com/vinicius
 
 ```
 newcodex ["request"]            conversation
-newcodex resume                 last conversation of this folder
+newcodex resume [--conversation <id>]    last conversation of this folder, or that one in its own folder
 newcodex exec "request"         one request, then exits (accepts piped text)
 newcodex login [--account <name>] [--new]    newcodex logout
 newcodex openrouter [login [--code] | logout]

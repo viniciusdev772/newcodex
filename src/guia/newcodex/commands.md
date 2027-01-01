@@ -66,6 +66,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 
 ## Conversation and screen
 
-- `/new`, `/resume`, `/copy` (last answer), `/export` (Markdown file in this folder), `/exit`.
+- `/resume [all] [text]` opens an earlier conversation of this folder, or of `all`; with text, it searches what was said. `/rename <name>`, `/pin`, `/delete` act on this one.
+- `/new`, `/copy` (last answer), `/export` (Markdown file in this folder), `/exit`.
 - `/paste` pastes a copied image (Ctrl+V or Alt+V), `/view <image>` shows one, `/images auto|blocks|sixel` how they are drawn. `/images by codex|openrouter [model]|auto`: who generates them (Codex uses the ChatGPT plan, OpenRouter is paid per image).
 - `/language en|pt|es`, `/theme auto|light|dark`, `/panel`, `/suggestions`, `/timestamps on|off`, `/buddy [name <x>|off]`, `/help`.

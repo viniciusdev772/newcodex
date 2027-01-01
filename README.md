@@ -106,7 +106,8 @@ Type `/` for the list. The names are in English in every language.
 | `/compact`, `/context` | frees context, or limits how much is used; `/compact pick` lets you [choose what stays](#context-and-compaction) |
 | `/init` | creates `AGENTS.md`, or checks the one you have against the code |
 | `/trim` | removes the [needless comments](#needless-comments) of the last request |
-| `/new`, `/resume` | starts a conversation, or opens an earlier one |
+| `/new`, `/resume` | starts a conversation, or opens an earlier one: `/resume all` lists every folder, and with some text it searches what was said |
+| `/rename`, `/pin`, `/delete` | names this conversation, keeps it at the top of `/resume`, or deletes it from the disk |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memory](#memory) and [what it learned](#learns-from-what-worked) |
 | `/agent`, `/discuss` | [talks to Claude Code and other agents](#other-agents), and has models discuss a subject |
 | `/anthropic` | [Claude](#anthropic) with your API key |
@@ -593,6 +594,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `conselheiro.mjs`, `revisores.mjs` | `/advisor`; `/review with` |
 | `regressao.mjs`, `mutantes.mjs` | `/check` and `/mutate` |
 | `bench.mjs`, `bench-cli.mjs`, `melhor.mjs`, `tentativa.mjs`, `tentativa-filho.mjs` | `newcodex bench` and `/best`; one attempt, in its own process |
+| `estante.mjs` | the saved conversations: names, pins and search |
 | `agenda.mjs`, `horario.mjs`, `sistema.mjs` | queue and schedule; reading the time; the schedulers of the system |
 | `horas.mjs` | time of each message |
 | `travas.mjs` | `/rules`: the locks and what they compare |
@@ -650,7 +652,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs`, `questionario.mjs` | conversation, viewer, menus, mouse; the content of each tab; the queue and schedule menus; the dialog of the agent's questions |
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
 | `jogo-tela.mjs`, `pixels.mjs` | the Game Dev switch and animations, drawn with half blocks |
-| `contas-tela.mjs`, `bichinho.mjs` | the `/account` menus; `/buddy` |
+| `contas-tela.mjs`, `bichinho.mjs`, `estante-tela.mjs` | the `/account` menus; `/buddy`; `/resume`, `/rename`, `/pin` and `/delete` |
 | `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | the menus of the commands above, and the drawing of the map |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
