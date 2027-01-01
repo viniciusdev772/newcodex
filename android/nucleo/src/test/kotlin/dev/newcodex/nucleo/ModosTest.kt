@@ -23,6 +23,7 @@ class ModosTest {
         override suspend fun pede(c: Chamada, evento: suspend (JsonObject) -> Unit) {
             veio += c; val r = diz(c); val nome = r.substringBefore(" {")
             val item = if (nome in Dados.ferramentas) c.ferramentas.comoChamada(nome, Json.parseToJsonElement(r.substring(nome.length + 1)).jsonObject, "c${n++}") else Item.mensagem("assistant", r).json
+            if (nome !in Dados.ferramentas) evento(buildJsonObject { put("type", "response.output_text.delta"); put("delta", r) })
             evento(buildJsonObject { put("type", "response.output_item.done"); put("item", item) })
             evento(buildJsonObject { put("type", "response.completed"); putJsonObject("response") { putJsonObject("usage") { put("total_tokens", 10) } } })
         }

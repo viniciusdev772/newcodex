@@ -21,7 +21,7 @@ class AnthropicTest {
 
     private fun sse(vararg e: String) = MockResponse.Builder().body(e.joinToString("") { "event: x\ndata: $it\n\n" }).build()
     private fun bloco(i: Int, comeco: String, vararg deltas: String) = arrayOf("""{"type":"content_block_start","index":$i,"content_block":$comeco}""", *deltas.map { """{"type":"content_block_delta","index":$i,"delta":$it}""" }.toTypedArray(), """{"type":"content_block_stop","index":$i}""")
-    private val comeco = """{"type":"message_start","message":{"model":"claude-opus-5-6","usage":{"input_tokens":1000,"cache_read_input_tokens":1000000,"output_tokens":1}}}"""
+    private val comeco = """{"type":"message_start","message":{"model":"claude-opus-5-6","usage":{"input_tokens":1000,"cache_read_input_tokens":100000,"output_tokens":1}}}"""
     private fun fim(porque: String) = arrayOf("""{"type":"message_delta","delta":{"stop_reason":"$porque"},"usage":{"output_tokens":100}}""", """{"type":"message_stop"}""")
     private fun recebido() = Json.parseToJsonElement(srv.takeRequest().body!!.utf8()).jsonObject
 
@@ -33,7 +33,7 @@ class AnthropicTest {
         val p = Anthropic(api = base) { "sk-ant-x" }
         val s = Sessao("s1", Projeto(raiz, tmp.root.resolve("saidas")), null, object : Tela { override fun texto(pedaco: String) { dito.append(pedaco) }; override fun raciocinio(pedaco: String) { pensou.append(pedaco) }; override fun uso(u: Uso) { dolares += u.dolares }; override suspend fun aprova(a: Acao) = Resposta.Sim }) { p }
         runBlocking { withTimeout(20_000) { s.turno(JsonPrimitive("o que há em a.txt?"), opus, "high") } }
-        assertEquals("É um", dito.toString()); assertTrue("ver o arquivo" in pensou); assertEquals(2 * (1000 * 4 + 1_000_000 * 0.2 + 100 * 20) / 1e6, dolares, 1e-9)
+        assertEquals("É um", dito.toString()); assertTrue("ver o arquivo" in pensou); assertEquals(2 * (1000 * 4 + 100_000 * 0.2 + 100 * 20) / 1e6, dolares, 1e-9)
         val um = recebido(); val dois = recebido()
         assertEquals("high", um.obj("output_config")!!.texto("effort")); assertTrue(um.getValue("tools").jsonArray.any { it.jsonObject.texto("name") == "read_file" } && um.getValue("tools").jsonArray.last().jsonObject.texto("name") == "web_search")
         val l = dois.getValue("messages").jsonArray.map { it.jsonObject }; assertEquals(listOf("user", "assistant", "user"), l.take(3).map { it.texto("role") })
