@@ -19,12 +19,12 @@ class DaPessoa(val texto: String, val imagens: Int = 0) : Bloco()
 class DoAgente(inicial: String = "") : Bloco() { var texto by mutableStateOf(inicial); var pronto by mutableStateOf(false) }
 enum class Estado { RODANDO, FEITO, FALHOU }
 class DaAcao(val chamada: String, val nome: String, val args: Args, val dele: Boolean = false) : Bloco() { var estado by mutableStateOf(Estado.RODANDO); var saida by mutableStateOf(""); var aberto by mutableStateOf(false); var imagem by mutableStateOf<String?>(null) }
-class DeAviso(val texto: String, val erro: Boolean = false, val refaz: Boolean = false, /** Falta entrar na conta do agente. */ val entra: Boolean = false) : Bloco()
+class DeAviso(val texto: String, val erro: Boolean = false, val refaz: Boolean = false, /** Falta entrar na conta do agente. */ val entra: Boolean = false, /** Linhas alinhadas, como o /map. */ val desenho: Boolean = false) : Bloco()
 
 class RetratoDoAgente(val nome: String, val estado: Ajudante.Estado, val fazendo: String)
 class Mudanca(val arquivo: String, val linhas: List<LinhaDoDiff>, val mais: Int, val menos: Int)
-/** O que o agente perguntou com opções, ou o plano que ele quer aprovar. */
-class Consulta(val perguntas: List<Questao>, val resposta: CompletableDeferred<List<String?>> = CompletableDeferred())
+/** O que o agente perguntou com opções, ou um comando (`soOpcoes`: sem resposta escrita, e dá para cancelar). `escolhidas`: as opções tocadas, pelo nome. */
+class Consulta(val perguntas: List<Questao>, val resposta: CompletableDeferred<List<String?>> = CompletableDeferred(), val soOpcoes: Boolean = false) { var escolhidas = emptyList<String>() }
 class PedidoDeSenha(val comando: String, val linha: String, val resposta: CompletableDeferred<String?> = CompletableDeferred())
 class PerguntaMcp(val pedido: PedidoMcp, val resposta: CompletableDeferred<RespostaMcp> = CompletableDeferred())
 class PlanoPronto(val texto: String, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
@@ -166,14 +166,51 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             for (i in imagens) addJsonObject { put("type", "input_image"); put("image_url", i) }
         }
         if (trabalhando) { s.recado(conteudo); return }
+        if (faltaMotor(modelo)) return
+        roda { pede(s, modelo, conteudo, objetivo, emTime) }
+    }
+    private fun faltaMotor(m: Modelo) = Agente.motorDe(m)?.takeIf { !it.em(app.linux) }?.let { blocos += DeAviso(app.getString(R.string.agente_falta, it.nome), erro = true) } != null
+    private suspend fun pede(s: Sessao, modelo: Modelo, conteudo: JsonElement, objetivo: Objetivo? = null, emTime: Boolean = false) {
         val agente = modelo.agente
-        Agente.motorDe(modelo)?.takeIf { !it.em(app.linux) }?.let { blocos += DeAviso(app.getString(R.string.agente_falta, it.nome), erro = true); return }
-        suspend fun faz(c: JsonElement) = if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, app.esforco)
+        suspend fun faz(c: JsonElement) { if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, app.esforco) }
+        ligaMcp(); withContext(Dispatchers.IO) { contaDoServidor(s) }
+        if (agente == null) s.turno(conteudo, modelo, app.esforco, objetivo, emTime) else faz(conteudo)
+        while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
+        // /check auto: o que o pedido quebrou volta ao agente uma vez só.
+        if (app.linux.instalado && withContext(Dispatchers.IO) { conferencias.getBoolean(projeto, false) }) { val quebrou = naOficina(s, "auto", ""); drena(); quebrou?.let { faz(JsonPrimitive(it)) } }
+    }
+
+    private val conferencias get() = app.getSharedPreferences("conferencias", android.content.Context.MODE_PRIVATE)
+    /** Os comandos da CLI que rodam com o código dela (android/comandos.mjs). */
+    fun daCli(nome: String, arg: String) {
+        val s = sessao ?: return
+        if (trabalhando) { blocos += DeAviso(app.getString(R.string.k_ocupado, nome)); return }
+        segundoPlano?.cancel(); sugestoes = emptyList()
+        blocos += DaPessoa("/$nome $arg".trim())
+        if (!app.linux.instalado) { blocos += DeAviso(app.getString(R.string.b_linux), erro = true); return }
+        if (projeto == NOVO) { blocos += DeAviso(app.getString(R.string.sem_mudancas)); return }
         roda {
-            ligaMcp(); withContext(Dispatchers.IO) { contaDoServidor(s) }
-            if (agente == null) s.turno(conteudo, modelo, app.esforco, objetivo, emTime) else faz(conteudo)
-            while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
+            val pedido = naOficina(s, nome, arg); drena()
+            val modelo = app.modelo
+            if (pedido != null && modelo != null && !faltaMotor(modelo)) pede(s, modelo, JsonPrimitive(pedido))
         }
+    }
+    /** Roda um deles e devolve o que ele quer mandar ao agente, se houver. */
+    private suspend fun naOficina(s: Sessao, nome: String, arg: String): String? {
+        val raiz = pasta.canonicalFile
+        val mudados = withContext(Dispatchers.IO) { s.fotos.mudados().entries.filter { it.key.startsWith(raiz) }.associate { it.key.relativeTo(raiz).path to it.value } }
+        if (nome == "auto" && mudados.isEmpty()) return null
+        val r = s.historico.registro
+        val fim = oficina.comando(nome, arg, mudados, r.pedidoMaisNovo, r.passaram.toList(), Idioma.atual(app), app.permissao == Permissao.SEM_PERGUNTAS,
+            mostra = { tom, texto -> val faz: () -> Unit = { blocos += DeAviso(texto, erro = tom == "erro", desenho = tom == "desenho") }; poe(faz) },
+            anda = { t -> val faz: () -> Unit = { agora = if (t == "git") app.getString(R.string.k_git) else t }; poe(faz) }) { titulo, itens, varios -> withContext(Dispatchers.Main) {
+            val q = Consulta(listOf(Questao(titulo, varios, itens.map { Questao.Opcao(it.first, it.second, "") })), soOpcoes = true)
+            drena(); consulta = q; Trabalho.atualiza(app)
+            try { q.resposta.await() } finally { consulta = null; Trabalho.atualiza(app) }
+            itens.indices.filter { itens[it].first in q.escolhidas }.let { l -> if (varios) l else l.take(1) }
+        } }
+        withContext(Dispatchers.IO) { if (conferencias.getBoolean(projeto, false) != fim.auto) conferencias.edit().putBoolean(projeto, fim.auto).commit() }
+        return fim.pedido
     }
 
     /** Os servidores MCP abrem no primeiro pedido, e de novo quando a lista muda. Um que falha não impede o trabalho. */

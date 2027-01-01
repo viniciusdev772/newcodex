@@ -16,7 +16,10 @@ function junta(f) {
   }
 }
 junta(path.join(import.meta.dirname, 'oficina.mjs'));
-for (const extra of ['src/ferramentas/pty.py', ...fs.readdirSync(path.join(raiz, 'src/depura'), { recursive: true }).filter((f) => /\.(cjs|py)$/.test(f)).map((f) => `src/depura/${f}`), 'src/idiomas/en.json', 'package.json']) arquivos[extra] = fs.readFileSync(path.join(raiz, extra), 'utf8');
+for (const extra of ['src/ferramentas/pty.py', ...fs.readdirSync(path.join(raiz, 'src/depura'), { recursive: true }).filter((f) => /\.(cjs|py)$/.test(f)).map((f) => `src/depura/${f}`), 'src/idiomas/en.json', 'src/idiomas/es.json', 'package.json']) arquivos[extra] = fs.readFileSync(path.join(raiz, extra), 'utf8');
+// O leitor de sintaxe de src/sintaxe.mjs, que /mutate, /prune e /trim usam. Os `*.js.js` dele só repetem os outros.
+const hljs = 'node_modules/highlight.js';
+for (const f of ['package.json', 'LICENSE', 'lib/index.js', 'lib/core.js', ...fs.readdirSync(path.join(raiz, hljs, 'lib/languages')).filter((f) => f.endsWith('.js') && !f.endsWith('.js.js')).map((f) => `lib/languages/${f}`)]) arquivos[`${hljs}/${f}`] = fs.readFileSync(path.join(raiz, hljs, f), 'utf8');
 const versao = createHash('sha256').update(JSON.stringify(arquivos)).digest('hex').slice(0, 16);
 fs.mkdirSync(path.dirname(process.argv[2]), { recursive: true });
 fs.writeFileSync(process.argv[2], JSON.stringify({ versao, arquivos }));

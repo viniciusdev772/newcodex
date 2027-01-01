@@ -57,6 +57,18 @@ class OficinaTest {
         s.fotos.desfaz(); assertFalse(raiz.resolve("c.md").exists())
     }
 
+    @Test fun `check com o codigo da CLI guarda, pergunta e diz o que o pedido quebrou`() = runBlocking {
+        raiz.resolve("soma.js").writeText("module.exports = (a, b) => a - b;\n"); raiz.resolve("teste.js").writeText("if (require('./soma.js')(1, 2) !== 3) process.exit(1);\n")
+        val disse = CopyOnWriteArrayList<String>(); val perguntou = CopyOnWriteArrayList<String>()
+        suspend fun roda(arg: String) = oficina.comando("check", arg, mapOf("soma.js" to "module.exports = (a, b) => a + b;\n".toByteArray()), "troque a soma", listOf("node teste.js"), "pt", false, { tom, t -> disse += "$tom: $t" }) { titulo, itens, varios -> perguntou += "$titulo $varios ${itens.map { it.first }}"; listOf(0) }
+        val casaDeAntes = raiz.resolve("soma.js").readText()
+        assertNull(roda("remove node teste.js").pedido)
+        assertNull(roda("pick").pedido); assertTrue(perguntou.toString(), perguntou.single().endsWith("true [node teste.js]")); assertTrue(disse.toString(), disse.any { "node teste.js" in it })
+        val r = roda("")
+        assertTrue(disse.toString(), "node teste.js" in r.pedido.orEmpty() && disse.any { it.startsWith("erro: ") }); assertFalse(r.auto)
+        assertTrue(roda("auto on").auto); assertFalse(roda("auto off").auto); assertEquals(casaDeAntes, raiz.resolve("soma.js").readText())
+    }
+
     @Test fun `terminal responde a perguntas, e a senha e da pessoa`() {
         val s = sessao(Roteiro(
             listOf("terminal" to j("action" to "start", "command" to "printf 'nome? '; read n; echo \"oi \$n\"", "wait_for" to "nome?")), listOf("terminal" to """{"action":"send","id":"c1","text":"ana\n","wait_for":"oi ana"}"""),

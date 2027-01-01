@@ -663,7 +663,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `jogo-tela.mjs`, `pixels.mjs` | the Game Dev switch and animations, drawn with half blocks |
 | `contas-tela.mjs`, `bichinho.mjs`, `estante-tela.mjs` | the `/account` menus; `/buddy`; `/resume`, `/rename`, `/pin` and `/delete` |
 | `musica-tela.mjs`, `github-tela.mjs` | `/music`; `/github` |
-| `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | the menus of the commands above, and the drawing of the map |
+| `regras-tela.mjs`, `conferencias-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | the menus of the commands above, and the drawing of the map; the Android app runs the same `conferencias`, `copias` and `estrutura` |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |
 

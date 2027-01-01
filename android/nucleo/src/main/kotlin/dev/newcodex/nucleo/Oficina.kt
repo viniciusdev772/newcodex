@@ -17,7 +17,7 @@ class Oficina(private val ambiente: () -> Ambiente, private val pasta: File) {
         /** O Codex vem com o agente dele: é quem gera imagens. */
         private const val CAMINHO = "/usr/local/lib/node_modules/@agentclientprotocol/codex-acp/node_modules/.bin"
     }
-    private class Chamada(val fim: CompletableDeferred<JsonObject>, val escopo: CoroutineScope, val atende: suspend (JsonObject) -> JsonObject, val anda: (String) -> Unit)
+    private class Chamada(val fim: CompletableDeferred<JsonObject>, val escopo: CoroutineScope, val atende: suspend (JsonObject) -> JsonObject, val anda: (String) -> Unit, val mostra: (String, String) -> Unit)
     private val ids = AtomicInteger(); private val chamadas = ConcurrentHashMap<String, Chamada>()
     private var programa: Falante? = null
     /** Os terminais abertos de cada conversa: o que está escrito neles diz o que um Enter faria. */
@@ -57,17 +57,43 @@ class Oficina(private val ambiente: () -> Ambiente, private val pasta: File) {
             return
         }
         val c = chamadas[m.texto("id") ?: return] ?: return
-        if ("andamento" in m) c.anda(m.texto("andamento").orEmpty()) else c.fim.complete(m)
+        val mostra = m.obj("mostra")
+        if (mostra != null) c.mostra(mostra.texto("tom").orEmpty(), mostra.texto("texto").orEmpty()) else if ("andamento" in m) c.anda(m.texto("andamento").orEmpty()) else c.fim.complete(m)
+    }
+
+    /** O fim de um comando da CLI: o que mandar ao agente, se houver. `auto`: a conferência roda sozinha neste projeto (/check auto). */
+    class Fim(val pedido: String?, val auto: Boolean)
+    /**
+     * Um comando da CLI, com o mesmo código dela (comandos.mjs). `mudados`: cada arquivo do último pedido, a partir da raiz do projeto, e como era antes; null: não existia.
+     * `passaram`: os comandos do agente que saíram com código 0. `mostra` recebe o tom e o texto; `escolhe`, o título, as opções com o detalhe e se são várias, e devolve
+     * os índices. Vazio: a pessoa desistiu.
+     */
+    suspend fun comando(nome: String, arg: String, mudados: Map<String, ByteArray?>, ultimo: String, passaram: List<String>, lingua: String, semPerguntas: Boolean, mostra: (String, String) -> Unit, anda: (String) -> Unit = {},
+        escolhe: suspend (String, List<Pair<String, String>>, Boolean) -> List<Int> = { _, _, _ -> emptyList() }): Fim {
+        val corpo = buildJsonObject { putJsonObject("comando") {
+            put("nome", nome); put("arg", arg); put("ultimo", ultimo); put("lingua", lingua); put("semPerguntas", semPerguntas)
+            putJsonArray("passaram") { for (c in passaram) add(c) }
+            putJsonObject("mudados") { for ((p, b) in mudados) put(p, b?.let { java.util.Base64.getEncoder().encodeToString(it) }) }
+        } }
+        val r = manda(corpo, { m ->
+            val e = m.obj("escolhe")!!; val itens = (e["itens"] as JsonArray).map { it.jsonObject }
+            val l = escolhe(e.texto("titulo").orEmpty(), itens.map { it.texto("rotulo").orEmpty() to it.texto("detalhe").orEmpty() }, e.sim("varios"))
+            buildJsonObject { putJsonArray("escolhidos") { for (i in l) add(i) } }
+        }, anda, mostra)
+        val f = r.obj("fim") ?: JsonObject(emptyMap())
+        return Fim(f.texto("pedido"), f.sim("auto"))
     }
 
     /** `atende` responde ao que a ferramenta pede no meio: outra ferramenta, ou uma senha. Lança com o que o modelo deve ler. */
-    suspend fun faz(sessao: String, nome: String, args: JsonObject, prepara: Boolean = false, atende: suspend (JsonObject) -> JsonObject = { JsonObject(emptyMap()) }, anda: (String) -> Unit = {}): JsonObject = coroutineScope {
+    suspend fun faz(sessao: String, nome: String, args: JsonObject, prepara: Boolean = false, atende: suspend (JsonObject) -> JsonObject = { JsonObject(emptyMap()) }, anda: (String) -> Unit = {}): JsonObject =
+        manda(buildJsonObject { put("nome", nome); put("args", args); put("sessao", sessao); if (prepara) put("prepara", true) }, atende, anda) { _, _ -> }.also { r -> r.obj("terminais")?.let { terminais[sessao] = it } }
+
+    private suspend fun manda(corpo: JsonObject, atende: suspend (JsonObject) -> JsonObject, anda: (String) -> Unit, mostra: (String, String) -> Unit): JsonObject = coroutineScope {
         val id = "k${ids.incrementAndGet()}"; val fim = CompletableDeferred<JsonObject>()
-        chamadas[id] = Chamada(fim, this, atende, anda)
+        chamadas[id] = Chamada(fim, this, atende, anda, mostra)
         try {
-            withContext(Dispatchers.IO) { liga().escreve(buildJsonObject { put("id", id); put("nome", nome); put("args", args); put("sessao", sessao); if (prepara) put("prepara", true) }) }
+            withContext(Dispatchers.IO) { liga().escreve(JsonObject(corpo + ("id" to JsonPrimitive(id)))) }
             val r = fim.await()
-            r.obj("terminais")?.let { terminais[sessao] = it }
             if (!r.sim("ok")) throw IllegalArgumentException(textoDe(r["saida"]).ifEmpty { "unknown error" })
             r
         } catch (e: CancellationException) {

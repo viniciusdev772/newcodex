@@ -635,5 +635,15 @@
     <string name="u_ult7">Últimos 7 dias</string>
     <string name="u_tokens">%1$s tokens</string>
     <string name="u_abre">Ver o total no ChatGPT</string>
+    <string name="k_check">Roda o que já passava e diz se o último pedido quebrou. /check add npm test guarda; /check auto confere no fim de cada pedido</string>
+    <string name="k_mutate">Testa os testes: muda uma coisa por vez, numa cópia, e mostra o que nenhum percebeu</string>
+    <string name="k_prune">O que dá para tirar do último pedido sem nenhum teste perceber</string>
+    <string name="k_trim">Tira os comentários desnecessários do último pedido</string>
+    <string name="k_dedupe">Acha funções novas que repetem outra do projeto</string>
+    <string name="k_map">Desenha os arquivos do último pedido e quem usa quem</string>
+    <string name="k_api">O que o último pedido mudou para quem usa: opções, rotas, funções exportadas</string>
+    <string name="k_merge">Ensaia juntar um ramo, numa cópia: /merge main</string>
+    <string name="k_ocupado">Espere o pedido terminar, ou pare, para usar /%1$s.</string>
+    <string name="k_git">Instalando o Git no Linux do app</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d chamada</item><item quantity="many">%1$d chamadas</item><item quantity="other">%1$d chamadas</item></plurals>
 </resources>

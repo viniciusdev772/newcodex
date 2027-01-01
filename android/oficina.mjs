@@ -87,6 +87,17 @@ async function faz({ id, nome, args, sessao: qual, prepara }) {
   } catch (e) { diz({ id, ok: false, saida: String(e?.message ?? e), terminais: linhas() }); } finally { abertas.delete(id); }
 }
 
+/** Um comando da CLI (comandos.mjs). O que ele pergunta volta para a pessoa: { escolhidos } são os índices, e vazio é "desistiu". */
+async function roda({ id, comando: c }) {
+  const ctl = new AbortController();
+  abertas.set(id, ctl);
+  try {
+    const { comando } = await import('./comandos.mjs');
+    const fim = await comando(c, { sinal: ctl.signal, diz: (x) => diz({ id, ...x }), pergunta: (escolhe) => pede({ de: id, escolhe }).then((r) => r.escolhidos ?? []) });
+    diz({ id, ok: true, saida: '', fim });
+  } catch (e) { diz({ id, ok: false, saida: String(e?.message ?? e) }); } finally { abertas.delete(id); }
+}
+
 function fecha(qual) {
   const s = sessoes.get(qual);
   sessoes.delete(qual);
@@ -99,6 +110,7 @@ createInterface({ input: process.stdin }).on('line', (l) => {
   if (m.responde) { const p = esperas.get(m.responde); esperas.delete(m.responde); p?.ok(m); }
   else if (m.para) abertas.get(m.para)?.abort(new Error('interrupted'));
   else if (m.fechaSessao) fecha(m.fechaSessao);
+  else if (m.comando) roda(m);
   else if (m.nome) faz(m);
 }).on('close', () => { for (const q of [...sessoes.keys()]) fecha(q); lsp?.fecha?.(); setTimeout(() => process.exit(0), 200); });
 process.on('uncaughtException', (e) => process.stderr.write(`${e.stack}\n`)); // uma ferramenta com defeito não derruba as outras

@@ -39,6 +39,9 @@ class Registro {
 
     private var citando = false
     internal val todosOsPedidos: List<String> get() = pedidos
+    /** Os comandos que saíram com código 0, inteiros: é deles que a pessoa escolhe as conferências (/check pick). */
+    val passaram = mutableListOf<String>()
+    val pedidoMaisNovo get() = pedidos.lastOrNull().orEmpty()
     internal val ultimaResposta get() = respostas.lastOrNull().orEmpty()
 
     fun anota(i: Item) {
@@ -75,6 +78,7 @@ class Registro {
         }
         if (nome == "shell") {
             val codigo = CODIGO.find(saida)
+            if (codigo?.groupValues?.get(1) == "0") a.texto("command")?.trim()?.let { passaram.poe(it, 20) }
             val fim = saida.replace(CODIGO, "").trim().split('\n').takeLast(4).joinToString(" | ")
             comandos.poe(umaLinha(a.texto("command"), 300) to "${codigo?.let { "exit ${it.groupValues[1]}" } ?: "did not finish"}: ${umaLinha(fim, 300)}", 20)
             return

@@ -70,6 +70,7 @@ import kotlinx.coroutines.withContext
             "/compact" -> { if (resto == "pick") contexto = true else m.compacta(resto.ifEmpty { null }); texto = ""; return }
             "/budget" -> { val t = Teto.le(resto); if (resto == "off" || t != null) { c.app.limita(gasto = t); texto = "" }; Toast.makeText(c, if (t != null) c.getString(R.string.x_teto_agora, t.toString()) else c.getString(if (resto == "off") R.string.x_teto_nenhum else R.string.x_teto_como), Toast.LENGTH_LONG).show(); return }
             "/queue" -> if (resto.isNotEmpty()) { m.enfileira(resto); texto = ""; return }
+            else -> t.substringBefore(' ').drop(1).let { if (t.startsWith("/") && it in DA_CLI) { m.daCli(it, resto); texto = ""; return } }
         }
         if (Build.VERSION.SDK_INT >= 33) licenca.launch(Manifest.permission.POST_NOTIFICATIONS) // só aparece se ainda não respondeu
         m.envia(t, i)
@@ -87,6 +88,7 @@ import kotlinx.coroutines.withContext
                 "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
                 "goal", "team", "queue" -> texto = "/$qual "; "mcp" -> mcp()
                 "review", "explain", "init" -> roda(qual)
+                in DA_CLI -> m.daCli(qual, "")
             }
         }
         Bandeja(m, revisa, terminal) { vai("background") }
@@ -107,7 +109,9 @@ import kotlinx.coroutines.withContext
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
-private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "music" to R.string.mu_c, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "agents" to R.string.a_titulo_d, "setup" to R.string.ap_rever, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
+/** Os que rodam com o código da CLI, no Linux (android/comandos.mjs). */
+private val DA_CLI = setOf("check", "mutate", "prune", "merge", "map", "api", "dedupe", "trim")
+private val COMANDOS = listOf("check" to R.string.k_check, "mutate" to R.string.k_mutate, "prune" to R.string.k_prune, "trim" to R.string.k_trim, "dedupe" to R.string.k_dedupe, "map" to R.string.k_map, "api" to R.string.k_api, "merge" to R.string.k_merge,"plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "music" to R.string.mu_c, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "agents" to R.string.a_titulo_d, "setup" to R.string.ap_rever, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, dele: List<ComandoDele>, usa: (String) -> Unit, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("/$n", Modifier.width(104.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cores.azul); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco)
@@ -157,7 +161,7 @@ private val COMANDOS = listOf("plan" to R.string.c_plan, "goal" to R.string.c_go
             }
             is DoAgente -> if (b.texto.isNotBlank()) Markdown(b.texto.trim(), Modifier.fillMaxWidth().padding(vertical = 10.dp), chegando = !b.pronto && m.trabalhando)
             is DaAcao -> LinhaDeAcao(b)
-            is DeAviso -> Column(Modifier.padding(vertical = 10.dp)) { Text(b.texto, style = Corpo.copy(fontSize = 15.sp, lineHeight = 22.sp), color = if (b.erro) cores.ruim else cores.fraco); if (b.entra && b === m.blocos.last()) Leve(stringResource(R.string.agente_entrar), entra); if (b.refaz && !m.trabalhando && b === m.blocos.last()) Leve(stringResource(R.string.tentar)) { m.continua() } }
+            is DeAviso -> Column(Modifier.padding(vertical = 10.dp)) { if (b.desenho) Caixa(b.texto) else Text(b.texto, style = Corpo.copy(fontSize = 15.sp, lineHeight = 22.sp), color = if (b.erro) cores.ruim else cores.fraco); if (b.entra && b === m.blocos.last()) Leve(stringResource(R.string.agente_entrar), entra); if (b.refaz && !m.trabalhando && b === m.blocos.last()) Leve(stringResource(R.string.tentar)) { m.continua() } }
         } }
         if (m.plano.isNotEmpty() && m.trabalhando) item(key = "plano") { Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) { for (p in m.plano) Row { Box(Modifier.width(32.dp).padding(top = 2.dp)) { if (p.status == "completed") Icone(Icones.ok, cores.bom, 20.dp) else Text(if (p.status == "in_progress") "›" else "·", color = cores.azul, modifier = Modifier.padding(start = 6.dp)) }; Text(p.step, fontSize = 15.sp, lineHeight = 22.sp, color = if (p.status == "in_progress") cores.texto else cores.fraco) } } }
         if (m.time.isNotEmpty() && (m.trabalhando || m.time.any { it.estado == Ajudante.Estado.TRABALHANDO })) item(key = "time") { Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) { for (a in m.time) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +281,7 @@ private enum class Escolhe { CONSELHEIRO, REVISORES }
     var qual by remember { mutableIntStateOf(0) }; val respostas = remember { mutableStateListOf<String?>() }
     var minha by remember { mutableStateOf("") }; val marcadas = remember { mutableStateListOf<String>() }
     val q = c.perguntas[qual]
-    fun vai(r: String?) { respostas += r; minha = ""; marcadas.clear(); if (respostas.size == c.perguntas.size) m.respondeConsulta(respostas.toList()) else qual++ }
+    fun vai(r: String?) { c.escolhidas = marcadas.ifEmpty { listOfNotNull(r) }.toList(); respostas += r; minha = ""; marcadas.clear(); if (respostas.size == c.perguntas.size) m.respondeConsulta(respostas.toList()) else qual++ }
     Folheto {
         if (c.perguntas.size > 1) Text("${qual + 1}/${c.perguntas.size}", fontSize = 13.sp, color = cores.fraco)
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
@@ -286,11 +290,11 @@ private enum class Escolhe { CONSELHEIRO, REVISORES }
                 Column(Modifier.weight(1f)) { Text(o.nome, fontSize = 16.sp, color = cores.azul); if (o.detalhe.isNotBlank()) Text(o.detalhe, fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco); if (o.previa.isNotBlank()) Caixa(o.previa, Modifier.padding(top = 6.dp)) }
                 if (o.nome in marcadas) Icone(Icones.ok, cores.azul, 20.dp)
             }
-            OutlinedTextField(minha, { minha = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.sua_resposta)) })
+            if (!c.soOpcoes) OutlinedTextField(minha, { minha = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.sua_resposta)) })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Borda(stringResource(R.string.voce_decide), true, Modifier.weight(1f)) { vai(null) }
-            Cheio(stringResource(R.string.enviar), minha.isNotBlank() || marcadas.isNotEmpty(), Modifier.weight(1f)) { vai((marcadas + minha.trim()).filter { it.isNotEmpty() }.joinToString("; ")) }
+            Borda(stringResource(if (c.soOpcoes) R.string.cancelar else R.string.voce_decide), true, Modifier.weight(1f)) { if (c.soOpcoes) marcadas.clear(); vai(null) }
+            if (!c.soOpcoes || q.varias) Cheio(stringResource(R.string.enviar), minha.isNotBlank() || marcadas.isNotEmpty(), Modifier.weight(1f)) { vai((marcadas + minha.trim()).filter { it.isNotEmpty() }.joinToString("; ")) }
         }
     }
 }

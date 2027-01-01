@@ -18,7 +18,8 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | Mudou em `src/` | No app |
 | --- | --- |
 | `prompts.mjs`: `NUCLEO`, `PERFIS`, `REVISAR`, `EXPLICAR`, `INICIAR`, `COMANDO_LENTO` | muda no próximo build |
-| `prompts.mjs`: `PAROU_NO_FILTRO`, `PERGUNTAR`, `ENXUGAR` | não é usado |
+| `prompts.mjs`: `PAROU_NO_FILTRO`, `PERGUNTAR` | não é usado |
+| `tela/conferencias-tela`, `copias-tela`, `estrutura-tela` e o que eles usam (`regressao`, `mutantes`, `estrutura/`, `ENXUGAR`…) | muda no próximo build: são os comandos de `comandos.mjs` |
 | `PLANEJAR`, `IMPLEMENTAR`, `AGENTE`, `LIDER`, `CONFERIR`, `abreObjetivo`, `RESUMIR`, regras de memória e de skills | muda no próximo build |
 | `programa`, `terminal`, `pty`, `emulador`, `codigo`, `lsp/`, `depura/`, `imagem` | muda no próximo build, código e tudo: é o da oficina |
 | descrição ou parâmetros de uma ferramenta de `NOMES` | muda no próximo build; a execução é em `Ferramentas.kt` |
@@ -91,6 +92,7 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por pro
 - **Texto que a pessoa lê**: em `app/src/main/res/values/`, `values-en/` e `values-es/textos.xml`, nas três línguas. Depois rode `python3 confere-textos.py`: chaves, argumentos e plurais de todos os `.xml` dessas pastas (o CI roda antes de compilar).
 - **Ferramenta que já existe em `src/`**: nome em `NOMES` (`exporta.mjs`), frases em `Frases.kt` e execução num destes: `Ferramentas.faz`, se só mexe em arquivos; a oficina, se o módulo de `src/` funciona sozinho no Node (ponha-a em `DE`, em `oficina.mjs`, e em `Oficina.FERRAMENTAS`); `Sessao.dasNovas`, se precisa do laço. Se ela muda algo ou roda comandos, veja `analisa` e `comandoDe`. Se depende de algo estar ligado, `Sessao.quais`.
 - **Ferramenta só do celular**: descrição em inglês no `Object.assign(F, …)` de `exporta.mjs`, e o resto igual.
+- **Comando que a CLI já tem**: se a função dele em `../src/tela/` recebe a tela por parâmetro (`t`), não o porte: ponha-o em `COMANDOS` de `comandos.mjs` e em `DA_CLI`, em `TelaConversa.kt`. `../testes/teste-app-comandos.mjs` o roda pelo pacote que vai no APK.
 - **Comando `/`**: em `COMANDOS` e no `when` de `TelaConversa.kt`, em inglês; os que levam texto são lidos em `manda`.
 - **Provedor novo**: implemente `Provedor`, com os eventos da Responses API, e ligue-o em `Motor.novo`, `Modelo` e `App.catalogo`.
 - **Biblioteca nova ou de versão nova**: rode `confere-api.py` no APK. A JVM dos testes tem métodos que o Android 8 não tem. O JGit fica na 6.4.

@@ -14,21 +14,19 @@ import * as escolhas from '../agente/escolhas.mjs';
 import { frase as fraseDoRelato, pedidoDeCorrigir } from '../agente/relato.mjs';
 import { ESPECIAIS, afinadoPara, esforcoDe, especialDe } from '../agente/especial.mjs';
 import { comPrazo } from '../agente/objetivo.mjs';
-import { listaDe, notavel } from '../agente/comentarios.mjs';
+import { notavel } from '../agente/comentarios.mjs';
 import { Conta, escreveOrcamento, leOrcamento, mostraOrcamento, semDolar } from '../agente/orcamento.mjs';
-import * as mutantes from '../agente/mutantes.mjs';
 import { pecas } from '../agente/pecas.mjs';
 import { pergunta, semPerguntas } from '../agente/permissao.mjs';
 import { escreve as escreveOrigem, leAlvo, origem } from '../agente/origem.mjs';
 import { ENXUGAR, EXPLICAR, INICIAR, PERGUNTAR, REVISAR } from '../agente/prompts.mjs';
 import { comentario } from '../agente/revisao.mjs';
-import { mascarado } from '../agente/prova.mjs';
 import { CONSERTAR, REVISORES, leConserto, lePedido as leRevisao, revisou } from '../agente/revisores.mjs';
 import * as regressao from '../agente/regressao.mjs';
 import { comSeus, mudaTarefas } from '../agente/tarefas.mjs';
 import { EH_IMAGEM, ETIQUETA, NOTA, areaDeTransferencia, copiaTexto, imagensNo, parte, pedidoDe, prepara as preparaImagem } from '../ferramentas/colar.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
-import { FERRAMENTAS, limpa, listaArquivos, perigoso, resume, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
+import { FERRAMENTAS, limpa, listaArquivos, resume, semCitacao, shell } from '../ferramentas/ferramentas.mjs';
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abreOutras } from '../ferramentas/vizinhos.mjs';
 import { comHoras, dia, hora, lugares, mesmoDia } from '../agente/horas.mjs';
@@ -72,7 +70,8 @@ import { menuGitHub } from './github-tela.mjs';
 import { comandoMusica } from './musica-tela.mjs';
 import { tocador } from '../ferramentas/musica.mjs';
 import * as estruturaNaTela from './estrutura-tela.mjs';
-import { depoisDoCheck, ensaiaMerge, podaPedido, testesDeAntes } from './copias-tela.mjs';
+import { enxugaComentarios, menuConferencias, testaTestes } from './conferencias-tela.mjs';
+import { ensaiaMerge, podaPedido } from './copias-tela.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
 import { ABERTURA, BRILHO, FECHAMENTO, Jogo, PLAQUINHA, VIRADA, abertura, cabeAbertura, chave, corDoModo, escreve, fechamento, mini, mudou, plaquinha } from './jogo-tela.mjs';
 import { Tela } from './tela.mjs';
@@ -1417,87 +1416,6 @@ export class Tui {
     ], 0, (p) => (p ? escolhe(encurta(p.step, 60), item(p), 0, (verbo) => this.mudaTarefas([verbo, p.step])) : this.envia(tr`Faça as tarefas abertas da lista.`)));
   }
 
-  // ---------- conferências ----------
-
-  /** /check: roda o que você guardou; tests roda os testes de antes; add, pick, remove, list e auto cuidam da lista. */
-  menuConferencias(arg, escolhe, parado) {
-    const [, acao, resto] = arg.match(/^(\S*)\s*([\s\S]*)$/);
-    const t = regressao.conhecidas();
-    const linha = (c, i) => `${i + 1}. ${limpa(c.comando)} · ${c.passou ? tr`passou em ${new Date(c.passou).toLocaleString(local(), { dateStyle: 'short', timeStyle: 'short' })}` : tr`ainda não vi passar`}`;
-    switch (acao) {
-      case '': return t.comandos.length ? parado() && this.confereAgora(t.comandos, escolhe) : this.marcaConferencias(t);
-      case 'tests': return parado() && testesDeAntes(this, resto);
-      case 'pick': return this.marcaConferencias(t);
-      case 'add':
-        if (!resto) return this.marcaConferencias(t);
-        regressao.marca([resto.trim()]);
-        this.poe('info', tr`Guardado neste projeto: ${cofre.esconde(resto.trim())}. /check roda; /check auto roda sozinho no fim de cada pedido que mudar código.`);
-        if (mascarado(resto)) this.poe('aviso', tr`Este comando esconde o próprio código de saída (um cano ou o que vem depois dele): pode passar sem ter passado.`);
-        return undefined;
-      case 'remove': {
-        const saiu = regressao.desmarca(resto.trim());
-        return this.poe(saiu ? 'info' : 'erro', saiu ? tr`Tirei da lista: ${saiu}` : tr`Diga o número ou o comando como está em /check list.`);
-      }
-      case 'list': return this.poe('info', t.comandos.length ? [...t.comandos.map(linha), t.auto ? tr`Automático ligado.` : tr`Automático desligado.`].join('\n') : tr`Nada guardado neste projeto. /check add npm test guarda um comando.`);
-      case 'auto': {
-        if (resto && !['on', 'off'].includes(resto)) break;
-        const liga = resto ? resto === 'on' : !t.auto;
-        regressao.ligaAuto(liga);
-        this.poe('info', liga ? tr`Conferência automática ligada neste projeto: no fim de um pedido que mudar código, rodo de novo o que já passou. Só conto ao agente, uma vez, o que falhar agora e passar no código de antes do pedido.` : tr`Conferência automática desligada neste projeto.`);
-        if (liga && !t.comandos.length) return this.marcaConferencias(t);
-        return undefined;
-      }
-    }
-    return this.poe('erro', tr`Use /check, ou /check tests [comando], add <comando>, pick, list, remove <número>, auto [on|off].`);
-  }
-
-  /** Os comandos que saíram com código 0 aqui, para você dizer quais são conferência. */
-  marcaConferencias(t, depois) {
-    const itens = regressao.candidatos(t.vistos).map((v) => ({ rotulo: linhaDe(v.comando), detalhe: tr`passou em ${new Date(v.quando).toLocaleString(local(), { dateStyle: 'short', timeStyle: 'short' })}`, valor: v.comando }));
-    if (!itens.length) return this.poe('info', tr`Nenhum comando novo passou neste projeto ainda. /check add npm test guarda um que você conhece.`);
-    const marcados = new Set();
-    this.menu = {
-      titulo: tr`Quais destes conferem o projeto? Só os marcados rodam de novo`, cor: COR.acento,
-      rodape: tr`Espaço ou número marca · ↑ ↓ rola · Enter guarda · Esc desiste`,
-      itens, i: 0, marcados, desde: Date.now(), fecha: true,
-      escolhe: () => {
-        this.menu = null;
-        this.pede();
-        if (!marcados.size) return this.avisa(tr`Nada marcado`);
-        regressao.marca([...marcados]);
-        this.poe('info', tr`Guardado neste projeto: ${[...marcados].join(' · ')}. /check roda; /check auto roda sozinho no fim de cada pedido que mudar código.`);
-        return depois?.();
-      },
-    };
-    return this.pede();
-  }
-
-  async confereAgora(comandos, escolhe) {
-    const { sessao } = this;
-    const t = sessao.turnos.findLast((x) => x.antes && x.depois && x.antes !== x.depois);
-    const ultimo = sessao.turnos.at(-1); // o que você escreveu enquanto isto rodava já pode ter virado outro pedido
-    let r = [];
-    let seguiu = false;
-    await this.trabalha(async (sinal) => {
-      const roda = async (comando, o) => {
-        this.fase = tr`Conferindo: ${linhaDe(comando)}`;
-        const chamada = { name: 'shell', call_id: `check-${Date.now()}-${Math.random()}` };
-        const b = this.novaAcao(`$ ${comando}`, chamada);
-        const x = await regressao.mede(comando, { ...o, ui: this.ui, chamada });
-        this.fecha(b, x.saida, 'ok');
-        return x;
-      };
-      r = await regressao.conferir(comandos, { fotos: sessao.fotos, antes: t?.antes, sinal, ui: this.ui, roda, aoComparar: () => { this.fase = tr`Comparando com o código de antes do pedido`; } });
-      for (const { tom, texto } of regressao.linhas(r)) this.poe({ ok: 'info', erro: 'erro' }[tom] ?? 'aviso', texto);
-      await depoisDoCheck(this, r, sinal);
-      seguiu = true;
-    });
-    this.atualizaEdicoes();
-    const quebrou = seguiu && !this.controle && sessao === this.sessao && sessao.turnos.at(-1) === ultimo && regressao.fatos(r, 'the last request that changed files');
-    if (quebrou && semPerguntas(this.permissao)) return this.envia(quebrou);
-    if (quebrou) escolhe(tr`O último pedido quebrou o que passava. Mandar ao agente?`, [{ rotulo: tr`Sim, para ele consertar`, valor: true }, { rotulo: tr`Não`, valor: false }], 0, (sim) => { if (sim) return this.envia(quebrou); });
-  }
-
   // ---------- o que ele decidiu e o que ele disse ----------
 
   get #paraLer() { return { modelo: this.modelo, lista: this.lista }; }
@@ -1586,41 +1504,6 @@ export class Tui {
       tr`Quem comparou foi outro modelo, e ele pode errar (${mil(tokens)} tokens).`].filter(Boolean).join('\n'));
     if (!itens.length || this.controle || this.menu || semPerguntas(this.permissao)) return undefined;
     return escolhe(tr`Pedir ao agente para resolver?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, mandar estes pontos`, valor: true }], 0, (sim) => { if (sim) return this.envia(pedidoDeCorrigir(itens)); });
-  }
-
-  /** /mutate: quantas mudanças no código do último pedido os testes percebem. */
-  async testaTestes(arg, escolhe) {
-    const { sessao } = this;
-    const t = regressao.conhecidas();
-    const comando = arg.trim() || (t.comandos.length === 1 ? t.comandos[0].comando : '');
-    if (!comando) {
-      if (!t.comandos.length) return this.poe('info', tr`Diga que comando roda os testes: /mutate npm test. Ou guarde um com /check add npm test.`);
-      return escolhe(tr`Testar os testes com qual comando?`, t.comandos.map((c) => ({ rotulo: linhaDe(c.comando), valor: c.comando })), 0, (c) => this.testaTestes(c, escolhe));
-    }
-    if (perigoso(cofre.revela(comando))) return this.poe('erro', tr`Não rodo comando destrutivo dezenas de vezes: ${comando}`);
-    if (!sessao.turnos.some((x) => x.antes && x.depois && x.antes !== x.depois)) return this.poe('info', tr`Nenhum pedido mudou arquivos desde que você abriu esta conversa.`);
-    if (sessao.fotos.pontual) return this.poe('aviso', tr`Na pasta pessoal não dá: a cópia só teria os arquivos editados.`);
-    const ultimo = sessao.turnos.at(-1);
-    const r = {};
-    await this.trabalha(async (sinal) => {
-      this.fase = tr`Procurando o que mudar no código do último pedido`;
-      const fora = [];
-      const alvo = await mutantes.alvos(sessao, (p) => fora.push(p));
-      if (fora.length) this.poe('aviso', tr`O /mutate só mexe no projeto: estes arquivos das pastas acrescentadas ficaram de fora: ${fora.slice(0, 10).join(', ')}${fora.length > 10 ? '…' : ''}`);
-      if (!alvo?.todos.length) return void this.poe('info', tr`Nada para mudar: o último pedido não deixou código com condição, conta, retorno ou comando que eu saiba trocar.`);
-      const lista = mutantes.amostra(alvo.todos, mutantes.QUANTOS);
-      this.poe('info', tr`Testando os testes do pedido "${encurta(linhaDe(alvo.turno.pedido), 60)}": ${lista.length} mudanças, uma por vez, em cópias temporárias. O seu código não é tocado. Esc para e mostra o que já saiu.`);
-      this.fase = tr`Conferindo se os testes passam na cópia`;
-      try {
-        await mutantes.testa(comando, lista, { fotos: sessao.fotos, foto: alvo.agora, sinal, ui: this.ui, r, aoAndar: (n, total) => { this.fase = tr`Testando os testes: ${n} de ${total}`; } });
-      } finally {
-        if (r.feitos) this.poe(r.vivos.length ? 'aviso' : 'info', mutantes.relatorio(comando, r, { achados: alvo.todos.length, usados: lista.length }));
-      }
-    });
-    if (r.vivos?.length && !this.controle && sessao === this.sessao && sessao.turnos.at(-1) === ultimo) {
-      if (semPerguntas(this.permissao)) return this.envia(mutantes.pedidoDe(comando, r.vivos));
-      escolhe(tr`Mandar as que passaram despercebidas ao agente?`, [{ rotulo: tr`Sim, para ele escrever os testes que faltam`, valor: true }, { rotulo: tr`Não`, valor: false }], 0, (sim) => { if (sim) return this.envia(mutantes.pedidoDe(comando, r.vivos)); });
-    }
   }
 
   // ---------- bichinho ----------
@@ -2198,25 +2081,16 @@ export class Tui {
           return escolhe(tr`Esforço de ${m.slug} para aconselhar`, niveisDe(m, null), m.esforcos.indexOf('high') + 1, (esforco) => usa({ modelo: m, esforco }));
         });
       }
-      case '/check': return this.menuConferencias(arg, escolhe, parado);
+      case '/check': return menuConferencias(this, arg, escolhe, parado);
       case '/dedupe': return parado() && estruturaNaTela.dedupe(this, arg);
       case '/api': return parado() && estruturaNaTela.api(this);
       case '/map': return parado() && estruturaNaTela.mostraMapa(this, arg.trim().toLowerCase());
       case '/choices': return this.menuEscolhas(arg, parado);
       case '/verify': return this.menuRelato(arg, escolhe, parado);
-      case '/mutate': return parado() && this.testaTestes(arg, escolhe);
+      case '/mutate': return parado() && testaTestes(this, arg, escolhe);
       case '/prune': return parado() && podaPedido(this, arg, escolhe);
       case '/merge': return parado() && ensaiaMerge(this, arg, escolhe);
-      case '/trim': {
-        if (!parado()) return;
-        const { turnos } = this.sessao;
-        const mudou = turnos.some((t) => t.antes && t.depois && t.antes !== t.depois);
-        if (!mudou) return this.poe('info', turnos.some((t) => t.antes === false) ? tr`Não dá para saber quais comentários são novos: esta pasta ficou sem foto.` : tr`Nenhum pedido mudou arquivos desde que você abriu esta conversa.`);
-        const m = await this.sessao.comentarios();
-        if (!m) return this.poe('info', tr`O último pedido mudou arquivos demais para separar os comentários novos.`);
-        if (!m.comentarios) return this.poe('info', tr`Nada para enxugar: o último pedido que mudou arquivos não acrescentou linhas de comentário.`);
-        return this.envia(`${ENXUGAR}${arg ? `\n\nFocus on: ${arg}` : ''}\n\n${listaDe(m)}`);
-      }
+      case '/trim': return parado() && enxugaComentarios(this, arg);
       case '/init': return this.envia(INICIAR);
       case '/paste': return this.colaImagem();
       case '/view': {

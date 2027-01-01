@@ -204,7 +204,8 @@ Todas as do CLI existem aqui, menos `hub`, `use_window` e `screen`. Um modelo as
 - Também têm: modo plano, perguntas com opções, `/review`, `/explain`, `/init` e `/compact`, com os textos de `src/`, e as suas instruções para todos os projetos.
 - GitHub: o clone é raso (30 commits; `full_history` traz o resto) e continua com a tela fechada. A tela Git e GitHub troca de ramo, faz commit, envia, abre pull request, mostra o CI e põe o agente para trabalhar numa issue ou revisar um PR.
 - Memória no formato do computador, skills do projeto e as instaladas de um repositório.
-- Não há ainda `/check`, `/mutate`, `/prune`, `/best`, `/merge`, `/schedule`, `/dual`, `/discuss`, `/why`, `/map` nem `/api`, e o modo Game Dev ainda não tem o guia dele: só o `play_game`.
+- `/check`, `/mutate`, `/prune`, `/merge`, `/map`, `/api`, `/dedupe` e `/trim` são os da CLI, com o código dela (`comandos.mjs`, na oficina): precisam do Linux, e o Git entra nele no primeiro uso. Valem para o último pedido, pelas fotos do app. Com `/check auto`, o que já passava roda no fim de cada pedido que mudou código, e o que quebrou volta ao agente uma vez.
+- Não há ainda `/best`, `/schedule`, `/dual`, `/discuss` nem `/why`, e o modo Game Dev ainda não tem o guia dele: só o `play_game`.
 - `git_write` nunca força um envio, não põe um `.env` novo num commit e não roda os hooks do repositório. O token do GitHub só vai a github.com e api.github.com.
 - Os `.env` não abrem para o modelo, e os valores deles (8 caracteres ou mais, na raiz do projeto) viram `<SECRET:NOME>` em todo resultado.
 - "Desfazer" cobre o que as ferramentas de arquivo mudaram, não o que um comando de shell mudou.

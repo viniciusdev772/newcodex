@@ -28,7 +28,7 @@ val exporta = tasks.register<Exec>("exporta") {
 // O código de src/ que roda no Node do Linux do celular (oficina.mjs), num arquivo só.
 val oficina = tasks.register<Exec>("oficina") {
     val raiz = rootDir.parentFile; val saida = layout.buildDirectory.file("exportado-oficina/oficina.json")
-    inputs.dir(raiz.resolve("src")); inputs.files(rootDir.resolve("oficina.mjs"), rootDir.resolve("empacota-oficina.mjs"), raiz.resolve("package.json"))
+    inputs.dir(raiz.resolve("src")); inputs.files(rootDir.resolve("oficina.mjs"), rootDir.resolve("comandos.mjs"), rootDir.resolve("empacota-oficina.mjs"), raiz.resolve("package.json"), raiz.resolve("package-lock.json"))
     outputs.dir(layout.buildDirectory.dir("exportado-oficina"))
     workingDir = raiz
     commandLine("node", "android/empacota-oficina.mjs", saida.get().asFile.path)
