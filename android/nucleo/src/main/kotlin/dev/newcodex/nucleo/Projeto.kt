@@ -7,9 +7,12 @@ import java.security.MessageDigest
 
 /** A pasta do projeto e o que o NewCodex guarda dela (`saidas`: resultados longos e transcrições, que o modelo pode reler). */
 /** `outras`: pastas do app que o modelo pode ler, como a das skills instaladas. */
-class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = null, private val outras: List<File> = emptyList()) {
+/** `segredosAVista`: os nomes dos .env que a pessoa liberou para o modelo (/secrets show); null: a proteção está desligada. */
+class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = null, private val outras: List<File> = emptyList(), private val segredosAVista: () -> Set<String>? = { emptySet() }) {
     val raiz: File = pasta.canonicalFile
-    private val segredos = Segredos(raiz)
+    private val segredos = Segredos(raiz, segredosAVista)
+    /** O nome e o arquivo de cada valor dos .env que dá para esconder. */
+    fun segredos(): List<Pair<String, String>> = segredos.nomes()
 
     fun arquivo(caminho: String): File = raiz.toPath().resolve(caminho.ifEmpty { "." }).normalize().toFile()
 
@@ -26,7 +29,7 @@ class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = nul
     fun nossa(caminho: String) = arquivo(caminho).let { f -> (outras + saidas).any { dentroDe(it.canonicalFile, f) } }
 
     fun esconde(texto: String) = segredos.esconde(texto)
-    fun ehSegredo(caminho: String) = Segredos.ehEnv(arquivo(caminho).name)
+    fun ehSegredo(caminho: String) = segredosAVista() != null && Segredos.ehEnv(arquivo(caminho).name)
 
     /** Começo e fim; o texto inteiro fica em arquivo, e o modelo sabe onde. */
     fun resume(texto: String, limite: Int = 20_000): String {
@@ -50,27 +53,30 @@ class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = nul
  * Os valores dos .env não vão ao modelo: os arquivos não abrem para ele, e um valor que apareça noutro lugar vira <SECRET:NOME>.
  * ponytail: mais simples que o cofre do computador, que deixa o modelo escrever a marca de volta; aqui ele só não vê.
  */
-class Segredos internal constructor(private val raiz: File) {
+class Segredos internal constructor(private val raiz: File, private val aVista: () -> Set<String>? = { emptySet() }) {
+    private class Segredo(val nome: String, val valor: String, val arquivo: String)
     private var visto = ""
-    private var pares: List<Pair<String, String>> = emptyList()
+    private var todos: List<Segredo> = emptyList()
 
     private fun atualiza() {
         val arquivos = raiz.listFiles { f -> f.isFile && ehEnv(f.name) }.orEmpty().sortedBy { it.name }
         val agora = arquivos.joinToString { "${it.name}:${it.lastModified()}:${it.length()}" }
         if (agora == visto) return
         visto = agora
-        pares = arquivos.flatMap { f ->
+        todos = arquivos.flatMap { f ->
             f.readLines().mapNotNull { l ->
                 val (nome, valor) = l.trim().removePrefix("export ").split('=', limit = 2).takeIf { it.size == 2 && !l.trimStart().startsWith("#") } ?: return@mapNotNull null
                 val v = valor.trim().let { if (it.length > 1 && it[0] in "\"'" && it.last() == it[0]) it.substring(1, it.length - 1) else it.substringBefore(" #").trimEnd() }
-                if (v.length < 8 || nome.isBlank()) null else v to "<SECRET:${nome.trim()}>" // valor curto demais ("true", "3000") esconderia texto comum
+                if (v.length < 8 || nome.isBlank()) null else Segredo(nome.trim(), v, f.name) // valor curto demais ("true", "3000") esconderia texto comum
             }
-        }.sortedByDescending { it.first.length }
+        }.sortedByDescending { it.valor.length }
     }
 
+    @Synchronized internal fun nomes(): List<Pair<String, String>> { atualiza(); return todos.map { it.nome to it.arquivo }.distinct().sortedBy { it.first } }
     @Synchronized internal fun esconde(texto: String): String {
+        val livres = aVista() ?: return texto
         atualiza()
-        return pares.fold(texto) { t, (valor, marca) -> if (valor in t) t.replace(valor, marca) else t }
+        return todos.fold(texto) { t, s -> if (s.nome !in livres && s.valor in t) t.replace(s.valor, "<SECRET:${s.nome}>") else t }
     }
 
     companion object {

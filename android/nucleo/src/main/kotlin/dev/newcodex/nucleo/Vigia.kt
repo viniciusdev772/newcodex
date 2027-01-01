@@ -27,13 +27,18 @@ class Vigia {
         if (!solta) vezes[chave] = saida to n
         if (n >= 8 && !solta) travado = true
         if (nome in setOf("check_page", "play_game", "debug") && !falhou || nome == "terminal" && saida.endsWith("]") && ": exit code " in saida.takeLast(40) || nome == "shell" && !saida.endsWith("You are told when it ends.]") || nome == "background_command" && !falhou) semTeste.clear()
-        if (Dados.ferramentas[nome]?.edita == true && !falhou) { vezes.clear(); for (c in caminhos) if (c.substringAfterLast('.', "").lowercase() !in SO_TEXTO) semTeste += c } // depois de uma edição, repetir o mesmo teste é o certo
+        if (nome == "play_game" && !falhou) { jogou = true; semJogar.clear() }
+        if (Dados.ferramentas[nome]?.edita == true && !falhou) { vezes.clear(); semJogar += caminhos.filter(GameDev::doJogo); for (c in caminhos) if (c.substringAfterLast('.', "").lowercase() !in SO_TEXTO) semTeste += c } // depois de uma edição, repetir o mesmo teste é o certo
         return if (!solta && (n == 3 || n == 4)) "\n[harness] This exact call has returned the same result $n times. Repeating it will not help: change the approach or explain the blocker." else ""
     }
     fun destrava() { vezes.clear(); travado = false }
 
-    /** O modelo parou de chamar ferramentas: o que ainda falta, ou null se pode encerrar. Cobra cada coisa uma vez só. */
-    fun falta(texto: String, plano: List<Passo>?, ligados: String): String? {
+    /** Os arquivos do jogo que mudaram depois da última vez que ele foi jogado ou, se ninguém o jogou, neste pedido. */
+    val semJogar = LinkedHashSet<String>()
+    var jogou = false; private set
+
+    /** O modelo parou de chamar ferramentas: o que ainda falta, ou null se pode encerrar. Cobra cada coisa uma vez só. `jogo`: no modo Game Dev, o que falta jogar. */
+    fun falta(texto: String, plano: List<Passo>?, ligados: String, jogo: String? = null): String? {
         motivos.clear()
         if (texto.isBlank()) { motivos += "resposta"; return if (cobrou.add("vazio")) "You ended the turn without a final answer. If work remains, continue it now. If it is complete, write the final answer." else null }
         val pedidos = ArrayList<String>()
@@ -42,6 +47,7 @@ class Vigia {
             val abertos = if (soFaltaUm(plano)) emptyList() else plano.orEmpty().filter { it.status != "completed" }
             if (abertos.isNotEmpty() && cobrou.add("plano")) { motivos += "plano"; pedidos += "Your plan still has open steps: ${abertos.joinToString("; ") { it.step }}. Do the ones that are not blocked. Update the plan, and in the final answer name what blocks any that remain." }
             if (semTeste.isNotEmpty() && cobrou.add("teste")) { motivos += "conferir"; pedidos += "You changed ${semTeste.take(10).joinToString(", ")} and ran nothing afterwards. Run the narrowest check that could prove the change wrong, compare the result with the original request, and fix what fails. If no meaningful check exists, say that in the final answer." }
+            if (jogo != null && cobrou.add("jogo")) { motivos += "conferir"; pedidos += jogo }
         }
         // Depois da resposta final ninguém mais lê o resultado de um comando que ficou rodando.
         if (ligados.isNotEmpty() && !falou && cobrou.add("ligado")) { motivos += "ligado"; pedidos += "Still running in the background: $ligados. If this request needs its result, wait for it with background_command. Stop it unless the user wants it left on; if so, say it in the final answer." }

@@ -18,6 +18,10 @@ import { APRENDER } from '../src/agente/aprende.mjs';
 import { SUGERIR } from '../src/agente/sugere.mjs';
 import { PROPOR } from '../src/agente/travas.mjs';
 import { COBRAR, CONFERIR as CONFERIR_REVISAO, REVISOR } from '../src/agente/revisores.mjs';
+import { DESLIGADO, TITULO as TITULO_DO_JOGO, fatoDoProjeto, guiaDe, textoDo } from '../src/agente/especial.mjs';
+import { pedeJogar } from '../src/agente/jogo.mjs';
+import { avisaTarefas } from '../src/agente/tarefas.mjs';
+import { CONCLUIR, RODADAS, paraConcluir, regras as regrasDoDebate } from '../src/acp/debate.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
 import { VERSAO } from '../src/versao.mjs';
@@ -100,7 +104,16 @@ const agente = AGENTE.split('\n').filter((l) => !l.startsWith('- Start agents of
 if (agente.split('\n').length !== AGENTE.split('\n').length - 1) throw new Error('exporta.mjs: o texto do subagente em src/ mudou; confira o que sai dele aqui');
 // Lá os comandos rodam no computador da pessoa; aqui, no celular.
 const perfis = Object.fromEntries(Object.entries(PERFIS).map(([n, t]) => [n, n.startsWith('claude-') ? troca(t, "Commands run on the user's real computer, without a sandbox.", "Commands run on the user's phone, on their real files.") : t]));
+// O modo Game Dev: o texto de cada papel e família, o guia inteiro e as frases do harness. \0 é onde o Kotlin põe o que só ele sabe (GameDev.kt).
+const guiaDoJogo = guiaDe('game').pasta;
+const jogo = {
+  titulo: TITULO_DO_JOGO, desligado: DESLIGADO, explora: textoDo({ papel: 'explore' }), lider: { gpt: textoDo(null), claude: textoDo(null, 'claude-') }, constroi: { gpt: textoDo({}), claude: textoDo({}, 'claude-') },
+  onde: troca(fatoDoProjeto(import.meta.dirname).split('\n').at(-1), guiaDoJogo + path.sep, '\0'), jogou: pedeJogar(['\0'], true), naoJogou: pedeJogar(['\0']),
+  guia: Object.fromEntries(fs.readdirSync(guiaDoJogo).map((f) => [f, fs.readFileSync(path.join(guiaDoJogo, f), 'utf8')])),
+};
 const dados = {
+  debate: { regras: regrasDoDebate('\0', ['\x01']), acordo: paraConcluir({ falas: [], acordo: true }).trimEnd(), aberto: paraConcluir({ falas: [], acordo: false }).trimEnd(), concluir: CONCLUIR, rodadas: RODADAS },
+  jogo, tarefas: troca(avisaTarefas([['poe', '\0']]), '- added: \0', '\0'),
   agente, memoria: REGRAS, credencial: CREDENCIAL.source, skills: AJUDA,
   versao: VERSAO, nucleo, perfil: PERFIL, perfis, lider: LIDER, conferir: CONFERIR, objetivo: abreObjetivo(''), fechaObjetivo: FECHA_OBJETIVO, pausaObjetivo: PAUSA_OBJETIVO, comandoLento: COMANDO_LENTO, resumir: RESUMIR, codigoVale: CODIGO_VALE, modo: MODO, planejar, implementar: IMPLEMENTAR, revisar, explicar: EXPLICAR, iniciar: INICIAR,
   perigos: PERIGOS.map((r) => ({ expressao: r.source, i: r.flags.includes('i'), m: r.flags.includes('m') })),

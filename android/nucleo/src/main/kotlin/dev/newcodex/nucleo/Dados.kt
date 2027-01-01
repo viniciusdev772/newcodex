@@ -38,6 +38,21 @@ object Dados {
     internal val aprender = t("aprender")
     internal val sugerir = t("sugerir")
     internal val proporRegra = t("proporRegra")
+    private val debate = raiz.getValue("debate").jsonObject
+    private fun d(nome: String) = debate.getValue(nome).jsonPrimitive.content
+    internal val rodadasDoDebate get() = debate.getValue("rodadas").jsonPrimitive.int
+    internal fun regrasDoDebate(nome: String, outros: List<String>) = d("regras").replace("\u0000", nome).replace("\u0001", outros.joinToString(" and ") { "\"$it\"" })
+    internal fun concluiDebate(falas: List<Pair<String, String>>, acordo: Boolean) = d(if (acordo) "acordo" else "aberto") + falas.joinToString("") { (n, t) -> "\n\n## $n\n$t" } + "\n\n" + d("concluir")
+    internal val marcaDeTarefas = t("tarefas").substringBefore(']') + "]"
+    internal fun avisoDeTarefas(linhas: String) = t("tarefas").replace("\u0000", linhas)
+    private val jogo = raiz.getValue("jogo").jsonObject
+    private fun j(nome: String) = jogo.getValue(nome).jsonPrimitive.content
+    internal val tituloDoJogo = j("titulo"); internal val jogoDesligado = j("desligado")
+    internal val guiaDoJogo: Map<String, String> get() = jogo.getValue("guia").jsonObject.mapValues { it.value.jsonPrimitive.content }
+    internal fun ondeDoGuia(pasta: String) = j("onde").replace("\u0000", pasta)
+    internal fun pedeJogar(arquivos: Collection<String>, jogou: Boolean) = j(if (jogou) "jogou" else "naoJogou").replace("\u0000", arquivos.take(10).joinToString(", ") + if (arquivos.size > 10) " and ${arquivos.size - 10} more" else "")
+    /** O texto do modo Game Dev: o de quem lidera, o de um agente que constrói ou o de um que só lê; e o da família do modelo. */
+    internal fun textoDoJogo(a: Ajudante?, slug: String) = if (a != null && !a.implementa) j("explora") else jogo.getValue(if (a == null) "lider" else "constroi").jsonObject.getValue(if ("claude-" in slug) "claude" else "gpt").jsonPrimitive.content
     val perfis: Map<String, String> = raiz.getValue("perfis").jsonObject.mapValues { it.value.jsonPrimitive.content }
 
     /** As ferramentas já em texto, como vão na requisição: são iguais em toda chamada, e montá-las de novo seria trabalho à toa. */

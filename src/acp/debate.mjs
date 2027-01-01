@@ -22,7 +22,7 @@ export function leFala(texto) {
   return FIM.includes(fim) ? { dito: linhas.slice(0, -1).join('\n').trim(), concorda: fim === FIM[0] } : { dito: linhas.join('\n').trim(), concorda: false };
 }
 
-const regras = (nome, outros) => `You are "${nome}" in a discussion with ${outros.join(' and ')}, asked for by the user, about the project in the current folder. Change nothing: read what you need and discuss.
+export const regras = (nome, outros) => `You are "${nome}" in a discussion with ${outros.join(' and ')}, asked for by the user, about the project in the current folder. Change nothing: read what you need and discuss.
 - Look at the code before you state a fact about it, and cite path:line.
 - Answer what the others said: say what convinces you and what does not, with the evidence. Change your mind when they are right, not to be polite. Do not repeat what was settled.
 - Be brief: under 300 words, no greeting.

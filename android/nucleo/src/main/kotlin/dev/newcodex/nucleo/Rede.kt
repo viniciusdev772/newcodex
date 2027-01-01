@@ -17,7 +17,7 @@ open class ErroApi(val tipo: Tipo, mensagem: String, val codigo: String? = null,
 }
 
 /** Um modelo que a pessoa pode escolher. */
-data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String> = emptyList(), val padrao: String? = null, val imagens: Boolean = true, val verbosidade: String? = null) {
+data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String> = emptyList(), val padrao: String? = null, val imagens: Boolean = true, val verbosidade: String? = null, /** Tem o modo rápido (/fast). */ val rapido: Boolean = false) {
     /** Os do OpenRouter são "autor/modelo"; os do ChatGPT nunca têm barra. */
     val doOpenRouter get() = '/' in slug && !slug.startsWith("@")
     /** Claude pela assinatura da pessoa, com o Claude Code do Linux por motor. */
@@ -34,7 +34,8 @@ data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String
 }
 
 /** O que muda entre uma chamada e outra. `extra`: itens só desta. `resta`: milhares de tokens até compactar, para quem sabe usar isso. `umaVez`: uma pergunta à parte, que não continua. */
-class Chamada(val modelo: Modelo, val esforco: String?, val cache: String, val historico: Historico, val extra: List<Item> = emptyList(), val web: Boolean = true, val semFerramentas: Boolean = false, val ferramentas: Caixa = Caixa(), val resta: Int? = null, val umaVez: Boolean = false)
+class Chamada(val modelo: Modelo, val esforco: String?, val cache: String, val historico: Historico, val extra: List<Item> = emptyList(), val web: Boolean = true, val semFerramentas: Boolean = false, val ferramentas: Caixa = Caixa(), val resta: Int? = null, val umaVez: Boolean = false,
+    /** Mais veloz, com mais gasto de cota. */ val rapido: Boolean = false)
 
 /** Fala com um provedor e entrega os eventos da Responses API, na ordem. */
 interface Provedor {
@@ -100,6 +101,7 @@ private fun comeco(c: Chamada, ferramentas: String) = buildString {
     append("{\"model\":").append(aspas(c.modelo.slug))
     if (ferramentas != "[]") append(",\"tools\":").append(ferramentas).append(",\"parallel_tool_calls\":true")
     if (c.semFerramentas) append(",\"tool_choice\":\"none\"")
+    if (c.rapido && c.modelo.rapido) append(",\"service_tier\":\"priority\"")
     append(",\"store\":false")
     if (c.modelo.esforcos.isNotEmpty() || !c.modelo.doOpenRouter) append(",\"reasoning\":{\"effort\":").append(aspas(c.esforco ?: c.modelo.padrao ?: "medium")).append(",\"summary\":\"auto\"}")
     c.modelo.verbosidade?.let { append(",\"text\":{\"verbosity\":").append(aspas(it)).append('}') }
@@ -218,7 +220,7 @@ class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: Str
             val slug = m.texto("slug")!!
             Modelo(slug, m.inteiro("max_context_window") ?: m.inteiro("context_window") ?: 250_000,
                 (m["supported_reasoning_levels"] as? JsonArray).orEmpty().mapNotNull { it.jsonObject.texto("effort") }.filter { it != "persistent" && it != "ultra" }, // só existem dentro do Codex
-                if ("luna" in slug) "high" else "medium", verbosidade = if (m.sim("support_verbosity")) m.texto("default_verbosity") else null)
+                if ("luna" in slug) "high" else "medium", verbosidade = if (m.sim("support_verbosity")) m.texto("default_verbosity") else null, rapido = (m["service_tiers"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.texto("id") == "priority" })
         }
     }
 

@@ -79,7 +79,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private val extras: Extras = Extras(),
     private val provedor: (Modelo) -> Provedor) {
     val historico = Historico(arquivo)
-    private val ferramentas = Ferramentas(projeto, aparelho, memoria, skills) { plano = it; tela.plano(it) }
+    private val ferramentas = Ferramentas(projeto, aparelho, memoria, skills) { l -> Tarefas.comSeus(l, historico.registro.seus).let { plano = it; tela.plano(it) } }
     /** A conversa principal: as permissões, as perguntas e as fotos são dela, também para o time. */
     private val dono: Sessao get() = chefe?.dono ?: this
     @Volatile private var minhaPermissao = Permissao.PERGUNTA
@@ -120,6 +120,29 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     }
     /** Só investiga até a pessoa aprovar um plano. */
     @Volatile var planejando = false
+    /** /dual: quem planeja, e com que esforço. O modelo da conversa implementa. */
+    @Volatile var planejador: Pair<Modelo, String?>? = null
+    /** /fast: nos modelos que têm o modo rápido. */
+    @Volatile var rapido = false
+    /** /game: o modo Game Dev. O time o recebe também. */
+    @Volatile private var meuJogo = false
+    var jogo get() = dono.meuJogo; set(x) { dono.meuJogo = x }
+    /** O modo entra na conversa uma vez, de novo quando a compactação o leva, e com um aviso curto quando a pessoa o desliga. Um revisor julga a mudança, e não o jogo. */
+    private fun dizJogo(modelo: Modelo, dev: List<Item>) {
+        if (ajudante?.revisa != null) return
+        val dito = dev.lastOrNull { it.texto.startsWith(Dados.tituloDoJogo) }?.texto.orEmpty()
+        if (!jogo) { if (dito.isNotEmpty() && dito != Dados.jogoDesligado) guarda(Item.aviso(Dados.jogoDesligado)); return }
+        val texto = Dados.textoDoJogo(ajudante, modelo.slug)
+        if (!dito.startsWith(texto)) guarda(Item.aviso("$texto\n\n${GameDev.fato(projeto.raiz, projeto.saidas.resolve("guia-game-dev"))}"))
+    }
+
+    private val daLista = java.util.concurrent.ConcurrentLinkedQueue<Pair<Tarefas.Verbo, String>>()
+    /** /todo: a pessoa mexeu na lista. Com o agente trabalhando, ele fica sabendo no próximo passo: um aviso não pode cair entre uma chamada e a resposta dela. */
+    fun mudaTarefas(mudancas: List<Pair<Tarefas.Verbo, String>>, trabalhando: Boolean) { daLista += mudancas; if (!trabalhando) contaTarefas() }
+    private fun contaTarefas(): Boolean {
+        val l = generateSequence { daLista.poll() }.toList(); if (l.isEmpty()) return false
+        guarda(Item.aviso(projeto.esconde(Tarefas.aviso(l)))); plano = historico.registro.plano; return true
+    }
     @Volatile private var plano: List<Passo>? = null
     private val liberadas = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var vigia = Vigia()
@@ -185,6 +208,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         val modo = dev.lastOrNull { it.texto.startsWith(Dados.modo) }?.texto
         val querModo = if (planejando) Dados.planejar else Dados.implementar
         if (modo != querModo && (planejando || modo != null)) guarda(Item.aviso(querModo))
+        dizJogo(modelo, dev)
     }
     private fun ambiente() = "OS: Android. Directory: ${projeto.raiz}. Date: ${LocalDate.now()}.\n\n${Repositorio(projeto.raiz) { null }.resumo()?.let { projeto.esconde(it) + "\n\n" }.orEmpty()}Files:\n" + runCatching { Arvore.mostra(projeto.raiz, 2, 80) }.getOrDefault("(cannot list)")
 
@@ -193,8 +217,8 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         if (chefe == null) ferramentas.fotos = Fotos()
         plano = null; vigia = Vigia(); objetivoAtual = objetivo; lento = 0; passo = 0; listaEm = 0; lembreiEm = 0; prontosAntes = 0; consultas = 0; falas = 0
         if (chefe == null) { extras.regras?.recarrega(); gastoTokens = 0; gastoDolares = 0.0 }
-        atual = modelo to esforco; val jaHavia = historico.registro.todosOsPedidos.isNotEmpty()
-        prepara(modelo)
+        val vez = daVez(modelo, esforco); atual = vez; val jaHavia = historico.registro.todosOsPedidos.isNotEmpty()
+        prepara(vez.first)
         val (inicio, dito) = if (chefe == null) hs?.abre(textoDosPedacos(pedido), jaHavia) ?: (null to null) else null to null
         inicio?.let { guarda(it) }
         inicioDoPedido = historico.tamanho to historico.geracao; pediu = true
@@ -206,10 +230,14 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         try { laco(modelo, esforco, objetivo) } catch (e: Throwable) { equipe?.para(); throw e } finally { objetivoAtual = null; if (chefe != null) processos.paraTudo() } // o líder não tem como ler nem parar os comandos de um agente
     }
 
-    private suspend fun laco(modelo: Modelo, esforco: String?, objetivo: Objetivo?) {
+    /** Quem responde agora: no modo plano do /dual, o planejador; aprovado o plano, o modelo da conversa. */
+    private fun daVez(normal: Modelo, esforco: String?) = planejador?.takeIf { planejando && chefe == null } ?: (normal to esforco)
+
+    private suspend fun laco(normal: Modelo, esforcoNormal: String?, objetivo: Objetivo?) {
         val inicio = System.currentTimeMillis(); val fim = objetivo?.ms?.let { inicio + it } ?: Long.MAX_VALUE
         var encheu = false; var vencido = 0; var ordem: Item? = null; var travou = false; var checagens = 0; var exigiu = 0; var passosNaUltima = -1; var lembretes = 0; var conferiu = false
         while (true) {
+            val (modelo, esforco) = daVez(normal, esforcoNormal).also { atual = it }
             prepara(modelo)
             if (System.currentTimeMillis() > fim && vencido == 0) { vencido = maxOf(passo, 1); ordem = Item.aviso("The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.") }
             olhaTeto()
@@ -238,12 +266,13 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             while (true) { val r = recados.poll() ?: break; chegou = true; guarda(daPessoa(r)); chamadasPor(textoDe(r)) }
             for (r in recadosDoChefe?.invoke().orEmpty()) { chegou = true; guarda(daPessoa(JsonPrimitive(r))) }
             if (chegou && chefe == null) vigia.falou = true // num subagente, quem manda recado é o líder
+            val mexeuNaLista = chefe == null && contaTarefas()
             val acabaram = processos.novidades()
             if (acabaram.isNotEmpty()) guarda(Item.aviso(acabaram))
             // O lembrete que a Anthropic mediu para o Opus depois de um comando de mais de 15 segundos: um por minuto, 30 por pedido, e nunca junto de um recado ou de uma negativa.
             if (lento > 15_000 && !chegou && !vigia.negou && "claude-opus" in modelo.slug && lembretes < 30 && System.currentTimeMillis() - lembrouLento > 60_000) { lembretes++; lembrouLento = System.currentTimeMillis(); guarda(Item.aviso(Dados.comandoLento)) }
             lento = 0
-            if (chamadas.isNotEmpty() || chegou || acabaram.isNotEmpty()) continue
+            if (chamadas.isNotEmpty() || chegou || mexeuNaLista || acabaram.isNotEmpty()) continue
             equipe?.takeIf { it.ocupada }?.let { e ->
                 // Ele parou de chamar ferramentas com gente ainda trabalhando: espera por ele, sem gastar uma chamada para mandar esperar.
                 var novas = e.espera(cutucou = { recados.isNotEmpty() })
@@ -252,7 +281,8 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             } ?: run {
                 val ligados = processos.rodando.filter { it.c.inicio >= inicio }.joinToString("; ") { "${it.id} (${it.c.texto.take(200)})" }
                 val texto = itens.filter { it.tipo == "message" }.joinToString("") { it.texto }
-                val falta = if (vencido > 0) null else vigia.falta(texto, plano, ligados)
+                val semJogar = if (jogo && chefe == null && !planejando && vigia.semJogar.isNotEmpty() && (vigia.jogou || GameDev.deNavegador(projeto.raiz))) Dados.pedeJogar(vigia.semJogar, vigia.jogou) else null
+                val falta = if (vencido > 0) null else vigia.falta(texto, plano, ligados, semJogar)
                 if (falta != null) { tela.cobrou(vigia.motivos.toList()); guarda(Item.aviso(falta)); return@run }
                 plano?.takeIf(Vigia::soFaltaUm)?.let { p -> p.map { it.copy(status = "completed") }.let { plano = it; historico.registro.plano = it; tela.plano(it) } }
                 if (vencido == 0) {
@@ -295,7 +325,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private suspend fun responde(modelo: Modelo, esforco: String?, extra: List<Item> = emptyList(), mudo: Boolean = false): Pair<List<Item>, Uso> {
         val itens = mutableListOf<Item>()
         var uso: Uso? = null
-        provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web && extras.regras?.semWeb != true, semFerramentas = mudo && !modelo.doChatGpt, ferramentas = caixa, resta = if (!mudo && "claude-" in modelo.slug) maxOf(0, ((limite(modelo) - contexto) / 1000).toInt()) else null)) { e ->
+        provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web && extras.regras?.semWeb != true, semFerramentas = mudo && !modelo.doChatGpt, ferramentas = caixa, rapido = dono.rapido, resta = if (!mudo && "claude-" in modelo.slug) maxOf(0, ((limite(modelo) - contexto) / 1000).toInt()) else null)) { e ->
             when (e.texto("type")) {
                 "response.output_item.added" -> if (!mudo && e.obj("item")?.texto("type") == "message") tela.mensagem()
                 "response.output_text.delta" -> if (!mudo) tela.texto(e.texto("delta").orEmpty())
@@ -732,6 +762,33 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         if (grupos.isEmpty()) return@withContext null
         val faltou = time.agentes.filter { it !in prontos }.map { quem.getValue(it.nome).first.slug }
         "${Dados.conferirRevisao}\n\nReviewed: uncommitted changes, with new files.${if (foco.isBlank()) "" else " I asked to focus on: $foco"}\nReviewers: ${prontos.joinToString { quem.getValue(it.nome).first.slug }}.${if (faltou.isEmpty()) "" else " Did not finish: ${faltou.joinToString()}."}${if (grupos.size > 40) " Only the 40 most serious of ${grupos.size} findings are below; say so in the answer." else ""}\n\nFindings (JSON):\n${JsonArray(grupos.take(40))}"
+    }
+
+    /**
+     * /discuss: os modelos conversam entre si, um de cada vez, até concordarem ou acabarem as rodadas. Ninguém muda nada. Devolve o que o principal recebe para concluir.
+     * Cada um recebe só o que foi dito desde a última vez dele. É src/acp/debate.mjs.
+     */
+    suspend fun discute(modelos: List<Modelo>, assunto: String, ouve: (String, String) -> Unit): String = withContext(Dispatchers.Default) {
+        val novo = requireNotNull(novoProvedor); require(modelos.size in 2..4 && modelos.distinctBy { it.slug }.size == modelos.size) { "choose 2 to 4 different models" }
+        val falas = ArrayList<Pair<String, String>>(); val concordam = HashSet<String>(); val vistas = HashMap<String, Int>(); var acordo = false
+        val deles = modelos.mapIndexed { i, m -> val p = novo(m)
+            Triple(m, p, Sessao("$id.debate$i", projeto, null, object : Tela {
+                override fun comecou(a: Acao) = tela.raciocinio("**${m.slug}** ${a.nome}\n")
+                override fun uso(u: Uso) = tela.uso(u)
+                override suspend fun aprova(a: Acao): Resposta = Resposta.Nao("you only read, inside the project")
+            }, aparelho, null, null, novo, null, null, null, { emptyList() }, Ajudante(m.slug, false, assunto, false, emptyList(), null, null, null, ""), this@Sessao, true) { p }) }
+        try { rodadas@ for (r in 0 until Dados.rodadasDoDebate) for ((m, _, s) in deles) {
+            val novas = falas.drop(vistas[m.slug] ?: 0).filter { it.first != m.slug }.map { (n, t) -> "# $n said\n$t" }
+            val abre = if (r == 0) listOf("${Dados.regrasDoDebate(m.slug, modelos.map { it.slug } - m.slug)}\n\n# The subject, from the user\n${projeto.esconde(assunto)}") else emptyList()
+            try { s.turno(JsonPrimitive((abre + novas).joinToString("\n\n").ifEmpty { "Go on." }), m, m.padrao) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (falas.isEmpty()) throw e; break@rodadas } // o que já foi dito fica
+            // A última linha é um formato nosso. Sem ela, a questão continua aberta.
+            val l = limpa(s.historico.lista().lastOrNull { it.tipo == "message" && it.papel == "assistant" }?.texto.orEmpty()).trimEnd().lines(); val fim = l.last().filter { it !in "*_`" }.trim()
+            val dito = (if (fim == "STATUS: agree" || fim == "STATUS: open") l.dropLast(1) else l).joinToString("\n").trim()
+            falas += m.slug to dito; vistas[m.slug] = falas.size; ouve(m.slug, dito)
+            if (fim == "STATUS: agree") concordam += m.slug else concordam.clear() // quem discorda reabre a questão para todos
+            if (concordam.size == modelos.size) { acordo = true; break@rodadas }
+        } } finally { withContext(NonCancellable + Dispatchers.IO) { for ((_, p, s) in deles) { s.fecha(); p.fecha() } } }
+        "${projeto.esconde(assunto)}\n\n${Dados.concluiDebate(falas, acordo)}"
     }
 
     /** O que um servidor MCP diz ou pergunta no meio de uma chamada. Num objetivo, a pessoa pode estar longe: a pergunta não espera para sempre. */

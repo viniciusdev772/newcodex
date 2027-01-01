@@ -186,10 +186,11 @@ class App : Application() {
         val p = prefs; aquece(); confereMorte(); convidaFundo = !p.getBoolean("fundoVisto", false)
         p.getString("modelo", null)?.let { s ->
             // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
-            modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null))
+            modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null), p.getBoolean("temRapido", false))
         }
+        rapido = p.getBoolean("rapido", false); jogo = p.getBoolean("jogo", false); planejador = leModelo(p.getString("planejador", null)); semSegredos = p.getBoolean("semSegredos", false); aVista = p.getStringSet("aVista", emptySet())!!.toSet()
         esforco = p.getString("esforco", null)
-        conselheiro = p.getString("conselheiro", null)?.split('\n')?.takeIf { it.size == 6 }?.let { (s, c, e, d, i) -> Modelo(s, c.toIntOrNull() ?: 128_000, e.split(',').filter { x -> x.isNotEmpty() }, d.ifEmpty { null }, i == "true") }
+        conselheiro = leModelo(p.getString("conselheiro", null))
         sugerir = p.getBoolean("sugerir", true); aprender = p.getBoolean("aprender", true); teto = p.getString("teto", null)?.let(Teto::le); limiteDeContexto = p.getInt("limiteDeContexto", 0).takeIf { it > 0 }
         imagensPor = p.getString("imagensPor", "")!!
         permissao = Permissao.entries.firstOrNull { it.name == p.getString("permissao", null) } ?: Permissao.PERGUNTA
@@ -198,13 +199,32 @@ class App : Application() {
 
     /** O modelo que opina quando o principal pede (ask_advisor). null: nenhum. */
     var conselheiro by mutableStateOf<Modelo?>(null); private set
-    fun aconselhaCom(m: Modelo?) { conselheiro = m; prefs.edit { putString("conselheiro", m?.let { listOf(it.slug, it.contexto, it.esforcos.joinToString(","), it.padrao.orEmpty(), it.imagens, it.verbosidade.orEmpty()).joinToString("\n") }) }; motores.forEach { it.mudouConselheiro() } }
+    fun aconselhaCom(m: Modelo?) { conselheiro = m; prefs.edit { putString("conselheiro", m?.let(::emTexto)) }; motores.forEach { it.mudouConselheiro() } }
+    private fun emTexto(m: Modelo) = listOf(m.slug, m.contexto, m.esforcos.joinToString(","), m.padrao.orEmpty(), m.imagens, m.verbosidade.orEmpty()).joinToString("\n")
+    private fun leModelo(t: String?) = t?.split('\n')?.takeIf { it.size == 6 }?.let { (s, c, e, d, i) -> Modelo(s, c.toIntOrNull() ?: 128_000, e.split(',').filter { x -> x.isNotEmpty() }, d.ifEmpty { null }, i == "true") }
+
+    /** /dual: quem planeja. O modelo escolhido implementa. */
+    var planejador by mutableStateOf<Modelo?>(null); private set
+    fun planejaCom(m: Modelo?) { planejador = m; prefs.edit { putString("planejador", m?.let(::emTexto)) }; motores.forEach { it.mudouModos() } }
+    /** /fast, nos modelos que têm o modo rápido. */
+    var rapido by mutableStateOf(false); private set
+    fun acelera(sim: Boolean) { rapido = sim; prefs.edit { putBoolean("rapido", sim) }; motores.forEach { it.mudouModos() } }
+    /** /game: o modo Game Dev. */
+    var jogo by mutableStateOf(false); private set
+    fun joga(sim: Boolean) { jogo = sim; prefs.edit { putBoolean("jogo", sim) }; motores.forEach { it.mudouModos() } }
+
+    /** /secrets: a proteção inteira, e os nomes liberados em cada projeto ("projeto\nNOME"). */
+    @Volatile var semSegredos = false; private set
+    @Volatile private var aVista = emptySet<String>()
+    fun segredosAVista(p: String): Set<String>? = if (semSegredos) null else aVista.mapNotNull { x -> x.removePrefix("$p\n").takeIf { it != x } }.toSet()
+    fun protege(sim: Boolean) { semSegredos = !sim; prefs.edit { putBoolean("semSegredos", !sim) } }
+    fun mostraSegredo(p: String, nome: String, sim: Boolean) { aVista = if (sim) aVista + "$p\n$nome" else aVista - "$p\n$nome"; prefs.edit { putStringSet("aVista", aVista) } }
 
     val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || agentes(linuxVez).isNotEmpty())
 
     fun escolhe(m: Modelo) {
         modelo = m; esforco = m.padrao
-        prefs.edit { putString("modelo", m.slug); putInt("contexto", m.contexto); putString("esforcos", m.esforcos.joinToString(",")); putString("padrao", m.padrao); putBoolean("imagens", m.imagens); putString("verbosidade", m.verbosidade); putString("esforco", m.padrao) }
+        prefs.edit { putString("modelo", m.slug); putInt("contexto", m.contexto); putString("esforcos", m.esforcos.joinToString(",")); putString("padrao", m.padrao); putBoolean("imagens", m.imagens); putString("verbosidade", m.verbosidade); putString("esforco", m.padrao); putBoolean("temRapido", m.rapido) }
     }
     fun esforca(e: String) { esforco = e; prefs.edit { putString("esforco", e) } }
     fun permite(p: Permissao) { permissao = p; prefs.edit { putString("permissao", p.name) }; motores.forEach { it.mudouPermissao(p) } }

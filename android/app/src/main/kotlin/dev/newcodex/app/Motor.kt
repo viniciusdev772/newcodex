@@ -58,6 +58,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     var abrindo by mutableStateOf(true); private set
     var dolares by mutableStateOf(0.0); private set
     private var sessao: Sessao? = null
+    @Volatile private var dados: Projeto? = null
     private var tarefa: Job? = null
     private var provedores = HashMap<String, Provedor>()
     val mcp get() = lugar.mcp
@@ -67,6 +68,21 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     var pedidoMcp by mutableStateOf<PerguntaMcp?>(null); private set
     fun respondeSenha(t: String?) { senha?.resposta?.complete(t) }
     fun avisa(t: String) { blocos += DeAviso(t) }
+    fun mudouModos() { sessao?.let { it.jogo = app.jogo; it.rapido = app.rapido; it.planejador = app.planejador?.let { m -> m to m.padrao } } }
+    /** /dual high low, ou /dual modelo:esforço modelo:esforço: quem planeja e quem implementa. */
+    fun duplo(t: String) {
+        if (t == "off") { app.planejaCom(null); diz(R.string.k_dual_off); return }
+        app.escopo.launch {
+            val lista = withContext(Dispatchers.IO) { app.catalogo() }; val agora = app.modelo ?: return@launch
+            val l = t.split(' ').filter { it.isNotEmpty() }.map { x -> val m = lista.firstOrNull { it.slug == x.substringBeforeLast(':') || it.slug == x }; (m ?: agora) to (if (m == null) x else if (m.slug == x) m.padrao else x.substringAfterLast(':')) }
+            if (l.size != 2 || l.any { (m, e) -> e != null && e !in m.esforcos }) { diz(R.string.k_dual_como, agora.esforcos.joinToString(", ")); return@launch }
+            val (plano, faz) = l
+            app.planejaCom(plano.first.copy(padrao = plano.second)); if (faz.first.slug != agora.slug) app.escolhe(faz.first); faz.second?.let(app::esforca)
+            diz(R.string.k_dual_agora, "${Agente.nomeDe(plano.first.slug)} ${plano.second.orEmpty()}", "${Agente.nomeDe(faz.first.slug)} ${faz.second.orEmpty()}")
+        }
+    }
+    /** O esforço de agora: no modo Game Dev, o dele, se a pessoa não escolheu outro. */
+    private fun esforcoDe(m: Modelo) = if (app.jogo && app.esforco == m.padrao) GameDev.esforco(m) ?: app.esforco else app.esforco
     fun mudouLimites() { sessao?.let { it.teto = app.teto; it.limiteDaPessoa = app.limiteDeContexto } }
     val hooks get() = lugar.hooks
     val regras get() = lugar.regras
@@ -117,12 +133,12 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         app.escopo.launch {
             val id = conversa
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)), conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" && it.id != "opencode" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve))) { m -> provedor(m) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)) { app.segredosAVista(projeto) }.also { dados = it }, conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" && it.id != "opencode" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve))) { m -> provedor(m) }
                 s to blocosDe(s.historico.lista())
             }
             s.permissao = app.permissao; planejando = false; s.conselheiro = app.conselheiro?.let { it to null }; s.teto = app.teto; s.limiteDaPessoa = app.limiteDeContexto
             ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) }
-            sessao = s
+            sessao = s; mudouModos()
             blocos.addAll(prontos)
             if (app.foiInterrompida(chave)) blocos += DeAviso(app.getString(R.string.f_interrompeu) + app.morte?.let { " " + app.getString(it.porque) }.orEmpty(), erro = true, refaz = true)
             plano = s.historico.registro.plano.orEmpty().takeIf { p -> p.any { it.status != "completed" } }.orEmpty()
@@ -172,12 +188,56 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     private fun faltaMotor(m: Modelo) = Agente.motorDe(m)?.takeIf { !it.em(app.linux) }?.let { blocos += DeAviso(app.getString(R.string.agente_falta, it.nome), erro = true) } != null
     private suspend fun pede(s: Sessao, modelo: Modelo, conteudo: JsonElement, objetivo: Objetivo? = null, emTime: Boolean = false) {
         val agente = modelo.agente
-        suspend fun faz(c: JsonElement) { if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, app.esforco) }
+        suspend fun faz(c: JsonElement) { if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, esforcoDe(modelo)) }
         ligaMcp(); withContext(Dispatchers.IO) { contaDoServidor(s) }
-        if (agente == null) s.turno(conteudo, modelo, app.esforco, objetivo, emTime) else faz(conteudo)
+        if (agente == null) s.turno(conteudo, modelo, esforcoDe(modelo), objetivo, emTime) else faz(conteudo)
         while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
         if (agente != null) noFim(s, projeto, "auto")?.let { faz(JsonPrimitive(it)) } // o laço é dele: a conferência só cabe depois
         noFim(s, TODOS, "leituras"); drena()
+    }
+
+    // ---------- os comandos que o app faz sozinho ----------
+
+    private suspend fun escolheUm(titulo: String, itens: List<Pair<String, String>>) = Visor(sessao!!).escolhe(Oficina.Escolha(titulo, itens, false, false)).quais.firstOrNull()
+    private fun diz(texto: Int, vararg args: Any) { blocos += DeAviso(app.getString(texto, *args)) }
+
+    /** /todo: acrescenta, uma tarefa por linha; sozinho, mostra a lista, risca, tira e manda fazer. */
+    fun tarefas(t: String) {
+        val s = sessao ?: return
+        val novas = t.lines().map { limpa(it).trim().replace(Regex("^(?:[-*•]|\\d+[.)])\\s+(?:\\[[ x]\\]\\s*)?"), "").trim() }.filter { it.isNotEmpty() }
+        fun muda(l: List<Pair<Tarefas.Verbo, String>>) { plano = Tarefas.muda(plano, emptyList(), l).first.orEmpty(); s.mudaTarefas(l, trabalhando) }
+        if (novas.isNotEmpty()) { muda(novas.map { Tarefas.Verbo.POE to it }); diz(if (trabalhando) R.string.k_todo_ja else R.string.k_todo_depois); return }
+        if (plano.isEmpty()) { diz(R.string.k_todo_nada); return }
+        app.escopo.launch {
+            val abertas = plano.count { it.status != "completed" }; val fazer = abertas > 0 && !trabalhando; val lista = plano
+            val i = escolheUm(app.getString(R.string.k_todo_titulo, lista.size - abertas, lista.size), (if (fazer) listOf(app.getString(R.string.k_todo_fazer) to "") else emptyList()) + lista.map { "${when (it.status) { "completed" -> "✓"; "in_progress" -> "▸"; else -> "·" }} ${it.step}" to "" }) ?: return@launch
+            if (fazer && i == 0) { envia(app.getString(R.string.k_todo_pedido)); return@launch }
+            val p = lista[if (fazer) i - 1 else i]; val feita = p.status == "completed"
+            when (escolheUm(p.step, listOf(app.getString(if (feita) R.string.k_todo_refazer else R.string.k_todo_feita) to "", app.getString(R.string.k_todo_tirar) to ""))) {
+                0 -> muda(listOf((if (feita) Tarefas.Verbo.POE else Tarefas.Verbo.FEITO) to p.step)); 1 -> muda(listOf(Tarefas.Verbo.TIRA to p.step)) }
+        }
+    }
+
+    /** /secrets: os valores dos .env que o modelo não vê. show e hide mudam um; on e off, a proteção inteira. */
+    fun segredos(t: String) {
+        if (t == "on" || t == "off") { app.protege(t == "on"); diz(if (t == "on") R.string.k_seg_on else R.string.k_seg_off); return }
+        if (app.semSegredos) { diz(R.string.k_seg_off); return }
+        fun muda(nome: String, mostra: Boolean) { app.mostraSegredo(projeto, nome, mostra); diz(if (mostra) R.string.k_seg_mostra else R.string.k_seg_esconde, nome) }
+        app.escopo.launch {
+            val l = withContext(Dispatchers.IO) { dados?.segredos().orEmpty() }; val livres = app.segredosAVista(projeto).orEmpty(); val nome = t.substringAfter(' ', "").trim()
+            if (l.isEmpty()) { diz(R.string.k_seg_nada); return@launch }
+            if (t.startsWith("show ") || t.startsWith("hide ")) { if (l.any { it.first == nome }) muda(nome, t.startsWith("show")) else diz(R.string.k_seg_nao_ha, nome); return@launch }
+            escolheUm(app.getString(R.string.k_seg_titulo), l.map { (n, f) -> n to "$f · ${app.getString(if (n in livres) R.string.k_seg_vista else R.string.k_seg_escondido)}" })?.let { muda(l[it].first, l[it].first !in livres) }
+        }
+    }
+
+    /** /discuss: os modelos conversam entre si, e o da conversa conclui. */
+    fun discute(modelos: List<Modelo>, assunto: String) {
+        val s = sessao ?: return; val m = app.modelo ?: return
+        if (trabalhando) { diz(R.string.k_ocupado, "discuss"); return }
+        if (m.agente != null) { blocos += DeAviso(app.getString(R.string.so_nossos), erro = true); return }
+        blocos += DaPessoa("/discuss ${modelos.joinToString(",") { Agente.nomeDe(it.slug) }} $assunto")
+        roda { val pedido = s.discute(modelos, assunto) { quem, dito -> val faz: () -> Unit = { blocos += DoAgente("**$quem**\n\n$dito").apply { pronto = true } }; poe(faz) }; drena(); pede(s, m, JsonPrimitive(pedido)) }
     }
 
     private val conferencias get() = app.getSharedPreferences("conferencias", android.content.Context.MODE_PRIVATE)

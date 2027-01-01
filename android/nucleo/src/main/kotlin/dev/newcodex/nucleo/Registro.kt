@@ -15,6 +15,8 @@ class Registro {
     private val notas = mutableListOf<String>()
     private val abertas = HashMap<String, Pair<String, String>>()
     var plano: List<Passo>? = null
+    /** Os itens da lista que a pessoa pôs (/todo): voltam se o modelo os esquecer. */
+    var seus: List<String> = emptyList(); private set
     var tarefa: Int? = null
     var aprovado: String? = null
     var vezes = 0
@@ -53,6 +55,7 @@ class Registro {
                 val t = i.texto.trim()
                 if (t.isEmpty()) return
                 if (i.papel == "user") pedidos += t
+                if (i.papel == "developer") Tarefas.em(t)?.let { m -> Tarefas.muda(plano, seus, m).let { (p, s) -> plano = p; seus = s } }
                 if (i.papel == "developer") when {
                     t == Dados.fechaObjetivo -> { objetivo = null; pausado = null }
                     t == Dados.pausaObjetivo -> { pausado = objetivo ?: pausado; objetivo = null }
@@ -88,7 +91,7 @@ class Registro {
         when (nome) {
             "ask_user" -> if ("\n-> " in saida) notas.poe(corta("The user answered: $saida", 4000), 60) // uma resposta é uma decisão
             "read_file" -> { lidos.remove(p); lidos += p; if (lidos.size > 80) lidos.remove(lidos.first()) }
-            "update_plan" -> { plano = passosDe(a); a.texto("note")?.takeIf { it.isNotEmpty() && it !in notas }?.let { notas.poe(corta(it, 600), 60) } }
+            "update_plan" -> { plano = passosDe(a)?.let { Tarefas.comSeus(it, seus) }; a.texto("note")?.takeIf { it.isNotEmpty() && it !in notas }?.let { notas.poe(corta(it, 600), 60) } }
             "edit_file" -> muda(p, editado(p))
             "write_file" -> muda(p, if (saida.startsWith("$p created.")) "created" else "rewritten")
             "delete_file" -> muda(p, "deleted")
@@ -153,7 +156,7 @@ class Registro {
 
     internal fun paraJson() = buildJsonObject {
         fun lista(k: String, l: Collection<String>) = put(k, JsonArray(l.map(::JsonPrimitive)))
-        lista("pedidos", pedidos); lista("lidos", lidos); lista("negados", negados); lista("respostas", respostas); lista("notas", notas)
+        lista("pedidos", pedidos); lista("lidos", lidos); lista("negados", negados); lista("respostas", respostas); lista("notas", notas); lista("seus", seus)
         put("mudados", JsonArray(mudados.map { (p, c) -> JsonArray(listOf(JsonPrimitive(p), JsonPrimitive(c))) }))
         put("comandos", JsonArray(comandos.map { (c, f) -> JsonArray(listOf(JsonPrimitive(c), JsonPrimitive(f))) }))
         plano?.let { p -> put("plano", JsonArray(p.map { JsonArray(listOf(JsonPrimitive(it.step), JsonPrimitive(it.status))) })) }
@@ -165,7 +168,7 @@ class Registro {
     internal fun recebe(o: JsonObject) {
         fun lista(k: String) = o[k]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
         fun pares(k: String) = o[k]?.jsonArray.orEmpty().map { it.jsonArray[0].jsonPrimitive.content to it.jsonArray[1].jsonPrimitive.content }
-        pedidos += lista("pedidos"); lidos += lista("lidos"); negados += lista("negados"); respostas += lista("respostas"); notas += lista("notas")
+        pedidos += lista("pedidos"); lidos += lista("lidos"); negados += lista("negados"); respostas += lista("respostas"); notas += lista("notas"); seus = lista("seus")
         mudados += pares("mudados"); comandos += pares("comandos")
         if ("plano" in o) plano = pares("plano").map { Passo(it.first, it.second) }
         aprovado = o.texto("aprovado"); objetivo = o.texto("objetivo"); pausado = o.texto("pausado")
