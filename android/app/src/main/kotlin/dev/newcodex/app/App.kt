@@ -63,7 +63,7 @@ class App : Application() {
             val nomes = prefs.getString("contasDele", null)?.lines()?.mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap().orEmpty(); val ditos = runCatching { Limites.le(filesDir.resolve("limites.json").readText()) }.getOrDefault(emptyList()); naTela { contasDele = nomes; limites.putAll(ditos.associateBy { it.id }) } }
             // Quem já usa o app não é apresentado a ele.
             if (!prefs.getBoolean("apresentado", false)) { if (runCatching { conectado }.getOrDefault(false)) prefs.edit { putBoolean("apresentado", true) } else etapa = 0 }
-            pronto = true }
+            pronto = true; withContext(Dispatchers.Main) { Despertador.vez(this@App) } }
         escopo.launch(Dispatchers.IO) { runCatching { anotaSaidas() }; runCatching { aqueceRede() }; filesDir.resolve(APAGAR).apagaTudo() } // o que não deu tempo de apagar
     }
     /** Sai da frente na hora, e é apagado depois: um node_modules tem dezenas de milhares de arquivos. */
@@ -188,6 +188,7 @@ class App : Application() {
             // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
             modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null), p.getBoolean("temRapido", false))
         }
+        olhaPacotes = p.getBoolean("olhaPacotes", true); juiz = p.getString("juiz", Conferente.JUIZ)!!
         rapido = p.getBoolean("rapido", false); jogo = p.getBoolean("jogo", false); planejador = leModelo(p.getString("planejador", null)); semSegredos = p.getBoolean("semSegredos", false); liberados = p.getStringSet("segredosLiberados", emptySet())!!.toSet()
         esforco = p.getString("esforco", null)
         conselheiro = leModelo(p.getString("conselheiro", null))
@@ -212,6 +213,22 @@ class App : Application() {
     /** /game: o modo Game Dev. */
     var jogo by mutableStateOf(false); private set
     fun joga(sim: Boolean) { jogo = sim; prefs.edit { putBoolean("jogo", sim) }; motores.forEach { it.mudouModos() } }
+
+    /** /schedule: os pedidos marcados. Rodam na conversa em que foram feitos, ou numa nova se ela foi apagada, com a permissão que estiver valendo. */
+    val agenda by lazy { Agenda(filesDir.resolve("agendados.json")) }
+    fun rodaAgendado(x: Agenda.Item) {
+        if (!pastaDe(x.projeto).isDirectory) return
+        val m = motorDe("${x.projeto}/${x.conversa}") ?: novoMotor(x.projeto, estante.arquivoDe(x.projeto, x.conversa).takeIf { it.isFile })
+        Trabalho.avisa(this, nomeDe(x.projeto), getString(R.string.k_ag_agora, x.texto.take(200)), m)
+        m.quandoAbrir { m.avisa(getString(R.string.k_ag_agora, x.texto.take(200))); if (x.texto.startsWith("/goal ") && !m.trabalhando) m.objetivo(x.texto.removePrefix("/goal ")) else m.enfileira(x.texto) }
+    }
+
+    /** /packages: confere no registro público os pacotes novos antes de instalar. Sai daqui só o nome deles. */
+    @Volatile var olhaPacotes = true; private set
+    fun conferePacotes(sim: Boolean) { olhaPacotes = sim; prefs.edit { putBoolean("olhaPacotes", sim) } }
+    /** /decisions: o modelo que julga os comandos de shell. Vazio: desligado. */
+    @Volatile var juiz = Conferente.JUIZ; private set
+    fun julgaCom(m: String) { juiz = m; prefs.edit { putString("juiz", m) } }
 
     /** /secrets: a proteção inteira, e os nomes liberados em cada projeto ("projeto\nNOME"). */
     @Volatile var semSegredos = false; private set

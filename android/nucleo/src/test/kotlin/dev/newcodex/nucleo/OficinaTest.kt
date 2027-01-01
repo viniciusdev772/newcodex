@@ -87,6 +87,18 @@ class OficinaTest {
         assertTrue(leu, "command: exit 3 -> exit code 3" in leu); assertTrue(disse.toString(), disse.any { "Tudo passou" in it }); assertTrue(r.pedido.orEmpty(), "Tudo passou" in r.pedido.orEmpty())
     }
 
+    @Test fun `o modelo de decisao aprova o comum, e o texto escondido e contado aos dois`() {
+        val srv = mockwebserver3.MockWebServer().apply { start() }; val disse = CopyOnWriteArrayList<String>()
+        srv.enqueue(mockwebserver3.MockResponse.Builder().body("""{"answers":{"reversible":{"type":"noul","noul":0.97},"serves_task":{"type":"noul","noul":0.95}}}""").build())
+        raiz.resolve("a.md").writeText("veja" + "oi".map { String(Character.toChars(0xE0000 + it.code)) }.joinToString(""))
+        val conf = Conferente(oficina, { "pt" }, { true }, { false }, { Conferente.JUIZ }, srv.url("/").toString().trimEnd('/')) { "chave" }
+        val p = Roteiro(listOf("shell" to j("command" to "node --version")), listOf("read_file" to j("path" to "a.md")))
+        val s = Sessao("s1", Projeto(raiz, tmp.root.resolve("saidas")), null, object : Tela { override suspend fun aprova(a: Acao) = Resposta.Nao("não devia perguntar"); override fun recado(chave: String, args: List<String>) { disse += args } }, aparelho, oficina = oficina, extras = Extras(conferente = conf)) { p }
+        s.diz("veja a versão")
+        assertTrue(s.saida("c1-0"), "[exit code 0]" in s.saida("c1-0")); assertEquals("Bearer chave", srv.takeRequest().headers["authorization"]); srv.close()
+        assertTrue(s.saida("c2-0"), "Unicode tag characters" in s.saida("c2-0")); assertTrue(disse.toString(), disse.any { "jev" in it } && disse.any { "letras de tag" in it })
+    }
+
     @Test fun `antes de encerrar, o que o check auto achou volta uma vez ao agente`() {
         var vezes = 0
         val s = Sessao("s1", Projeto(raiz, tmp.root.resolve("saidas")), null, object : Tela { override suspend fun aprova(a: Acao) = Resposta.Sim; override suspend fun confereNoFim(): String { vezes++; return "Measured: quebrou" } }, aparelho) { Roteiro() }

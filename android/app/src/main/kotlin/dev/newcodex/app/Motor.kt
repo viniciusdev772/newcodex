@@ -63,6 +63,9 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     private var provedores = HashMap<String, Provedor>()
     val mcp get() = lugar.mcp
     val oficina = Oficina({ app.ambiente }, pasta.canonicalFile)
+    private val conferente = Conferente(oficina, { Idioma.atual(app) }, { app.linux.instalado }, { app.olhaPacotes }, { app.juiz.ifEmpty { null } }) { app.openRouter.chave }
+    /** Roda o comando da pergunta aberta numa cópia do projeto, e diz o que ele faria. */
+    suspend fun ensaia(a: Acao): String = if (!app.linux.instalado) app.getString(R.string.b_linux) else try { withContext(Dispatchers.Default) { conferente.ensaia(a.args.texto("command").orEmpty()) {} } } catch (e: CancellationException) { throw e } catch (e: Exception) { emPalavras(e) }
     var senha by mutableStateOf<PedidoDeSenha?>(null); private set
     /** O que um servidor MCP pergunta no meio de uma chamada. */
     var pedidoMcp by mutableStateOf<PerguntaMcp?>(null); private set
@@ -133,7 +136,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         app.escopo.launch {
             val id = conversa
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)) { app.segredosAVista(projeto) }.also { dados = it }, conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" && it.id != "opencode" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve))) { m -> provedor(m) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)) { app.segredosAVista(projeto) }.also { dados = it }, conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" && it.id != "opencode" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve), conferente)) { m -> provedor(m) }
                 s to blocosDe(s.historico.lista())
             }
             s.permissao = app.permissao; planejando = false; s.conselheiro = app.conselheiro?.let { it to null }; s.teto = app.teto; s.limiteDaPessoa = app.limiteDeContexto
@@ -228,6 +231,39 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             if (l.isEmpty()) { diz(R.string.k_seg_nada); return@launch }
             if (t.startsWith("show ") || t.startsWith("hide ")) { if (l.any { it.first == nome }) muda(nome, t.startsWith("show")) else diz(R.string.k_seg_nao_ha, nome); return@launch }
             escolheUm(app.getString(R.string.k_seg_titulo), l.map { (n, f) -> n to "$f · ${app.getString(if (n in livres) R.string.k_seg_vista else R.string.k_seg_escondido)}" })?.let { muda(l[it].first, l[it].first !in livres) }
+        }
+    }
+
+    /** /schedule: marca um pedido para depois; sozinho, mostra os marcados e tira um. */
+    fun agenda(t: String) {
+        app.escopo.launch {
+            val formato = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+            fun regra(x: Agenda.Item) = when (x.tipo) { Agenda.Tipo.CADA -> app.getString(R.string.k_ag_cada, android.text.format.DateUtils.formatElapsedTime(x.ms / 1000), formato.format(x.quando)); Agenda.Tipo.DIA -> app.getString(R.string.k_ag_dia, "%02d:%02d".format(x.hora / 60, x.hora % 60)); else -> formato.format(x.quando) }
+            if (t.isBlank()) {
+                val l = withContext(Dispatchers.IO) { app.agenda.lista() }; if (l.isEmpty()) { diz(R.string.k_ag_nada); return@launch }
+                val x = l[escolheUm(app.getString(R.string.k_ag_titulo), l.map { it.texto.take(200) to "${regra(it)} · ${app.nomeDe(it.projeto)}" }) ?: return@launch]
+                withContext(Dispatchers.IO) { app.agenda.tira(x.id) }; Despertador.marca(app); diz(R.string.k_ag_tirou, x.texto.take(200)); return@launch
+            }
+            if (projeto == NOVO) { diz(R.string.k_ag_projeto); return@launch }
+            val q = try { Agenda.le(t, System.currentTimeMillis(), Idioma.atual(app) == "en") } catch (e: Agenda.NaoLi) {
+                blocos += DeAviso(app.getString(when (e.motivo) { "data" -> R.string.k_ag_data; "passou" -> R.string.k_ag_passou; "curto" -> R.string.k_ag_curto; "longo" -> R.string.k_ag_longo; else -> R.string.k_ag_quando }, e.trecho) + "\n" + app.getString(R.string.k_ag_como), erro = true); return@launch }
+            if (q.resto.isBlank()) { diz(R.string.k_ag_como); return@launch }
+            val x = Agenda.Item(UUID.randomUUID().toString(), projeto, conversa, q.resto, q.tipo, q.quando, q.ms, q.hora)
+            withContext(Dispatchers.IO) { app.agenda.poe(x) }; Despertador.marca(app); diz(R.string.k_ag_marcado, regra(x))
+        }
+    }
+
+    /** /packages on|off. */
+    fun pacotes(t: String) { val sim = if (t == "on" || t == "off") t == "on" else !app.olhaPacotes; app.conferePacotes(sim); diz(if (sim) R.string.k_pac_sim else R.string.k_pac_nao) }
+    /** /decisions on|off, ou escolhe entre os modelos de decisão do OpenRouter. */
+    fun decisoes(t: String) {
+        if (app.openRouter.chave == null) { diz(R.string.k_dec_sem); return }
+        fun usa(m: String) { app.julgaCom(m); conferente.recomeca(); if (m.isEmpty()) diz(R.string.k_dec_nao) else diz(R.string.k_dec_sim, m) }
+        if (t == "off") { usa(""); return }; if (t == "on") { usa(Conferente.JUIZ); return }
+        app.escopo.launch {
+            val outros: List<String> = try { withContext(Dispatchers.IO) { Conferente.juizes() } } catch (_: IOException) { emptyList() }
+            val l = listOf("", Conferente.JUIZ) + outros.filter { it != Conferente.JUIZ }
+            escolheUm(app.getString(R.string.k_dec_titulo), l.map { (if (it.isEmpty()) app.getString(R.string.k_dec_desligar) else it) to (if (it == app.juiz) app.getString(R.string.k_dec_agora) else "") })?.let { usa(l[it]) }
         }
     }
 
@@ -504,7 +540,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         const val TODOS = "*"
         fun imagemDe(e: JsonElement?): String? = (e as? JsonArray)?.firstNotNullOfOrNull { it.jsonObject.texto("image_url") }?.substringAfter("base64,", "")?.ifEmpty { null }
         /** Um comando "/" manda um texto longo; na conversa aparece só o nome dele. */
-        val RECADOS = mapOf("agente_limite" to R.string.a_limite, "hook_diz" to R.string.x_hook_diz, "hook_falhou" to R.string.x_hook_falhou, "hook_falhou_barrou" to R.string.x_hook_falhou_barrou, "hook_encerrei" to R.string.x_hook_encerrei, "hook_continuar" to R.string.x_hook_continuar, "hook_compacta" to R.string.x_hook_compacta,
+        val RECADOS = mapOf("agente_limite" to R.string.a_limite, "solto" to R.string.k_solto, "juiz_falhou" to R.string.k_dec_falhou,"hook_diz" to R.string.x_hook_diz, "hook_falhou" to R.string.x_hook_falhou, "hook_falhou_barrou" to R.string.x_hook_falhou_barrou, "hook_encerrei" to R.string.x_hook_encerrei, "hook_continuar" to R.string.x_hook_continuar, "hook_compacta" to R.string.x_hook_compacta,
             "regra_segurou" to R.string.x_regra_segurou, "regra_voltou" to R.string.x_regra_voltou, "regra_exige" to R.string.x_regra_exige, "regra_desisti" to R.string.x_regra_desisti)
         val ROTULOS = mapOf(Dados.revisar to "/review", Dados.explicar to "/explain", Dados.iniciar to "/init")
         fun ruim(nome: String, saida: String) = nome == "shell" && !saida.endsWith("[exit code 0]") && !saida.endsWith("You are told when it ends.]")

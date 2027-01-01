@@ -20,7 +20,7 @@ sealed interface Resposta {
 /** `porque`: a regra ou o hook da pessoa que pede esta confirmação. */
 class Acao(val id: String, val nome: String, val args: Args, val perigo: Boolean, val fora: List<String>, val dele: Boolean = false, val de: String? = null, val porque: String? = null, /** O servidor MCP e a ferramenta dele. */ val mcp: Pair<String, String>? = null)
 /** O que a pessoa acrescentou ao trabalho: hooks, regras e o que o agente aprendeu. `intocaveis`: arquivos do app que o agente não edita. */
-class Extras(val hooks: Hooks? = null, val regras: Regras? = null, val aprendidas: Aprendidas? = null, val intocaveis: List<File> = emptyList())
+class Extras(val hooks: Hooks? = null, val regras: Regras? = null, val aprendidas: Aprendidas? = null, val intocaveis: List<File> = emptyList(), val conferente: Conferente? = null)
 /** Uma regra barrou, um hook falhou... `chave` diz o quê, e a tela tem a frase. */
 class Licao(val memoria: Boolean, val nome: String, val descricao: String, val mudou: Boolean)
 data class Uso(val entrada: Int, val cache: Int, val saida: Int, val total: Int, val dolares: Double)
@@ -524,10 +524,15 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
                 acao = analisaTudo(); trava = pelasRegras(acao); tela.comecou(acao.acao)
             }
         } catch (e: IOException) { return falha(e.message) } catch (e: IllegalArgumentException) { return falha(e.message) }
-        val porque = trava?.regra?.texto ?: hook?.pergunta
+        // Pacote novo: um nome que não existe nem chega a rodar; o recém-criado, quase sem uso ou abandonado é a pessoa quem decide, até no automático.
+        val roda = comandoDe(acao.acao.nome, acao.acao.args)?.takeIf { it.isNotBlank() }; val conferente = dono.extras.conferente
+        val pacotes = roda?.let { conferente?.pacotes(it) }
+        pacotes?.ausentes?.let { return falha(it) }; pacotes?.aviso?.let { tela.recado("solto", listOf(it)) }
+        val porque = trava?.regra?.texto ?: hook?.pergunta ?: pacotes?.duvidas
         if (porque != null) acao = acao.acao.let { x -> Analise(Acao(x.id, x.nome, x.args, x.perigo, x.fora, x.dele, x.de, porque), acao.livre, acao.muda, acao.estranha, acao.grupo) }
         val a = acao.acao
-        recusa(acao, hook?.permite == true)?.let { r -> return JsonPrimitive(Registro.NEGADO + " Do not look for another route to the same effect." + if (r.porque.isBlank()) "" else " They said: ${r.porque}").also { tela.acabou(a.id, it, true) } }
+        recusa(acao, hook?.permite == true, roda)?.let { r -> return JsonPrimitive(Registro.NEGADO + " Do not look for another route to the same effect." + (if (r.porque.isBlank()) "" else " They said: ${r.porque}") + (pacotes?.fatos?.let { "\nThe confirmation was asked because of: $it" }.orEmpty())).also { tela.acabou(a.id, it, true) } }
+        if (pacotes?.duvidas != null) { if (permissao == Permissao.SEM_PERGUNTAS) tela.recado("solto", listOf(pacotes.duvidas)); conferente?.aceita(roda.orEmpty()) }
         val inicio = System.currentTimeMillis()
         // Um comando pode mudar um arquivo protegido sem dizer: o que a regra guarda é medido antes e depois.
         val cerca = if (acao.muda && Dados.ferramentas[a.nome]?.edita != true && trava == null) withContext(Dispatchers.IO) { extras.regras?.retrato() } else null
@@ -537,6 +542,9 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         cerca?.let { x -> withContext(Dispatchers.IO) { extras.regras!!.repoe(x) } }?.takeIf { it.isNotEmpty() }?.let { l -> tela.recado("regra_voltou", listOf(l.joinToString())); saida = comMais(saida, "\n\n[harness] This changed files the user's rules protect, so NewCodex put them back as they were: ${l.joinToString()}. Do not try to change them another way.") }
         if (!falhou && hs?.tem("PostToolUse") == true) saida = comMais(saida, hs.depois(a, mcpDe, saida, System.currentTimeMillis() - inicio, if (Dados.ferramentas[a.nome]?.edita == true) Ferramentas.caminhos(a.nome, a.args).map(projeto::arquivo) else emptyList()) { ferramentas.vistos.viu(it, it.readBytes()) })
         hook?.dito?.takeIf { it.isNotEmpty() }?.let { saida = comMais(saida, it) }
+        // O que veio de fora e não aparece numa tela: o modelo fica sabendo que não foi a pessoa quem escreveu.
+        if (!falhou) conferente?.escondido(textoDe(saida), "${a.nome} ${a.args.texto("path") ?: a.args.texto("url") ?: ""}".trim(), if (a.nome == "read_file") a.args.texto("path") else null, maxOf(1, a.args.inteiro("offset") ?: 1), id)
+            ?.let { (fato, avisos) -> avisos.forEach { tela.recado("solto", listOf(it)) }; if (fato.isNotEmpty()) saida = comMais(saida, "\n\n$fato") }
         tela.acabou(a.id, saida, falhou)
         return saida
     }
@@ -799,12 +807,17 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
 
     /** A regra das perguntas, uma só para as nossas ferramentas e para as dos agentes de fora. null: pode. */
     /** `permitida`: um hook da pessoa disse que pode. Vale o que o modo automático valeria. */
-    private suspend fun recusa(acao: Analise, permitida: Boolean = false): Resposta.Nao? {
+    private suspend fun recusa(acao: Analise, permitida: Boolean = false, comando: String? = null): Resposta.Nao? {
         val a = acao.acao
         val pede = { permissao != Permissao.SEM_PERGUNTAS && (a.porque != null || a.perigo || (planejando && acao.muda) || !(acao.livre || ((permitida || permissao == Permissao.AUTOMATICO) && !acao.estranha) || chave(a) in dono.liberadas)) }
-        if (!pede()) return null
+        // O modelo de decisão nunca libera o que é perigoso nem o que o modo plano, uma regra ou um hook segura. E ele julga comandos, e não o que se digita num terminal.
+        val decisao = if (comando == null || a.nome == "terminal" && a.args.texto("action") != "start" || a.perigo || a.porque != null || planejando || permissao == Permissao.SEM_PERGUNTAS) null
+            else dono.extras.conferente?.decide(comando, (listOfNotNull(dono.objetivoAtual?.texto) + dono.historico.registro.todosOsPedidos.takeLast(3)).joinToString("\n---\n"), pede()) { tela.recado("juiz_falhou", listOf(it)) }
+        if (decisao != null) { if (decisao.aprova || decisao.barra) tela.recado("solto", listOf(decisao.frase)); if (decisao.aprova) return null }
+        fun segura() = pede() || (decisao?.barra == true && permissao != Permissao.SEM_PERGUNTAS)
+        if (!segura()) return null
         return dono.umaPergunta.withLock {
-            if (!pede()) return@withLock null
+            if (!segura()) return@withLock null
             // Num objetivo, quem não responde em alguns minutos está longe: a ação fica negada, nunca aprovada, e o trabalho segue.
             val chama = dono.hs?.chama("permission_prompt", "NewCodex needs your permission")
             val dada = try { if (dono.objetivoAtual == null) tela.aprova(a) else withTimeoutOrNull(Objetivo.AUSENTE) { tela.aprova(a) } ?: Resposta.Nao("(the user did not answer in ${Objetivo.AUSENTE / 60_000} minutes and is probably away; go on without this action)") } finally { chama?.cancel() }

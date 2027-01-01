@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
             "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules", "background", "usage", "agents", "music" -> vai(qual); "setup" -> c.app.etapa = 0; "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
             "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
             "goal", "team", "queue", "why", "discuss" -> texto = "/$qual "; "mcp" -> mcp()
-            "todo" -> m.tarefas(""); "secrets" -> m.segredos(""); "dual" -> escolhe = Escolhe.PLANEJADOR
+            "todo" -> m.tarefas(""); "secrets" -> m.segredos(""); "schedule" -> m.agenda(""); "packages" -> m.pacotes(""); "decisions" -> m.decisoes(""); "dual" -> escolhe = Escolhe.PLANEJADOR
             "game" -> { c.app.joga(!c.app.jogo); m.avisa(c.getString(if (c.app.jogo) R.string.k_game_sim else R.string.k_game_nao)) }
             "fast" -> if (c.app.modelo?.rapido != true) m.avisa(c.getString(R.string.k_fast_sem)) else { c.app.acelera(!c.app.rapido); m.avisa(c.getString(if (c.app.rapido) R.string.k_fast_sim else R.string.k_fast_nao)) }
             "review", "explain", "init" -> roda(qual)
@@ -88,6 +88,9 @@ import kotlinx.coroutines.withContext
             "/compact" -> { if (resto == "pick") contexto = true else m.compacta(resto.ifEmpty { null }); texto = ""; return }
             "/budget" -> { val t = Teto.le(resto); if (resto == "off" || t != null) { c.app.limita(gasto = t); texto = "" }; Toast.makeText(c, if (t != null) c.getString(R.string.x_teto_agora, t.toString()) else c.getString(if (resto == "off") R.string.x_teto_nenhum else R.string.x_teto_como), Toast.LENGTH_LONG).show(); return }
             "/queue" -> if (resto.isNotEmpty()) { m.enfileira(resto); texto = ""; return }
+            "/schedule" -> { m.agenda(resto); texto = ""; return }
+            "/packages" -> { m.pacotes(resto); texto = ""; return }
+            "/decisions" -> { m.decisoes(resto); texto = ""; return }
             "/todo" -> { m.tarefas(resto); texto = ""; return }
             "/secrets" -> { m.segredos(resto); texto = ""; return }
             "/dual" -> { m.duplo(resto); texto = ""; return }
@@ -123,8 +126,8 @@ import kotlinx.coroutines.withContext
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
 /** Os que rodam com o código da CLI, no Linux (android/comandos.mjs). */
-private val DA_CLI = setOf("check", "mutate", "prune", "merge", "map", "api", "dedupe", "trim", "why", "choices", "verify")
-private val COMANDOS = listOf("todo" to R.string.k_todo, "discuss" to R.string.k_discuss, "dual" to R.string.k_dual, "game" to R.string.k_game, "fast" to R.string.k_fast, "secrets" to R.string.k_secrets, "diff" to R.string.c_undo, "resume" to R.string.menu, "account" to R.string.contas, "theme" to R.string.g_config, "language" to R.string.g_config, "errors" to R.string.k_errors, "news" to R.string.k_news, "auto" to R.string.k_auto, "bypass" to R.string.k_bypass, "status" to R.string.x_c_context, "effort" to R.string.esforco,
+private val DA_CLI = setOf("check", "mutate", "prune", "merge", "map", "api", "dedupe", "trim", "why", "choices", "verify", "lsp", "hidden")
+private val COMANDOS = listOf("schedule" to R.string.k_schedule, "packages" to R.string.k_packages, "decisions" to R.string.k_decisions, "lsp" to R.string.k_lsp, "hidden" to R.string.k_hidden, "todo" to R.string.k_todo, "discuss" to R.string.k_discuss, "dual" to R.string.k_dual, "game" to R.string.k_game, "fast" to R.string.k_fast, "secrets" to R.string.k_secrets, "diff" to R.string.c_undo, "resume" to R.string.menu, "account" to R.string.contas, "theme" to R.string.g_config, "language" to R.string.g_config, "errors" to R.string.k_errors, "news" to R.string.k_news, "auto" to R.string.k_auto, "bypass" to R.string.k_bypass, "status" to R.string.x_c_context, "effort" to R.string.esforco,
     "why" to R.string.k_why, "choices" to R.string.k_choices, "verify" to R.string.k_verify, "check" to R.string.k_check,"mutate" to R.string.k_mutate, "prune" to R.string.k_prune, "trim" to R.string.k_trim, "dedupe" to R.string.k_dedupe, "map" to R.string.k_map, "api" to R.string.k_api, "merge" to R.string.k_merge,"plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "music" to R.string.mu_c, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "agents" to R.string.a_titulo_d, "setup" to R.string.ap_rever, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, dele: List<ComandoDele>, usa: (String) -> Unit, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -226,7 +229,7 @@ fun emDados(b: Bitmap): String { val m = maxOf(b.width, b.height); val x = if (m
 
 @OptIn(ExperimentalMaterial3Api::class) @Composable private fun Aprovacao(p: Pergunta, m: Motor) {
     val c = LocalContext.current; val a = p.acao
-    var dizendo by remember { mutableStateOf(false) }; var dito by remember { mutableStateOf("") }
+    var dizendo by remember { mutableStateOf(false) }; var dito by remember { mutableStateOf("") }; var ensaio by remember { mutableStateOf("") }; var ensaiando by remember { mutableStateOf(false) }; val escopo = rememberCoroutineScope()
     // Tocar fora não responde: nem aprova nem recusa sem querer.
     val folha = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden })
     ModalBottomSheet({}, sheetState = folha, containerColor = cores.fundo, dragHandle = null, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
@@ -239,6 +242,7 @@ fun emDados(b: Bitmap): String { val m = maxOf(b.width, b.height); val x = if (m
             if (a.fora.isNotEmpty()) Text(stringResource(R.string.q_fora, a.fora.joinToString()), fontSize = 15.sp, lineHeight = 22.sp, color = cores.ruim)
             a.porque?.let { Text(stringResource(R.string.x_porque, it), fontSize = 15.sp, lineHeight = 22.sp, color = cores.azul) }
             if (a.perigo) Text(stringResource(R.string.q_perigo), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
+            if (ensaio.isNotEmpty()) Caixa(ensaio, Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()))
             if (dizendo) {
                 OutlinedTextField(dito, { dito = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.diga)) })
                 Cheio(stringResource(R.string.enviar), dito.isNotBlank(), Modifier.fillMaxWidth()) { m.responde(Resposta.Nao(dito.trim())) }
@@ -247,7 +251,8 @@ fun emDados(b: Bitmap): String { val m = maxOf(b.width, b.height); val x = if (m
                     Borda(stringResource(R.string.recusar), true, Modifier.weight(1f)) { m.responde(Resposta.Nao()) }
                     if (a.perigo) Cheio(stringResource(R.string.permitir), true, Modifier.weight(1f), cores.ruim, cores.fundo) { m.responde(Resposta.Sim) } else Cheio(stringResource(R.string.permitir), true, Modifier.weight(1f)) { m.responde(Resposta.Sim) }
                 }
-                Column { if (!a.perigo) Leve(stringResource(R.string.sempre)) { m.responde(Resposta.Sempre) }; a.mcp?.takeIf { !a.perigo && a.porque == null && c.app.ehMeuMcp(it.first) }?.let { (s, f) -> Leve(stringResource(R.string.m_sempre_todas)) { c.app.liberaMcp(s, f, true); m.responde(Resposta.Sempre) } }; Leve(stringResource(R.string.recusar_dizer)) { dizendo = true } }
+                Column { if (a.nome == "shell" && a.perigo && ensaio.isEmpty()) Leve(stringResource(if (ensaiando) R.string.k_ensaiando else R.string.k_ensaiar)) { if (!ensaiando) { ensaiando = true; escopo.launch { ensaio = m.ensaia(a); ensaiando = false } } }
+                    if (!a.perigo) Leve(stringResource(R.string.sempre)) { m.responde(Resposta.Sempre) }; a.mcp?.takeIf { !a.perigo && a.porque == null && c.app.ehMeuMcp(it.first) }?.let { (s, f) -> Leve(stringResource(R.string.m_sempre_todas)) { c.app.liberaMcp(s, f, true); m.responde(Resposta.Sempre) } }; Leve(stringResource(R.string.recusar_dizer)) { dizendo = true } }
             }
         }
     }

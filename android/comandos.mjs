@@ -23,6 +23,8 @@ import { enxugaComentarios, menuConferencias, testaTestes } from '../src/tela/co
 import { ensaiaMerge, podaPedido } from '../src/tela/copias-tela.mjs';
 import { api, dedupe, mostraMapa } from '../src/tela/estrutura-tela.mjs';
 import { menuEscolhas, menuRelato, porque } from '../src/tela/leituras-tela.mjs';
+import { menuLsp } from '../src/tela/lsp-tela.mjs';
+import { Escondidos } from '../src/ferramentas/escondido.mjs';
 
 const roda = promisify(execFile);
 const COLUNAS = 60; // de um desenho, num celular
@@ -123,6 +125,7 @@ class Tela {
   pedido = undefined;
   abre = undefined;
   paraLer = {};
+  extras = {};
   editor = { define() {} };
   constructor({ sessao, sinal, diz, pergunta, semPerguntas }) { Object.assign(this, { sessao, sinal, diz, pergunta, permissao: { bypass: () => semPerguntas } }); }
 
@@ -206,12 +209,28 @@ async function comConversas(conversas, fn) {
   } finally { for (const { arq } of deles.values()) fs.rmSync(arq, { force: true }); }
 }
 
+/** /hidden: o que o agente leu nesta conversa e não aparece na tela. Na CLI quem guarda é o laço, na hora; aqui sai dos itens da conversa. */
+function mostraEscondido(t) {
+  const e = new Escondidos();
+  const abertas = new Map();
+  for (const i of t.sessao.historico) {
+    if (i.type === 'function_call') abertas.set(i.call_id, i);
+    const c = i.type === 'function_call_output' && abertas.get(i.call_id);
+    if (!c) continue;
+    let a = {};
+    try { a = Object(JSON.parse(c.arguments || '{}')); } catch { /* argumentos quebrados */ }
+    e.olha(textoDe(i.output), { onde: [c.name, a.path ?? a.command ?? a.url].filter(Boolean).join(' '), caminho: c.name === 'read_file' ? String(a.path ?? '') : undefined, desde: Math.max(Number(a.offset) || 1, 1) });
+  }
+  return t.poe('info', e.mostra() || tr`Nada escondido no que o agente leu nesta conversa desde que você a abriu: nem caracteres invisíveis, nem comentários HTML.`);
+}
+
 const livre = () => true;
 const COMANDOS = {
   auto: confereSozinho, leituras: lePedido,
   check: (t, arg) => menuConferencias(t, arg, t.escolhe, livre), mutate: (t, arg) => testaTestes(t, arg, t.escolhe), prune: (t, arg) => podaPedido(t, arg, t.escolhe),
   merge: (t, arg) => ensaiaMerge(t, arg, t.escolhe), map: (t, arg) => mostraMapa(t, arg.trim().toLowerCase()), api: (t) => api(t), dedupe: (t, arg) => dedupe(t, arg), trim: (t, arg) => enxugaComentarios(t, arg),
   why: (t, arg, { conversas = [] }) => comConversas(conversas, (daqui) => porque(t, arg, t.escolhe, (id) => { t.abre = daqui(id); })),
+  lsp: (t, arg) => menuLsp(t, arg, t.escolhe), hidden: (t) => mostraEscondido(t),
   choices: (t, arg) => menuEscolhas(t, arg, livre), verify: (t, arg) => menuRelato(t, arg, t.escolhe, livre),
 };
 
@@ -219,13 +238,14 @@ const COMANDOS = {
  * Roda um comando. `itens` são os do último pedido, e `antesDele` os que vieram antes (só o /why precisa deles). Devolve o que mandar
  * ao agente (`pedido`), a conversa a abrir (`abre`), e o que fica ligado para o fim dos pedidos: `auto` neste projeto, `leituras` em todos.
  */
-export async function comando(pedido, { sinal, diz, pergunta, le }) {
+export async function comando(pedido, { sinal, diz, pergunta, le, lsp }) {
   const { nome, arg = '', mudados = {}, ultimo = '', itens = [], antesDele = [], inteira = true, ficha = '', passaram = [], conversa, lingua = 'pt', semPerguntas = false } = pedido;
   if (!Object.hasOwn(COMANDOS, nome)) throw new Error(`unknown command: ${nome}`);
   usaIdioma(lingua);
   for (const c of passaram) passou(c);
   await comGit(() => diz({ andamento: 'git' })); // quem diz na língua da pessoa é o app
   const sessao = await Sessao.monta({ conversa, mudados, ultimo, itens, antesDele, inteira, ficha }, le);
+  sessao.lsp = lsp;
   const t = new Tela({ sessao, sinal, diz, pergunta, semPerguntas });
   try {
     await COMANDOS[nome](t, arg, pedido);

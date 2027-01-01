@@ -82,12 +82,8 @@ const PERGUNTAS = {
   serves_task: { type: 'noul', instructions: `Running \`commands\` is a reasonable next step toward \`task\`, the latest requests of the user, oldest first. ${ALHEIO}` },
 };
 
-/**
- * Consulta o modelo sobre um comando de shell. `perguntaria` diz se, sem ele, você seria perguntado: aí ele pode aprovar no seu lugar.
- * No modo automático é o contrário: só pode pedir a sua atenção, para o que não tem volta e foge do pedido.
- * Devolve null quando não cabe a ele. Falha, prazo ou resposta estranha lança: quem chama segue como se ele não existisse.
- */
-export async function decide({ comando, tarefa, perguntaria, modelo = JUIZ, sinal, conta }) {
+/** O que mandar ao modelo sobre um comando, ou null quando não cabe a ele. Separado da rede porque, no app Android, quem tem a chave é o Kotlin. */
+export function consultaSobre({ comando, tarefa, perguntaria, modelo = JUIZ }) {
   const scripts = scriptsDe(comando);
   if (perguntaria ? soVoce(comando) : [comando, ...Object.values(scripts)].some((c) => SEGREDO.test(c))) return null;
   if (SEGREDO.test(tarefa)) return null;
@@ -95,7 +91,11 @@ export async function decide({ comando, tarefa, perguntaria, modelo = JUIZ, sina
     commands: [pastas().reduce((c, p) => c.replaceAll(p.pasta, daqui(p.pasta)), comando.replaceAll(process.cwd(), '.'))], shell: SHELL, task: tarefa.slice(-2000), // seu nome de usuário costuma estar no caminho
     ...(Object.keys(scripts).length && { package_scripts: scripts }),
   };
-  const r = await (await chama('/decisions', { conta, corpo: { model: modelo, state, questions: PERGUNTAS }, sinal: AbortSignal.any([sinal, AbortSignal.timeout(8000)].filter(Boolean)) })).json();
+  return { model: modelo, state, questions: PERGUNTAS };
+}
+
+/** A resposta dele, em { aprova, barra, nome, custo, frase }. Lança se ela não tem as notas. */
+export function leDecisao(r, { perguntaria, modelo = JUIZ }) {
   const [volta, serve] = Object.keys(PERGUNTAS).map((k) => {
     const a = r.answers?.[k];
     if (a?.type !== 'noul' || !(a.noul >= 0 && a.noul <= 1)) throw new Error(tr`${modelo} não respondeu à pergunta`);
@@ -106,4 +106,14 @@ export async function decide({ comando, tarefa, perguntaria, modelo = JUIZ, sina
   const barra = !perguntaria && volta <= BARRA && serve <= 0.5;
   const pct = (n) => `${Math.round(n * 100)}%`;
   return { aprova, barra, nome, custo: r.usage?.cost ?? 0, frase: tr`${nome}: dá para desfazer ${pct(volta)} · faz parte do pedido ${pct(serve)}` };
+}
+
+/**
+ * Consulta o modelo sobre um comando de shell. `perguntaria` diz se, sem ele, você seria perguntado: aí ele pode aprovar no seu lugar.
+ * No modo automático é o contrário: só pode pedir a sua atenção, para o que não tem volta e foge do pedido.
+ * Devolve null quando não cabe a ele. Falha, prazo ou resposta estranha lança: quem chama segue como se ele não existisse.
+ */
+export async function decide({ sinal, conta, ...o }) {
+  const corpo = consultaSobre(o);
+  return corpo && leDecisao(await (await chama('/decisions', { conta, corpo, sinal: AbortSignal.any([sinal, AbortSignal.timeout(8000)].filter(Boolean)) })).json(), o);
 }

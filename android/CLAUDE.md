@@ -66,6 +66,8 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Regras.kt`, `Lexico.kt` | regras da pessoa e as palavras de um comando | `travas.mjs`, `lexico.mjs` |
 | `Aprendidas.kt` | o que o agente aprende, com prova, e a sugestão do próximo pedido | `aprende.mjs`, `aprendidas.mjs`, `sugere.mjs` |
 | `GameDev.kt`, `Tarefas.kt` | o modo Game Dev e a lista de tarefas da pessoa; os textos e o guia vêm de `exporta.mjs` | `especial.mjs`, `jogo.mjs`, `tarefas.mjs` |
+| `Conferente.kt`, `olha.mjs` | antes de um comando: pacotes novos, modelo de decisão e ensaio; depois de uma leitura: o que não aparece na tela | `registros.mjs`, `decide.mjs`, `ensaio.mjs`, `escondido.mjs` (os mesmos módulos, na oficina) |
+| `Agenda.kt` | os pedidos do `/schedule`; quem acorda o app é `Despertador.kt`, em `app/` | `horario.mjs`, `agenda.mjs` |
 | `Pecas.kt` | o que fica por inteiro ao compactar, os pesos do contexto e o limite de gasto | `pecas.mjs`, `orcamento.mjs` |
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
 | `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |

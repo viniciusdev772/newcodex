@@ -106,6 +106,9 @@ class Oficina(private val ambiente: () -> Ambiente, private val pasta: File) {
     suspend fun faz(sessao: String, nome: String, args: JsonObject, prepara: Boolean = false, atende: suspend (JsonObject) -> JsonObject = { JsonObject(emptyMap()) }, anda: (String) -> Unit = {}): JsonObject =
         manda(buildJsonObject { put("nome", nome); put("args", args); put("sessao", sessao); if (prepara) put("prepara", true) }, atende, anda) { _, _ -> }.also { r -> r.obj("terminais")?.let { terminais[sessao] = it } }
 
+    /** Uma conferência de olha.mjs: devolve o que ela viu. */
+    internal suspend fun olha(campos: JsonObject, anda: (String) -> Unit): JsonObject = manda(buildJsonObject { put("olha", campos) }, { JsonObject(emptyMap()) }, anda) { _, _ -> }.obj("visto") ?: JsonObject(emptyMap())
+
     private suspend fun manda(corpo: JsonObject, atende: suspend (JsonObject) -> JsonObject, anda: (String) -> Unit, mostra: (String, String) -> Unit): JsonObject = coroutineScope {
         val id = "k${ids.incrementAndGet()}"; val fim = CompletableDeferred<JsonObject>()
         chamadas[id] = Chamada(fim, this, atende, anda, mostra)

@@ -70,6 +70,7 @@ import * as estruturaNaTela from './estrutura-tela.mjs';
 import { enxugaComentarios, menuConferencias, testaTestes } from './conferencias-tela.mjs';
 import { ensaiaMerge, podaPedido } from './copias-tela.mjs';
 import { menuEscolhas, menuRelato, porque } from './leituras-tela.mjs';
+import { menuLsp } from './lsp-tela.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
 import { ABERTURA, BRILHO, FECHAMENTO, Jogo, PLAQUINHA, VIRADA, abertura, cabeAbertura, chave, corDoModo, escreve, fechamento, mini, mudou, plaquinha } from './jogo-tela.mjs';
 import { Tela } from './tela.mjs';
@@ -1610,48 +1611,6 @@ export class Tui {
     escolhe(tr`Servidores MCP`, itens, 0, (f) => f());
   }
 
-  /** /lsp: o que há para cada linguagem do projeto. Só mostra e para: quem liga é a primeira pergunta do agente, com a sua permissão. */
-  async menuLsp(arg, escolhe) {
-    const { lsp } = this.sessao;
-    const { config } = lsp;
-    const guarda = (campos) => { Object.assign(config, campos); this.extras.lsp = config; this.salva({ lsp: config }); };
-    const [acao, ...resto] = arg.split(/\s+/).filter(Boolean);
-    if (acao === 'on' || acao === 'off') {
-      guarda({ enabled: acao === 'on' });
-      if (acao === 'off') await lsp.religa();
-      return this.poe('info', tr`Servidores de linguagem ${acao === 'on' ? tr`ligados` : tr`desligados`}. Vale a partir da próxima conversa.`);
-    }
-    if (acao === 'errors') {
-      if (!['on', 'off'].includes(resto[0])) return this.poe('info', tr`/lsp errors on ou off: contar ao agente os erros que uma edição dele criou, quando o servidor de linguagem já está ligado. Agora: ${lsp.avisaErros ? 'on' : 'off'}.`);
-      guarda({ errors: resto[0] === 'on' });
-      return this.poe('info', lsp.avisaErros ? tr`O agente recebe os erros novos depois de editar.` : tr`O agente não recebe mais os erros depois de editar; ele ainda pode perguntar.`);
-    }
-    if (acao === 'restart') { await lsp.religa(); return this.poe('info', tr`Servidores de linguagem parados. Cada um liga de novo quando o agente precisar.`); }
-    if (acao === 'add') {
-      const de = resto.findIndex((p) => !p.startsWith('.'));
-      if (de < 1) return this.poe('erro', tr`Uso: /lsp add .zig zls. Primeiro as extensões, depois o comando que liga o servidor.`);
-      const extensions = resto.slice(0, de);
-      guarda({ servers: { ...config.servers, [extensions[0].slice(1).toLowerCase()]: { extensions, command: resto.slice(de) } } });
-      return this.poe('info', tr`Guardado: ${extensions.join(' ')} com ${resto.slice(de).join(' ')}. Vale a partir da próxima conversa.`);
-    }
-    if (acao) return this.poe('erro', tr`Não conheço "/lsp ${arg}". Use /lsp, ou /lsp errors off, restart, add, on e off.`);
-    if (config.enabled === false) return this.poe('info', tr`Os servidores de linguagem estão desligados. /lsp on volta com eles.`);
-    const estado = { rodando: tr`ligado`, ligando: tr`ligando`, pronto: tr`instalado; liga quando o agente precisar`, falta: tr`não instalado`, caiu: tr`parou`, desligado: tr`desligado` };
-    const linhas = lsp.lista();
-    for (const d of lsp.defeitos) this.poe('aviso', d);
-    if (!linhas.length) return this.poe('info', tr`Nenhum arquivo de uma linguagem conhecida por aqui. /lsp add .zig zls acrescenta uma.`);
-    return escolhe(tr`Servidores de linguagem`, linhas.map((l) => ({ rotulo: l.nome, detalhe: [estado[l.estado], l.memoria && `${Math.round(l.memoria)} MB`, l.estado === 'caiu' && l.motivo, l.estado === 'falta' ? l.instala && tr`para instalar: ${l.instala}` : l.comando].filter(Boolean).map(limpa).join(' · '), valor: l })), 0, (l) => {
-      const usa = (sim) => { const { enabled: _, ...c } = config.servers?.[l.id] ?? {}; guarda({ servers: { ...config.servers, [l.id]: sim ? (c.command ? c : undefined) : { ...c, enabled: false } } }); };
-      if (l.estado === 'falta') return this.poe('info', l.instala ? tr`${l.nome}: nada instalado. Para instalar: ${l.instala}. Eu não instalo nada sozinho.` : tr`${l.nome}: não achei o programa.`);
-      return escolhe(l.nome, [
-        ...(['rodando', 'ligando'].includes(l.estado) ? [{ rotulo: tr`Parar`, detalhe: tr`liga de novo quando o agente precisar`, valor: () => lsp.religa(l.chave) }] : []),
-        ...(l.estado === 'caiu' ? [{ rotulo: tr`Deixar ligar de novo`, valor: () => lsp.religa(l.chave) }] : []),
-        ...(l.estado === 'desligado' ? [{ rotulo: tr`Voltar a usar`, detalhe: tr`fica guardado`, valor: () => usa(true) }] : [{ rotulo: tr`Não usar`, detalhe: tr`fica guardado`, valor: async () => { usa(false); await lsp.religa(l.chave); } }]),
-        { rotulo: tr`Fechar`, valor: () => {} },
-      ], 0, (f) => f());
-    });
-  }
-
   /** Mostra o que vai rodar ou ser acessado, e só guarda depois do sim. Um nome que já existe não é trocado. */
   acrescentaMcp(novos, escolhe) {
     const tem = new Set(this.ligados.servidores.map((s) => s.nome));
@@ -1916,7 +1875,7 @@ export class Tui {
       }
       case '/secrets': return this.menuSegredos(arg, escolhe);
       case '/mcp': return this.central ? this.menuMcp(escolhe, arg) : this.poe('info', tr`Nenhum servidor MCP.`);
-      case '/lsp': return this.menuLsp(arg, escolhe);
+      case '/lsp': return menuLsp(this, arg, escolhe);
       case '/hooks': return this.menuHooks(escolhe);
       case '/rules': return comandoRegras(this, arg, escolhe, parado);
       case '/hidden': return this.poe('info', this.sessao.escondidos.mostra() || tr`Nada escondido no que o agente leu nesta conversa desde que você a abriu: nem caracteres invisíveis, nem comentários HTML.`);

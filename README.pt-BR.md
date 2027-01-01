@@ -662,7 +662,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `jogo-tela.mjs`, `pixels.mjs` | a chave e as animações do Game Dev, desenhadas em meios blocos |
 | `contas-tela.mjs`, `bichinho.mjs`, `estante-tela.mjs` | os menus do `/account`; o `/buddy`; `/resume`, `/rename`, `/pin` e `/delete` |
 | `musica-tela.mjs`, `github-tela.mjs` | `/music`; `/github` |
-| `regras-tela.mjs`, `conferencias-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `leituras-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | os menus dos comandos acima, e o desenho do mapa; o app Android roda os mesmos `conferencias`, `copias`, `estrutura` e `leituras` |
+| `regras-tela.mjs`, `conferencias-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `leituras-tela.mjs`, `lsp-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | os menus dos comandos acima, e o desenho do mapa; o app Android roda os mesmos `conferencias`, `copias`, `estrutura`, `leituras` e `lsp` |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
 

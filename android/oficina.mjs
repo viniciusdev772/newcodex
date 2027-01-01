@@ -14,11 +14,16 @@ const pede = (o) => new Promise((ok, nao) => { const pede = ++ultimo; esperas.se
 
 const sessoes = new Map(); // cada conversa, e cada agente, tem os seus terminais e a sua depuração
 let lsp;
+/** Os servidores de linguagem do projeto, com o que a pessoa guardou em /lsp. Nenhum liga até o agente pedir. */
+async function servidores() {
+  if (!lsp) { const [{ Lsp }, { PASTA, leJson }] = await Promise.all([import('../src/lsp/lsp.mjs'), import('../src/provedores/auth.mjs')]); lsp ??= new Lsp(leJson(`${PASTA}/app.json`).lsp); }
+  return lsp;
+}
 const sessao = (nome) => { if (!sessoes.has(nome)) sessoes.set(nome, { processos: new Processos(), vistos: { tem: () => false, mudou: () => false, viu() {} }, extras: {}, preparadas: new Map(), get lsp() { return lsp; } }); return sessoes.get(nome); };
 
 const DE = {
   terminal: async () => (await import('../src/ferramentas/terminal.mjs')).FERRAMENTAS_TERMINAL,
-  code: async () => { lsp ??= new (await import('../src/lsp/lsp.mjs')).Lsp(); return (await import('../src/ferramentas/codigo.mjs')).FERRAMENTAS_CODIGO; },
+  code: async () => { await servidores(); return (await import('../src/ferramentas/codigo.mjs')).FERRAMENTAS_CODIGO; },
   debug: async () => (await import('../src/depura/depurador.mjs')).FERRAMENTAS_DEPURA,
   generate_image: async () => (await import('../src/ferramentas/imagem.mjs')).FERRAMENTAS_IMAGEM,
 };
@@ -96,10 +101,20 @@ async function roda({ id, comando: c }) {
   abertas.set(id, ctl);
   try {
     const { comando } = await import('./comandos.mjs');
-    const fim = await comando(c, { sinal: ctl.signal, diz: (x) => diz({ id, ...x }), 
+    const fim = await comando(c, { sinal: ctl.signal, lsp: c.nome === 'lsp' ? await servidores() : undefined, diz: (x) => diz({ id, ...x }), 
       pergunta: (escolhe) => pede({ de: id, escolhe }).then((r) => ({ escolhidos: r.escolhidos ?? [], texto: r.texto })),
       le: (instrucoes, conteudo) => pede({ de: id, modelo: { instrucoes, conteudo } }).then((r) => { if (r.erro) throw new Error(r.texto); return { texto: r.texto ?? '', tokens: r.tokens ?? 0 }; }) });
     diz({ id, ok: true, saida: '', fim });
+  } catch (e) { diz({ id, ok: false, saida: String(e?.message ?? e) }); } finally { abertas.delete(id); }
+}
+
+/** O que o app olha antes de um comando ou depois de uma leitura (olha.mjs). */
+async function ve({ id, olha: o }) {
+  const ctl = new AbortController();
+  abertas.set(id, ctl);
+  try {
+    const { olha } = await import('./olha.mjs');
+    diz({ id, ok: true, visto: await olha(o, { sinal: ctl.signal, diz: (x) => diz({ id, ...x }) }) });
   } catch (e) { diz({ id, ok: false, saida: String(e?.message ?? e) }); } finally { abertas.delete(id); }
 }
 
@@ -116,6 +131,7 @@ createInterface({ input: process.stdin }).on('line', (l) => {
   else if (m.para) abertas.get(m.para)?.abort(new Error('interrupted'));
   else if (m.fechaSessao) fecha(m.fechaSessao);
   else if (m.comando) roda(m);
+  else if (m.olha) ve(m);
   else if (m.nome) faz(m);
 }).on('close', () => { for (const q of [...sessoes.keys()]) fecha(q); lsp?.fecha?.(); setTimeout(() => process.exit(0), 200); });
 process.on('uncaughtException', (e) => process.stderr.write(`${e.stack}\n`)); // uma ferramenta com defeito não derruba as outras

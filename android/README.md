@@ -207,7 +207,9 @@ Todas as do CLI existem aqui, menos `hub`, `use_window` e `screen`. Um modelo as
 - `/check`, `/mutate`, `/prune`, `/merge`, `/map`, `/api`, `/dedupe`, `/trim`, `/why`, `/choices` e `/verify` são os da CLI, com o código dela (`comandos.mjs`, na oficina): precisam do Linux, e o Git entra nele no primeiro uso. Valem para o último pedido, pelas fotos do app, que só têm o que as ferramentas de arquivo mudaram. Com `/check auto`, o que já passava roda no fim de cada pedido que mudou código, e o que quebrou volta ao agente uma vez, antes de ele encerrar. Para o `/why`, as outras conversas do projeto que citam o arquivo vão ao Linux só enquanto ele procura.
 - Os outros comandos da CLI que aqui são uma tela ou um botão (`/diff`, `/resume`, `/account`, `/theme`, `/errors`…) abrem essa tela.
 - `/game`, `/dual`, `/discuss`, `/todo`, `/secrets` e `/fast` são feitos aqui (`GameDev.kt`, `Sessao.kt`, `Tarefas.kt`, `Projeto.kt`), com os textos e o guia de `src/`. No `/discuss` conversam modelos, e não agentes de fora.
-- Não há ainda `/best` nem `/schedule`.
+- `/schedule` (`Agenda.kt`, `Despertador.kt`): o Android acorda o app na hora com um alarme exato, mesmo fechado, e o pedido roda na conversa em que foi marcado, com a permissão que estiver valendo. Reiniciar o celular não perde nada. Não existe `--os`: aqui é sempre assim.
+- Com o Linux ligado, `olha.mjs` confere com o código da CLI os pacotes novos (`/packages`), o texto que não aparece na tela (`/hidden`) e o ensaio de um comando perigoso numa cópia, e prepara a pergunta ao modelo de decisão (`/decisions`). A chave do OpenRouter não entra no Linux: quem consulta é o Kotlin (`Conferente.kt`).
+- Não há ainda `/best`.
 - `git_write` nunca força um envio, não põe um `.env` novo num commit e não roda os hooks do repositório. O token do GitHub só vai a github.com e api.github.com.
 - Os `.env` não abrem para o modelo, e os valores deles (8 caracteres ou mais, na raiz do projeto) viram `<SECRET:NOME>` em todo resultado.
 - "Desfazer" cobre o que as ferramentas de arquivo mudaram, não o que um comando de shell mudou.
