@@ -27,7 +27,8 @@ class Agenda(private val arquivo: File) {
         private val AMANHA = setOf("tomorrow", "amanhã", "amanha", "mañana", "manana")
 
         private fun primeira(t: String): Pair<String, String> { val x = t.trimStart(); val i = x.indexOfFirst { it.isWhitespace() }; return if (i < 0) x to "" else x.take(i) to x.drop(i).trimStart() }
-        private fun duracao(t: String): Long? = DURACAO.matchEntire(t)?.destructured?.let { (d, h, hm, m) -> fun n(s: String) = s.toLongOrNull() ?: 0L; (n(d) * 1440 + n(h) * 60 + n(hm) + n(m)) * 60_000 }?.takeIf { it > 0 }
+        private fun n(s: String) = s.toLongOrNull() ?: 0L
+        private fun duracao(t: String): Long? = DURACAO.matchEntire(t)?.destructured?.let { (d, h, hm, m) -> (n(d) * 1440 + n(h) * 60 + n(hm) + n(m)) * 60_000 }?.takeIf { it > 0 }
         /** Em minutos do dia. "18" sozinho pode ser parte do pedido. */
         private fun hora(t: String): Int? { val x = HORA.matchEntire(t) ?: return null; if (x.value == x.groupValues[1]) return null
             val (_, hh, m1, m2, ap) = x.groupValues; val m = (m1.ifEmpty { m2 }).ifEmpty { "0" }.toInt(); var h = hh.toInt()
