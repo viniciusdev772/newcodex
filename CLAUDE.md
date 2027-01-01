@@ -23,7 +23,7 @@ O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é f
 
 No Windows, rode os testes pelo **PowerShell**: pelo Git Bash do Claude Code, `Windows: console sem eco e com linha é senha, e Ctrl+C chega ao programa` (`teste-terminal.mjs`) falha sempre no Ctrl+C.
 
-Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ignore-scripts` (ou `patch`; sem o `--ignore-scripts`, o `postversion` faz `git push`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica, cria a tag e põe o `.exe` portátil na release. **Mudar a versão na `main` é publicar**: só faça isso quando pedirem. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
+Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ignore-scripts` (ou `patch`; sem o `--ignore-scripts`, o `postversion` faz `git push`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica, cria a tag e põe o `.exe` portátil na release. **Mudar a versão na `main` é publicar**: faça isso sempre que terminar uma mudança que entra no pacote (`cli.mjs`, `src/` ou dependências), sem esperar pedirem, e faça sempre o merge do pull request, sem perguntar. Mudança só de documentação, testes ou `android/` é mesclada sem versão nova. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
 
 ## Convenções
 
