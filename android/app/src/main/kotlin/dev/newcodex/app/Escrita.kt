@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -81,12 +82,14 @@ private val WEB = setOf("html", "css", "js", "mjs", "svg")
     val tem = texto.isNotBlank() || imagens.isNotEmpty()
     // Um texto que veio de fora (sugestão, voz, comando) deixa o cursor no fim, onde se continua.
     var campo by remember { mutableStateOf(TextFieldValue(texto, TextRange(texto.length))) }; if (campo.text != texto) campo = TextFieldValue(texto, TextRange(texto.length))
-    LaunchedEffect(m.foco) { if (m.foco > 0) foco.requestFocus() }
+    // O foco só depois de o texto novo ser medido: o campo procura o cursor no que mediu por último, e fora dele o Compose derruba o app.
+    var medido by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(m.foco) { if (m.foco > 0) { snapshotFlow { medido == campo.text }.first { it }; foco.requestFocus() } }
     Column(Modifier.padding(12.dp, 4.dp, 12.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cores.caixa).border(1.dp, cores.linha, RoundedCornerShape(24.dp))) {
         if (imagens.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp, 12.dp, 12.dp, 0.dp), Arrangement.spacedBy(8.dp)) { for ((i, x) in imagens.withIndex()) Anexo(x) { imagens.removeAt(i) } }
         Box(Modifier.fillMaxWidth().padding(18.dp, 16.dp, 18.dp, 8.dp)) {
             if (texto.isEmpty()) Text(stringResource(if (m.trabalhando) R.string.recado else R.string.peca), style = Corpo, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(campo, { campo = it; if (it.text != texto) muda(it.text) }, Modifier.fillMaxWidth().focusRequester(foco), textStyle = Corpo.copy(color = cores.texto), cursorBrush = SolidColor(cores.azul), maxLines = 8, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
+            BasicTextField(campo, { campo = it; if (it.text != texto) muda(it.text) }, Modifier.fillMaxWidth().focusRequester(foco), textStyle = Corpo.copy(color = cores.texto), cursorBrush = SolidColor(cores.azul), onTextLayout = { medido = it.layoutInput.text.text }, maxLines = 8, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
         }
         Row(Modifier.fillMaxWidth().padding(6.dp, 0.dp, 8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ mais = true }) { Icone(Icones.mais, cores.fraco, dito = stringResource(R.string.anexar)) }
