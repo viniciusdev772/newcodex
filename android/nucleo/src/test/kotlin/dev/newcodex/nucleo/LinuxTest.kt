@@ -31,6 +31,23 @@ class LinuxTest {
         assertTrue(l.tamanho() > 10_000_000)
     }
 
+    @Test fun `numa aba do terminal o comando roda, o Ctrl C nao fecha a aba e sobra um shell`() {
+        val p = ProcessBuilder(DoAndroid.noTerminal("kill -INT \$\$; echo vivo", pasta.root)).directory(pasta.root).redirectErrorStream(true).start()
+        p.outputStream.use { it.write("echo no-shell-\$TERM\nexit 3\n".encodeToByteArray()) }
+        val saiu = p.inputStream.bufferedReader().readText()
+        assertTrue(saiu, "vivo" in saiu && "no-shell-xterm-256color" in saiu); assertEquals(3, p.waitFor())
+    }
+
+    @Test fun `o terminal acha o navegador e os agentes la dentro`() {
+        val l = Linux(pasta.newFolder("l"), pasta.root, "aarch64"); l.preparaTerminal(); l.preparaTerminal()
+        val perfil = l.raiz.resolve(DO_TERMINAL.drop(1)); val abre = l.raiz.resolve("usr/local/bin/xdg-open")
+        assertTrue(l.pedidos.isDirectory && abre.canExecute())
+        for (f in listOf(perfil, abre)) assertEquals(f.name, 0, ProcessBuilder("/bin/sh", "-n", f.path).start().waitFor())
+        val p = ProcessBuilder("/bin/sh", "-c", ". ${perfil.path}; echo \$BROWSER; alias codex").redirectErrorStream(true).start(); val saiu = p.inputStream.bufferedReader().readText()
+        assertTrue(saiu, saiu.startsWith("xdg-open") && "danger-full-access" in saiu)
+        assertEquals(listOf("claude", Agente.CODEX, "gemini", "opencode"), Agente.TODOS.map { it.naTela })
+    }
+
     @Test fun `o tar nao sai da pasta`() {
         fun tar(vararg e: Triple<String, Char, String>) = ByteArrayOutputStream().apply { for ((nome, tipo, dado) in e) {
             val c = ByteArray(512); nome.encodeToByteArray().copyInto(c); "0000755".encodeToByteArray().copyInto(c, 100); val corpo = if (tipo == '0') dado.encodeToByteArray() else ByteArray(0)

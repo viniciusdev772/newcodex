@@ -199,7 +199,6 @@
     <string name="ver_menos">Show less</string>
     <string name="terminal">Terminal</string>
     <string name="comando">command</string>
-    <string name="responder_programa">reply to the program</string>
     <string name="comando_rodando">A command is still running</string>
     <string name="linux_nao">The Linux environment does not work on this device\'s processor.</string>
     <string name="linux_dica">A real Linux inside the app, with no root and no rented server: you and the agent can run Node, Python, Git, compilers and servers right here on the phone. The first download is 4 MB, plus about 30 MB of tools.</string>
@@ -780,6 +779,18 @@
     <string name="k_auto_modelo">Automatic model</string>
     <string name="k_auto_modelo_d">In the first request of every conversation, a light model chooses among the ChatGPT ones. Choosing one fixes it again.</string>
     <string name="k_auto_escolheu">Chosen for this request: %1$s</string>
+    <string name="t_nova">New tab</string>
+    <string name="t_fechar">Close tab</string>
+    <string name="t_codex">No sandbox of its own: may run commands without asking</string>
+    <string name="t_instalar">Install agents</string>
+    <string name="t_escrever">Text field with autocorrect</string>
+    <string name="t_anexar">Attach file</string>
+    <string name="t_colar">Paste</string>
+    <string name="t_copiar">Copy all</string>
+    <string name="t_maior">Larger text</string>
+    <string name="t_menor">Smaller text</string>
+    <string name="t_mensagem">Write and send to the program</string>
+    <string name="t_chamou">Finished or waiting for you</string>
     <string name="k_ocupado">Wait for the request to finish, or stop it, to use /%1$s.</string>
     <string name="k_git">Installing Git in the app\'s Linux</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d call</item><item quantity="other">%1$d calls</item></plurals>

@@ -356,7 +356,7 @@ class App : Application() {
     fun instalaNoLinux(p: Linux.Companion.Pacote) = noLinux(p.id) { instalaApk(p) }
     private suspend fun instalaApk(p: Linux.Companion.Pacote) { val r = roda("apk add --no-cache ${p.apk}", 1800); if (!r.endsWith("exit code 0")) throw java.io.IOException(r.takeLast(1500)) }
     private suspend fun roda(c: String, segundos: Int): String = withContext(Dispatchers.IO) { val x = Comando(linux, c, filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile); if (!x.espera(segundos * 1000L)) x.para("timed out"); limpa(x.tudo()) + "\n" + (x.fim ?: "timed out") }
-    fun apagaLinux() = noLinux("apaga") { withContext(Dispatchers.IO) { motores.toList().forEach { it.dormem() }; linux.remove() } }
+    fun apagaLinux() = noLinux("apaga") { lugares.values.forEach { it.terminal.fechaTudo() }; withContext(Dispatchers.IO) { motores.toList().forEach { it.dormem() }; linux.remove() } }
 
     /** Os modelos que as contas da pessoa alcançam. O time escolhe daqui; meia hora de validade. */
     private var catalogoLido = 0L to emptyList<Modelo>()
@@ -497,7 +497,7 @@ class App : Application() {
     fun abre(nome: String) { projeto = nome; prefs.edit { putString("projeto", nome) } }
     fun apaga(nome: String) {
         motoresDe(nome).forEach(::larga); aFrente.remove(nome); novas.removeAll { it.startsWith("$nome/") }
-        lugares.remove(nome)?.let { l -> if (l.terminal.rodando) l.terminal.para(); l.servidor.para(); Thread { l.mcp.fecha() }.start() }
+        lugares.remove(nome)?.let { l -> l.terminal.fechaTudo(); l.servidor.para(); Thread { l.mcp.fecha() }.start() }
         estante.esquece(nome)
         joga(*listOf("projetos", "conversas", "saidas", "memoria/projetos", "aprendidas/projetos").map { filesDir.resolve(it).resolve(nome) }.filter { it.exists() }.toTypedArray())
         mudouLista()
@@ -561,7 +561,7 @@ class App : Application() {
 
     /** Quem anunciou um endereço (o terminal, os comandos do agente, o servidor da pessoa) e ainda atende nele. */
     suspend fun olhaLocais(p: String) {
-        val l = lugar(p); val ditos = (if (l.terminal.rodando) listOf(l.terminal.linhas.last().saida) else emptyList()) + motoresDe(p).flatMap { it.ligados() }.map { it.c.tudo() } + l.servidor.tudo()
+        val l = lugar(p); val ditos = listOf(l.terminal.texto()) + motoresDe(p).flatMap { it.ligados() }.map { it.c.tudo() } + l.servidor.tudo()
         val vivos = withContext(Dispatchers.IO) { ditos.flatMap { t -> Locais.enderecos(if (t.length > 60_000) t.take(30_000) + "\n" + t.takeLast(30_000) else t) }.reversed().distinctBy(Locais::porta).filter { Locais.responde(Locais.porta(it)) } }
         if (vivos != l.locais) l.locais = vivos
     }

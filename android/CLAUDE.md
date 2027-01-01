@@ -54,7 +54,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `ConfigMcp.kt` | lê as configurações de qualquer programa e mostra o que vai rodar | `mcp/mcp-config.mjs` |
 | `Musica.kt` | onde o app acha música e rádio; quem toca é `Tocador.kt`, no app | - |
 | `LojaMcp.kt` | a lista dos mais usados e o catálogo oficial | - |
-| `Linux.kt`, `Shell.kt` | o Alpine pelo proot, e rodar comandos nele ou no shell do Android | só daqui |
+| `Linux.kt`, `Shell.kt` | o Alpine pelo proot, e rodar comandos nele ou no shell do Android; `noTerminal` é o que abre numa aba do terminal (`Terminal.kt`, em `app/`, com o emulador do Termux) | só daqui |
 | `Historico.kt`, `Registro.kt` | a conversa em `.jsonl` e os fatos exatos para compactar | `compacta.mjs` |
 | `Ferramentas.kt`, `Projeto.kt` | execução das ferramentas, segredos dos `.env`, fotos do desfazer | `ferramentas/` |
 | `Estante.kt` | a lista de conversas: títulos, nomes dados pela pessoa, fixas, sem projeto (`soltas`) e busca | só daqui |
@@ -102,7 +102,7 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por pro
 - **Comando `/`**: em `COMANDOS` e no `when` de `TelaConversa.kt`, em inglês; os que levam texto são lidos em `manda`.
 - **Provedor novo**: implemente `Provedor`, com os eventos da Responses API, e ligue-o em `Motor.novo`, `Modelo` e `App.catalogo`.
 - **Biblioteca nova ou de versão nova**: rode `confere-api.py` no APK. A JVM dos testes tem métodos que o Android 8 não tem. O JGit fica na 6.4.
-- **Atualizar o proot**: `traz-proot.py`, e confira `LICENCAS-proot.md`.
+- **Atualizar o proot**: `traz-proot.py`, e confira `LICENCAS-proot.md`. O emulador de terminal é o `traz-terminal.py`, que precisa do NDK.
 
 ## Testar e gerar o APK
 

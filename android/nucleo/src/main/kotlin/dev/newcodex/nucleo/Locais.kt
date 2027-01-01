@@ -21,6 +21,21 @@ object Locais {
         for (m in PORTA.findAll(t)) { val p = m.groupValues[1].toInt(); if (p in 1024..65535 && p !in l) l[p] = "http://localhost:$p/" }
         return l.values.toList()
     }
+    /**
+     * O endereço em que a pessoa tocou no terminal. Os programas de tela cheia quebram a linha por conta própria: a que encheu a largura
+     * continua na de baixo.
+     */
+    // ponytail: um endereço que acaba bem na beirada leva junto a primeira palavra da linha de baixo; só a marca OSC 8 diria onde ele termina.
+    fun tocado(linhas: List<String>, linha: Int, coluna: Int, colunas: Int): String? {
+        if (linha !in linhas.indices) return null
+        fun segue(i: Int) = i + 1 in linhas.indices && linhas[i].trimEnd().length >= colunas - 4 && linhas[i + 1].isNotBlank()
+        var de = linha; while (de > 0 && segue(de - 1)) de--
+        var ate = linha; while (segue(ate)) ate++
+        val t = StringBuilder(); var ponto = 0
+        for (i in de..ate) { val l = linhas[i].trimEnd(); val recuo = if (i == de) 0 else l.length - l.trimStart().length; if (i == linha) ponto = t.length + maxOf(0, coluna - recuo); t.append(l, recuo, l.length) }
+        return TOCAVEL.findAll(t).firstOrNull { ponto in it.range }?.value?.trimEnd('.', ',', ';', ':')
+    }
+    private val TOCAVEL = Regex("https?://[^\\s\"'<>()│┃|]+")
     fun porta(url: String): Int = url.substringAfter("localhost:", "").takeWhile { it.isDigit() }.toIntOrNull() ?: 0
     /** Alguém escuta nesta porta? Uns servidores só abrem no IPv4 e outros só no IPv6. */
     fun responde(porta: Int): Boolean = porta in 1..65535 && listOf("127.0.0.1", "::1").any { ip -> runCatching { Socket().use { it.connect(InetSocketAddress(InetAddress.getByName(ip), porta), 400) } }.isSuccess }

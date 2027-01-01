@@ -199,7 +199,6 @@
     <string name="ver_menos">Ver menos</string>
     <string name="terminal">Terminal</string>
     <string name="comando">comando</string>
-    <string name="responder_programa">responder al programa</string>
     <string name="comando_rodando">Un comando sigue en ejecución</string>
     <string name="linux_nao">El entorno Linux no funciona en el procesador de este dispositivo.</string>
     <string name="linux_dica">Un Linux de verdad dentro de la app, sin root y sin servidor alquilado: tú y el agente pueden ejecutar Node, Python, Git, compiladores y servidores aquí en el teléfono. La descarga inicial es de 4 MB, más unos 30 MB de herramientas.</string>
@@ -780,6 +779,18 @@
     <string name="k_auto_modelo">Modelo automático</string>
     <string name="k_auto_modelo_d">En la primera solicitud de cada conversación, un modelo ligero elige entre los de ChatGPT. Elegir uno lo vuelve a fijar.</string>
     <string name="k_auto_escolheu">Elegido para esta solicitud: %1$s</string>
+    <string name="t_nova">Nueva pestaña</string>
+    <string name="t_fechar">Cerrar pestaña</string>
+    <string name="t_codex">Sin protección propia: puede ejecutar comandos sin preguntar</string>
+    <string name="t_instalar">Instalar agentes</string>
+    <string name="t_escrever">Campo de texto con corrector</string>
+    <string name="t_anexar">Adjuntar archivo</string>
+    <string name="t_colar">Pegar</string>
+    <string name="t_copiar">Copiar todo</string>
+    <string name="t_maior">Letra más grande</string>
+    <string name="t_menor">Letra más pequeña</string>
+    <string name="t_mensagem">Escribe y envía al programa</string>
+    <string name="t_chamou">Terminó o te espera</string>
     <string name="k_ocupado">Espera a que termine la solicitud, o detenla, para usar /%1$s.</string>
     <string name="k_git">Instalando Git en el Linux de la app</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d llamada</item><item quantity="many">%1$d llamadas</item><item quantity="other">%1$d llamadas</item></plurals>

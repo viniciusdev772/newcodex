@@ -66,6 +66,15 @@ class Linux(private val base: File, private val nativos: File, private val arqui
         r.resolve("etc/profile.d/newcodex.sh").writeText("export PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore PYTHONDONTWRITEBYTECODE=1 npm_config_update_notifier=false GOMAXPROCS=4 UV_LINK_MODE=copy\n")
         r.resolve("tmp").mkdirs()
     }
+    /** Onde um programa do terminal deixa o endereço que quer abrir no navegador do celular. */
+    val pedidos get() = raiz.resolve("root/.newcodex")
+    /** O que o terminal da pessoa precisa achar lá dentro. Escrito a cada aba, para quem já tinha o Linux também receber. */
+    fun preparaTerminal() {
+        pedidos.mkdirs()
+        // O caminho do projeto é comprido demais para a largura do celular. O Claude Code pede o bash em SHELL e, no Alpine, o ripgrep do sistema.
+        raiz.resolve(DO_TERMINAL.drop(1)).apply { parentFile?.mkdirs() }.writeText("export BROWSER=xdg-open USE_BUILTIN_RIPGREP=0 PS1='\\W \\$ '\ncase \":\$PATH:\" in *:/root/.local/bin:*) ;; *) export PATH=\"\$PATH:/root/.local/bin:/root/.cargo/bin\" ;; esac\n[ ! -x /bin/bash ] || export SHELL=/bin/bash\ncommand -v codex >/dev/null 2>&1 || alias codex='${Agente.CODEX}'\n")
+        raiz.resolve("usr/local/bin/xdg-open").apply { parentFile?.mkdirs(); writeText("#!/bin/sh\n# Abre no navegador do celular (NewCodex).\nprintf '%s\\n' \"\$1\" > /root/.newcodex/abrir\n"); setExecutable(true, false) }
+    }
     fun remove() { base.apagaTudo() }
     /** Em bytes. Percorre tudo: fora da thread principal. */
     fun tamanho(): Long = raiz.walkTopDown().onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) }.filter { it.isFile }.sumOf { it.length() }

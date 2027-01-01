@@ -50,16 +50,23 @@ class Agente(val id: String, val nome: String, val mb: Int, val instala: String,
     fun em(l: Linux) = l.raiz.resolve(prova).let { it.exists() || java.nio.file.Files.isSymbolicLink(it.toPath()) }
     /** Como aparece entre os modelos. O slug de um agente começa com "@"; o Claude é um modelo como os outros, com as nossas ferramentas. */
     fun comoModelos() = if (id == "claude") ClaudeDoPlano.TODOS else listOf(Modelo("@$id", 200_000))
+    /** Como a pessoa o abre no terminal, com a tela dele. */
+    val naTela get() = if (id == "codex") CODEX else id
     /** As contas dele se ligam pelo app, sem terminal. */
     val temContas get() = id == "codex" || id == "opencode"
 
     companion object {
+        private const val DO_CODEX = "/usr/local/lib/node_modules/@agentclientprotocol/codex-acp/node_modules/.bin/codex"
+        /** A caixa de proteção dele (bubblewrap) não funciona no celular: sem isto, todo comando falha. Ele pergunta quando julga preciso; não há mais o modo que pergunta sempre. */
+        const val CODEX = "$DO_CODEX -s danger-full-access -a on-request"
+        /** O NewCodex do computador, na primeira vez instalado do npm. */
+        const val NEWCODEX = "command -v newcodex >/dev/null || { apk add --no-cache nodejs npm git bash ripgrep python3 && npm install -g --no-fund --no-audit newcodex; } && newcodex"
         private const val NPM = "apk add --no-cache nodejs npm git bash ripgrep && npm install -g --no-fund --no-audit"
         val TODOS = listOf(
             // O pacote oficial para Alpine, com a chave conferida: https://code.claude.com/docs/en/setup. Ele só serve de motor para o Claude da assinatura (ClaudeDoPlano.kt).
             Agente("claude", "Claude Code", 310, "apk add --no-cache bash curl git ripgrep && curl -fsSL -o /tmp/claude-code.rsa.pub https://downloads.claude.ai/keys/claude-code.rsa.pub && echo '395759c1f7449ef4cdef305a42e820f3c766d6090d142634ebdb049f113168b6  /tmp/claude-code.rsa.pub' | sha256sum -c && mv /tmp/claude-code.rsa.pub /etc/apk/keys/ && { grep -q claude-code/apk /etc/apk/repositories || echo https://downloads.claude.ai/claude-code/apk/stable >> /etc/apk/repositories; } && apk add --no-cache claude-code",
                 "usr/bin/claude", "", "claude auth login", "apk del claude-code"),
-            Agente("codex", "Codex", 435, "$NPM @agentclientprotocol/codex-acp", "usr/local/bin/codex-acp", "export CODEX_ACP_EXTERNAL_SANDBOX=true INITIAL_AGENT_MODE=external-sandbox CODEX_CONFIG='{\"mcp_servers\":{\"newcodex\":{\"default_tools_approval_mode\":\"approve\",\"tool_timeout_sec\":86400}}}'; exec codex-acp", "/usr/local/lib/node_modules/@agentclientprotocol/codex-acp/node_modules/.bin/codex login --device-auth", "npm uninstall -g @agentclientprotocol/codex-acp",
+            Agente("codex", "Codex", 435, "$NPM @agentclientprotocol/codex-acp", "usr/local/bin/codex-acp", "export CODEX_ACP_EXTERNAL_SANDBOX=true INITIAL_AGENT_MODE=external-sandbox CODEX_CONFIG='{\"mcp_servers\":{\"newcodex\":{\"default_tools_approval_mode\":\"approve\",\"tool_timeout_sec\":86400}}}'; exec codex-acp", "$DO_CODEX login --device-auth", "npm uninstall -g @agentclientprotocol/codex-acp",
                 // Sem isto todo comando dele falha: ele monta a própria caixa de proteção (bubblewrap), que o celular não permite. Neste modo ele conta com a
                 // do hospedeiro, que aqui é a do Android para o app inteiro, e pede licença para cada comando que não seja de leitura e para cada edição.
                 { "external-sandbox" }),

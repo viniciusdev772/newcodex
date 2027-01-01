@@ -19,6 +19,13 @@ class LocaisTest {
         assertEquals(5173, Locais.porta("http://localhost:5173/loja/")); assertEquals(0, Locais.porta("http://localhost/"))
     }
 
+    @Test fun `o toque acha o endereco, mesmo quebrado pelo programa`() {
+        val tela = listOf("Abra no navegador:", "  https://claude.ai/oauth/authorize?cod", "  e=true&state=a-b_c", "", "veja (https://a.b/c), e pronto")
+        val inteiro = "https://claude.ai/oauth/authorize?code=true&state=a-b_c"
+        assertEquals(inteiro, Locais.tocado(tela, 1, 10, 40)); assertEquals(inteiro, Locais.tocado(tela, 2, 5, 40))
+        assertEquals("https://a.b/c", Locais.tocado(tela, 4, 8, 40)); assertNull(Locais.tocado(tela, 4, 25, 40)); assertNull(Locais.tocado(tela, 0, 3, 40)); assertNull(Locais.tocado(tela, 9, 0, 40))
+    }
+
     @Test fun `so vale a porta que responde`() { val s = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")); assertTrue(Locais.responde(s.localPort)); val p = s.localPort; s.close(); assertFalse(Locais.responde(p)); assertFalse(Locais.responde(0)) }
 
     @Test fun `acha como o projeto sobe, com o gerente certo, e instala o que falta`() {

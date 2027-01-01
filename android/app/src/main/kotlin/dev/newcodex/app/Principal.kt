@@ -87,8 +87,8 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         Tela.GITHUB -> if (nome != null) TelaGitHub(app.motor(nome), { tela = Tela.REVISAR }) { tela = Tela.CONVERSA }
         Tela.SABERES -> if (nome != null) TelaSaberes(app.motor(nome), { tela = Tela.LOJA }) { volta() }
         Tela.LOJA -> TelaLoja { tela = Tela.SABERES }
-        Tela.LINUX -> TelaLinux({ tela = Tela.AGENTES }, { comando -> if (nome != null) { if (comando != null) app.motor(nome).terminal.roda(comando); tela = Tela.TERMINAL } }) { volta() }
-        Tela.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { tela = Tela.LINUX }) { volta() }
+        Tela.LINUX -> TelaLinux({ tela = Tela.AGENTES }, { comando -> if (nome != null) { if (comando != null) app.motor(nome).terminal.abre(comando = comando); tela = Tela.TERMINAL } }) { volta() }
+        Tela.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { tela = Tela.LINUX }, { tela = Tela.AGENTES }) { volta() }
         Tela.MCP -> if (nome != null) TelaMcp(app.motor(nome)) { volta() }
         Tela.HOOKS -> if (nome != null) TelaHooks(app.motor(nome)) { volta() }
         Tela.TRAVAS -> if (nome != null) TelaTravas(app.motor(nome)) { volta() }
@@ -97,7 +97,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         Tela.ERROS -> TelaErros { volta() }
         Tela.ATUALIZA -> TelaAtualiza { volta() }
         Tela.USO -> TelaUso({ tela = Tela.AGENTES }) { volta() }
-        Tela.AGENTES -> TelaAgentes({ if (nome != null) { app.motor(nome).terminal.roda(it); tela = Tela.TERMINAL } }, { tela = Tela.LINUX }) { volta() }
+        Tela.AGENTES -> TelaAgentes({ if (nome != null) { app.motor(nome).terminal.abre(comando = it); tela = Tela.TERMINAL } }, { tela = Tela.LINUX }) { volta() }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { volta() }
         Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 340.dp)) { Gaveta(gaveta.isOpen || gaveta.targetValue == DrawerValue.Open, fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
             BackHandler(gaveta.isOpen) { fecha() }; ConviteParaAtualizar()

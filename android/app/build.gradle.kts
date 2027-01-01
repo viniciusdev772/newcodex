@@ -39,7 +39,7 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         // O GitHub Actions numera pelos commits da main (sempre crescente), e assim cada APK publicado é mais novo que o anterior. O número daqui vale para um APK feito à mão.
         versionCode = System.getenv("NEWCODEX_BUILD")?.toInt() ?: 25
-        versionName = "0.27.0"
+        versionName = "0.28.0"
     }
     signingConfigs {
         if (chave != null) create("nossa") {
@@ -63,6 +63,8 @@ android {
 
 dependencies {
     implementation(project(":nucleo"))
+    // O emulador de terminal do Termux, trazido por traz-terminal.py.
+    implementation(files("libs/terminal-emulator.jar", "libs/terminal-view.aar"))
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")

@@ -199,7 +199,6 @@
     <string name="ver_menos">Ver menos</string>
     <string name="terminal">Terminal</string>
     <string name="comando">comando</string>
-    <string name="responder_programa">responder ao programa</string>
     <string name="comando_rodando">Um comando continua rodando</string>
     <string name="linux_nao">O ambiente Linux não funciona no processador deste aparelho.</string>
     <string name="linux_dica">Um Linux de verdade dentro do app, sem root e sem servidor alugado: o agente e você passam a rodar Node, Python, Git, compiladores e servidores aqui no celular. O download inicial tem 4 MB, mais uns 30 MB de ferramentas.</string>
@@ -780,6 +779,18 @@
     <string name="k_auto_modelo">Modelo automático</string>
     <string name="k_auto_modelo_d">No primeiro pedido de cada conversa, um modelo leve escolhe entre os do ChatGPT. Escolher um volta a fixar.</string>
     <string name="k_auto_escolheu">Escolhido para este pedido: %1$s</string>
+    <string name="t_nova">Nova aba</string>
+    <string name="t_fechar">Fechar aba</string>
+    <string name="t_codex">Sem proteção própria: pode rodar comandos sem perguntar</string>
+    <string name="t_instalar">Instalar agentes</string>
+    <string name="t_escrever">Campo de texto com corretor</string>
+    <string name="t_anexar">Anexar arquivo</string>
+    <string name="t_colar">Colar</string>
+    <string name="t_copiar">Copiar tudo</string>
+    <string name="t_maior">Letra maior</string>
+    <string name="t_menor">Letra menor</string>
+    <string name="t_mensagem">Escreva e envie ao programa</string>
+    <string name="t_chamou">Terminou ou espera você</string>
     <string name="k_ocupado">Espere o pedido terminar, ou pare, para usar /%1$s.</string>
     <string name="k_git">Instalando o Git no Linux do app</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d chamada</item><item quantity="many">%1$d chamadas</item><item quantity="other">%1$d chamadas</item></plurals>
