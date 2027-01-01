@@ -49,6 +49,14 @@ class LinuxTest {
         assertEquals(listOf("claude --continue", "${Agente.CODEX} resume --last", "gemini --resume latest", "opencode --continue"), Agente.TODOS.map { it.retoma })
     }
 
+    @Test fun `instalar de novo o Claude Code o atualiza, e troca o canal de quem ja o tinha`() {
+        val lista = pasta.newFile("repositories").apply { writeText("https://a/main\nhttps://downloads.claude.ai/claude-code/apk/stable\n") }
+        val c = Agente.TODOS.first { it.id == "claude" }.instala; assertTrue(c, c.endsWith("apk add --no-cache --upgrade claude-code"))
+        val troca = c.substring(c.indexOf("sed -i"), c.lastIndexOf(" && ")).replace("/etc/apk/repositories", lista.path)
+        repeat(2) { assertEquals(0, ProcessBuilder("/bin/sh", "-c", troca).start().waitFor()) }
+        assertEquals("https://a/main\nhttps://downloads.claude.ai/claude-code/apk/latest\n", lista.readText())
+    }
+
     @Test fun `o tar nao sai da pasta`() {
         fun tar(vararg e: Triple<String, Char, String>) = ByteArrayOutputStream().apply { for ((nome, tipo, dado) in e) {
             val c = ByteArray(512); nome.encodeToByteArray().copyInto(c); "0000755".encodeToByteArray().copyInto(c, 100); val corpo = if (tipo == '0') dado.encodeToByteArray() else ByteArray(0)

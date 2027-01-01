@@ -1,0 +1,5 @@
+{
+  "pt": "**Corrigido**\n- **Atualizar o Claude Code**: o botão em Agentes agora troca a versão instalada.\n\n**Mudou**\n- **Versões do Claude Code**: vêm do canal latest, o mesmo do aviso dele. Quem já o tinha muda de canal ao tocar em Atualizar.",
+  "en": "**Fixed**\n- **Updating Claude Code**: the button in Agents now replaces the installed version.\n\n**Changed**\n- **Claude Code versions**: come from the latest channel, the one its notice is about. If you already had it, tapping Update switches channels.",
+  "es": "**Corregido**\n- **Actualizar Claude Code**: el botón en Agentes ahora cambia la versión instalada.\n\n**Cambió**\n- **Versiones de Claude Code**: vienen del canal latest, el mismo de su aviso. Si ya lo tenías, tocar Actualizar cambia de canal."
+}
