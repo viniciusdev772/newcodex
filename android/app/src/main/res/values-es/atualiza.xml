@@ -1,0 +1,45 @@
+<resources>
+    <string name="at_app">La aplicación</string>
+    <string name="at_titulo">Actualizaciones</string>
+    <string name="at_sozinha">Actualizar automáticamente</string>
+    <string name="at_sozinha_d">Busca y descarga la versión más reciente de GitHub al abrir la aplicación. Ves qué cambió y tocas para instalar.</string>
+    <string name="at_instalada">Versión instalada: %1$s</string>
+    <string name="at_nova">Versión %1$s lista para instalar</string>
+    <string name="at_procurando">Buscando…</string>
+    <string name="at_baixando">Descargando: %1$d%%</string>
+    <string name="at_instalando">Instalando. La aplicación se cerrará.</string>
+    <string name="at_em_dia">Ya tienes la versión más reciente.</string>
+    <string name="at_procurar">Buscar ahora</string>
+    <string name="at_instalar">Instalar</string>
+    <string name="at_depois">Más tarde</string>
+    <string name="at_mudou">Qué cambió</string>
+    <string name="at_ia">Resumen hecho por IA a partir del código</string>
+    <string name="at_sem_ia">Títulos de los cambios, sin resumen por IA</string>
+    <string name="at_encerra">Instalar cierra la aplicación y detiene lo que está en marcha: agente, terminal y servidores.</string>
+    <string name="at_permita">Permite que NewCodex instale aplicaciones, vuelve y toca Instalar otra vez.</string>
+    <string name="at_feita">Actualizado a %1$s. Toca para abrir.</string>
+    <string name="at_sem">Todavía no se ha publicado ninguna actualización.</string>
+    <string name="at_soma">El archivo descargado no coincide con el publicado. Inténtalo de nuevo.</string>
+    <string name="at_assinatura">Android rechazó la actualización: su firma es distinta de la de la aplicación instalada, o no sirve en este dispositivo. %1$s</string>
+    <string name="at_falhou">La instalación no terminó. %1$s</string>
+    <string name="er_titulo">Errores de la aplicación</string>
+    <string name="er_titulo_d">Lo que falló durante el uso, para corregirlo después</string>
+    <string name="er_detectar">Detectar y guardar errores</string>
+    <string name="er_detectar_d">Cierres, bloqueos y todo error que la aplicación muestra.</string>
+    <string name="er_privado">Se quedan solo en este dispositivo. Lee antes de compartir: un mensaje puede citar nombres de archivos, direcciones o textos tuyos. Los accesos guardados en la aplicación se ocultan.</string>
+    <string name="er_nenhum">Ningún error guardado.</string>
+    <string name="er_fechou">Cerró la aplicación</string>
+    <string name="er_travou">La aplicación dejó de responder</string>
+    <string name="er_apareceu">Errores inesperados</string>
+    <string name="er_previsto">Previstos: red, límites, acceso</string>
+    <string name="er_copiar">Copiar informe</string>
+    <string name="er_enviar_todos">Compartir todos</string>
+    <string name="er_apagar_todos">Borrar todos</string>
+    <string name="er_resolvido">Resuelto: quitar de la lista</string>
+    <string name="er_apagar_certeza">¿Borrar todos los errores guardados?</string>
+    <plurals name="er_vezes">
+        <item quantity="one">%1$d vez</item>
+        <item quantity="many">%1$d veces</item>
+        <item quantity="other">%1$d veces</item>
+    </plurals>
+</resources>

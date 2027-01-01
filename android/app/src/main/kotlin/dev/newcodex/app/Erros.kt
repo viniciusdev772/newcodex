@@ -5,6 +5,7 @@ import android.system.ErrnoException
 import android.system.OsConstants
 import dev.newcodex.nucleo.ErroApi
 import dev.newcodex.nucleo.ErroDito
+import dev.newcodex.nucleo.Falhas
 
 /** As chaves do núcleo (`ErroDito`) e a frase de cada uma, na língua da pessoa. */
 private val FRASES = mapOf(
@@ -27,13 +28,15 @@ private val FRASES = mapOf(
     "filtro_invalido" to R.string.e_filtro_invalido, "hook_evento" to R.string.e_hook_evento, "hook_tipo" to R.string.e_hook_tipo, "hook_if" to R.string.e_hook_if,
     "hook_comando" to R.string.e_hook_comando, "hook_on_failure" to R.string.e_hook_on_failure, "hook_args" to R.string.e_hook_args, "hook_prazo" to R.string.e_hook_prazo,
     "modo_recusado" to R.string.e_modo_recusado, "nao_zip" to R.string.e_nao_zip, "existe" to R.string.arq_existe, "nome_ruim" to R.string.arq_nome_ruim, "dentro" to R.string.arq_dentro,
+    "at_sem" to R.string.at_sem, "at_soma" to R.string.at_soma, "at_assinatura" to R.string.at_assinatura, "at_falhou" to R.string.at_falhou,
 )
 
 /** null: chave que a tela não conhece. */
 fun Context.emFrase(chave: String, args: List<String>): String? = FRASES[chave]?.let { getString(it, *args.toTypedArray()) }
 
-/** O que se sabe dizer sobre o erro, pelo tipo dele e das causas, nunca pelo texto. null: só resta a mensagem dele. */
-fun Context.conhecido(e: Throwable): String? {
+/** O que se sabe dizer sobre o erro, pelo tipo dele e das causas, nunca pelo texto. null: só resta a mensagem dele. Todo erro mostrado passa por aqui, e fica anotado. */
+fun Context.conhecido(e: Throwable): String? = explica(e).also { app.anota(e, if (it == null) Falhas.Tipo.APARECEU else Falhas.Tipo.PREVISTO) }
+private fun Context.explica(e: Throwable): String? {
     if (e is ErroDito) emFrase(e.chave, e.args)?.let { return it }
     if (e is ErroApi) when (e.tipo) {
         ErroApi.Tipo.DESCONECTADO -> return getString(R.string.erro_desconectado)

@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.18.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.21.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -17,6 +17,33 @@ NEWCODEX_LINUX=1 ./gradlew :nucleo:test       # também instala um Alpine de ver
 `NEWCODEX_CLAUDE=<pasta>` acrescenta os agentes de verdade: instala o Claude Code no Alpine e o faz trabalhar contra uma API de mentira. O proot 5.1 do Debian não conhece `statx`, e o Claude Code e o npm não acham arquivos com ele: aponte `NEWCODEX_PROOT` para outro.
 
 Sem `NEWCODEX_CHAVE` (o arquivo `.jks`) e `NEWCODEX_SENHA`, o APK sai com a assinatura de teste, e não instala por cima do oficial. A chave nunca entra no repositório.
+
+## Atualização
+
+A cada mudança na `main` que chega ao app, o GitHub Actions (`android.yml`) testa, compila, assina e publica o APK na release [`android`](https://github.com/viniciusdev772/newcodex/releases/tag/android), sempre a mesma. O `versionCode` é o número de commits da `main`. Se o APK sai igual ao publicado, nada é publicado.
+
+- **No app** (`Atualiza.kt`, `Atualizador.kt`): ao abrir, no máximo a cada 6 horas, ele lê o `atualizacao.json` da release, baixa o APK, confere a soma e mostra o que mudou desde a versão instalada, mesmo pulando versões. Instalar espera o toque da pessoa, porque fecha o app e o que estiver rodando. Do Android 12 em diante não há outra pergunta; antes, o sistema mostra a dele. Desliga-se em Configurações, Atualizações.
+- **Resumo** (`novidades.mjs`): feito por IA, pelo OpenRouter, a partir dos commits e do diff desde a última publicação, nas três línguas. Sem a chave, ou se falhar, vão os títulos dos commits, e o app diz que não é resumo.
+
+Segredos do repositório (Settings, Secrets and variables, Actions):
+
+| Segredo | O que é |
+|---|---|
+| `NEWCODEX_CHAVE_BASE64` | o arquivo `.jks` em base64 (`base64 -w0 arquivo.jks`; no PowerShell, `[Convert]::ToBase64String([IO.File]::ReadAllBytes("arquivo.jks"))`). Tem de ser a chave do app já instalado: com outra, o Android recusa a atualização |
+| `NEWCODEX_SENHA` | a senha dela |
+| `OPENROUTER_API_KEY` | quem faz o resumo. Opcional |
+
+Sem os dois primeiros, nada é publicado e o CI avisa. Depois de guardá-los, rode o workflow Android à mão (Run workflow). A variável `MODELO_DO_RESUMO` troca o modelo. Só o passo que assina vê a chave, e ele não roda código de dependência.
+
+## Erros do app
+
+Configurações, Erros do app (`Falhas.kt`, `TelaErros.kt`) guarda o que deu errado durante o uso, com a pilha, a versão e quantas vezes aconteceu:
+
+- o que fechou o app, anotado antes de ele cair;
+- o que só o Android vê, lido na abertura seguinte: app travado (ANR) e queda em código nativo. Do Android 11 em diante;
+- todo erro que o app mostra (`conhecido`, em `Erros.kt`), separado entre o inesperado e o previsto (rede, limites, login).
+
+O que o código trata de propósito sem dizer a ninguém não entra. Fica só no aparelho, com os logins guardados no app escondidos, até a pessoa compartilhar o relatório. O R8 não troca os nomes (`regras.pro`), para a pilha se ler sem o mapa; o mapa de cada APK, que acerta as linhas, fica 90 dias nos artefatos do CI.
 
 ## O texto da conversa
 

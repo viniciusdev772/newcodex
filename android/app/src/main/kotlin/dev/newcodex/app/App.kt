@@ -64,7 +64,7 @@ class App : Application() {
             // Quem já usa o app não é apresentado a ele.
             if (!prefs.getBoolean("apresentado", false)) { if (runCatching { conectado }.getOrDefault(false)) prefs.edit { putBoolean("apresentado", true) } else etapa = 0 }
             pronto = true }
-        escopo.launch(Dispatchers.IO) { runCatching { aqueceRede() }; filesDir.resolve(APAGAR).apagaTudo() } // o que não deu tempo de apagar
+        escopo.launch(Dispatchers.IO) { runCatching { anotaSaidas() }; runCatching { aqueceRede() }; filesDir.resolve(APAGAR).apagaTudo() } // o que não deu tempo de apagar
     }
     /** Sai da frente na hora, e é apagado depois: um node_modules tem dezenas de milhares de arquivos. */
     private fun joga(vararg l: File) {
@@ -152,6 +152,17 @@ class App : Application() {
         escopo.launch { try { sabe(Cota.pergunta(ambiente, filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile)) } catch (e: java.io.IOException) { cotaErro = e } finally { medindo = false } }
     }
 
+    // ---------- erros e atualização ----------
+
+    val atualizacoes by lazy { Atualizacoes(this) }
+    val falhas by lazy { Falhas(filesDir.resolve("erros/erros.json"), atualizacoes.nome, { guarda.segredos() }) }
+    /** Muda quando um erro é anotado ou apagado: a tela relê. */
+    var errosVez by mutableStateOf(0)
+    var detecta by mutableStateOf(true); private set
+    fun detecta(sim: Boolean) { detecta = sim; prefs.edit { putBoolean("detectar", sim) } }
+    /** Um erro que a pessoa viu. Pode ser chamado enquanto a tela se desenha: o mesmo erro só conta uma vez. */
+    fun anota(e: Throwable, tipo: Falhas.Tipo) { if (detecta) escopo.launch(Dispatchers.IO) { if (runCatching { falhas.guarda(e, tipo) }.getOrDefault(false)) naTela { errosVez++ } } }
+
     /** O convite para liberar o trabalho com a tela apagada, uma vez. */
     var convidaFundo by mutableStateOf(false); private set
     fun viuFundo() { convidaFundo = false; prefs.edit { putBoolean("fundoVisto", true) } }
@@ -169,6 +180,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        detecta = prefs.getBoolean("detectar", true); vigiaQuedas()
         Idioma.comeca(this)
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
         val p = prefs; aquece(); confereMorte(); convidaFundo = !p.getBoolean("fundoVisto", false)
@@ -498,6 +510,8 @@ class Cofre(contexto: Context) : Guarda {
         }
     }
     private val lidos = java.util.concurrent.ConcurrentHashMap<String, String>() // o Keystore é lento, e isto é lido a cada tela
+    /** Cada pedaço comprido do que já foi lido: um token pode estar no meio de um JSON. Serve para não o escrever no registro de erros. */
+    fun segredos(): Set<String> = lidos.values.flatMapTo(HashSet()) { v -> buildList { var de = -1; for (i in 0..v.length) { val dentro = i < v.length && (v[i].isLetterOrDigit() || v[i] in "-_."); if (dentro && de < 0) de = i; if (!dentro && de >= 0) { if (i - de >= 16) add(v.substring(de, i)); de = -1 } } } }
 
     private val escritor = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "cofre").apply { isDaemon = true } }
 

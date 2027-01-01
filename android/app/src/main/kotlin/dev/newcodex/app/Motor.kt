@@ -295,7 +295,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
 
     fun emPalavras(e: Exception): String = when {
         e is PedeLogin -> app.getString(R.string.agente_login, e.agente)
-        e is AgenteFalhou -> app.getString(R.string.agente_parou, e.agente, e.cause?.let { app.diz(it) } ?: e.message)
+        e is AgenteFalhou -> app.getString(R.string.agente_parou, e.agente, e.cause?.let { app.diz(it) } ?: e.message.also { _ -> app.anota(e, Falhas.Tipo.APARECEU) })
         e is HookRecusou -> app.getString(R.string.x_hook_recusou, e.motivo)
         e is HookParou -> app.getString(R.string.x_hook_parou, e.motivo)
         e is ChegouNoTeto -> app.getString(R.string.x_teto_parou, e.teto.toString())
