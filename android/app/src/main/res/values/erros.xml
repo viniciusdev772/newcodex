@@ -49,7 +49,7 @@
     <string name="e_fechou_motivo">%1$s fechou (%2$s).</string>
     <string name="e_programa_fechou">O programa fechou (%1$s).</string>
     <string name="e_programa">O programa não abriu: %1$s</string>
-    <string name="e_mcp_login">O servidor pede login ou token (HTTP %1$s). Confira o token.</string>
+    <string name="e_mcp_login">O servidor pede login (HTTP %1$s). Entre em Servidores MCP.</string>
     <string name="e_sem_resposta">%1$s não respondeu. Tente de novo.</string>
     <string name="e_demorou">%1$s não respondeu em %2$s s. Tente de novo.</string>
     <string name="e_versao_acp">%1$s usa a versão %2$s do ACP, e o app usa a 1. Atualize o programa.</string>
@@ -83,4 +83,15 @@
     <string name="e_nao_zip">Isso não é um .zip com arquivos. Escolha outro.</string>
     <string name="e_projeto">projeto</string>
     <string name="e_modo_recusado">O %1$s não aceitou o modo que pede licença antes de agir, e por isso não começou. Atualize-o em Agentes.</string>
+    <string name="e_mcp_falta_valor">Falta o valor de %1$s. Preencha em Servidores MCP › Valores guardados.</string>
+    <string name="e_mcp_versao">O servidor só fala versões do protocolo que o app não conhece (%1$s).</string>
+    <string name="e_mcp_pasta">A pasta %1$s, pedida na configuração, não existe.</string>
+    <string name="e_mcp_endereco">Endereço recusado: %1$s</string>
+    <string name="e_mcp_sem_login">O servidor não diz como entrar pelo navegador. Use um token dele.</string>
+    <string name="e_mcp_sem_registro">Este servidor só aceita apps cadastrados por ele. Use um token dele, ou ponha um oauth_client_id na configuração.</string>
+    <string name="e_mcp_registro">O servidor recusou o app: %1$s</string>
+    <string name="e_mcp_sem_nada">Não achei um servidor nesse texto: falta o comando ou o endereço.</string>
+    <string name="e_mcp_link">O link não traz a configuração do servidor.</string>
+    <string name="e_mcp_falta_campo">Preencha %1$s.</string>
+    <string name="e_mcp_numero">%1$s precisa ser um número.</string>
 </resources>

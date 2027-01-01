@@ -273,11 +273,7 @@
     <string name="objetivo_travado">Lo que se podía hacer está hecho. El resto depende de ti:</string>
     <string name="objetivo_prazo">Se acabó el plazo del objetivo.</string>
     <string name="mcp">Servidores MCP</string>
-    <string name="mcp_dica">Conecta herramientas externas, como bases de datos y servicios, por dirección o por un comando que se ejecuta en el Linux del teléfono. Cada llamada pide permiso antes. Conecta solo servidores de confianza.</string>
-    <string name="mcp_novo">Añadir</string>
-    <string name="mcp_onde">Dirección, comando o JSON</string>
     <string name="mcp_token">Token (si el servidor lo pide)</string>
-    <string name="mcp_ligado">Conectado, %1$d herramientas</string>
     <string name="mcp_ligando">conectando los servidores MCP</string>
     <string name="mcp_falhou">El servidor MCP %1$s no conectó: %2$s</string>
     <string name="programou">Ejecutó un programa</string>

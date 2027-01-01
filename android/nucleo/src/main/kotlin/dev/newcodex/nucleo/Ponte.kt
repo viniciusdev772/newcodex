@@ -79,13 +79,14 @@ internal class Ponte(private val ferramentas: JsonArray, private val evento: (Js
 }
 
 /** Um programa que conversa por linhas: a entrada fica aberta, e cada linha da saída é uma mensagem. O que ele escreve em stderr só serve para explicar por que fechou. */
-internal class Falante(ambiente: Ambiente, comando: String, pasta: File, private val linha: (String) -> Unit, private val saiu: (String) -> Unit) {
+internal class Falante(ambiente: Ambiente, comando: String, pasta: File, private val linha: (String) -> Unit, /** O que ele escreve como erro, aos pedaços. */ private val resmunga: (String) -> Unit, private val saiu: (String) -> Unit) {
+    constructor(ambiente: Ambiente, comando: String, pasta: File, linha: (String) -> Unit, saiu: (String) -> Unit) : this(ambiente, comando, pasta, linha, {}, saiu)
     private val erros = StringBuilder()
     @Volatile private var grupo: String? = null
     private val fim = java.util.concurrent.CompletableFuture<String>()
     private val p: Process = abrePrograma(ProcessBuilder(Comando.emGrupo(ambiente.programa(comando, pasta))).directory(pasta).apply { environment().putAll(ambiente.variaveis()) })
     init {
-        val lerErros = Thread { runCatching { val r = p.errorStream.bufferedReader(); val b = CharArray(4096); while (true) { val n = r.read(b); if (n < 0) break; synchronized(erros) { erros.append(b, 0, n); if (erros.length > 8000) erros.delete(0, 4000) } } } }.apply { isDaemon = true; start() }
+        val lerErros = Thread { runCatching { val r = p.errorStream.bufferedReader(); val b = CharArray(4096); while (true) { val n = r.read(b); if (n < 0) break; synchronized(erros) { erros.append(b, 0, n); if (erros.length > 8000) erros.delete(0, 4000) }; resmunga(String(b, 0, n)) } } }.apply { isDaemon = true; start() }
         Thread {
             runCatching { val r = p.inputStream.bufferedReader(); if (Comando.agrupa) grupo = r.readLine(); while (true) { val l = r.readLine() ?: break; if (l.isNotBlank()) linha(l) } }
             p.waitFor(); lerErros.join(500)

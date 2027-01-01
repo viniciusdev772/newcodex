@@ -26,8 +26,8 @@ interface Guarda {
 }
 
 private val B64 = Base64.getUrlEncoder().withoutPadding()
-private fun aleatorio() = B64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
-private fun desafio(verificador: String) = B64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verificador.encodeToByteArray()))
+internal fun aleatorio() = B64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
+internal fun desafio(verificador: String) = B64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verificador.encodeToByteArray()))
 
 /** Espera o navegador voltar em 127.0.0.1. Só o pedido com o nosso `state` conta: qualquer app do aparelho pode bater nesta porta. */
 internal class Retorno(porta: Int, private val caminho: String) : AutoCloseable {

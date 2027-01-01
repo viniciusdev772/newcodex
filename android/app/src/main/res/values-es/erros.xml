@@ -49,7 +49,7 @@
     <string name="e_fechou_motivo">%1$s se cerró (%2$s).</string>
     <string name="e_programa_fechou">El programa se cerró (%1$s).</string>
     <string name="e_programa">El programa no se abrió: %1$s</string>
-    <string name="e_mcp_login">El servidor pide inicio de sesión o token (HTTP %1$s). Revisa el token.</string>
+    <string name="e_mcp_login">El servidor pide iniciar sesión (HTTP %1$s). Entra en Servidores MCP.</string>
     <string name="e_sem_resposta">%1$s no respondió. Inténtalo de nuevo.</string>
     <string name="e_demorou">%1$s no respondió en %2$s s. Inténtalo de nuevo.</string>
     <string name="e_versao_acp">%1$s usa la versión %2$s de ACP y la app usa la 1. Actualiza el programa.</string>
@@ -83,4 +83,15 @@
     <string name="e_nao_zip">Eso no es un .zip con archivos. Elige otro.</string>
     <string name="e_projeto">proyecto</string>
     <string name="e_modo_recusado">%1$s no aceptó el modo que pide permiso antes de actuar, y por eso no empezó. Actualízalo en Agentes.</string>
+    <string name="e_mcp_falta_valor">Falta el valor de %1$s. Complétalo en Servidores MCP › Valores guardados.</string>
+    <string name="e_mcp_versao">El servidor solo habla versiones del protocolo que la app no conoce (%1$s).</string>
+    <string name="e_mcp_pasta">La carpeta %1$s, indicada en la configuración, no existe.</string>
+    <string name="e_mcp_endereco">Dirección rechazada: %1$s</string>
+    <string name="e_mcp_sem_login">El servidor no dice cómo entrar con el navegador. Usa un token suyo.</string>
+    <string name="e_mcp_sem_registro">Este servidor solo acepta apps registradas por él. Usa un token suyo, o pon un oauth_client_id en la configuración.</string>
+    <string name="e_mcp_registro">El servidor rechazó la app: %1$s</string>
+    <string name="e_mcp_sem_nada">No encontré un servidor en ese texto: falta el comando o la dirección.</string>
+    <string name="e_mcp_link">El enlace no trae la configuración del servidor.</string>
+    <string name="e_mcp_falta_campo">Completa %1$s.</string>
+    <string name="e_mcp_numero">%1$s debe ser un número.</string>
 </resources>

@@ -91,7 +91,7 @@ internal suspend fun leEventos(r: Response, evento: suspend (JsonObject) -> Unit
         }
     }
 }
-internal fun JsonObject.obj(k: String) = this[k] as? JsonObject
+fun JsonObject.obj(k: String) = this[k] as? JsonObject
 private fun aspas(t: String) = JsonPrimitive(t).toString()
 private val FINAIS = setOf("response.completed", "response.failed", "response.incomplete")
 

@@ -20,6 +20,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
 
 /** O que vive enquanto o processo vive: contas, projetos e as conversas abertas. A tela pode sumir; isto não. */
 class App : Application() {
@@ -284,6 +285,46 @@ class App : Application() {
     var mcpTexto: String
         get() = guarda.le("mcp").orEmpty()
         set(t) { ServidorMcp.le(t); guarda.grava("mcp", t.ifBlank { null }); mcpVez++ }
+    /** Muda quando algum servidor liga, cai ou muda de ferramentas. */
+    var mcpEstado by mutableStateOf(0); private set
+    val loginMcp by lazy { LoginMcp(guarda) }
+    val lojaMcp by lazy { LojaMcp() }
+    val ambienteMcp by lazy { AmbienteMcp({ ambiente }, loginMcp, ::valorMcp, filesDir.resolve("mcp"), { naTela { mcpEstado++ } }) }
+    /** Os valores que as configurações citam como ${NOME}, cifrados. O token do GitHub que o app já tem se cita com o nome abaixo. */
+    private fun valoresMcp() = guarda.le("mcp-valores")?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() } ?: JsonObject(emptyMap())
+    fun valorMcp(n: String): String? = if (n == GITHUB_DAQUI) gitHub?.token else valoresMcp()[n]?.let(::textoDe)
+    val nomesDeValor get() = valoresMcp().keys.sorted()
+    fun guardaValor(n: String, v: String?) { val t = if (v == null) valoresMcp() - n else valoresMcp() + (n to JsonPrimitive(v)); guarda.grava("mcp-valores", if (t.isEmpty()) null else JsonObject(t).toString()); mcpVez++ }
+    private fun globaisMcp(): Map<String, JsonElement> = runCatching { Json.parseToJsonElement(mcpTexto.ifBlank { "{}" }).jsonObject["mcpServers"]!!.jsonObject }.getOrDefault(JsonObject(emptyMap()))
+    /** `muda` recebe a configuração de agora e devolve a nova; null tira. */
+    fun mudaMcp(nome: String, muda: (JsonObject) -> JsonObject?) { val l = LinkedHashMap(globaisMcp()); val n = muda(l[nome] as? JsonObject ?: JsonObject(emptyMap())); if (n == null) l.remove(nome) else l[nome] = n; mcpTexto = if (l.isEmpty()) "" else buildJsonObject { put("mcpServers", JsonObject(l)) }.toString() }
+    /** O nome que sobrou, se já há um servidor com este. */
+    fun nomeLivreMcp(n: String): String { val l = globaisMcp().keys; return if (n !in l) n else (2..99).map { "$n-$it" }.first { it !in l } }
+    private fun conjunto(k: String) = prefs.getStringSet(k, emptySet())!!
+    private fun poe(k: String, x: String, sim: Boolean) { prefs.edit { putStringSet(k, if (sim) conjunto(k) + x else conjunto(k) - x) }; mcpVez++ }
+    fun valeAqui(projeto: String, nome: String) = nome !in conjunto("mcpFora:$projeto")
+    fun poeAqui(projeto: String, nome: String, sim: Boolean) = poe("mcpFora:$projeto", nome, !sim)
+    /** Os que o projeto traz e a pessoa ainda não decidiu. */
+    fun pendentesMcp(projeto: String) = ConfigMcp.doProjeto(pastaDe(projeto)).filter { it.chave !in conjunto("mcpSim") && it.chave !in conjunto("mcpNao") }
+    fun decideMcp(a: ConfigMcp.Achado, sim: Boolean) = poe(if (sim) "mcpSim" else "mcpNao", a.chave, true)
+    fun esqueceMcp(a: ConfigMcp.Achado) { poe("mcpSim", a.chave, false) }
+    fun aprovadosMcp(projeto: String) = ConfigMcp.doProjeto(pastaDe(projeto)).filter { it.chave in conjunto("mcpSim") }
+    /** Os da pessoa, e os do projeto que ela aprovou. Lê o disco. */
+    fun servidoresDe(projeto: String): List<ServidorMcp> { val meus = ServidorMcp.le(mcpTexto); return (meus + aprovadosMcp(projeto).filter { a -> meus.none { it.nome == a.nome } }.map { ServidorMcp(it.nome, it.config) }).filter { valeAqui(projeto, it.nome) } }
+    fun ehMeuMcp(nome: String) = nome in globaisMcp()
+    /** Esta ferramenta não pergunta mais, em conversa nenhuma. */
+    fun liberaMcp(servidor: String, ferramenta: String, sim: Boolean) { if (servidor in globaisMcp()) mudaMcp(servidor) { lista(it, "allowed_tools", ferramenta, sim) } }
+    fun lista(o: JsonObject, k: String, x: String, sim: Boolean): JsonObject { val l = (o[k] as? JsonArray).orEmpty().map(::textoDe).toSet().let { if (sim) it + x else it - x }; return JsonObject(if (l.isEmpty()) o - k else o + (k to JsonArray(l.map(::JsonPrimitive)))) }
+
+    /** O servidor em que a pessoa está entrando, e o que deu errado no último. */
+    var mcpEntrando by mutableStateOf<String?>(null); private set
+    var mcpErro by mutableStateOf<Pair<String, Exception>?>(null)
+    private var tarefaDoMcp: Job? = null
+    fun entraMcp(s: ServidorMcp, pagina: String, pronto: () -> Unit) {
+        if (mcpEntrando != null) return; mcpEntrando = s.nome; mcpErro = null; Trabalho.entrando = true; Trabalho.liga(this)
+        tarefaDoMcp = escopo.launch { try { withContext(Dispatchers.Default) { loginMcp.entra(s, pagina) { u -> naTela { abreNoNavegador(this@App, u) } } }; pronto() } catch (e: CancellationException) { throw e } catch (e: Exception) { mcpErro = s.nome to e } finally { mcpEntrando = null; Trabalho.acabouLogin(this@App) } }
+    }
+    fun desisteDoMcp() { tarefaDoMcp?.cancel() }
 
     // ---------- agentes de fora ----------
 
@@ -382,7 +423,7 @@ class App : Application() {
         val servidor = ServidorLocal(app, pasta, app.filesDir.resolve("saidas").resolve(pasta.name).resolve("dev-server.log"))
         /** Os endereços locais que respondem agora, o melhor palpite primeiro. */
         var locais by mutableStateOf(emptyList<String>())
-         val mcp = Mcp({ app.ambiente }, pasta); val vezDoMcp = Mutex(); var mcpLido = 0 }
+         val mcp = Mcp(app.ambienteMcp, pasta); val vezDoMcp = Mutex(); var mcpLido = 0; var mcpTentou = 0L }
     private val lugares = HashMap<String, Lugar>()
     fun lugar(p: String) = lugares.getOrPut(p) { Lugar(this, pastaDe(p).apply { mkdirs() }.canonicalFile) }
 
@@ -480,3 +521,6 @@ class Cofre(contexto: Context) : Guarda {
         prefs.edit(commit = true) { putString(nome, Base64.encodeToString(c.iv + c.doFinal(valor.encodeToByteArray()), Base64.NO_WRAP)) }
     }
 }
+
+/** Como uma configuração de MCP cita o token do GitHub conectado no app. */
+const val GITHUB_DAQUI = "NEWCODEX_GITHUB"
