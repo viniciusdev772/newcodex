@@ -14,15 +14,16 @@ npm link                                                      # deixa o comando 
 npm test                                                      # node --test "testes/*.mjs"
 node --test testes/teste-mcp.mjs                              # um arquivo
 node --test --test-name-pattern="limite do plano" testes/teste.mjs   # um teste, pelo nome
+npm run portatil                                              # dist/newcodex.exe, com o Node embutido (só no Windows)
 ```
 
-O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é feito e usado. No Linux, os testes só de Windows são pulados e dois falham sem que haja defeito no código, porque dependem de PowerShell ou de caminhos do Windows:
+O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é feito e usado, e **só depois do merge na `main`**: num pull request rodam apenas os testes do Android. Rode `npm test` antes de mesclar. No Linux, os testes só de Windows são pulados e dois falham sem que haja defeito no código, porque dependem de PowerShell ou de caminhos do Windows:
 - `lista fixa: o que nenhum modelo aprova` (`teste-openrouter.mjs`)
 - `sem permissões: ninguém pergunta, nem para apagar nem o time…` (`teste-integra.mjs`)
 
 No Windows, rode os testes pelo **PowerShell**: pelo Git Bash do Claude Code, `Windows: console sem eco e com linha é senha, e Ctrl+C chega ao programa` (`teste-terminal.mjs`) falha sempre no Ctrl+C.
 
-Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ignore-scripts` (ou `patch`; sem o `--ignore-scripts`, o `postversion` faz `git push`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica e cria a tag. **Mudar a versão na `main` é publicar**: só faça isso quando pedirem. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
+Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ignore-scripts` (ou `patch`; sem o `--ignore-scripts`, o `postversion` faz `git push`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica, cria a tag e põe o `.exe` portátil na release. **Mudar a versão na `main` é publicar**: só faça isso quando pedirem. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
 
 ## Convenções
 
@@ -41,7 +42,7 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ig
 
 **O agente não conhece o terminal.** Tudo sai pelo objeto `ui` (`aprova`, `ferramenta`, `resultado`, `aviso`…). Há duas implementações: a do modo `exec`, em `src/cli.mjs`, e a de tela cheia, em `src/tela/tui.mjs`. Método novo precisa valer nas duas ou ser chamado com `?.`.
 
-**O histórico só cresce.** Nunca reescreva mensagens anteriores: o cache do servidor depende disso. Trocar de modelo, de modo ou de regras acrescenta uma mensagem `developer` (`prepara`, `#situa`). Só a compactação substitui o histórico. Cada conversa é um `.jsonl` em `~/.newcodex/sessoes`. Ao lado dele, o `Registro` (`compacta.mjs`) guarda os fatos exatos (pedidos, arquivos, comandos, negativas) sem modelo no meio, e deles dependem a compactação e as sugestões do próximo pedido.
+**O histórico só cresce.** Nunca reescreva mensagens anteriores: o cache do servidor depende disso. Trocar de modelo, de modo ou de regras acrescenta uma mensagem `developer` (`prepara`, `#situa`). A lista de ferramentas também é parte do cache: o que depende do ambiente é decidido uma vez por conversa (como `comLsp`). Só a compactação substitui o histórico. Cada conversa é um `.jsonl` em `~/.newcodex/sessoes`. Ao lado dele, o `Registro` (`compacta.mjs`) guarda os fatos exatos (pedidos, arquivos, comandos, negativas) sem modelo no meio, e deles dependem a compactação e as sugestões do próximo pedido.
 
 **Ferramentas.** Todas acabam no objeto `FERRAMENTAS` (`src/ferramentas/ferramentas.mjs`); os outros módulos exportam `FERRAMENTAS_*`, juntadas em `agente.mjs`. Os campos de cada uma decidem como é tratada:
 - `le`: não muda nada, roda em paralelo e sem aprovação dentro do projeto.
@@ -69,12 +70,18 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ig
 
 **Estrutura do código.** `src/estrutura/` lê funções, imports e exports com um leitor próprio (o highlight.js é lento e não marca nomes) e guarda um índice em `~/.newcodex/estrutura`. Arquivo que não dá para ler com segurança é ignorado, nunca adivinhado. O que roda no fim de todo pedido tem orçamento de tempo e não pode derrubar o pedido.
 
+**Servidores de linguagem e depurador.** `src/lsp/` só liga um servidor quando alguém pede, divide-o com o time e diz ao modelo os erros novos de cada edição; quem decide se ele pode ligar é `#faz()`, como num comando. `src/depura/` é uma ferramenta só, sobre o mesmo comando que o agente usaria no shell: entra nos processos de Node e Python por variável de ambiente (`NODE_OPTIONS`, `PYTHONPATH`) e nas outras linguagens por DAP.
+
+**Hub.** `newcodex hub` (`src/hub/`) é um servidor local que abre vários NewCodex em terminais, num quadro no navegador. Cada um é um processo à parte e recebe endereço e código pelo ambiente, que `doAmbiente` (`ligacao.mjs`) lê e apaga antes de qualquer comando rodar. O recado de outro agente não é da pessoa: não aprova nada nem muda permissão. Fora do hub, nada dele vai ao modelo.
+
+**Fila e agendados.** `agenda.mjs` guarda `/queue` e `/schedule`, e quem roda é a tela. Com `/schedule --os` (`sistema.mjs`), o agendador do sistema recebe só `exec --task <id>`; o pedido, a pasta e as permissões ficam num arquivo em `~/.newcodex/tarefas`.
+
 **Modos especializados.** `src/agente/especial.mjs` tem a tabela `ESPECIAIS`; o primeiro é o Game Dev (`especial: 'game'`). O texto do modo entra como mensagem `developer` própria, a ferramenta `play_game` e o guia `src/guia/game-dev/` só existem com ele ligado e, desligado, o que vai ao modelo é idêntico ao de sempre (há teste). As versões das engines no guia envelhecem: a fonte de cada afirmação está em `docs/game-dev.md`.
 
 **Convidados e ACP.** `src/acp/` abre outros agentes (o Claude Code por `stream-json`, os demais por ACP v1) e é o agente de um editor (`newcodex acp`). O que um convidado pede para fazer vira uma chamada nossa (`traduz`) e é decidido em `#faz()` com `soConfere`, mas quem executa é ele. As nossas ferramentas chegam a ele por MCP local (`ponte.mjs`) e rodam por `usa`, como as do modelo. O que não tem equivalente pergunta à pessoa; o título que ele dá não decide nada. O Claude Code roda sem modificação e com o login dele: o NewCodex nunca lê, pede ou guarda esse login (`docs/acp.md`).
 
 **Android.** `android/` é um app em Kotlin com laço próprio; o guia dele é `android/CLAUDE.md`, leia antes de mexer lá. Para quem mexe em `src/`:
-- Prompts, descrições das ferramentas e `PERIGOS` vão para o app a cada build dele (`android/exporta.mjs`). Quem já instalou só recebe com um APK novo.
+- Prompts, descrições das ferramentas e `PERIGOS` vão para o app a cada build dele (`android/exporta.mjs`). Quem já instalou só recebe com um APK novo, e mesclar na `main` uma mudança em `src/` que altere o APK já o publica (`android.yml`).
 - O `exporta.mjs` adapta algumas frases ao celular, e o build do app falha se a frase original sumir: mude as duas juntas. `cd android && ./gradlew :nucleo:test` mostra.
 - A lógica não vai junto. Patch, ficha da compactação e tradução do OpenRouter são comparados com o JavaScript em `IgualdadeTest`; o resto (`harness`, `equipe`, `claudecode`, `acp/`) precisa ser portado à mão se a mudança valer para o celular.
 
@@ -84,4 +91,4 @@ Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ig
 
 ## Testes
 
-Nada sai para a rede nem toca no login real. Os testes que usam `~/.newcodex` trocam `HOME` e `USERPROFILE` por uma pasta temporária **antes** de importar `src/` com `await import(...)`, porque `PASTA` (`auth.mjs`) é calculada ao carregar o módulo. Os que chamam o modelo põem `globalThis.WebSocket = undefined` e trocam `fetch` por respostas SSE falsas. Os programas externos também têm versão falsa: `testes/acp/` (Claude Code e agentes ACP) e `testes/lsp-falso.mjs`. Siga esse começo ao criar um arquivo de teste. O idioma nos testes é o português, salvo quando o teste chama `usaIdioma`.
+Nada sai para a rede nem toca no login real. Os testes que usam `~/.newcodex` trocam `HOME` e `USERPROFILE` por uma pasta temporária **antes** de importar `src/` com `await import(...)`, porque `PASTA` (`auth.mjs`) é calculada ao carregar o módulo. Os que chamam o modelo põem `globalThis.WebSocket = undefined` e trocam `fetch` por respostas SSE falsas. Os programas externos também têm versão falsa: `testes/acp/` (Claude Code e agentes ACP), `testes/hub/` e `testes/lsp-falso.mjs`. Siga esse começo ao criar um arquivo de teste. O idioma nos testes é o português, salvo quando o teste chama `usaIdioma`.
