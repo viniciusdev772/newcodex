@@ -44,8 +44,19 @@ jobs:
           fetch-depth: 0 # a versão é o número de commits
       - uses: ./.github/actions/prepara-android
       - run: echo "NEWCODEX_BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+      # Só a main assina com a chave do app. Um pull request sai com a de debug, e não é publicado.
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        name: A chave do app
+        env:
+          CHAVE: ${{ secrets.ANDROID_CHAVE }}
+        run: |
+          test -n "$CHAVE" || { echo "::error::Falta o segredo ANDROID_CHAVE"; exit 1; }
+          (umask 077; base64 -d <<< "$CHAVE" > "$RUNNER_TEMP/newcodex.jks")
+          echo "NEWCODEX_CHAVE=$RUNNER_TEMP/newcodex.jks" >> "$GITHUB_ENV"
       - run: ./gradlew :app:assembleRelease -x lintVitalRelease # o lint roda no outro job
         working-directory: android
+        env:
+          NEWCODEX_SENHA: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.ANDROID_SENHA || '' }}
       - name: Nada que falte no Android 8
         run: python3 confere-api.py app/build/outputs/apk/release/app-release.apk "$(ls -d "$ANDROID_HOME"/platforms/android-37*/data/api-versions.xml | tail -1)" 26
         working-directory: android
@@ -93,8 +104,10 @@ jobs:
           cp "$(find "$RUNNER_TEMP/apk" -name app-release.apk)" "$RUNNER_TEMP/pronto.apk"
           if gh release view android --json assets --jq '.assets[].name' 2>/dev/null | grep -qx atualizacao.json; then gh release download android -p atualizacao.json -D "$RUNNER_TEMP/anterior"; fi
           export NEWCODEX_BUILD="$(git rev-list --count HEAD)"
-          # Tudo o que vai no APK, menos a assinatura e o manifesto, que leva o número da versão.
-          export CONTEUDO="$(python3 -c 'import hashlib,sys,zipfile; print(hashlib.sha256("\n".join(sorted(f"{i.filename}:{i.CRC}" for i in zipfile.ZipFile(sys.argv[1]).infolist() if i.filename != "AndroidManifest.xml" and not i.filename.startswith("META-INF/"))).encode()).hexdigest())' "$RUNNER_TEMP/pronto.apk")"
+          # Quem assinou e tudo o que vai no APK, menos o manifesto, que leva o número da versão.
+          QUEM="$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$RUNNER_TEMP/pronto.apk" | grep -m1 'certificate SHA-256')"
+          echo "$QUEM"
+          export CONTEUDO="$(python3 -c 'import hashlib,sys,zipfile; print(hashlib.sha256("\n".join([sys.argv[2]] + sorted(f"{i.filename}:{i.CRC}" for i in zipfile.ZipFile(sys.argv[1]).infolist() if i.filename != "AndroidManifest.xml" and not i.filename.startswith("META-INF/"))).encode()).hexdigest())' "$RUNNER_TEMP/pronto.apk" "$QUEM")"
           node android/novidades.mjs "$RUNNER_TEMP/pronto.apk" "$RUNNER_TEMP/saida" "$RUNNER_TEMP/anterior/atualizacao.json"
       - name: Publica na release "android"
         if: steps.novidades.outputs.apk

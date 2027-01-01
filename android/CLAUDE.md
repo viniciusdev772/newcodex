@@ -5,7 +5,7 @@ App próprio em Kotlin. O laço do agente é daqui; os textos que o modelo lê v
 ## Regras
 
 - **Nada de emulador**: quem testa em aparelho é o dono do projeto. Teste o núcleo na JVM, gere o APK e entregue. Não diga que algo funciona no celular sem ele ter confirmado.
-- A chave de assinatura (`assinatura/newcodex.jks`) está no repositório por decisão do dono. Não a troque nem apague: quem usa o app teria de desinstalá-lo. Nenhum outro segredo entra: confira antes do commit com `git diff --cached --name-only | grep -E 'senha|local.prop|\.apk|\.jks'`.
+- A chave de assinatura fica nos segredos `ANDROID_CHAVE` (o `.jks` em base64) e `ANDROID_SENHA` do GitHub, e a cópia é do dono. Não a troque nem apague: quem usa o app teria de desinstalá-lo. Nenhum segredo entra no repositório: confira antes do commit com `git diff --cached --name-only | grep -E 'senha|local.prop|\.apk|\.jks'`.
 - A versão do app (`versionCode` e `versionName`, em `app/build.gradle.kts`) não tem relação com a do `package.json`, que publica no npm. O CI dá o `versionCode` pelo número de commits; o do arquivo vale para um APK feito à mão. Suba o `versionName` a cada mudança que a pessoa nota.
 - **Mesclar na `main` é publicar**: o CI publica o APK e quem usa o app o recebe (`README.md`, em Atualização). A release e a tag `android` são fixas: não as renomeie, os apps instalados leem de lá.
 - **Todo `versionName` novo leva `resumos/<versionName>.json`**, que o app mostra antes de instalar: uma linha por mudança que a pessoa nota, com o nome da tela ou do comando, em pt, en e es. Completo e curto (até 12 itens de 20 palavras), sob **Novo**, **Mudou** e **Corrigido**. `teste-novidades.mjs` cobra.

@@ -1,0 +1,5 @@
+{
+  "pt": "**Mudou**\n- **Chave de assinatura nova**: o Android não instala esta versão por cima da anterior. Desinstale o app e instale o APK da release no GitHub.\n- **Antes de desinstalar**, envie seus projetos ao GitHub: desinstalar apaga projetos, conversas e logins do celular.",
+  "en": "**Changed**\n- **New signing key**: Android cannot install this version over the previous one. Uninstall the app and install the APK from the GitHub release.\n- **Before uninstalling**, push your projects to GitHub: uninstalling deletes the projects, conversations and sign-ins on the phone.",
+  "es": "**Cambió**\n- **Nueva clave de firma**: Android no instala esta versión sobre la anterior. Desinstala la aplicación e instala el APK de la release en GitHub.\n- **Antes de desinstalar**, sube tus proyectos a GitHub: al desinstalar se borran los proyectos, las conversaciones y los inicios de sesión del teléfono."
+}

@@ -24,10 +24,10 @@ abstract class AjustaJGit : AsmClassVisitorFactory<InstrumentationParameters.Non
 }
 androidComponents { onVariants { it.instrumentation.transformClassesWith(AjustaJGit::class.java, InstrumentationScope.ALL) {} } }
 
-// A chave do app está no repositório, por decisão do dono, e por isso a senha não é segredo. Trocá-la obriga quem usa o app a desinstalá-lo.
-// NEWCODEX_CHAVE e NEWCODEX_SENHA assinam com outra.
-val chave: String? = System.getenv("NEWCODEX_CHAVE")
-val senha: String = if (chave == null) "newcodex" else System.getenv("NEWCODEX_SENHA").orEmpty()
+// A chave do app fica nos segredos do GitHub, e só o CI da main assina com ela. Trocá-la obriga quem usa o app a desinstalá-lo.
+// Sem NEWCODEX_CHAVE (o arquivo) e NEWCODEX_SENHA, o APK sai com a chave de debug desta máquina: serve para testar, não para publicar.
+val chave: String? = System.getenv("NEWCODEX_CHAVE")?.ifEmpty { null }
+val senha: String = System.getenv("NEWCODEX_SENHA").orEmpty()
 
 android {
     namespace = "dev.newcodex.app"
@@ -38,12 +38,12 @@ android {
         targetSdk = 36
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         // O GitHub Actions numera pelos commits da main (sempre crescente), e assim cada APK publicado é mais novo que o anterior. O número daqui vale para um APK feito à mão.
-        versionCode = System.getenv("NEWCODEX_BUILD")?.toInt() ?: 24
-        versionName = "0.21.1"
+        versionCode = System.getenv("NEWCODEX_BUILD")?.toInt() ?: 25
+        versionName = "0.21.2"
     }
     signingConfigs {
-        create("nossa") {
-            storeFile = file(chave ?: rootDir.resolve("assinatura/newcodex.jks")); storePassword = senha; keyAlias = "newcodex"; keyPassword = senha
+        if (chave != null) create("nossa") {
+            storeFile = file(chave); storePassword = senha; keyAlias = "newcodex"; keyPassword = senha
         }
     }
     buildTypes {
@@ -51,7 +51,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "regras.pro")
-            signingConfig = signingConfigs.getByName("nossa")
+            signingConfig = signingConfigs.getByName(if (chave != null) "nossa" else "debug")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

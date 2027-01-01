@@ -17,7 +17,7 @@ node --test --test-name-pattern="limite do plano" testes/teste.mjs   # um teste,
 npm run portatil                                              # dist/newcodex.exe, com o Node embutido (só no Windows)
 ```
 
-O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é feito e usado, e **só depois que o commit chega à `main`**: num pull request rodam apenas os testes do Android. Rode `npm test` antes do push. No Linux, os testes só de Windows são pulados e dois falham sem que haja defeito no código, porque dependem de PowerShell ou de caminhos do Windows:
+O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é feito e usado, e **só depois que o commit chega à `main`**: num pull request rodam apenas os testes do Android. Prefira a nuvem: não rode a suíte inteira nem o Gradle no computador do dono; envie, acompanhe com `gh run` e corrija o que falhar. No Linux, os testes só de Windows são pulados e dois falham sem que haja defeito no código, porque dependem de PowerShell ou de caminhos do Windows:
 - `lista fixa: o que nenhum modelo aprova` (`teste-openrouter.mjs`)
 - `sem permissões: ninguém pergunta, nem para apagar nem o time…` (`teste-integra.mjs`)
 

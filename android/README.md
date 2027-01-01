@@ -16,7 +16,7 @@ NEWCODEX_LINUX=1 ./gradlew :nucleo:test       # também instala um Alpine de ver
 
 `NEWCODEX_CLAUDE=<pasta>` acrescenta os agentes de verdade: instala o Claude Code no Alpine e o faz trabalhar contra uma API de mentira. O proot 5.1 do Debian não conhece `statx`, e o Claude Code e o npm não acham arquivos com ele: aponte `NEWCODEX_PROOT` para outro.
 
-O APK sai assinado com `assinatura/newcodex.jks` (senha e apelido `newcodex`).
+O APK feito à mão sai com a chave de debug da máquina, e não instala por cima do publicado. Para assinar com outra, aponte `NEWCODEX_CHAVE` para o `.jks` (apelido `newcodex`) e ponha a senha em `NEWCODEX_SENHA`.
 
 ## Atualização
 
@@ -24,7 +24,7 @@ A cada mudança na `main` que chega ao app, o GitHub Actions (`android.yml`) tes
 
 - **No app** (`Atualiza.kt`, `Atualizador.kt`): ao abrir, no máximo a cada 6 horas, ele lê o `atualizacao.json` da release, baixa o APK, confere a soma e mostra o que mudou desde a versão instalada, mesmo pulando versões. Instalar espera o toque da pessoa, porque fecha o app e o que estiver rodando. Do Android 12 em diante não há outra pergunta; antes, o sistema mostra a dele. Desliga-se em Configurações, Atualizações.
 - **Resumo** (`novidades.mjs`): feito por IA. Quem muda o app escreve `resumos/<versionName>.json`, nas três línguas, no mesmo pull request. Sem ele, e com o segredo `OPENROUTER_API_KEY` no repositório, um modelo o faz pelo diff (a variável `MODELO_DO_RESUMO` troca qual). Sem nenhum dos dois, vão os títulos dos commits, e o app diz que não é resumo.
-- **Assinatura:** a chave está no repositório, que é público, por decisão do dono: a anterior se perdeu. Com ela, qualquer um assina um APK que o Android aceita por cima deste app. Por isso, instale só o da release. O app só baixa de lá, e só publica nela quem tem acesso ao repositório.
+- **Assinatura:** a chave fica nos segredos `ANDROID_CHAVE` e `ANDROID_SENHA` do repositório, e só o CI da `main` assina com ela. O certificado tem SHA-256 `bd1ac531eddb47c7ef6010bbaa022326f3b18487804b20ca688112a1eb08b323`. Até a 0.21.1 a chave era outra, que ficou pública no histórico do Git: quem tem uma dessas versões precisa desinstalar o app, o que apaga os dados dele, e instalar a nova.
 
 ## Erros do app
 
