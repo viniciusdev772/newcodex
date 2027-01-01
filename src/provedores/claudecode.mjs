@@ -54,23 +54,23 @@ Tools you only see by name are loaded with ToolSearch; do that when the task nee
 const SEM_FERRAMENTA = 'Not run: tools are off for this answer. Write the answer as text now.';
 
 /** O que é nosso e da pessoa, na ordem, como uma mensagem dele. */
-const blocosDe = (itens) => itens.flatMap((i) => {
+export const blocosDe = (itens) => itens.flatMap((i) => {
   if (i.type !== 'message' || i.role === 'assistant') return [];
   return i.role === 'user' ? partes(i.content) : partes(`<newcodex_harness>\n${textoDe(i.content)}\n</newcodex_harness>`);
 });
 
 /** A conversa do começo: { sistema, blocos }. O que veio de outro modelo, ou de antes de reabrir, vai como transcrição. */
-export function doComeco(itens) {
+export function doComeco(itens, nota = NOTA) {
   const n = itens.findIndex((i) => !(i.type === 'message' && i.role === 'developer'));
   const [inicio, resto] = n < 0 ? [itens, []] : [itens.slice(0, n), itens.slice(n)];
   const ultimo = resto.findLastIndex((i) => i.type !== 'message' || i.role === 'assistant');
   const antes = resto.slice(0, ultimo + 1);
   const doHarness = antes.filter((i) => i.role === 'developer');
-  return { sistema: [...inicio.map((i) => textoDe(i.content)), NOTA].join('\n\n'),
+  return { sistema: [...inicio.map((i) => textoDe(i.content)), nota].join('\n\n'),
     blocos: [...(antes.length ? [{ type: 'text', text: `<conversation_so_far>\nThis conversation started before this session. It is a record: CALL and OUTPUT are tools you already ran.\n\n${transcreve(antes)}\n</conversation_so_far>` }, ...blocosDe(doHarness)] : []), ...blocosDe(resto.slice(ultimo + 1))] };
 }
 
-function paraMcp(saida) {
+export function paraMcp(saida) {
   if (typeof saida === 'string') return saida || '(no output)';
   return saida.map((p) => (p.type === 'input_file' ? { type: 'input_text', text: `[file ${p.filename ?? ''} omitted: it cannot be shown through this connection. Extract its text with a command]` } : p));
 }

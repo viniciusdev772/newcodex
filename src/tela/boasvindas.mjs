@@ -7,7 +7,8 @@ import { IDIOMAS, idioma, tr, usaIdioma } from '../idioma.mjs';
 import { PASTA, abreNavegador, arquivoDe, conta, contaEmUso, leJson, login } from '../provedores/auth.mjs';
 import * as anthropic from '../provedores/anthropic.mjs';
 import * as claudecode from '../provedores/claudecode.mjs';
-import { daAssinatura } from '../provedores/qual.mjs';
+import * as opencode from '../provedores/opencode.mjs';
+import { daAssinatura, doOpenCode } from '../provedores/qual.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { GIRO } from './blocos.mjs';
 import { Decodificador } from './entrada.mjs';
@@ -22,7 +23,7 @@ const LETRA = 22; // ms por letra da saudação
 const CORES = { escuro: [[122, 162, 247], [187, 154, 247], [255, 255, 255]], claro: [[36, 84, 200], [130, 60, 190], [20, 20, 30]] };
 
 // A chave da Anthropic que está no ambiente não conta: pode ser de outro programa, e gastaria sem a pessoa escolher.
-const conectado = () => (conta().refresh_token ? conta().email ?? 'ChatGPT' : leJson(arquivoDe(contaEmUso().id, 'anthropic')).key ? 'Anthropic' : openrouter.chave() ? 'OpenRouter' : daAssinatura(leJson(path.join(PASTA, 'config.json')).modelo) && claudecode.instalado() ? 'Claude' : null);
+const conectado = () => (conta().refresh_token ? conta().email ?? 'ChatGPT' : leJson(arquivoDe(contaEmUso().id, 'anthropic')).key ? 'Anthropic' : openrouter.chave() ? 'OpenRouter' : daAssinatura(leJson(path.join(PASTA, 'config.json')).modelo) && claudecode.instalado() ? 'Claude' : doOpenCode(leJson(path.join(PASTA, 'config.json')).modelo) && opencode.instalado() ? 'OpenCode' : null);
 export const precisaDeBoasVindas = () => !conectado();
 
 /** Duas linhas do logo, com a luz na coluna `luz`. `aberto` é até onde ele já apareceu. */

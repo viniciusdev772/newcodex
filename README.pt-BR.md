@@ -112,6 +112,7 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/agent`, `/discuss` | [conversa com o Claude Code e outros agentes](#outros-agentes), e põe modelos para discutir um assunto |
 | `/anthropic` | [Claude](#anthropic) com a sua chave de API |
 | `/mcp`, `/openrouter`, `/decisions` | servidores [MCP](#mcp), [OpenRouter](#openrouter) e quem aprova os comandos |
+| `/opencode` | os modelos das contas do seu [OpenCode](https://opencode.ai) em `/model`: Copilot, SuperGrok, OpenCode Go e outras. Precisa do OpenCode 2, com login por `opencode auth login`; ele é só o motor, com as ferramentas, as permissões e o `/undo` daqui, e o NewCodex nunca vê os logins dele |
 | `/window` | deixa o agente [usar uma janela](#ver-e-usar-uma-janela) |
 | `/paste`, `/view`, `/images` | [imagens](#imagens): colar, mostrar e como desenhar |
 | `/auto`, `/bypass` | pergunta menos, ou [não pergunta nada](#segurança) |
@@ -615,6 +616,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `claudecode.mjs` | o Claude na assinatura da pessoa, com o Claude Code instalado por motor |
 | `anthropic.mjs`, `qual.mjs` | Anthropic: chave, chamadas, preço e a tradução da conversa; de que provedor é um modelo |
 | `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
+| `opencode.mjs` | as contas do OpenCode, com o servidor dele por motor |
 | `uso.mjs`, `limites.mjs` | `/usage`: o que o Claude Code e o Codex informam, e o que este NewCodex gastou; as contas do OpenCode, num arquivo que o app Android também roda |
 | **`ferramentas/`** | **o que o modelo pode usar** |
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |

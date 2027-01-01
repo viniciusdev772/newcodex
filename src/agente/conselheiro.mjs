@@ -5,7 +5,7 @@ import { cofre } from '../ferramentas/cofre.mjs';
 import { limpa } from '../ferramentas/ferramentas.mjs';
 import { mil, tr } from '../idioma.mjs';
 import { dolar } from '../provedores/openrouter.mjs';
-import { daAnthropic, daAssinatura, deLa } from '../provedores/qual.mjs';
+import { daAnthropic, daAssinatura, deLa, doOpenCode } from '../provedores/qual.mjs';
 
 export const CONSULTAS = 3; // por pedido, contando a automática
 export const PRAZO = 300_000; // um modelo forte pensando muito ainda cabe; mais que isto, o trabalho segue sem ele
@@ -18,8 +18,8 @@ export const nomeDe = ({ modelo, esforco }) => `${modelo.slug} ${esforco ?? mode
 // ---------- para que empresa o código vai ----------
 
 /** "openai" é a conta do ChatGPT, e "anthropic", a chave de API dela. No OpenRouter há dois no caminho: ele e o autor do modelo. */
-export const destinoDe = ({ slug }) => (deLa(slug) ? `openrouter/${slug.split('/')[0].replace('~', '')}` : daAnthropic(slug) || daAssinatura(slug) ? 'anthropic' : 'openai');
-export const nomeDoDestino = (destino) => ({ openai: 'OpenAI', anthropic: 'Anthropic' }[destino] ?? tr`${destino.split('/')[1]}, pelo OpenRouter`);
+export const destinoDe = ({ slug }) => (doOpenCode(slug) ? slug.split('/').slice(0, 2).join('/').slice(1) : deLa(slug) ? `openrouter/${slug.split('/')[0].replace('~', '')}` : daAnthropic(slug) || daAssinatura(slug) ? 'anthropic' : 'openai');
+export const nomeDoDestino = (destino) => ({ openai: 'OpenAI', anthropic: 'Anthropic' }[destino] ?? (destino.startsWith('opencode/') ? tr`${destino.split('/')[1]}, pelo OpenCode` : tr`${destino.split('/')[1]}, pelo OpenRouter`));
 
 /** O que a pessoa já sabe que recebe o código dela, além da empresa do modelo principal. `guarda` leva a lista para a configuração. */
 export class Destinos {

@@ -53,7 +53,8 @@ import * as claudecode from '../provedores/claudecode.mjs';
 import { acha } from '../acp/processo.mjs';
 import { RODADAS, lePedido as leDebate } from '../acp/debate.mjs';
 import * as anthropic from '../provedores/anthropic.mjs';
-import { daAnthropic, daAssinatura, doPlano, porUso } from '../provedores/qual.mjs';
+import * as opencode from '../provedores/opencode.mjs';
+import { daAnthropic, daAssinatura, doOpenCode, doPlano, porUso } from '../provedores/qual.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
 import { usoDeTudo } from '../provedores/uso.mjs';
 import { AgendaNaTela } from './agenda-tela.mjs';
@@ -1740,6 +1741,19 @@ export class Tui {
     });
   }
 
+  /** /opencode: pergunta ao OpenCode que modelos as contas dele alcançam. O login é feito nele, e fica com ele. */
+  async conectaOpenCode() {
+    if (!opencode.instalado()) return this.poe('info', opencode.comoInstalar());
+    await this.trabalha(async (sinal) => {
+      this.fase = tr`Perguntando ao OpenCode que modelos ele tem`;
+      const { modelos, contas } = await opencode.atualizaModelos(sinal);
+      this.lista = [...this.lista.filter((m) => !doOpenCode(m.slug)), ...modelos];
+      this.largaModelos((m) => doOpenCode(m.slug) && !modelos.some((x) => x.slug === m.slug));
+      if (!modelos.length) return this.poe('aviso', tr`O OpenCode não tem nenhum modelo para usar. Entre numa conta com "opencode auth login" e use /opencode de novo.`);
+      this.poe('info', tr`OpenCode: ${modelos.length} modelos em /model${contas.length ? tr`, das contas ${contas.map(limpa).join(', ')}` : ''}. Digite "opencode" para filtrar. Ele entra só como motor: as ferramentas, as permissões e o /undo são os daqui. Depois de entrar em outra conta com "opencode auth login", use /opencode de novo.`);
+    });
+  }
+
   menuOpenRouter(escolhe) {
     if (!openrouter.chave()) return this.conectaOpenRouter();
     escolhe('OpenRouter', [
@@ -1957,7 +1971,7 @@ export class Tui {
           tela.solta = livre;
           sessao.usaTela(tela);
           tela.diz(tr`Pronto. Escreva aqui o que quer, ou aperte Ditar e fale.`);
-          this.poe('info', tr`O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? tr`o OpenRouter` : daAnthropic(this.modelo.slug) || daAssinatura(this.modelo.slug) ? tr`a Anthropic` : tr`a OpenAI`} e ficam nesta conversa: não deixe dados pessoais nela.\nA barra em cima da tela recebe pedidos, escritos ou ditados, e para o agente. Esc também para. /window de novo desliga.${this.piloto() ? tr`\nQuem age é o ${this.piloto().slug} no modo rápido, que gasta mais cota.` : ''}`);
+          this.poe('info', tr`O agente vê e usa só a janela "${nome}". As fotos dela vão para ${openrouter.deLa(this.modelo.slug) ? tr`o OpenRouter` : daAnthropic(this.modelo.slug) || daAssinatura(this.modelo.slug) ? tr`a Anthropic` : doOpenCode(this.modelo.slug) ? opencode.nomeDele(this.modelo.slug) : tr`a OpenAI`} e ficam nesta conversa: não deixe dados pessoais nela.\nA barra em cima da tela recebe pedidos, escritos ou ditados, e para o agente. Esc também para. /window de novo desliga.${this.piloto() ? tr`\nQuem age é o ${this.piloto().slug} no modo rápido, que gasta mais cota.` : ''}`);
         });
         this.menu.desistiu = desistiu;
       });
@@ -2015,7 +2029,7 @@ export class Tui {
     const troca = (campos) => { Object.assign(this, campos, campos.escolher && { mexeuNoModelo: true }); this.guardaConfig(); };
     const maximo = this.modelo.contexto;
     const niveisDe = (m, especial = this.especial) => [{ rotulo: this.nomeDoPadrao(m, especial), valor: undefined }, ...(m.esforcos ?? []).map((n) => ({ rotulo: n, valor: n }))];
-    const detalheDe = (m) => [m.falta ? tr`assinatura do Claude: precisa do Claude Code instalado` : daAssinatura(m.slug) ? tr`assinatura do Claude` : porUso(m.slug) ? m.preco : this.lista.some((x) => !doPlano(x.slug)) && tr`plano ChatGPT`, m.contexto && tr`contexto de ${mil(m.contexto)}`].filter(Boolean).join(' · ');
+    const detalheDe = (m) => [m.falta ? tr`assinatura do Claude: precisa do Claude Code instalado` : daAssinatura(m.slug) ? tr`assinatura do Claude` : doOpenCode(m.slug) ? (m.gratis ? tr`grátis, pelo OpenCode` : tr`conta do OpenCode`) : porUso(m.slug) ? m.preco : this.lista.some((x) => !doPlano(x.slug)) && tr`plano ChatGPT`, m.contexto && tr`contexto de ${mil(m.contexto)}`].filter(Boolean).join(' · ');
     const modelosDe = () => this.lista.map((m) => ({ rotulo: m.slug, detalhe: detalheDe(m), valor: m }));
     switch (nome) {
       case '/plan':
@@ -2286,6 +2300,7 @@ export class Tui {
       case '/discuss': return parado() && this.discute(arg);
       case '/anthropic': return parado() && this.menuAnthropic(escolhe);
       case '/openrouter': return parado() && this.menuOpenRouter(escolhe);
+      case '/opencode': return parado() && this.conectaOpenCode();
       case '/decisions': return this.menuDecisoes(arg, escolhe, troca);
       case '/panel':
         troca({ painel: !this.painel });
@@ -3097,7 +3112,7 @@ export class Tui {
     const esforco = duplo ? this.planoAgora.esforco : this.esforcoAgora;
     const auto = !duplo && (this.escolher.modelo || this.escolher.esforco) ? [[' (auto)', COR.fraco]] : [];
     const rapido = this.rapido && modelo.rapido ? [[tr` rápido`, COR.aviso]] : [];
-    const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...auto, ...rapido], [[porUso(modelo.slug) ? `${daAnthropic(modelo.slug) ? 'Anthropic' : 'OpenRouter'} ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : daAssinatura(modelo.slug) ? tr`assinatura do Claude` : tr`plano ChatGPT`, COR.fraco], ...(contaEmUso().nome ? [[tr` conta ${contaEmUso().nome}`, COR.acento]] : [])]];
+    const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...auto, ...rapido], [[porUso(modelo.slug) ? `${daAnthropic(modelo.slug) ? 'Anthropic' : 'OpenRouter'} ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : daAssinatura(modelo.slug) ? tr`assinatura do Claude` : doOpenCode(modelo.slug) ? tr`conta do OpenCode` : tr`plano ChatGPT`, COR.fraco], ...(contaEmUso().nome ? [[tr` conta ${contaEmUso().nome}`, COR.acento]] : [])]];
     const limite = Math.min(this.limite ?? Infinity, this.modelo.contexto ?? Infinity);
     const { contexto = 0, gasto } = this.sessao;
     if (contexto && Number.isFinite(limite)) {
@@ -3106,7 +3121,7 @@ export class Tui {
       partes.push([[tr`contexto `, COR.fraco], ['━'.repeat(cheios), f > 0.7 ? COR.aviso : COR.acento], ['━'.repeat(8 - cheios), COR.borda], [tr` ${mil(contexto)} de ${mil(limite)}`, COR.fraco]]);
       if (gasto?.cache) partes.push([[tr`cache ${Math.round((gasto.cache / gasto.entrada) * 100)}%`, COR.fraco]]);
     }
-    partes.push([[this.tudoAberto ? tr`Ctrl+O recolhe tudo` : tr`Ctrl+O abre tudo`, COR.borda]], [[tr`uso: ${daAssinatura(modelo.slug) ? 'claude.ai/settings/usage' : daAnthropic(modelo.slug) ? 'platform.claude.com/usage' : openrouter.deLa(modelo.slug) ? 'openrouter.ai/activity' : USO.slice(8)}`, COR.borda]]);
+    partes.push([[this.tudoAberto ? tr`Ctrl+O recolhe tudo` : tr`Ctrl+O abre tudo`, COR.borda]], [[tr`uso: ${daAssinatura(modelo.slug) ? 'claude.ai/settings/usage' : daAnthropic(modelo.slug) ? 'platform.claude.com/usage' : openrouter.deLa(modelo.slug) ? 'openrouter.ai/activity' : doOpenCode(modelo.slug) ? '/usage' : USO.slice(8)}`, COR.borda]]);
     const linha = [[' ', '']];
     for (const p of partes) { // o que não couber inteiro fica de fora
       const sep = linha.length > 1 ? [[' · ', COR.borda]] : [];

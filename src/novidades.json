@@ -1,4 +1,9 @@
 {
+  "0.36.0": {
+    "pt": "**Novo**\n- **/opencode**: os modelos das contas do seu OpenCode (Copilot, SuperGrok, OpenCode Go e outras) em `/model`, com as ferramentas, as permissões e o `/undo` daqui. Precisa do OpenCode 2.",
+    "en": "**New**\n- **/opencode**: the models of your OpenCode accounts (Copilot, SuperGrok, OpenCode Go and others) in `/model`, with the tools, permissions and `/undo` from here. Needs OpenCode 2.",
+    "es": "**Nuevo**\n- **/opencode**: los modelos de las cuentas de tu OpenCode (Copilot, SuperGrok, OpenCode Go y otras) en `/model`, con las herramientas, los permisos y el `/undo` de aquí. Necesita OpenCode 2."
+  },
   "0.35.0": {
     "pt": "**Novo**\n- **/resume**: `/resume all` lista as conversas de todas as pastas, e com um texto procura no que foi dito.\n- **/rename**, **/pin** e **/delete**: dá um nome a esta conversa, deixa no começo da lista ou apaga do disco.\n- **/mcp find**: os servidores mais usados, ou uma busca no catálogo oficial.\n- **/mcp add**: cole a configuração de qualquer programa, um endereço ou um comando.\n- **/errors**: os erros do NewCodex, guardados só neste computador, com um relatório para enviar.\n- **/news**: o que mudou em cada versão, que agora também aparece depois de atualizar.",
     "en": "**New**\n- **/resume**: `/resume all` lists the conversations of every folder, and with some text it searches what was said.\n- **/rename**, **/pin** and **/delete**: name this conversation, keep it at the top of the list or delete it from the disk.\n- **/mcp find**: the most used servers, or a search in the official registry.\n- **/mcp add**: paste the configuration of any program, an address or a command.\n- **/errors**: the errors of NewCodex, kept only on this computer, with a report to send.\n- **/news**: what changed in each version, which now also shows after an update.",

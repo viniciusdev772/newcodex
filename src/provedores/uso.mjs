@@ -11,7 +11,8 @@ import { VERSAO } from '../versao.mjs';
 import { PASTA, contaEmUso } from './auth.mjs';
 import { doOpenCode, um } from './limites.mjs';
 import * as openrouter from './openrouter.mjs';
-import { daAnthropic, daAssinatura, deLa } from './qual.mjs';
+import { limitesDoGo, modelosDoOpenCode } from './opencode.mjs';
+import { daAnthropic, daAssinatura, deLa, doOpenCode as ehDoOpenCode } from './qual.mjs';
 
 const PRAZO = 60_000;
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
@@ -73,7 +74,7 @@ const perguntaAoCodex = () => comPrograma('codex', ['app-server'], process.env, 
 
 const ARQUIVO = path.join(PASTA, 'uso.jsonl');
 const GUARDA = 31 * 24 * 3.6e6;
-export const contaDe = (slug) => (daAssinatura(slug) ? 'claude' : daAnthropic(slug) ? 'anthropic' : deLa(slug) ? 'openrouter' : `chatgpt:${contaEmUso().id}`);
+export const contaDe = (slug) => (ehDoOpenCode(slug) ? slug.split('/').slice(0, 2).join('/') : daAssinatura(slug) ? 'claude' : daAnthropic(slug) ? 'anthropic' : deLa(slug) ? 'openrouter' : `chatgpt:${contaEmUso().id}`);
 
 /** Uma linha por resposta, sempre acrescentada: vários NewCodex abertos escrevem no mesmo arquivo sem se atrapalhar. */
 export function anota(slug, uso, agora = Date.now()) {
@@ -133,10 +134,12 @@ export async function usoDeTudo() {
     acha(process.env.NEWCODEX_CLAUDE || 'claude') ? de('Claude', perguntaAoClaude) : [],
     acha('codex') ? de(tr`ChatGPT, na conta do Codex instalado`, perguntaAoCodex) : [],
     chave ? de('OpenRouter', () => um('openrouter', { type: 'api', key: chave })) : [],
+    modelosDoOpenCode().length ? de('OpenCode Go', limitesDoGo) : [], // a versão 2 guarda os logins no banco dela: só ela sabe
     doOpenCode().then((l) => l.map((x) => ({ ...x, nome: tr`${PROVEDORES[x.id] ?? x.id}, no OpenCode` }))),
   ])).flat();
   const todas = linhas();
-  const gastos = [['ChatGPT', `chatgpt:${contaEmUso().id}`], ['Claude', 'claude'], ['Anthropic', 'anthropic'], ['OpenRouter', 'openrouter']].flatMap(([nome, conta]) => {
+  const gastos = [['ChatGPT', `chatgpt:${contaEmUso().id}`], ['Claude', 'claude'], ['Anthropic', 'anthropic'], ['OpenRouter', 'openrouter'],
+    ...[...new Set(todas.map(([, c]) => c).filter((c) => ehDoOpenCode(`${c}/`)))].map((c) => [tr`${PROVEDORES[c.split('/')[1]] ?? c.split('/')[1]}, no OpenCode`, c])].flatMap(([nome, conta]) => {
     const [agora, semana] = [5, 7 * 24].map((h) => gastou(conta, h, Date.now(), todas));
     const diz = (g) => tr`${mil(g.tokens)} tokens em ${g.pedidos} resposta(s)${g.dolares ? `, ${openrouter.dolar(g.dolares)}` : ''}`;
     return semana.pedidos ? [tr`- ${nome}: em 5 horas, ${diz(agora)}; em 7 dias, ${diz(semana)}`] : [];

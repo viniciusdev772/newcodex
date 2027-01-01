@@ -9,6 +9,7 @@ export const COMANDOS = porIdioma(() => [
   ['/account', tr`suas contas do ChatGPT: trocar, acrescentar, ligar uma a esta pasta`],
   ['/anthropic', tr`conecta a Anthropic com a sua chave de API: Claude Opus 5.6 e Sonnet 5.6, pagos por uso`],
   ['/openrouter', tr`conecta o OpenRouter: modelos de outras empresas, pagos por uso`],
+  ['/opencode', tr`usa aqui os modelos das contas do seu OpenCode: Copilot, SuperGrok, OpenCode Go e outras`],
   ['/decisions', tr`um modelo de decisão (Jev) aprova comando rotineiro no seu lugar; precisa do OpenRouter`],
   ['/effort', tr`troca o esforço de raciocínio; auto escolhe a cada pedido`],
   ['/budget', tr`limite de gasto por pedido: /budget 200k ou /budget $2 (modelo pago por uso); ao chegar lá, pergunto se continuo`],

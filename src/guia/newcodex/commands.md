@@ -41,6 +41,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 - `/status` shows model, context, cache, usage, servers and where the conversation is stored. `/usage` asks each account how much of its plan is used and when it comes back: Claude, ChatGPT (through the installed Codex), OpenRouter and OpenCode's accounts. It spends no quota.
 - `/agent add claude` connects Claude Code; `@claude <message>`; `/discuss a,b <subject>`. See `extend.md`.
 - `/anthropic` connects Claude Opus 5.6 and Sonnet 5.6 with the user's own API key, billed per use.
+- `/opencode` adds the models of the user's OpenCode 2 accounts to `/model`; they sign in with `opencode auth login`.
 - `/openrouter` connects OpenRouter. `/decisions [on|off]` chooses the model that judges shell commands there.
 - `/account` lists and switches ChatGPT accounts: `use <name>` (this window), `use <name> here` (this folder), `use <name> default`, `here off`, `add <name>`, `rename <old> <new>`, `remove <name>`. Switching starts a new conversation. It is always the user's choice: do not suggest it to get around a usage limit, which OpenAI's terms forbid.
 

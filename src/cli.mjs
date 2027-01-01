@@ -40,7 +40,8 @@ import { PASTA, conta, gravaJson, leJson, login, logout, usaConta } from './prov
 import { contas, entra as entraNaConta, qual } from './provedores/contas.mjs';
 import * as anthropic from './provedores/anthropic.mjs';
 import * as openrouter from './provedores/openrouter.mjs';
-import { daAnthropic, daAssinatura, doPlano } from './provedores/qual.mjs';
+import * as opencode from './provedores/opencode.mjs';
+import { daAnthropic, daAssinatura, doOpenCode, doPlano } from './provedores/qual.mjs';
 import { modelos } from './provedores/rede.mjs';
 import { rodape } from './tela/blocos.mjs';
 import { anota as anotaFalha } from './falhas.mjs';
@@ -187,7 +188,7 @@ function centralMcp(gancho, avisa) {
 }
 
 /** Ter o Claude Code instalado não é ter escolhido usá-lo: a assinatura do Claude só conta com o modelo dela escolhido. */
-const semConta = () => !conta().refresh_token && !openrouter.chave() && !anthropic.chave() && !(daAssinatura(op.model ?? leJson(CONFIG).modelo) && claudecode.instalado());
+const semConta = () => !conta().refresh_token && !openrouter.chave() && !anthropic.chave() && !(daAssinatura(op.model ?? leJson(CONFIG).modelo) && claudecode.instalado()) && !(doOpenCode(op.model ?? leJson(CONFIG).modelo) && opencode.instalado());
 
 async function escolheModelo(avisa) {
   const config = leJson(CONFIG);
@@ -195,7 +196,7 @@ async function escolheModelo(avisa) {
   let orcamento = op.budget === undefined ? null : leOrcamento(op.budget);
   if (op.budget === undefined && config.orcamento) try { orcamento = leOrcamento(config.orcamento); } catch (e) { avisa(e.message); }
   const falhou = (e) => { avisa(tr`não consegui listar os modelos: ${e.message}`); return []; };
-  const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], anthropic.modelosDaAnthropic(), openrouter.modelosDeLa().catch(falhou), claudecode.modelosDaAssinatura()])).flat();
+  const lista = (await Promise.all([conta().refresh_token ? modelos().catch(falhou) : [], anthropic.modelosDaAnthropic(), openrouter.modelosDeLa().catch(falhou), claudecode.modelosDaAssinatura(), opencode.modelosDoOpenCode()])).flat();
   const ehAuto = (v) => v?.toLowerCase() === 'auto';
   const fixo = (v) => (ehAuto(v) ? undefined : v);
   const escolher = { modelo: op.model ? ehAuto(op.model) : Boolean(config.escolher?.modelo), esforco: op.effort ? ehAuto(op.effort) : Boolean(config.escolher?.esforco) };
@@ -207,9 +208,9 @@ async function escolheModelo(avisa) {
     throw new Error(tr`Modelo desconhecido: ${op.model}. Disponíveis: ${lista.filter((m) => daAnthropic(m.slug)).map((m) => m.slug).join(', ')}${''}`);
   }
   // A lista do provedor do seu modelo falhou: segue nele. O primeiro da lista seria de outro provedor, e cobraria em dólares sem você escolher.
-  const deQuem = [[daAssinatura, true], [doPlano, conta().refresh_token], [openrouter.deLa, openrouter.chave()]].find(([dele]) => slug && dele(slug));
+  const deQuem = [[daAssinatura, true], [doOpenCode, true], [doPlano, conta().refresh_token], [openrouter.deLa, openrouter.chave()]].find(([dele]) => slug && dele(slug));
   const listaCaiu = Boolean(deQuem?.[1]) && !lista.some((m) => deQuem[0](m.slug));
-  const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length || listaCaiu ? slug && { slug, esforcos: [] } : lista.find((m) => !daAssinatura(m.slug)));
+  const modelo = lista.find((m) => m.slug === slug) ?? (quer || !lista.length || listaCaiu ? slug && { slug, esforcos: [] } : lista.find((m) => !daAssinatura(m.slug) && !doOpenCode(m.slug)));
   if (!modelo) throw new Error(tr`Nenhum modelo disponível para esta conta.`);
   if (escolher.modelo && !doPlano(modelo.slug)) {
     escolher.modelo = false;

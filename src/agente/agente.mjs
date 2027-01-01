@@ -43,7 +43,8 @@ import { PASTA, contaEmUso } from '../provedores/auth.mjs';
 import { pede as pedeAnthropic } from '../provedores/anthropic.mjs';
 import { nomePlano, pede } from '../provedores/openrouter.mjs';
 import { ClaudeCode } from '../provedores/claudecode.mjs';
-import { daAnthropic, daAssinatura, deLa, doPlano, porUso } from '../provedores/qual.mjs';
+import { OpenCode } from '../provedores/opencode.mjs';
+import { daAnthropic, daAssinatura, deLa, doOpenCode, doPlano, porUso } from '../provedores/qual.mjs';
 import { anota as anotaUso } from '../provedores/uso.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import * as escolhas from './escolhas.mjs';
@@ -139,6 +140,7 @@ const notaDeSegredo = ({ usa = [], novos = [] }) => (novos.length ? `\n${novos.m
   : usa.length ? `\n${tr`* usa o valor real de ${usa.join(', ')}; o modelo só vê o nome`}` : '');
 /** Eventos de uma resposta, da OpenAI, do OpenRouter ou da Anthropic, conforme o modelo. */
 const conversaCom = (fio, modelo, corpo, historico, extra, sinal) => (daAssinatura(modelo.slug) ? (fio.claude ??= new ClaudeCode()).pede(corpo, historico, extra, sinal, modelo)
+  : doOpenCode(modelo.slug) ? (fio.opencode ??= new OpenCode()).pede(corpo, historico, extra, sinal, modelo)
   : doPlano(modelo.slug) ? fio.pede(corpo, historico, extra, sinal) : (daAnthropic(modelo.slug) ? pedeAnthropic : pede)(corpo, [...historico, ...extra], sinal, modelo, fio.conta, fio.demorou));
 
 export class Sessao {

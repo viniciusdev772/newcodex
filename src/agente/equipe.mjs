@@ -1,5 +1,5 @@
 // Times de subagentes: quem roda, quem espera, quem pergunta. A conversa de cada um é do integrador (`roda`).
-import { daAnthropic, daAssinatura, deLa, porUso } from '../provedores/qual.mjs';
+import { daAnthropic, daAssinatura, deLa, doOpenCode, porUso } from '../provedores/qual.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dentro, limpa } from '../ferramentas/ferramentas.mjs';
@@ -402,7 +402,7 @@ const LISTA = { type: 'array', items: P };
 
 // ---------- com que modelo cada agente trabalha ----------
 
-const provedorDe = (slug) => (deLa(slug) ? 'OpenRouter' : daAnthropic(slug) ? 'Anthropic API' : daAssinatura(slug) ? 'Claude subscription' : 'ChatGPT plan');
+const provedorDe = (slug) => (doOpenCode(slug) ? 'OpenCode account' : deLa(slug) ? 'OpenRouter' : daAnthropic(slug) ? 'Anthropic API' : daAssinatura(slug) ? 'Claude subscription' : 'ChatGPT plan');
 const disponiveis = (sessao) => sessao?.opcoes?.lista ?? sessao?.opcoes?.escolher?.lista ?? [];
 const MOSTRA = 40; // modelos por consulta: só o OpenRouter tem uns 300
 
@@ -410,11 +410,13 @@ const MOSTRA = 40; // modelos por consulta: só o OpenRouter tem uns 300
 export function listaModelos(lista, busca = '', meu) {
   const palavras = busca.toLowerCase().split(/\s+/).filter(Boolean);
   const texto = (m) => `${m.slug} ${provedorDe(m.slug)} ${m.descricao ?? ''}`.toLowerCase();
-  const achados = palavras.length ? lista.filter((m) => palavras.every((p) => texto(m).includes(p))) : lista.filter((m) => !deLa(m.slug));
+  const achados = palavras.length ? lista.filter((m) => palavras.every((p) => texto(m).includes(p))) : lista.filter((m) => !deLa(m.slug) && !doOpenCode(m.slug));
   const linhas = achados.slice(0, MOSTRA).map((m) => `- ${m.slug}${m.slug === meu ? ' (yours)' : ''}: ${[provedorDe(m.slug), m.preco ? `pay per use, ${m.preco}` : 'included in the plan', m.contexto && `${Math.round(m.contexto / 1000)}k context`, m.esforcos?.length && `effort ${m.esforcos.join('/')}`, m.descricao].filter(Boolean).join('; ')}`);
   const fora = lista.filter((m) => deLa(m.slug)).length;
+  const doDele = lista.filter((m) => doOpenCode(m.slug)).length;
   return [linhas.join('\n') || 'No model matches.', achados.length > MOSTRA && `${achados.length - MOSTRA} more: search with more words.`,
-    !palavras.length && fora && `OpenRouter has ${fora} more, all pay per use or free with daily limits: search by name, such as "gemini" or "qwen coder".`].filter(Boolean).join('\n');
+    !palavras.length && fora && `OpenRouter has ${fora} more, all pay per use or free with daily limits: search by name, such as "gemini" or "qwen coder".`,
+    !palavras.length && doDele && `The user's OpenCode accounts have ${doDele} more: search by name or with "opencode".`].filter(Boolean).join('\n');
 }
 
 /** Os modelos por uso que este pedido traria e a pessoa ainda não aceitou. Quem já trabalha com um escolheu pagar por ele. */

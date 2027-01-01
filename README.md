@@ -113,6 +113,7 @@ Type `/` for the list. The names are in English in every language.
 | `/agent`, `/discuss` | [talks to Claude Code and other agents](#other-agents), and has models discuss a subject |
 | `/anthropic` | [Claude](#anthropic) with your API key |
 | `/mcp`, `/openrouter`, `/decisions` | [MCP](#mcp) servers, [OpenRouter](#openrouter) and who approves commands |
+| `/opencode` | the models of your [OpenCode](https://opencode.ai) accounts in `/model`: Copilot, SuperGrok, OpenCode Go and others. Needs OpenCode 2, signed in with `opencode auth login`; it is only the engine, with the tools, permissions and `/undo` from here, and NewCodex never sees its sign-ins |
 | `/window` | lets the agent [use a window](#see-and-use-a-window) |
 | `/paste`, `/view`, `/images` | [images](#images): paste, show, and how to draw them |
 | `/auto`, `/bypass` | asks less, or [asks nothing](#security) |
@@ -616,6 +617,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `claudecode.mjs` | Claude on the user's subscription, with the installed Claude Code as the engine |
 | `anthropic.mjs`, `qual.mjs` | Anthropic: key, calls, price and translating the conversation; which provider a model belongs to |
 | `openrouter.mjs` | OpenRouter: sign-in, catalog, calls and translating the conversation between the two |
+| `opencode.mjs` | the accounts of OpenCode, with its server as the engine |
 | `uso.mjs`, `limites.mjs` | `/usage`: what Claude Code and Codex report, and what this NewCodex spent; the accounts of OpenCode, in a file the Android app also runs |
 | **`ferramentas/`** | **what the model can use** |
 | `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |
