@@ -61,27 +61,45 @@ class Oficina(private val ambiente: () -> Ambiente, private val pasta: File) {
         if (mostra != null) c.mostra(mostra.texto("tom").orEmpty(), mostra.texto("texto").orEmpty()) else if ("andamento" in m) c.anda(m.texto("andamento").orEmpty()) else c.fim.complete(m)
     }
 
-    /** O fim de um comando da CLI: o que mandar ao agente, se houver. `auto`: a conferência roda sozinha neste projeto (/check auto). */
-    class Fim(val pedido: String?, val auto: Boolean)
     /**
-     * Um comando da CLI, com o mesmo código dela (comandos.mjs). `mudados`: cada arquivo do último pedido, a partir da raiz do projeto, e como era antes; null: não existia.
-     * `passaram`: os comandos do agente que saíram com código 0. `mostra` recebe o tom e o texto; `escolhe`, o título, as opções com o detalhe e se são várias, e devolve
-     * os índices. Vazio: a pessoa desistiu.
+     * O que um comando da CLI precisa saber. `mudados`: cada arquivo do último pedido, a partir da raiz do projeto, e como era antes; null: não existia. `passaram`: os
+     * comandos do agente que saíram com código 0. `conversas`, só para o /why: as outras deste projeto, com o nome, a hora e o arquivo inteiro.
      */
-    suspend fun comando(nome: String, arg: String, mudados: Map<String, ByteArray?>, ultimo: String, passaram: List<String>, lingua: String, semPerguntas: Boolean, mostra: (String, String) -> Unit, anda: (String) -> Unit = {},
-        escolhe: suspend (String, List<Pair<String, String>>, Boolean) -> List<Int> = { _, _, _ -> emptyList() }): Fim {
+    class Comando(val nome: String, val arg: String, val mudados: Map<String, ByteArray?>, val ultimo: String = "", val passaram: List<String> = emptyList(), val lingua: String = "pt", val semPerguntas: Boolean = false,
+        val conversa: String = "app", val doPedido: Sessao.DoPedido? = null, val ficha: String = "", val conversas: List<Triple<String, Long, String>> = emptyList())
+    /** Uma pergunta do comando: as opções com o detalhe, se dá para marcar várias, e se também vale uma resposta escrita. */
+    class Escolha(val titulo: String, val itens: List<Pair<String, String>>, val varios: Boolean, val livre: Boolean)
+    /** Os índices escolhidos, ou o que a pessoa escreveu. Sem nenhum dos dois, ela desistiu. */
+    class Escolhido(val quais: List<Int> = emptyList(), val texto: String? = null)
+    /** A tela de quem pediu o comando. Chamada de qualquer thread. */
+    interface Mostra {
+        fun mostra(tom: String, texto: String)
+        fun anda(texto: String) {}
+        suspend fun escolhe(e: Escolha): Escolhido = Escolhido()
+        /** A leitura de um modelo fora da conversa: o texto e quantos tokens custou. */
+        suspend fun le(instrucoes: String, conteudo: String): Pair<String, Int> = throw IOException("no model to read this")
+    }
+    /** `pedido`: o que mandar ao agente. `abre`: a conversa a abrir. O que fica ligado para o fim dos pedidos: `auto` neste projeto (/check auto), `leituras` em todos. */
+    class Fim(val pedido: String?, val abre: String?, val auto: Boolean, val leituras: Boolean)
+
+    /** Um comando da CLI, com o mesmo código dela (comandos.mjs). */
+    suspend fun comando(c: Comando, tela: Mostra): Fim {
         val corpo = buildJsonObject { putJsonObject("comando") {
-            put("nome", nome); put("arg", arg); put("ultimo", ultimo); put("lingua", lingua); put("semPerguntas", semPerguntas)
-            putJsonArray("passaram") { for (c in passaram) add(c) }
-            putJsonObject("mudados") { for ((p, b) in mudados) put(p, b?.let { java.util.Base64.getEncoder().encodeToString(it) }) }
+            put("nome", c.nome); put("arg", c.arg); put("ultimo", c.ultimo); put("lingua", c.lingua); put("semPerguntas", c.semPerguntas); put("conversa", c.conversa); put("ficha", c.ficha)
+            putJsonArray("passaram") { for (x in c.passaram) add(x) }
+            putJsonObject("mudados") { for ((p, b) in c.mudados) put(p, b?.let { java.util.Base64.getEncoder().encodeToString(it) }) }
+            c.doPedido?.let { d -> put("itens", JsonArray(d.itens.map { it.json })); put("inteira", d.inteira); if (c.nome == "why") put("antesDele", JsonArray(d.antes.map { it.json })) }
+            putJsonArray("conversas") { for ((id, quando, texto) in c.conversas) addJsonObject { put("id", id); put("quando", quando); put("texto", texto) } }
         } }
         val r = manda(corpo, { m ->
-            val e = m.obj("escolhe")!!; val itens = (e["itens"] as JsonArray).map { it.jsonObject }
-            val l = escolhe(e.texto("titulo").orEmpty(), itens.map { it.texto("rotulo").orEmpty() to it.texto("detalhe").orEmpty() }, e.sim("varios"))
-            buildJsonObject { putJsonArray("escolhidos") { for (i in l) add(i) } }
-        }, anda, mostra)
+            val e = m.obj("escolhe"); val l = m.obj("modelo")
+            if (l != null) tela.le(l.texto("instrucoes").orEmpty(), l.texto("conteudo").orEmpty()).let { (texto, tokens) -> buildJsonObject { put("texto", texto); put("tokens", tokens) } }
+            else if (e == null) throw IllegalArgumentException("unknown question")
+            else tela.escolhe(Escolha(e.texto("titulo").orEmpty(), (e["itens"] as JsonArray).map { it.jsonObject }.map { it.texto("rotulo").orEmpty() to it.texto("detalhe").orEmpty() }, e.sim("varios"), e.sim("livre")))
+                .let { x -> buildJsonObject { putJsonArray("escolhidos") { for (i in x.quais) add(i) }; x.texto?.let { put("texto", it) } } }
+        }, tela::anda, tela::mostra)
         val f = r.obj("fim") ?: JsonObject(emptyMap())
-        return Fim(f.texto("pedido"), f.sim("auto"))
+        return Fim(f.texto("pedido"), f.texto("abre"), f.sim("auto"), f.sim("leituras"))
     }
 
     /** `atende` responde ao que a ferramenta pede no meio: outra ferramenta, ou uma senha. Lança com o que o modelo deve ler. */

@@ -643,6 +643,13 @@
     <string name="k_map">Draws the files of the last request and which one uses which</string>
     <string name="k_api">What the last request changed for users: options, routes, exported functions</string>
     <string name="k_merge">Rehearses merging a branch, in a copy: /merge main</string>
+    <string name="k_why">Which request wrote this line: /why src/a.js:42</string>
+    <string name="k_choices">What it decided without asking, so you can change it. /choices on looks after every request</string>
+    <string name="k_verify">Compares what the answer says with what was done. /verify on compares after every request</string>
+    <string name="k_errors">The errors the app kept</string>
+    <string name="k_news">What changed in each version, and update</string>
+    <string name="k_auto">Approves the usual on its own; only asks before something dangerous</string>
+    <string name="k_bypass">Never asks, not even before something dangerous</string>
     <string name="k_ocupado">Wait for the request to finish, or stop it, to use /%1$s.</string>
     <string name="k_git">Installing Git in the app\'s Linux</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d call</item><item quantity="other">%1$d calls</item></plurals>

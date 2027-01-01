@@ -60,13 +60,37 @@ class OficinaTest {
     @Test fun `check com o codigo da CLI guarda, pergunta e diz o que o pedido quebrou`() = runBlocking {
         raiz.resolve("soma.js").writeText("module.exports = (a, b) => a - b;\n"); raiz.resolve("teste.js").writeText("if (require('./soma.js')(1, 2) !== 3) process.exit(1);\n")
         val disse = CopyOnWriteArrayList<String>(); val perguntou = CopyOnWriteArrayList<String>()
-        suspend fun roda(arg: String) = oficina.comando("check", arg, mapOf("soma.js" to "module.exports = (a, b) => a + b;\n".toByteArray()), "troque a soma", listOf("node teste.js"), "pt", false, { tom, t -> disse += "$tom: $t" }) { titulo, itens, varios -> perguntou += "$titulo $varios ${itens.map { it.first }}"; listOf(0) }
+        val visor = object : Oficina.Mostra {
+            override fun mostra(tom: String, texto: String) { disse += "$tom: $texto" }
+            override suspend fun escolhe(e: Oficina.Escolha): Oficina.Escolhido { perguntou += "${e.titulo} ${e.varios} ${e.itens.map { it.first }}"; return Oficina.Escolhido(listOf(0)) }
+        }
+        suspend fun roda(arg: String) = oficina.comando(Oficina.Comando("check", arg, mapOf("soma.js" to "module.exports = (a, b) => a + b;\n".toByteArray()), "troque a soma", listOf("node teste.js")), visor)
         val casaDeAntes = raiz.resolve("soma.js").readText()
         assertNull(roda("remove node teste.js").pedido)
         assertNull(roda("pick").pedido); assertTrue(perguntou.toString(), perguntou.single().endsWith("true [node teste.js]")); assertTrue(disse.toString(), disse.any { "node teste.js" in it })
         val r = roda("")
         assertTrue(disse.toString(), "node teste.js" in r.pedido.orEmpty() && disse.any { it.startsWith("erro: ") }); assertFalse(r.auto)
         assertTrue(roda("auto on").auto); assertFalse(roda("auto off").auto); assertEquals(casaDeAntes, raiz.resolve("soma.js").readText())
+    }
+
+    @Test fun `verify le o ultimo pedido da conversa com outro olhar`() = runBlocking {
+        val s = sessao(Roteiro(listOf("write_file" to j("path" to "a.js", "content" to "const a = 1;\n")), listOf("shell" to j("command" to "exit 3")), texto = "Tudo passou."))
+        assertTrue(s.doPedido().itens.isEmpty())
+        s.diz("faz"); val d = s.doPedido(); assertTrue(d.inteira && d.antes.none { it.papel == "user" } && d.itens.first().texto == "faz")
+        val disse = CopyOnWriteArrayList<String>(); var leu = ""
+        val visor = object : Oficina.Mostra {
+            override fun mostra(tom: String, texto: String) { disse += "$tom: $texto" }
+            override suspend fun escolhe(e: Oficina.Escolha) = Oficina.Escolhido(listOf(1))
+            override suspend fun le(instrucoes: String, conteudo: String): Pair<String, Int> { leu = conteudo; return """[{"quote":"Tudo passou","verdict":"contradicted","record":"R2"}]""" to 7 }
+        }
+        val r = oficina.comando(Oficina.Comando("verify", "", mapOf("a.js" to null), "faz", conversa = "t${System.nanoTime()}", doPedido = d), visor)
+        assertTrue(leu, "command: exit 3 -> exit code 3" in leu); assertTrue(disse.toString(), disse.any { "Tudo passou" in it }); assertTrue(r.pedido.orEmpty(), "Tudo passou" in r.pedido.orEmpty())
+    }
+
+    @Test fun `antes de encerrar, o que o check auto achou volta uma vez ao agente`() {
+        var vezes = 0
+        val s = Sessao("s1", Projeto(raiz, tmp.root.resolve("saidas")), null, object : Tela { override suspend fun aprova(a: Acao) = Resposta.Sim; override suspend fun confereNoFim(): String { vezes++; return "Measured: quebrou" } }, aparelho) { Roteiro() }
+        s.diz("faz"); assertEquals(1, vezes); assertEquals(1, s.historico.lista().count { it.papel == "developer" && it.texto == "Measured: quebrou" })
     }
 
     @Test fun `terminal responde a perguntas, e a senha e da pessoa`() {

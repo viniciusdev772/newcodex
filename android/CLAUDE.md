@@ -19,7 +19,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | --- | --- |
 | `prompts.mjs`: `NUCLEO`, `PERFIS`, `REVISAR`, `EXPLICAR`, `INICIAR`, `COMANDO_LENTO` | muda no próximo build |
 | `prompts.mjs`: `PAROU_NO_FILTRO`, `PERGUNTAR` | não é usado |
-| `tela/conferencias-tela`, `copias-tela`, `estrutura-tela` e o que eles usam (`regressao`, `mutantes`, `estrutura/`, `ENXUGAR`…) | muda no próximo build: são os comandos de `comandos.mjs` |
+| `tela/conferencias-tela`, `copias-tela`, `estrutura-tela`, `leituras-tela` e o que eles usam (`regressao`, `mutantes`, `estrutura/`, `ENXUGAR`…) | muda no próximo build: são os comandos de `comandos.mjs` |
 | `PLANEJAR`, `IMPLEMENTAR`, `AGENTE`, `LIDER`, `CONFERIR`, `abreObjetivo`, `RESUMIR`, regras de memória e de skills | muda no próximo build |
 | `programa`, `terminal`, `pty`, `emulador`, `codigo`, `lsp/`, `depura/`, `imagem` | muda no próximo build, código e tudo: é o da oficina |
 | descrição ou parâmetros de uma ferramenta de `NOMES` | muda no próximo build; a execução é em `Ferramentas.kt` |

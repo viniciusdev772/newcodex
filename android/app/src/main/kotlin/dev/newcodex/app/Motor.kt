@@ -23,8 +23,8 @@ class DeAviso(val texto: String, val erro: Boolean = false, val refaz: Boolean =
 
 class RetratoDoAgente(val nome: String, val estado: Ajudante.Estado, val fazendo: String)
 class Mudanca(val arquivo: String, val linhas: List<LinhaDoDiff>, val mais: Int, val menos: Int)
-/** O que o agente perguntou com opções, ou um comando (`soOpcoes`: sem resposta escrita, e dá para cancelar). `escolhidas`: as opções tocadas, pelo nome. */
-class Consulta(val perguntas: List<Questao>, val resposta: CompletableDeferred<List<String?>> = CompletableDeferred(), val soOpcoes: Boolean = false) { var escolhidas = emptyList<String>() }
+/** O que o agente perguntou com opções, ou um comando (`doComando`: dá para cancelar). `livre`: vale uma resposta escrita. `escolhidas`: as opções tocadas, pelo nome. */
+class Consulta(val perguntas: List<Questao>, val resposta: CompletableDeferred<List<String?>> = CompletableDeferred(), val doComando: Boolean = false, val livre: Boolean = true) { var escolhidas = emptyList<String>() }
 class PedidoDeSenha(val comando: String, val linha: String, val resposta: CompletableDeferred<String?> = CompletableDeferred())
 class PerguntaMcp(val pedido: PedidoMcp, val resposta: CompletableDeferred<RespostaMcp> = CompletableDeferred())
 class PlanoPronto(val texto: String, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
@@ -176,11 +176,14 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         ligaMcp(); withContext(Dispatchers.IO) { contaDoServidor(s) }
         if (agente == null) s.turno(conteudo, modelo, app.esforco, objetivo, emTime) else faz(conteudo)
         while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
-        // /check auto: o que o pedido quebrou volta ao agente uma vez só.
-        if (app.linux.instalado && withContext(Dispatchers.IO) { conferencias.getBoolean(projeto, false) }) { val quebrou = naOficina(s, "auto", ""); drena(); quebrou?.let { faz(JsonPrimitive(it)) } }
+        if (agente != null) noFim(s, projeto, "auto")?.let { faz(JsonPrimitive(it)) } // o laço é dele: a conferência só cabe depois
+        noFim(s, TODOS, "leituras"); drena()
     }
 
     private val conferencias get() = app.getSharedPreferences("conferencias", android.content.Context.MODE_PRIVATE)
+    /** O que a pessoa ligou para o fim dos pedidos: /check auto no projeto, /verify on e /choices on em todos. */
+    private suspend fun noFim(s: Sessao, onde: String, nome: String): String? = if (!app.linux.instalado || !withContext(Dispatchers.IO) { conferencias.getBoolean(onde, false) }) null else try { naOficina(s, nome, "") } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        val faz: () -> Unit = { blocos += DeAviso(emPalavras(e)) }; poe(faz); null } // o pedido já acabou: uma conferência com defeito não o derruba
     /** Os comandos da CLI que rodam com o código dela (android/comandos.mjs). */
     fun daCli(nome: String, arg: String) {
         val s = sessao ?: return
@@ -200,17 +203,30 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         val raiz = pasta.canonicalFile
         val mudados = withContext(Dispatchers.IO) { s.fotos.mudados().entries.filter { it.key.startsWith(raiz) }.associate { it.key.relativeTo(raiz).path to it.value } }
         if (nome == "auto" && mudados.isEmpty()) return null
-        val r = s.historico.registro
-        val fim = oficina.comando(nome, arg, mudados, r.pedidoMaisNovo, r.passaram.toList(), Idioma.atual(app), app.permissao == Permissao.SEM_PERGUNTAS,
-            mostra = { tom, texto -> val faz: () -> Unit = { blocos += DeAviso(texto, erro = tom == "erro", desenho = tom == "desenho") }; poe(faz) },
-            anda = { t -> val faz: () -> Unit = { agora = if (t == "git") app.getString(R.string.k_git) else t }; poe(faz) }) { titulo, itens, varios -> withContext(Dispatchers.Main) {
-            val q = Consulta(listOf(Questao(titulo, varios, itens.map { Questao.Opcao(it.first, it.second, "") })), soOpcoes = true)
-            drena(); consulta = q; Trabalho.atualiza(app)
-            try { q.resposta.await() } finally { consulta = null; Trabalho.atualiza(app) }
-            itens.indices.filter { itens[it].first in q.escolhidas }.let { l -> if (varios) l else l.take(1) }
-        } }
-        withContext(Dispatchers.IO) { if (conferencias.getBoolean(projeto, false) != fim.auto) conferencias.edit().putBoolean(projeto, fim.auto).commit() }
+        val r = s.historico.registro; val visor = Visor(s)
+        val fim = withContext(Dispatchers.Default) { oficina.comando(Oficina.Comando(nome, arg, mudados, r.pedidoMaisNovo, r.passaram.toList(), Idioma.atual(app), app.permissao == Permissao.SEM_PERGUNTAS, conversa, s.doPedido(),
+            r.ficha("(not available to you)", s.historico.lista().toList()), if (nome == "why") outrasCom(arg) else emptyList()), visor) }
+        withContext(Dispatchers.IO) { for ((k, v) in listOf(projeto to fim.auto, TODOS to fim.leituras)) if (conferencias.getBoolean(k, false) != v) conferencias.edit().putBoolean(k, v).commit() }
+        fim.abre?.let { withContext(Dispatchers.Main) { app.abreConversa(projeto, it) } }
         return fim.pedido
+    }
+    /** As outras conversas deste projeto que citam o arquivo de "src/a.js:42", da mais nova para a mais velha. Uma que não o cita não o escreveu. */
+    private fun outrasCom(alvo: String): List<Triple<String, Long, String>> { var cabem = 30_000_000L; val nome = alvo.substringBeforeLast(':').replace('\\', '/').substringAfterLast('/').trim(' ', '"', '\'', '@')
+        return conversas.listFiles { f -> f.name.endsWith(".jsonl") && f.name != "$conversa.jsonl" }.orEmpty().sortedByDescending { it.lastModified() }.mapNotNull { f ->
+            if (nome.isEmpty() || f.length() > cabem) null else f.readText().takeIf { nome in it }?.let { cabem -= f.length(); Triple(f.name.removeSuffix(".jsonl"), f.lastModified(), it) } } }
+    private inner class Visor(val s: Sessao) : Oficina.Mostra {
+        private fun naTela(faz: () -> Unit) = poe(faz)
+        override fun mostra(tom: String, texto: String) = naTela { blocos += DeAviso(texto, erro = tom == "erro", desenho = tom == "desenho") }
+        override fun anda(texto: String) = naTela { agora = if (texto == "git") app.getString(R.string.k_git) else texto }
+        override suspend fun le(instrucoes: String, conteudo: String): Pair<String, Int> { val m = app.modelo
+            if (m == null || m.agente != null) throw IOException(app.getString(R.string.so_nossos)); return s.leitura(m, instrucoes, conteudo) }
+        override suspend fun escolhe(e: Oficina.Escolha): Oficina.Escolhido = withContext(Dispatchers.Main) {
+            val q = Consulta(listOf(Questao(e.titulo, e.varios, e.itens.map { Questao.Opcao(it.first, it.second, "") })), doComando = true, livre = e.livre)
+            drena(); consulta = q; Trabalho.atualiza(app)
+            val dito = try { q.resposta.await().firstOrNull() } finally { consulta = null; Trabalho.atualiza(app) }
+            val quais = e.itens.indices.filter { e.itens[it].first in q.escolhidas }
+            if (quais.isEmpty()) Oficina.Escolhido(texto = dito) else Oficina.Escolhido(if (e.varios) quais else quais.take(1))
+        }
     }
 
     /** Os servidores MCP abrem no primeiro pedido, e de novo quando a lista muda. Um que falha não impede o trabalho. */
@@ -367,6 +383,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     }
 
     private inner class Olho : Tela {
+        override suspend fun confereNoFim(): String? = sessao?.let { noFim(it, projeto, "auto") }
         private fun naTela(faz: () -> Unit) = poe(faz)
         override fun texto(pedaco: String) = poe(pedaco)
         override fun mensagem() = naTela { (blocos.lastOrNull() as? DoAgente)?.pronto = true; agora = ""; blocos += DoAgente() }
@@ -423,6 +440,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     }
 
     private companion object {
+        /** Em `conferencias`, o que vale para todos os projetos. Nenhuma pasta tem este nome. */
+        const val TODOS = "*"
         fun imagemDe(e: JsonElement?): String? = (e as? JsonArray)?.firstNotNullOfOrNull { it.jsonObject.texto("image_url") }?.substringAfter("base64,", "")?.ifEmpty { null }
         /** Um comando "/" manda um texto longo; na conversa aparece só o nome dele. */
         val RECADOS = mapOf("agente_limite" to R.string.a_limite, "hook_diz" to R.string.x_hook_diz, "hook_falhou" to R.string.x_hook_falhou, "hook_falhou_barrou" to R.string.x_hook_falhou_barrou, "hook_encerrei" to R.string.x_hook_encerrei, "hook_continuar" to R.string.x_hook_continuar, "hook_compacta" to R.string.x_hook_compacta,

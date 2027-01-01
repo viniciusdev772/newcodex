@@ -60,6 +60,8 @@ interface Tela {
     /** Um servidor MCP pede dados à pessoa, ou que ela abra um endereço. */
     suspend fun pedeMcp(p: PedidoMcp): RespostaMcp = RespostaMcp.CANCELA
     suspend fun aprova(a: Acao): Resposta
+    /** /check auto: o agente quer encerrar. O que dizer a ele, se o pedido quebrou algo; null encerra. Uma vez por pedido. */
+    suspend fun confereNoFim(): String? = null
 }
 
 data class Questao(val pergunta: String, val varias: Boolean, val opcoes: List<Opcao>) { data class Opcao(val nome: String, val detalhe: String, val previa: String) }
@@ -157,6 +159,16 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private var atual: Pair<Modelo, String?>? = null
     /** Onde o último pedido começa, e em que geração do histórico. */
     private var inicioDoPedido = 0 to 0
+    /** Já houve um pedido desde que a conversa foi aberta. */
+    private var pediu = false
+    /** `antes`: o que veio antes do último pedido; `itens`: os dele. `inteira`: nada dele foi compactado. */
+    class DoPedido(val antes: List<Item>, val itens: List<Item>, val inteira: Boolean)
+    /** O último pedido desta abertura, para os comandos que o conferem. Sem nenhum ainda, só há o que veio antes. */
+    fun doPedido(): DoPedido { val l = historico.lista().toList(); val (de, geracao) = inicioDoPedido; val inteira = geracao == historico.geracao; val i = if (!pediu) l.size else if (inteira) de else 0
+        return DoPedido(l.take(i), l.drop(i), inteira) }
+    /** Uma leitura de outro olhar, fora da conversa e sem ferramentas: o texto e quantos tokens custou. */
+    suspend fun leitura(modelo: Modelo, instrucoes: String, conteudo: String): Pair<String, Int> = withContext(Dispatchers.Default) { var tokens = 0
+        aParte(modelo, if ("medium" in modelo.esforcos) "medium" else null, instrucoes, conteudo) { tokens = it.entrada + it.saida } to tokens }
     /** Uma skill que a pessoa chamou com $nome entra logo depois do pedido. */
     private fun chamadasPor(texto: String) { for (n in skills?.citadas(texto).orEmpty()) runCatching { skills!!.carrega(n, "") }.getOrNull()?.let { guarda(Item.aviso(projeto.esconde(it))) } }
 
@@ -185,7 +197,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         prepara(modelo)
         val (inicio, dito) = if (chefe == null) hs?.abre(textoDosPedacos(pedido), jaHavia) ?: (null to null) else null to null
         inicio?.let { guarda(it) }
-        inicioDoPedido = historico.tamanho to historico.geracao
+        inicioDoPedido = historico.tamanho to historico.geracao; pediu = true
         guarda(daPessoa(pedido)); dito?.let { guarda(it) }
         chamadasPor(textoDe(pedido))
         if (time) { liberadas += "spawn_agents"; guarda(Item.aviso(Dados.lider)) }
@@ -196,7 +208,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
 
     private suspend fun laco(modelo: Modelo, esforco: String?, objetivo: Objetivo?) {
         val inicio = System.currentTimeMillis(); val fim = objetivo?.ms?.let { inicio + it } ?: Long.MAX_VALUE
-        var encheu = false; var vencido = 0; var ordem: Item? = null; var travou = false; var checagens = 0; var exigiu = 0; var passosNaUltima = -1; var lembretes = 0
+        var encheu = false; var vencido = 0; var ordem: Item? = null; var travou = false; var checagens = 0; var exigiu = 0; var passosNaUltima = -1; var lembretes = 0; var conferiu = false
         while (true) {
             prepara(modelo)
             if (System.currentTimeMillis() > fim && vencido == 0) { vencido = maxOf(passo, 1); ordem = Item.aviso("The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.") }
@@ -246,6 +258,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
                 if (vencido == 0) {
                     exige(++exigiu)?.let { guarda(it); return@run }
                     hs?.let { h -> if (ajudante == null) h.fim("Stop", null, passo, texto) else h.fim("SubagentStop", if (ajudante.implementa) "implement" else "explore", passo, texto) }?.let { guarda(it); return@run }
+                    if (chefe == null && !conferiu) tela.confereNoFim()?.let { conferiu = true; guarda(Item.aviso(projeto.esconde(it))); return@run }
                 }
                 if (objetivo == null) return
                 val v = if (vencido > 0) Objetivo.Veredito(Objetivo.Estado.PRAZO, "") else { tela.objetivo(null); confere(objetivo, modelo, texto) }
@@ -619,14 +632,14 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     }
 
     /** Uma pergunta a um modelo fora da conversa, sem ferramentas. */
-    private suspend fun aParte(modelo: Modelo, esforco: String?, instrucoes: String, conteudo: String): String {
+    private suspend fun aParte(modelo: Modelo, esforco: String?, instrucoes: String, conteudo: String, usou: (Uso) -> Unit = {}): String {
         val p = novoProvedor!!(modelo); val dito = StringBuilder()
         try {
             val h = Historico(null).apply { guarda(Item.aviso(instrucoes), Item.mensagem("user", projeto.esconde(conteudo))) }
             comPaciencia(modelo, p) { dito.clear(); p.pede(Chamada(modelo, esforco, "$id-aparte", h, web = false, ferramentas = Caixa(emptySet()), umaVez = true)) { e -> when (e.texto("type")) {
                 "response.output_text.delta" -> dito.append(e.texto("delta"))
                 "response.failed" -> throw ChatGpt.erro(e.obj("response")?.obj("error") ?: JsonObject(emptyMap()))
-                "response.completed" -> anotaGasto(usoDe(e.obj("response")?.obj("usage")))
+                "response.completed" -> usoDe(e.obj("response")?.obj("usage")).let { anotaGasto(it); usou(it) }
             } } }
         } finally { withContext(NonCancellable + Dispatchers.IO) { p.fecha() } }
         return dito.toString()
@@ -788,6 +801,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         ferramentas.fotos = Fotos(); plano = null; extras.regras?.recarrega(); atual = modelo to esforco
         hs?.abre(textoDosPedacos(pedido), historico.tamanho > 0)?.let { (a, b) -> a?.let { guarda(it) }; b?.let { guarda(it) } }
         val con = conexao(agente, modelo, esforco)
+        inicioDoPedido = historico.tamanho to historico.geracao; pediu = true
         // O que outro modelo disse e fez desde a última vez dele. A conversa dele já guarda o resto.
         val desde = sabe.obj(agente.id)?.inteiro("ate")?.takeIf { it <= historico.tamanho } ?: 0
         val contexto = if (historico.desde(desde).none { it.papel == "assistant" || it.ehChamada }) null else {

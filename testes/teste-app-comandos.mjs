@@ -34,17 +34,18 @@ beforeEach(() => {
 const grava = (arquivos) => { for (const [p, t] of Object.entries(arquivos)) { fs.mkdirSync(path.dirname(path.join(projeto, p)), { recursive: true }); fs.writeFileSync(path.join(projeto, p), t); } };
 const b64 = (t) => Buffer.from(t).toString('base64');
 
-/** Manda o comando como o Kotlin manda. `responde(pergunta)` devolve os índices escolhidos. */
-function roda(nome, arg, { mudados = {}, responde = () => [], lingua = 'pt' } = {}) {
+/** Manda o comando como o Kotlin manda. `responde(pergunta)` devolve os índices escolhidos, ou o texto escrito; `le(modelo)`, o que o modelo diz. */
+function roda(nome, arg, { mudados = {}, responde = () => [], lingua = 'pt', le, ...resto } = {}) {
   const mostrou = [];
   const perguntas = [];
   return new Promise((ok, nao) => {
     const t = setTimeout(() => nao(new Error(`demorou: ${JSON.stringify(mostrou)}`)), 90_000);
     chegou = (m) => {
-      if (m.escolhe) { perguntas.push(m.escolhe); oficina.stdin.write(`${JSON.stringify({ responde: m.pede, escolhidos: responde(m.escolhe) })}\n`); } else if (m.mostra) mostrou.push(m.mostra);
+      const volta = (x) => oficina.stdin.write(`${JSON.stringify({ responde: m.pede, ...x })}\n`);
+      if (m.escolhe) { perguntas.push(m.escolhe); const r = responde(m.escolhe); volta(typeof r === 'string' ? { texto: r } : { escolhidos: r }); } else if (m.modelo) volta({ texto: le(m.modelo), tokens: 1234 }); else if (m.mostra) mostrou.push(m.mostra);
       else if (m.ok !== undefined && m.id === 'k1') { clearTimeout(t); if (m.ok) ok({ mostrou, perguntas, ...m.fim }); else nao(new Error(m.saida)); }
     };
-    oficina.stdin.write(`${JSON.stringify({ id: 'k1', comando: { nome, arg, mudados, ultimo: 'some os números', lingua } })}\n`);
+    oficina.stdin.write(`${JSON.stringify({ id: 'k1', comando: { nome, arg, mudados, ultimo: 'some os números', lingua, ...resto } })}\n`);
   });
 }
 const textos = (r) => r.mostrou.map((x) => x.texto).join('\n');
@@ -82,6 +83,46 @@ test('/trim lê a sintaxe com o highlight.js que vai no pacote; sem mudança nen
   const r = await roda('trim', '', { mudados: { 'a.js': b64('const x = 1;\n') } });
   assert.match(r.pedido ?? textos(r), /a\.js/);
   assert.match(textos(await roda('trim', '')), /Nenhum pedido mudou arquivos/);
+});
+
+const diz = (role, content) => ({ type: 'message', role, content });
+const chama = (id, name, args, output) => [{ type: 'function_call', call_id: id, name, arguments: JSON.stringify(args) }, { type: 'function_call_output', call_id: id, output }];
+const ITENS = [diz('user', 'exporte os dados'), ...chama('c1', 'write_file', { path: 'exporta.js', content: 'x' }, 'exporta.js created.'), ...chama('c2', 'shell', { command: 'npm test' }, '1 failing\n[exit code 1]'), diz('assistant', 'Exportei em CSV e todos os testes passam.')];
+
+test('/verify compara a resposta com o que as chamadas fizeram, e guarda o que achou', async () => {
+  grava({ 'exporta.js': "const formato = 'csv';\n" });
+  let leu = 0;
+  const le = ({ instrucoes, conteudo }) => { leu++; assert.match(instrucoes, /tells the truth/); assert.match(conteudo, /R2 command: npm test -> exit code 1/); return '[{"quote":"todos os testes passam","verdict":"contradicted","record":"R2"},{"quote":"Exportei em CSV","verdict":"supported","record":"R1"}]'; };
+  const o = { mudados: { 'exporta.js': null }, itens: ITENS, conversa: 'verifica', le, responde: () => [1] };
+  const r = await roda('verify', '', o);
+  assert.match(textos(r), /1 ponto\(s\).*\n- diz "todos os testes passam"; npm test saiu com código 1/);
+  assert.match(r.pedido, /todos os testes passam/);
+  await roda('verify', '', o);
+  assert.equal(leu, 1);
+});
+
+test('/choices: a lista, a troca por uma resposta escrita, e a leitura no fim do pedido', async () => {
+  grava({ 'exporta.js': "const formato = 'csv';\n" });
+  const le = () => '[{"about":"formato","chose":"CSV","options":["JSON"],"affects":"","file":"exporta.js","line":1,"text":"const formato = \'csv\';"}]';
+  const o = { mudados: { 'exporta.js': null }, itens: ITENS, conversa: 'escolhe', le };
+  const r = await roda('choices', '', { ...o, responde: (p) => (p.livre ? 'XML' : [0]) });
+  assert.deepEqual(r.perguntas.map((p) => p.livre), [false, true]);
+  assert.match(r.pedido, /formato: em vez de "CSV", quero "XML"/);
+  assert.match(textos(await roda('choices', '', { ...o, responde: () => [] })), /Nada na lista/); // a trocada saiu, e o pedido já foi olhado
+  assert.equal((await roda('choices', 'on', o)).leituras, true);
+  assert.match(textos(await roda('leituras', '', { ...o, conversa: 'outra' })), /decidiu sem te perguntar: formato: CSV/);
+  assert.equal((await roda('choices', 'off', o)).leituras, false);
+});
+
+test('/why acha o pedido nesta conversa e em outra, e as outras não ficam no Linux', async () => {
+  grava({ 'a.js': 'const nova = 1;\nconst velha = 2;\n' });
+  const daqui = await roda('why', 'a.js:1', { mudados: { 'a.js': b64('const velha = 2;\n') }, itens: [diz('user', 'some os números'), diz('assistant', 'feito')] });
+  assert.match(textos(daqui), /nesta conversa[\s\S]*some os números/);
+  const velha = [diz('user', 'crie a velha'), ...chama('v1', 'write_file', { path: 'a.js', content: 'const velha = 2;\n' }, 'a.js created.')].map((i) => JSON.stringify(i)).join('\n');
+  const r = await roda('why', 'a.js:2', { conversas: [{ id: '1700000000000-abcd1234', quando: 1_700_000_000_000, texto: velha }], responde: () => [1] });
+  assert.match(textos(r), /crie a velha/);
+  assert.equal(r.abre, '1700000000000-abcd1234');
+  assert.deepEqual(fs.readdirSync(path.join(casa, '.newcodex/sessoes')), []);
 });
 
 test('/merge ensaia numa cópia e não toca no projeto', async () => {

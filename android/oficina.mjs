@@ -87,13 +87,18 @@ async function faz({ id, nome, args, sessao: qual, prepara }) {
   } catch (e) { diz({ id, ok: false, saida: String(e?.message ?? e), terminais: linhas() }); } finally { abertas.delete(id); }
 }
 
-/** Um comando da CLI (comandos.mjs). O que ele pergunta volta para a pessoa: { escolhidos } são os índices, e vazio é "desistiu". */
+/**
+ * Um comando da CLI (comandos.mjs). O que ele pergunta volta para a pessoa: { escolhidos } são os índices, `texto` o que ela escreveu, e sem nenhum dos dois
+ * ela desistiu. `le` pede ao laço a leitura de um modelo, fora da conversa.
+ */
 async function roda({ id, comando: c }) {
   const ctl = new AbortController();
   abertas.set(id, ctl);
   try {
     const { comando } = await import('./comandos.mjs');
-    const fim = await comando(c, { sinal: ctl.signal, diz: (x) => diz({ id, ...x }), pergunta: (escolhe) => pede({ de: id, escolhe }).then((r) => r.escolhidos ?? []) });
+    const fim = await comando(c, { sinal: ctl.signal, diz: (x) => diz({ id, ...x }), 
+      pergunta: (escolhe) => pede({ de: id, escolhe }).then((r) => ({ escolhidos: r.escolhidos ?? [], texto: r.texto })),
+      le: (instrucoes, conteudo) => pede({ de: id, modelo: { instrucoes, conteudo } }).then((r) => { if (r.erro) throw new Error(r.texto); return { texto: r.texto ?? '', tokens: r.tokens ?? 0 }; }) });
     diz({ id, ok: true, saida: '', fim });
   } catch (e) { diz({ id, ok: false, saida: String(e?.message ?? e) }); } finally { abertas.delete(id); }
 }

@@ -643,6 +643,13 @@
     <string name="k_map">Desenha os arquivos do último pedido e quem usa quem</string>
     <string name="k_api">O que o último pedido mudou para quem usa: opções, rotas, funções exportadas</string>
     <string name="k_merge">Ensaia juntar um ramo, numa cópia: /merge main</string>
+    <string name="k_why">Que pedido escreveu esta linha: /why src/a.js:42</string>
+    <string name="k_choices">O que ele decidiu sem perguntar, para você trocar. /choices on procura no fim de cada pedido</string>
+    <string name="k_verify">Compara o que a resposta diz com o que foi feito. /verify on compara no fim de cada pedido</string>
+    <string name="k_errors">Os erros que o app guardou</string>
+    <string name="k_news">O que mudou em cada versão, e atualizar</string>
+    <string name="k_auto">Aprova o comum sozinho; só pergunta antes do que é perigoso</string>
+    <string name="k_bypass">Não pergunta nada, nem antes do que é perigoso</string>
     <string name="k_ocupado">Espere o pedido terminar, ou pare, para usar /%1$s.</string>
     <string name="k_git">Instalando o Git no Linux do app</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d chamada</item><item quantity="many">%1$d chamadas</item><item quantity="other">%1$d chamadas</item></plurals>
