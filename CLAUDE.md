@@ -17,13 +17,13 @@ node --test --test-name-pattern="limite do plano" testes/teste.mjs   # um teste,
 npm run portatil                                              # dist/newcodex.exe, com o Node embutido (só no Windows)
 ```
 
-O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é feito e usado, e **só depois do merge na `main`**: num pull request rodam apenas os testes do Android. Rode `npm test` antes de mesclar. No Linux, os testes só de Windows são pulados e dois falham sem que haja defeito no código, porque dependem de PowerShell ou de caminhos do Windows:
+O CI (`.github/workflows/publica.yml`) testa no **Windows**, onde o projeto é feito e usado, e **só depois que o commit chega à `main`**: num pull request rodam apenas os testes do Android. Rode `npm test` antes do push. No Linux, os testes só de Windows são pulados e dois falham sem que haja defeito no código, porque dependem de PowerShell ou de caminhos do Windows:
 - `lista fixa: o que nenhum modelo aprova` (`teste-openrouter.mjs`)
 - `sem permissões: ninguém pergunta, nem para apagar nem o time…` (`teste-integra.mjs`)
 
 No Windows, rode os testes pelo **PowerShell**: pelo Git Bash do Claude Code, `Windows: console sem eco e com linha é senha, e Ctrl+C chega ao programa` (`teste-terminal.mjs`) falha sempre no Ctrl+C.
 
-Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ignore-scripts` (ou `patch`; sem o `--ignore-scripts`, o `postversion` faz `git push`) e mescle na `main`. Se ela ainda não está no npm, o CI testa, publica, cria a tag e põe o `.exe` portátil na release. **Mudar a versão na `main` é publicar**: faça isso sempre que terminar uma mudança que entra no pacote (`cli.mjs`, `src/` ou dependências), sem esperar pedirem, e faça sempre o merge do pull request, sem perguntar. Mudança só de documentação, testes ou `android/` é mesclada sem versão nova. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
+Lançar versão: mude a versão com `npm version minor --no-git-tag-version --ignore-scripts` (ou `patch`; sem o `--ignore-scripts`, o `postversion` faz `git push`) e envie à `main`. Se ela ainda não está no npm, o CI testa, publica, cria a tag e põe o `.exe` portátil na release. **Mudar a versão na `main` é publicar**: faça isso sempre que terminar uma mudança que entra no pacote (`cli.mjs`, `src/` ou dependências), sem esperar pedirem. Trabalhe sempre na `main`, com commit e push direto, sem branch nem pull request; se houver um pull request aberto, faça o merge sem perguntar. Mudança só de documentação, testes ou `android/` vai sem versão nova. Mesmo sem versão nova, quem usa `"atualizar": "main"` recebe cada commit da `main` que passou no CI (`src/atualiza.mjs`).
 
 ## Convenções
 
