@@ -21,7 +21,8 @@ private val ESCURO = Cores(Color(0xFF111317), Color(0xFFE8EAEF), Color(0xFFA0A7B
 private val LocalCores = staticCompositionLocalOf { CLARO }
 val cores @Composable @ReadOnlyComposable get() = LocalCores.current
 
-@Composable fun Folha(escuro: Boolean = isSystemInDarkTheme(), conteudo: @Composable () -> Unit) {
+@Composable fun Folha(conteudo: @Composable () -> Unit) {
+    val escuro = isSystemInDarkTheme()
     val c = if (escuro) ESCURO else CLARO
     val base = if (escuro) darkColorScheme() else lightColorScheme()
     CompositionLocalProvider(LocalCores provides c) {

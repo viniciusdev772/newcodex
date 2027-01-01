@@ -16,13 +16,13 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -57,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -125,8 +125,8 @@ class Terminal(private val app: App, private val raiz: File) {
     fun abre(nome: String = "", comando: String? = null) {
         app.escopo.launch {
             try {
-                val onde = app.ambiente
-                val (programa, ambiente) = withContext(Dispatchers.IO) { (onde as? Linux)?.preparaTerminal(); onde.noTerminal(comando, raiz) to (System.getenv() + onde.variaveis() + ("HOME" to raiz.path)).map { "${it.key}=${it.value}" } }
+                val onde = app.ambiente; val claro = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+                val (programa, ambiente) = withContext(Dispatchers.IO) { (onde as? Linux)?.preparaTerminal(); onde.noTerminal(comando, raiz, claro) to (System.getenv() + onde.variaveis() + ("HOME" to raiz.path)).map { "${it.key}=${it.value}" } }
                 val a = Aba(nome, ++abertas); a.sessao = TerminalSession(programa[0], raiz.path, programa.toTypedArray(), ambiente.toTypedArray(), 5000, DaSessao(a))
                 abas += a; mostra(a); Trabalho.liga(app)
             } catch (e: java.io.IOException) { android.widget.Toast.makeText(app, app.diz(e), android.widget.Toast.LENGTH_LONG).show() }
@@ -140,6 +140,12 @@ class Terminal(private val app: App, private val raiz: File) {
         Trabalho.confere()
     }
     val temNewCodex get() = app.linux.raiz.resolve("usr/local/bin/newcodex").let { it.exists() || java.nio.file.Files.isSymbolicLink(it.toPath()) }
+    /** As cores acompanham o tema do celular, também nas abas já abertas. Um programa que escolhe cores próprias só muda se perguntar de novo. */
+    fun pinta(escuro: Boolean) {
+        if (pintado == escuro) return
+        pintado = escuro; TerminalColors.COLOR_SCHEME.updateWith(Properties().apply { putAll(if (escuro) ESCURAS else CLARAS) }); abas.forEach { it.sessao.emulator?.mColors?.reset() }; visao?.invalidate()
+    }
+    private var pintado: Boolean? = null
     fun fechaTudo() = abas.toList().forEach(::fecha)
 
     /** O fim do que está na tela e acima dela. */
@@ -212,8 +218,9 @@ class Terminal(private val app: App, private val raiz: File) {
         override fun onEmulatorSet() {}
     }
     companion object {
-        /** Escuro sempre: é o que os agentes supõem. */
-        init { TerminalColors.COLOR_SCHEME.updateWith(Properties().apply { setProperty("background", "#111317"); setProperty("foreground", "#E8EAEF"); setProperty("cursor", "#8DB1FF") }) }
+        private val ESCURAS = mapOf("background" to "#111317", "foreground" to "#E8EAEF", "cursor" to "#8DB1FF")
+        /** No claro, as 16 cores de sempre somem no branco: estas têm contraste para ler. */
+        private val CLARAS = mapOf("background" to "#FFFFFF", "foreground" to "#15181E", "cursor" to "#1F56D8") + listOf("#15181E", "#B3261E", "#19703F", "#8A5A00", "#1F56D8", "#8A3FC4", "#0B6B78", "#5B6270", "#6B7280", "#C5362C", "#1B7A43", "#8F6000", "#2F62DB", "#9440D6", "#0C7482", "#6E7781").mapIndexed { i, c -> "color$i" to c }
     }
 }
 
@@ -232,22 +239,13 @@ class Terminal(private val app: App, private val raiz: File) {
     }
 }
 
-/** A tela do terminal é escura mesmo com o celular no claro, e as barras do sistema acompanham. */
-@Composable private fun BarrasEscuras() { val janela = LocalActivity.current?.window ?: return
-    DisposableEffect(janela) {
-        val b = WindowCompat.getInsetsController(janela, janela.decorView); val (cima, baixo) = b.isAppearanceLightStatusBars to b.isAppearanceLightNavigationBars
-        b.isAppearanceLightStatusBars = false; b.isAppearanceLightNavigationBars = false
-        val veu = android.os.Build.VERSION.SDK_INT >= 29 && janela.isNavigationBarContrastEnforced; if (android.os.Build.VERSION.SDK_INT >= 29) janela.isNavigationBarContrastEnforced = false
-        onDispose { b.isAppearanceLightStatusBars = cima; b.isAppearanceLightNavigationBars = baixo; if (android.os.Build.VERSION.SDK_INT >= 29) janela.isNavigationBarContrastEnforced = veu }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun TelaTerminal(m: Motor, linux: () -> Unit, agentes: () -> Unit, volta: () -> Unit) = Folha(true) {
+@Composable fun TelaTerminal(m: Motor, linux: () -> Unit, agentes: () -> Unit, volta: () -> Unit) {
+    val escuro = isSystemInDarkTheme(); val fundo = cores.fundo.toArgb()
     val app = LocalContext.current.app; val t = m.terminal; val vez = app.linuxVez; val temLinux = remember(vez) { app.linux.instalado }; val instalados = remember(vez) { app.agentes(vez) }
     val escolhe = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) t.anexa(u) }
     val anexa = { escolhe.launch(arrayOf("*/*")) }
-    BackHandler { volta() }; BarrasEscuras(); AbrePedidos(app, temLinux && t.abas.isNotEmpty())
+    BackHandler { volta() }; AbrePedidos(app, temLinux && t.abas.isNotEmpty())
     val dono = LocalLifecycleOwner.current; LaunchedEffect(t, dono) { dono.repeatOnLifecycle(Lifecycle.State.STARTED) { Trabalho.tira(app, Trabalho.TERMINAL + m.projeto); t.atual?.chamou = false } }
     // O tamanho final do teclado, e não o de cada quadro da animação: cada mudança faz o programa redesenhar a tela inteira.
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.imeAnimationTarget))) {
@@ -271,12 +269,12 @@ class Terminal(private val app: App, private val raiz: File) {
         if (t.abas.isEmpty()) { Comeco(t, instalados, temLinux, linux, agentes); return@Column }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView({ c -> TerminalView(c, null).apply {
-                isFocusable = true; isFocusableInTouchMode = true; setBackgroundColor(0xFF111317.toInt())
+                isFocusable = true; isFocusableInTouchMode = true
                 setTerminalViewClient(t.DaVisao(c)); setTextSize(t.letra); setTypeface(app.letraDoTerminal); t.visao = this
                 // Só aqui dá para saber que a pessoa rolou a tela: a visão não avisa.
                 val olha = ViewTreeObserver.OnPreDrawListener { if (t.visao === this) t.acima = topRow != 0; true }
                 addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener { override fun onViewAttachedToWindow(v: View) { v.viewTreeObserver.addOnPreDrawListener(olha) }; override fun onViewDetachedFromWindow(v: View) { v.viewTreeObserver.removeOnPreDrawListener(olha) } })
-            } }, Modifier.fillMaxSize().padding(horizontal = 4.dp), onRelease = { if (t.visao === it) { t.visao = null; t.acima = false } }) { v -> t.atual?.let { if (v.attachSession(it.sessao)) v.requestFocus() } }
+            } }, Modifier.fillMaxSize().padding(horizontal = 4.dp), onRelease = { if (t.visao === it) { t.visao = null; t.acima = false } }) { v -> t.pinta(escuro); v.setBackgroundColor(fundo); t.atual?.let { if (v.attachSession(it.sessao)) v.requestFocus() } }
             if (t.acima) FilledIconButton({ t.desce() }, Modifier.align(Alignment.BottomEnd).padding(14.dp), colors = IconButtonDefaults.filledIconButtonColors(cores.caixa, cores.azul)) { Icone(Icones.desce, dito = stringResource(R.string.t_fim)) }
         }
         if (t.escreve) Escreve(t, anexa)

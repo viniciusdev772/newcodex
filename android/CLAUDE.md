@@ -77,7 +77,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Realce.kt` | cores do código, com a biblioteca SyntaxMP: linguagem nova entra em `IRMAS` ou numa versão nova dela, nunca com leitor próprio | só daqui |
 | `Git.kt`, `Antigo.kt` | JGit, e o que ele chama e o Android 8 não tem | só daqui |
 
-Desenho das telas: só aparece o que serve agora. A conversa em branco (`Inicio.kt`) sugere pelos fatos do projeto; a `Bandeja` (`Escrita.kt`) mostra revisar, ver a página e o que está rodando só quando há; o que decide o envio (modelo, permissão) fica no cartão de escrever. Listas usam `Secao`, `Cartao`, `LinhaDoCartao` e `Pastilha`: não crie outra peça para o mesmo papel.
+Desenho das telas: o tema é o do sistema, e nenhuma tela força claro ou escuro. Só aparece o que serve agora. A conversa em branco (`Inicio.kt`) sugere pelos fatos do projeto; a `Bandeja` (`Escrita.kt`) mostra revisar, ver a página e o que está rodando só quando há; o que decide o envio (modelo, permissão) fica no cartão de escrever. Listas usam `Secao`, `Cartao`, `LinhaDoCartao` e `Pastilha`: não crie outra peça para o mesmo papel.
 
 Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por projeto; terminal e MCP são do projeto, em `App.Lugar`), `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Fundo.kt` diz o que falta liberar para isso em cada celular, `Principal.kt` cuida da navegação e `Frases.kt` põe cada ação em palavras.
 

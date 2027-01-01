@@ -1,0 +1,5 @@
+{
+  "pt": "**Mudou**\n- **Terminal**: segue o tema do celular, claro ou escuro, e muda junto com ele, também nas abas abertas.\n- **Agentes no terminal**: recebem a cor do fundo ao abrir. No Claude Code, escolha a opção automática em /theme.",
+  "en": "**Changed**\n- **Terminal**: follows the phone's theme, light or dark, and changes with it, in open tabs too.\n- **Agents in the terminal**: are told the background color when they open. In Claude Code, choose the auto option in /theme.",
+  "es": "**Cambió**\n- **Terminal**: sigue el tema del teléfono, claro u oscuro, y cambia con él, también en las pestañas abiertas.\n- **Agentes en el terminal**: reciben el color de fondo al abrirse. En Claude Code, elige la opción automática en /theme."
+}

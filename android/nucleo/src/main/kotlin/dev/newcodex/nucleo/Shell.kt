@@ -17,7 +17,7 @@ interface Ambiente {
     /** Uma pasta de rascunho nova: onde ela está para o app e que nome tem para os comandos. */
     fun rascunho(): Pair<File, String> = java.nio.file.Files.createTempDirectory("newcodex-").toFile().let { it to it.path }
     /** O que roda numa aba do terminal da pessoa: o comando, se houver, e depois um shell. O Ctrl+C encerra o comando, e não a aba. */
-    fun noTerminal(comando: String?, pasta: File): List<String> = programa("export TERM=xterm-256color COLORTERM=truecolor\n[ ! -r $DO_TERMINAL ] || . $DO_TERMINAL\n" + (if (comando == null) "" else "trap : INT\n$comando\ntrap - INT\n") + "[ ! -x /bin/bash ] || exec /bin/bash -l\nexec sh -l", pasta)
+    fun noTerminal(comando: String?, pasta: File, claro: Boolean = false): List<String> = programa("export TERM=xterm-256color COLORTERM=truecolor COLORFGBG='${if (claro) "0;15" else "15;0"}'\n[ ! -r $DO_TERMINAL ] || . $DO_TERMINAL\n" + (if (comando == null) "" else "trap : INT\n$comando\ntrap - INT\n") + "[ ! -x /bin/bash ] || exec /bin/bash -l\nexec sh -l", pasta)
 }
 internal const val DO_TERMINAL = "/etc/profile.d/newcodex-terminal.sh"
 

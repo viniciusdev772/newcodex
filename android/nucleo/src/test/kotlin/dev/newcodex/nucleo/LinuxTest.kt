@@ -32,10 +32,10 @@ class LinuxTest {
     }
 
     @Test fun `numa aba do terminal o comando roda, o Ctrl C nao fecha a aba e sobra um shell`() {
-        val p = ProcessBuilder(DoAndroid.noTerminal("kill -INT \$\$; echo vivo", pasta.root)).directory(pasta.root).redirectErrorStream(true).start()
+        val p = ProcessBuilder(DoAndroid.noTerminal("kill -INT \$\$; echo vivo \$COLORFGBG", pasta.root, claro = true)).directory(pasta.root).redirectErrorStream(true).start()
         p.outputStream.use { it.write("echo no-shell-\$TERM\nexit 3\n".encodeToByteArray()) }
         val saiu = p.inputStream.bufferedReader().readText()
-        assertTrue(saiu, "vivo" in saiu && "no-shell-xterm-256color" in saiu); assertEquals(3, p.waitFor())
+        assertTrue(saiu, "vivo 0;15" in saiu && "no-shell-xterm-256color" in saiu); assertEquals(3, p.waitFor())
     }
 
     @Test fun `o terminal acha o navegador e os agentes la dentro`() {
