@@ -38,6 +38,8 @@ object Dados {
     internal val aprender = t("aprender")
     internal val sugerir = t("sugerir")
     internal val proporRegra = t("proporRegra")
+    /** O que lê quem compara as tentativas do /best. */
+    val julgar = t("julgar")
     private val debate = raiz.getValue("debate").jsonObject
     private fun d(nome: String) = debate.getValue(nome).jsonPrimitive.content
     internal val rodadasDoDebate get() = debate.getValue("rodadas").jsonPrimitive.int

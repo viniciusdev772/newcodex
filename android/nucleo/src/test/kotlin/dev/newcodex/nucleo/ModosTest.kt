@@ -77,6 +77,38 @@ class ModosTest {
         livres = null; assertEquals("12345678xyz", p.esconde("12345678xyz")); assertFalse(p.ehSegredo(".env"))
     }
 
+    @Test fun `as tentativas correm em copias, e so a escolhida entra no projeto`() {
+        raiz.resolve("a.txt").writeText("um\n"); raiz.resolve("node_modules/x").mkdirs(); raiz.resolve("node_modules/x/i.js").writeText("1")
+        val s = sessao(Falso { c -> val fez = c.historico.lista().any { it.tipo == "function_call_output" }; if (fez) "feito pelo ${c.modelo.slug}" else "edit_file {\"path\":\"a.txt\",\"old_text\":\"um\",\"new_text\":\"${if (c.modelo == leve) "certo" else "errado"}\"}" })
+        val l = runBlocking { withTimeout(40_000) { s.tentativas(listOf(grande to "high", leve to "low"), "mude", "grep -q certo a.txt") { _, _ -> } } }
+        assertEquals("um\n", raiz.resolve("a.txt").readText()); assertEquals(listOf(false, true), l.map { it.passou }); assertTrue(l.all { it.serve && it.mudou.map { m -> m.caminho } == listOf("a.txt") }); assertEquals(1 to 1, l[1].conta)
+        assertTrue(raiz.resolve("node_modules/x/i.js").isFile); assertTrue(tmp.root.resolve("saidas").listFiles()!!.none { it.name.startsWith("melhor-") })
+        assertSame(l[1], Melhor.juizo("BEST: 2\nmais simples", l)!!.first); assertNull(Melhor.juizo("a segunda", l)); assertTrue("Check `grep -q certo a.txt`: exit code 1" in Melhor.material("mude", l, "grep -q certo a.txt"))
+        runBlocking { s.adota("mude", l[1], 2, "grep -q certo a.txt") }
+        assertEquals("certo\n", raiz.resolve("a.txt").readText()); assertEquals("feito pelo x/leve", s.historico.lista().last().texto); assertTrue(s.avisos().last(), "M a.txt" in s.avisos().last())
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { s.adota("mude", l[0], 2, null) } } // o arquivo já não é o de quando as cópias saíram
+        s.fotos.desfaz(); assertEquals("um\n", raiz.resolve("a.txt").readText())
+    }
+
+    @Test fun `outra pasta junta a conversa vale como o projeto, e o modelo fica sabendo`() {
+        val outra = tmp.newFolder("api").canonicalFile; outra.resolve("AGENTS.md").writeText("regra da api"); outra.resolve("x.txt").writeText("um")
+        val p = Projeto(raiz, tmp.root.resolve("saidas")); assertFalse(p.dentro("$outra/x.txt")); p.pastas = listOf(outra); assertTrue(p.dentro("$outra/x.txt"))
+        var passo = 0; val s = sessao(Falso { if (passo++ == 0) "edit_file {\"path\":\"$outra/x.txt\",\"old_text\":\"um\",\"new_text\":\"dois\"}" else "feito" }, p); s.diz("mude lá")
+        assertEquals("dois", outra.resolve("x.txt").readText()); val dito = s.avisos().filter { it.startsWith(Projeto.PASTAS) }; assertEquals(1, dito.size); assertTrue(dito[0], "- $outra" in dito[0] && "regra da api" in dito[0])
+        s.fotos.desfaz(); assertEquals("um", outra.resolve("x.txt").readText())
+        p.pastas = emptyList(); s.diz("e agora?"); assertTrue("removed the added folders" in s.avisos().last { it.startsWith(Projeto.PASTAS) })
+    }
+
+    @Test fun `a hora de cada mensagem fica no disco e nao vai ao modelo`() {
+        val f = tmp.root.resolve("c.jsonl"); Historico(f).guarda(Item.mensagem("user", "oi"), Item.aviso("nota"))
+        val l = Historico(f).lista(); assertTrue(l[0].em!! > 1_700_000_000_000); assertNull(l[1].em); assertFalse("\"em\"" in l[0].cru); assertTrue("\"em\"" in f.readText())
+    }
+
+    @Test fun `o pedido do best separa as opcoes do comeco`() {
+        Melhor.le("3 --models a:low,b --check \"npm test\" conserte --models")!!.let { assertEquals(3, it.n); assertEquals(listOf("a:low", "b"), it.modelos); assertEquals("npm test", it.confere); assertEquals("conserte --models", it.texto) }
+        assertNull(Melhor.le("5 x")); assertNull(Melhor.le("2")); assertNull(Melhor.le("conserte"))
+    }
+
     @Test fun `o debate acaba quando todos concordam, e cada um so ouve o que e novo`() {
         val falas = CopyOnWriteArrayList<String>(); var vez = 0
         val s = sessao(Falso { c -> vez++; if (vez == 1) "acho A\nSTATUS: open" else if (c.modelo == leve) "B convence\nSTATUS: agree" else "concordo\n**STATUS: agree**" })

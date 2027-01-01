@@ -188,6 +188,7 @@ class App : Application() {
             // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
             modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null), p.getBoolean("temRapido", false))
         }
+        horas = p.getBoolean("horas", false); bichinho = p.getBoolean("bichinho", false); nomeDoBichinho = p.getString("nomeDoBichinho", "")!!
         olhaPacotes = p.getBoolean("olhaPacotes", true); juiz = p.getString("juiz", Conferente.JUIZ)!!
         rapido = p.getBoolean("rapido", false); jogo = p.getBoolean("jogo", false); planejador = leModelo(p.getString("planejador", null)); semSegredos = p.getBoolean("semSegredos", false); liberados = p.getStringSet("segredosLiberados", emptySet())!!.toSet()
         esforco = p.getString("esforco", null)
@@ -222,6 +223,17 @@ class App : Application() {
         Trabalho.avisa(this, nomeDe(x.projeto), getString(R.string.k_ag_agora, x.texto.take(200)), m)
         m.quandoAbrir { m.avisa(getString(R.string.k_ag_agora, x.texto.take(200))); if (x.texto.startsWith("/goal ") && !m.trabalhando) m.objetivo(x.texto.removePrefix("/goal ")) else m.enfileira(x.texto) }
     }
+
+    /** /add-dir: os outros projetos juntos a cada conversa. Um que foi apagado sai sozinho. */
+    fun pastasDe(chave: String): List<String> = prefs.getStringSet("pastas $chave", emptySet())!!.filter { pastaDe(it).isDirectory }.sorted()
+    fun juntaPasta(chave: String, p: String, sim: Boolean) { val l = pastasDe(chave).toSet(); prefs.edit { putStringSet("pastas $chave", if (sim) l + p else l - p) } }
+    /** /timestamps: a hora de cada pedido e resposta. */
+    var horas by mutableStateOf(false); private set
+    fun mostraHoras(sim: Boolean) { horas = sim; prefs.edit { putBoolean("horas", sim) } }
+    /** /buddy: o companheiro ao lado da caixa. O nome é o que a pessoa deu; vazio, o dele. */
+    var bichinho by mutableStateOf(false); private set
+    var nomeDoBichinho by mutableStateOf(""); private set
+    fun chamaBichinho(sim: Boolean, nome: String = nomeDoBichinho) { bichinho = sim; nomeDoBichinho = nome; prefs.edit { putBoolean("bichinho", sim); putString("nomeDoBichinho", nome) } }
 
     /** /packages: confere no registro público os pacotes novos antes de instalar. Sai daqui só o nome deles. */
     @Volatile var olhaPacotes = true; private set

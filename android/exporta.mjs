@@ -21,6 +21,7 @@ import { COBRAR, CONFERIR as CONFERIR_REVISAO, REVISOR } from '../src/agente/rev
 import { DESLIGADO, TITULO as TITULO_DO_JOGO, fatoDoProjeto, guiaDe, textoDo } from '../src/agente/especial.mjs';
 import { pedeJogar } from '../src/agente/jogo.mjs';
 import { avisaTarefas } from '../src/agente/tarefas.mjs';
+import { JULGAR } from '../src/agente/melhor.mjs';
 import { CONCLUIR, RODADAS, paraConcluir, regras as regrasDoDebate } from '../src/acp/debate.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
@@ -113,7 +114,7 @@ const jogo = {
 };
 const dados = {
   debate: { regras: regrasDoDebate('\0', ['\x01']), acordo: paraConcluir({ falas: [], acordo: true }).trimEnd(), aberto: paraConcluir({ falas: [], acordo: false }).trimEnd(), concluir: CONCLUIR, rodadas: RODADAS },
-  jogo, tarefas: troca(avisaTarefas([['poe', '\0']]), '- added: \0', '\0'),
+  julgar: JULGAR, jogo, tarefas: troca(avisaTarefas([['poe', '\0']]), '- added: \0', '\0'),
   agente, memoria: REGRAS, credencial: CREDENCIAL.source, skills: AJUDA,
   versao: VERSAO, nucleo, perfil: PERFIL, perfis, lider: LIDER, conferir: CONFERIR, objetivo: abreObjetivo(''), fechaObjetivo: FECHA_OBJETIVO, pausaObjetivo: PAUSA_OBJETIVO, comandoLento: COMANDO_LENTO, resumir: RESUMIR, codigoVale: CODIGO_VALE, modo: MODO, planejar, implementar: IMPLEMENTAR, revisar, explicar: EXPLICAR, iniciar: INICIAR,
   perigos: PERIGOS.map((r) => ({ expressao: r.source, i: r.flags.includes('i'), m: r.flags.includes('m') })),

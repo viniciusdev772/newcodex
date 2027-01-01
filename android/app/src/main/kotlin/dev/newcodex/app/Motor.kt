@@ -14,7 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
 /** O que aparece na conversa. Cada um é estável: chegar texto novo redesenha só o bloco dele. */
-@Stable sealed class Bloco { val id: Long = proximo++; private companion object { var proximo = 0L } }
+@Stable sealed class Bloco { val id: Long = proximo++; /** Quando foi dito (/timestamps); null: a conversa não guardou. */ var hora: Long? = System.currentTimeMillis(); private companion object { var proximo = 0L } }
 class DaPessoa(val texto: String, val imagens: Int = 0) : Bloco()
 class DoAgente(inicial: String = "") : Bloco() { var texto by mutableStateOf(inicial); var pronto by mutableStateOf(false) }
 enum class Estado { RODANDO, FEITO, FALHOU }
@@ -136,7 +136,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         app.escopo.launch {
             val id = conversa
             val (s, prontos) = withContext(Dispatchers.IO) {
-                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)) { app.segredosAVista(projeto) }.also { dados = it }, conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" && it.id != "opencode" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve), conferente)) { m -> provedor(m) }
+                val s = Sessao(id, Projeto(pasta, app.filesDir.resolve("saidas").resolve(projeto), app.suasRegras, listOf(app.pastaDeSkills)) { app.segredosAVista(projeto) }.also { dados = it; it.pastas = app.pastasDe(chave).map { x -> app.pastaDe(x).canonicalFile } }, conversas.resolve("$id.jsonl"), Olho(), Maos(), app.memoriaDe(projeto), app.skillsDe(projeto), novoProvedor = ::novo, mcp = mcp, catalogo = app::catalogo, oficina = oficina, convidados = { app.agentes(app.linuxVez).filter { it.id != "claude" && it.id != "opencode" } }, extras = Extras(lugar.hooks, lugar.regras, app.aprendidasDe(projeto), listOf("hooks.json", "hooks-aprovados.json", "regras.json").map(app.filesDir::resolve), conferente)) { m -> provedor(m) }
                 s to blocosDe(s.historico.lista())
             }
             s.permissao = app.permissao; planejando = false; s.conselheiro = app.conselheiro?.let { it to null }; s.teto = app.teto; s.limiteDaPessoa = app.limiteDeContexto
@@ -250,6 +250,56 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             if (q.resto.isBlank()) { diz(R.string.k_ag_como); return@launch }
             val x = Agenda.Item(UUID.randomUUID().toString(), projeto, conversa, q.resto, q.tipo, q.quando, q.ms, q.hora)
             withContext(Dispatchers.IO) { app.agenda.poe(x) }; Despertador.marca(app); diz(R.string.k_ag_marcado, regra(x))
+        }
+    }
+
+    /** /best 3 pedido: o mesmo pedido em tentativas separadas, para ficar com a melhor. */
+    fun melhor(t: String) {
+        val s = sessao ?: return; val m = app.modelo ?: return; val p = Melhor.le(t)
+        if (p == null) { diz(R.string.k_best_como); return }
+        if (trabalhando) { diz(R.string.k_ocupado, "best"); return }
+        if (m.agente != null) { blocos += DeAviso(app.getString(R.string.so_nossos), erro = true); return }
+        if (planejando) { diz(R.string.k_best_plano); return }
+        if (projeto == NOVO) { diz(R.string.k_ag_projeto); return }
+        if (faltaMotor(m)) return
+        segundoPlano?.cancel(); sugestoes = emptyList(); blocos += DaPessoa("/best $t")
+        roda {
+            val lista = if (p.modelos.isEmpty()) emptyList() else withContext(Dispatchers.IO) { app.catalogo() }
+            val ditos = p.modelos.map { x -> val q = lista.firstOrNull { it.slug == x || it.slug == x.substringBeforeLast(':') } ?: throw IllegalArgumentException(app.getString(R.string.k_best_modelo, x)); q to (if (q.slug == x) q.padrao else x.substringAfterLast(':')) }
+            val quem = List(p.n) { i -> if (ditos.isEmpty()) m to esforcoDe(m) else ditos[i % ditos.size] }
+            val comando = withContext(Dispatchers.IO) { p.confere?.let { conferencias.edit().putString("best $projeto", it).commit() }; conferencias.getString("best $projeto", null)?.ifBlank { null } }
+            if (escolheUm(app.getString(R.string.k_best_gasta, p.n), listOf(app.getString(R.string.k_best_comecar) to "${quem.map { Agente.nomeDe(it.first.slug) }.distinct().joinToString()} · ${comando ?: app.getString(R.string.k_best_sem)}")) != 0) return@roda
+            val fazendo = arrayOfNulls<String>(p.n)
+            val l = s.tentativas(quem, p.texto, comando) { i, x -> val faz: () -> Unit = { fazendo[i] = x.take(40); agora = fazendo.withIndex().filter { it.value != null }.joinToString(" · ") { "${it.index + 1}: ${it.value}" } }; poe(faz) }
+            drena(); agora = ""
+            fun conta(x: Melhor.Tentativa) = listOfNotNull(if (x.erro != null) app.getString(R.string.k_best_erro, x.erro) else if (x.fim == null) app.getString(R.string.k_best_terminou) else app.getString(if (x.passou) R.string.k_best_passou else R.string.k_best_nao_passou, x.fim),
+                if (x.mudou.isEmpty()) app.getString(R.string.sem_mudancas) else "${app.resources.getQuantityString(R.plurals.mudados, x.mudou.size, x.mudou.size)} +${x.conta.first} −${x.conta.second}", app.getString(R.string.u_tokens, x.tokens.toString()), android.text.format.DateUtils.formatElapsedTime(x.ms / 1000)).joinToString(" · ")
+            blocos += DeAviso(withContext(Dispatchers.Default) { l.joinToString("\n") { "${it.i + 1}. ${Agente.nomeDe(it.modelo.slug)}: ${conta(it)}" } })
+            val servem = l.filter { it.serve }.sortedByDescending { it.passou }; if (servem.isEmpty()) { diz(R.string.k_best_nenhuma); return@roda }
+            var julgou = servem.size < 2
+            while (true) {
+                val itens = servem.map { app.getString(R.string.k_best_aplicar, it.i + 1) to conta(it) } + servem.map { app.getString(R.string.k_best_diff, it.i + 1) to it.texto.take(100).replace('\n', ' ') } + if (julgou) emptyList() else listOf(app.getString(R.string.k_best_comparar) to Agente.nomeDe(m.slug))
+                val i = escolheUm(app.getString(if (comando != null && servem.none { it.passou }) R.string.k_best_nenhuma_passou else R.string.k_best_qual), itens) ?: run { diz(R.string.k_best_nada); return@roda }
+                if (i < servem.size) {
+                    val t0 = servem[i]; s.adota(p.texto, t0, l.size, comando); if (t0.texto.isNotBlank()) blocos += DoAgente(t0.texto).apply { pronto = true }
+                    diz(R.string.k_best_no_projeto, t0.i + 1); return@roda
+                }
+                if (i < 2 * servem.size) { blocos += DeAviso(servem[i - servem.size].diff.take(60_000), desenho = true); continue }
+                julgou = true; agora = app.getString(R.string.k_best_comparando); val entre = servem.filter { it.passou }.ifEmpty { servem }
+                val v = Melhor.juizo(s.leitura(m, Dados.julgar, withContext(Dispatchers.Default) { Melhor.material(p.texto, entre, comando) }).first, entre); agora = ""
+                if (v == null) diz(R.string.k_best_sem_juizo) else diz(R.string.k_best_juizo, Agente.nomeDe(m.slug), v.first.i + 1, v.second)
+            }
+        }
+    }
+
+    /** /add-dir: junta outro projeto a esta conversa, ou tira. */
+    fun pastas(t: String) {
+        val d = dados ?: return; if (projeto == NOVO) { diz(R.string.k_ag_projeto); return }
+        app.escopo.launch {
+            val todos = withContext(Dispatchers.IO) { app.projetos().filter { it != projeto && !app.estante.ehSolta(it) } }; if (todos.isEmpty()) { diz(R.string.k_dir_nenhum); return@launch }
+            val tem = app.pastasDe(chave)
+            val p = (if (t.isBlank()) escolheUm(app.getString(R.string.k_dir_titulo), todos.map { app.nomeDe(it) to if (it in tem) app.getString(R.string.k_dir_junta) else "" })?.let { todos[it] } else todos.firstOrNull { it.equals(t, true) || app.nomeDe(it).equals(t, true) }.also { if (it == null) diz(R.string.k_dir_nao_ha, t) }) ?: return@launch
+            app.juntaPasta(chave, p, p !in tem); d.pastas = app.pastasDe(chave).map { app.pastaDe(it).canonicalFile }; diz(if (p in tem) R.string.k_dir_saiu else R.string.k_dir_entrou, app.nomeDe(p))
         }
     }
 
@@ -552,8 +602,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             for (i in itens) when {
                 i.ehDeHook -> {}
                 i.tipo == "message" && i.papel == "user" -> { val partes = i.json["content"] as? JsonArray; val n = partes?.count { it.jsonObject.texto("type") == "input_image" } ?: 0
-                    saida += DaPessoa(if (partes == null) ROTULOS[i.texto] ?: i.texto else partes.mapNotNull { it.jsonObject.texto("text") }.joinToString("\n"), n) }
-                i.tipo == "message" && i.papel == "assistant" -> saida += DoAgente(i.texto).apply { pronto = true }
+                    saida += DaPessoa(if (partes == null) ROTULOS[i.texto] ?: i.texto else partes.mapNotNull { it.jsonObject.texto("text") }.joinToString("\n"), n).apply { hora = i.em } }
+                i.tipo == "message" && i.papel == "assistant" -> saida += DoAgente(i.texto).apply { pronto = true; hora = i.em }
                 i.ehChamada && i.nome == Sessao.FALA -> deAgentes += i.chamada
                 i.chamada in deAgentes -> i.texto.substringAfter(Sessao.RESPOSTA, "").let { if (it.isNotBlank()) saida += DoAgente(it).apply { pronto = true } }
                 i.ehChamada && i.nome == "present_plan" -> runCatching { Ferramentas.valida(i.nome, i.bruto) }.getOrNull()?.let { saida += DoAgente(it.texto("plan").orEmpty()).apply { pronto = true } }

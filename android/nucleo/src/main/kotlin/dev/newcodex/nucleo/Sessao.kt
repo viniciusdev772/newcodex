@@ -209,6 +209,8 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         val querModo = if (planejando) Dados.planejar else Dados.implementar
         if (modo != querModo && (planejando || modo != null)) guarda(Item.aviso(querModo))
         dizJogo(modelo, dev)
+        val ditoDasPastas = dev.lastOrNull { it.texto.startsWith(Projeto.PASTAS) }?.texto
+        projeto.dizPastas(ditoDasPastas != null).let { if (it.isNotEmpty() && it != ditoDasPastas) guarda(Item.aviso(it)) }
     }
     private fun ambiente() = "OS: Android. Directory: ${projeto.raiz}. Date: ${LocalDate.now()}.\n\n${Repositorio(projeto.raiz) { null }.resumo()?.let { projeto.esconde(it) + "\n\n" }.orEmpty()}Files:\n" + runCatching { Arvore.mostra(projeto.raiz, 2, 80) }.getOrDefault("(cannot list)")
 
@@ -310,7 +312,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     /** As conferências que uma regra da pessoa exige, se este pedido mudou arquivos. Três voltas: depois disso ela fica sabendo que não passou. */
     private suspend fun exige(vez: Int): Item? {
         val r = extras.regras ?: return null
-        if (chefe != null || r.exigencias.isEmpty() || withContext(Dispatchers.IO) { fotos.mudados().isEmpty() }) return null
+        if (chefe != null || emCopia || r.exigencias.isEmpty() || withContext(Dispatchers.IO) { fotos.mudados().isEmpty() }) return null
         for ((regra, comando) in r.exigencias) {
             val erro = runInterruptible(Dispatchers.IO) { r.confere(comando) } ?: continue
             r.segurou(regra); tela.recado(if (vez > 3) "regra_desisti" else "regra_exige", listOf(comando, erro.lineSequence().first()))
@@ -770,6 +772,54 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         if (grupos.isEmpty()) return@withContext null
         val faltou = time.agentes.filter { it !in prontos }.map { quem.getValue(it.nome).first.slug }
         "${Dados.conferirRevisao}\n\nReviewed: uncommitted changes, with new files.${if (foco.isBlank()) "" else " I asked to focus on: $foco"}\nReviewers: ${prontos.joinToString { quem.getValue(it.nome).first.slug }}.${if (faltou.isEmpty()) "" else " Did not finish: ${faltou.joinToString()}."}${if (grupos.size > 40) " Only the 40 most serious of ${grupos.size} findings are below; say so in the answer." else ""}\n\nFindings (JSON):\n${JsonArray(grupos.take(40))}"
+    }
+
+    /** Uma tentativa do /best: o projeto dela é uma cópia, e o que uma regra exige no fim se confere no projeto de verdade. */
+    private var emCopia = false
+    /**
+     * /best: o mesmo pedido, uma vez por modelo da lista, cada um na sua cópia. `avisa` diz o que cada uma faz. As cópias são apagadas no fim: o que mudou vem nas tentativas.
+     * Ninguém está lá para responder: o que precisaria de aprovação é negado, e ela procura outro jeito dentro da cópia.
+     */
+    suspend fun tentativas(modelos: List<Pair<Modelo, String?>>, pedido: String, comando: String?, avisa: (Int, String) -> Unit): List<Melhor.Tentativa> = withContext(Dispatchers.Default) {
+        val novo = requireNotNull(novoProvedor); require(modelos.size in 2..4) { "choose 2 to 4 attempts" }
+        require(comando == null || projeto.raiz.path !in comando) { "the check must use paths relative to the project: it runs in each copy" }
+        val casa = projeto.saidas.canonicalFile.resolve("melhor-${java.util.UUID.randomUUID().toString().take(8)}"); val meu = currentCoroutineContext()
+        val fundo = if (historico.registro.todosOsPedidos.isEmpty()) "" else historico.registro.paraAgente("", "(not available to you)") + "\n\n# Your task\n"
+        try {
+            withContext(Dispatchers.IO) { for (n in listOf("base") + modelos.indices.map { "$it" }) Melhor.copia(projeto.raiz, casa.resolve(n)) { meu.ensureActive() } }
+            val juntas = kotlinx.coroutines.sync.Semaphore(3) // cada uma é uma conversa inteira na memória do celular
+            modelos.mapIndexed { i, (m, e) -> async { val t = Melhor.Tentativa(i, m, e); juntas.acquire(); val inicio = System.currentTimeMillis(); val pasta = casa.resolve("$i"); val p = novo(m); var s: Sessao? = null
+                try {
+                    s = Sessao("$id.best$i", Projeto(pasta, projeto.saidas.resolve("best$i")), null, object : Tela {
+                        override fun comecou(a: Acao) = avisa(i, "${a.nome} ${a.args.texto("path") ?: a.args.texto("command") ?: a.args.texto("pattern") ?: ""}".trim())
+                        override fun uso(u: Uso) { t.tokens += maxOf(0, u.entrada - u.cache) + u.saida; anotaGasto(u) }
+                        override suspend fun aprova(a: Acao): Resposta = Resposta.Nao("nobody is there to answer: this is one of several independent attempts on a disposable copy. Find another way inside the current directory")
+                    }, aparelho, null, skills, novo, extras = Extras(extras.hooks, extras.regras, null, extras.intocaveis, extras.conferente)) { p }
+                    s.emCopia = true; s.permissao = Permissao.AUTOMATICO; s.jogo = jogo; s.rapido = rapido
+                    s.guarda(Item.aviso("You are working on a disposable copy of the project, in the current directory. Only files inside it can be used, and nobody is there to answer questions. Dependency folders are links shared with the real project: do not install or remove packages."))
+                    s.turno(JsonPrimitive(fundo + pedido), m, e)
+                    t.texto = s.historico.lista().lastOrNull { it.tipo == "message" && it.papel == "assistant" }?.texto.orEmpty()
+                } catch (x: CancellationException) { throw x } catch (x: Exception) { t.erro = x.message ?: x.toString() } finally { withContext(NonCancellable + Dispatchers.IO) { s?.fecha(); p.fecha() }; juntas.release() }
+                t.mudou = withContext(Dispatchers.IO) { Melhor.mudancas(casa.resolve("base"), pasta) }
+                if (comando != null && t.serve) { avisa(i, "$ $comando")
+                    val c = Comando(aparelho.ambiente, comando, pasta, mais = listOf(projeto.raiz)); try { if (!runInterruptible(Dispatchers.IO) { c.espera(20 * 60_000L) }) c.para("timed out") } catch (x: CancellationException) { c.para("interrupted by the user"); throw x }
+                    t.fim = c.fim }
+                t.ms = System.currentTimeMillis() - inicio; t
+            } }.awaitAll()
+        } finally { withContext(NonCancellable + Dispatchers.IO) { casa.apagaTudo() } }
+    }
+
+    /** Traz a tentativa escolhida para o projeto, como um pedido: tem fotos e desfazer. Se um arquivo dela também mudou aqui desde então, ou uma regra ou um hook segura algum, nada é tocado. */
+    suspend fun adota(pedido: String, t: Melhor.Tentativa, quantas: Int, comando: String?) = withContext(Dispatchers.Default) {
+        for (m in t.mudou) {
+            val f = projeto.arquivo(m.caminho); val agora = f.takeIf { it.isFile }?.readBytes(); require(projeto.dentro(m.caminho)) { "${m.caminho} is outside the project" }
+            require(if (agora == null) m.antes == null else m.antes != null && agora.contentEquals(m.antes)) { "${m.caminho} changed in the project in the meantime" }
+            val a = Acao("best", if (m.depois == null) "delete_file" else "write_file", buildJsonObject { put("path", m.caminho); m.depois?.let { put("content", it.decodeToString()) } }, false, emptyList())
+            pelasRegras(Analise(a, false, true)); hs?.takeIf { it.tem("PreToolUse") }?.antes(a, null)?.nega?.let { throw IllegalArgumentException(it) }
+        }
+        ferramentas.fotos = Fotos(); inicioDoPedido = historico.tamanho to historico.geracao; pediu = true
+        withContext(Dispatchers.IO) { for (m in t.mudou) { val f = projeto.arquivo(m.caminho); fotos.guarda(f); if (m.depois == null) f.delete() else { f.parentFile.mkdirs(); f.writeBytes(m.depois) } } }
+        guarda(daPessoa(JsonPrimitive(pedido)), Item.aviso(projeto.esconde(Melhor.nota(t, quantas, comando))), Item.mensagem("assistant", t.texto.ifEmpty { "Done." }))
     }
 
     /**

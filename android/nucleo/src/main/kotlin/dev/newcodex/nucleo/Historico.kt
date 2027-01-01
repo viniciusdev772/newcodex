@@ -5,7 +5,8 @@ import kotlin.math.ceil
 import kotlinx.serialization.json.*
 
 /** Um item da conversa, no formato da Responses API. O texto pronto (`cru`) é feito uma vez: a conversa vai inteira em cada chamada, e montá-la de novo custaria mais a cada passo. */
-class Item(val json: JsonObject) {
+/** `em`: quando a mensagem foi dita. É da pessoa (/timestamps): fica no disco, no campo que a CLI usa, e nunca vai ao modelo. */
+class Item(val json: JsonObject, val em: Long? = null) {
     val cru: String by lazy(LazyThreadSafetyMode.PUBLICATION) { json.toString() }
     val tipo get() = json.texto("type").orEmpty()
     val papel get() = json.texto("role").orEmpty()
@@ -70,7 +71,7 @@ class Historico(private val arquivo: File?) {
         // Uma linha cortada pela metade (o app morreu escrevendo) é a última, e só ela se perde.
         arquivo?.takeIf { it.isFile }?.forEachLine { l ->
             val o = try { Json.parseToJsonElement(l).jsonObject } catch (_: Exception) { return@forEachLine }
-            o["registro"]?.let { registro.recebe(it.jsonObject) } ?: poe(Item(o))
+            o["registro"]?.let { registro.recebe(it.jsonObject) } ?: poe(if ("em" in o) Item(JsonObject(o - "em"), (o["em"] as? JsonPrimitive)?.longOrNull) else Item(o))
         }
         // Sem a quebra no fim dela, o próximo item colaria ali e se perderia também.
         arquivo?.takeIf { it.isFile && it.length() > 0 }?.let { f -> if (java.io.RandomAccessFile(f, "r").use { it.seek(f.length() - 1); it.read() } != '\n'.code) f.appendText("\n") }
@@ -83,7 +84,8 @@ class Historico(private val arquivo: File?) {
 
     fun guarda(novos: List<Item>) {
         if (novos.isEmpty()) return
-        arquivo?.let { it.parentFile.mkdirs(); it.appendText(novos.joinToString("") { i -> i.cru + "\n" }) }
+        val agora = System.currentTimeMillis()
+        arquivo?.let { it.parentFile.mkdirs(); it.appendText(novos.joinToString("") { i -> (if (i.tipo == "message" && (i.papel == "user" || i.papel == "assistant")) JsonObject(i.json + ("em" to JsonPrimitive(i.em ?: agora))).toString() else i.cru) + "\n" }) }
         novos.forEach(::poe)
     }
     fun guarda(vararg novos: Item) = guarda(novos.asList())

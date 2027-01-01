@@ -56,6 +56,7 @@ import kotlinx.coroutines.withContext
     var ajustes by remember { mutableStateOf<Ajuste?>(null) }; var escolhe by remember { mutableStateOf<Escolhe?>(null) }; var foco by remember { mutableStateOf("") }
     val licenca = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Principal.rascunho) { Principal.rascunho?.let { texto = if (texto.isBlank()) it else "$texto\n$it"; Principal.rascunho = null } }
+    var nomeia by remember { mutableStateOf(false) }; var apaga by remember { mutableStateOf(false) }
     fun roda(qual: String) = when (qual) { "review" -> comando(m, Dados.revisar, "/review") { ajustes = Ajuste.MODELO }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = Ajuste.MODELO }; else -> comando(m, Dados.iniciar, "/init") { ajustes = Ajuste.MODELO } }
     /** Um comando sem texto, tocado na lista ou escrito inteiro. */
     fun usa(qual: String) {
@@ -63,7 +64,14 @@ import kotlinx.coroutines.withContext
         when (qual) {
             "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules", "background", "usage", "agents", "music" -> vai(qual); "setup" -> c.app.etapa = 0; "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
             "advisor" -> escolhe = Escolhe.CONSELHEIRO; "review with" -> { foco = ""; escolhe = Escolhe.REVISORES }
-            "goal", "team", "queue", "why", "discuss" -> texto = "/$qual "; "mcp" -> mcp()
+            "goal", "team", "queue", "why", "discuss", "best" -> texto = "/$qual "; "mcp" -> mcp()
+            "add-dir" -> m.pastas(""); "agent" -> vai("agents"); "help" -> { texto = "/"; m.foco++ }; "view" -> arquivos(null)
+            "rename" -> if (m.blocos.isNotEmpty()) nomeia = true; "delete" -> if (m.blocos.isNotEmpty()) apaga = true
+            "pin" -> if (m.blocos.isNotEmpty()) c.app.escopo.launch { withContext(Dispatchers.IO) { c.app.estante.fixa(m.projeto, m.conversa) }; c.app.mudouLista(); Toast.makeText(c, R.string.k_pin_feito, Toast.LENGTH_SHORT).show() }
+            "timestamps" -> c.app.mostraHoras(!c.app.horas); "buddy" -> c.app.chamaBichinho(!c.app.bichinho)
+            "paste" -> { val x = c.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0); val uri = x?.uri; val copiado = x?.text?.toString().orEmpty()
+                if (uri != null) c.app.escopo.launch { runCatching { withContext(Dispatchers.IO) { reduz(c, uri) } }.onSuccess { imagens += it }.onFailure { Toast.makeText(c, R.string.k_paste_nada, Toast.LENGTH_LONG).show() } }
+                else if (copiado.isNotEmpty()) { texto = copiado; m.foco++ } else Toast.makeText(c, R.string.k_paste_nada, Toast.LENGTH_LONG).show() }
             "todo" -> m.tarefas(""); "secrets" -> m.segredos(""); "schedule" -> m.agenda(""); "packages" -> m.pacotes(""); "decisions" -> m.decisoes(""); "dual" -> escolhe = Escolhe.PLANEJADOR
             "game" -> { c.app.joga(!c.app.jogo); m.avisa(c.getString(if (c.app.jogo) R.string.k_game_sim else R.string.k_game_nao)) }
             "fast" -> if (c.app.modelo?.rapido != true) m.avisa(c.getString(R.string.k_fast_sem)) else { c.app.acelera(!c.app.rapido); m.avisa(c.getString(if (c.app.rapido) R.string.k_fast_sim else R.string.k_fast_nao)) }
@@ -88,6 +96,11 @@ import kotlinx.coroutines.withContext
             "/compact" -> { if (resto == "pick") contexto = true else m.compacta(resto.ifEmpty { null }); texto = ""; return }
             "/budget" -> { val t = Teto.le(resto); if (resto == "off" || t != null) { c.app.limita(gasto = t); texto = "" }; Toast.makeText(c, if (t != null) c.getString(R.string.x_teto_agora, t.toString()) else c.getString(if (resto == "off") R.string.x_teto_nenhum else R.string.x_teto_como), Toast.LENGTH_LONG).show(); return }
             "/queue" -> if (resto.isNotEmpty()) { m.enfileira(resto); texto = ""; return }
+            "/add-dir" -> { m.pastas(resto); texto = ""; return }
+            "/rename" -> if (resto.isNotEmpty() && m.blocos.isNotEmpty()) { c.app.escopo.launch { withContext(Dispatchers.IO) { c.app.estante.renomeia(m.projeto, m.conversa, resto) }; c.app.mudouLista() }; texto = ""; return }
+            "/view" -> if (resto.isNotEmpty()) { val f = c.app.pastaDe(m.projeto).resolve(resto.removePrefix("@")); texto = ""; if (f.isFile) arquivos(f) else Toast.makeText(c, c.getString(R.string.k_view_nao, resto), Toast.LENGTH_LONG).show(); return }
+            "/buddy" -> { if (resto.startsWith("name ") && resto.length in 6..21) c.app.chamaBichinho(true, resto.drop(5).trim()) else c.app.chamaBichinho(resto != "off"); texto = ""; return }
+            "/best" -> { m.melhor(resto); texto = ""; return }
             "/schedule" -> { m.agenda(resto); texto = ""; return }
             "/packages" -> { m.pacotes(resto); texto = ""; return }
             "/decisions" -> { m.decisoes(resto); texto = ""; return }
@@ -109,6 +122,7 @@ import kotlinx.coroutines.withContext
         Bandeja(m, revisa, terminal) { vai("background") }
         if (texto.isEmpty() && !m.trabalhando && m.sugestoes.isNotEmpty()) Sugestoes(m)
         Barrinha(c.app.tocador) { vai("music") }
+        Bichinho(m)
         Citaveis(m, texto) { texto = it; m.foco++ }
         Escrita(m, texto, { texto = it }, imagens, { ajustes = it }, { arquivos(null) }) { manda(texto.trim(), imagens.toList()) }
     }
@@ -122,12 +136,14 @@ import kotlinx.coroutines.withContext
         Escolhe.PLANEJADOR -> c.app.planejaCom(l.firstOrNull()?.let { x -> x.copy(padrao = x.esforcos.firstOrNull { it == "high" } ?: x.padrao) }) } } }
     ajustes?.let { q -> Ajustes(m, q) { ajustes = null } }
     if (contexto) FolhaDoContexto(m) { contexto = false }
+    if (nomeia) Nomeia(stringResource(R.string.g_renomear), "", { nomeia = false }) { n -> nomeia = false; c.app.escopo.launch { withContext(Dispatchers.IO) { c.app.estante.renomeia(m.projeto, m.conversa, n) }; c.app.mudouLista() } }
+    if (apaga) Certeza(stringResource(R.string.g_apagar_certeza, (m.blocos.firstOrNull { it is DaPessoa } as? DaPessoa)?.texto.orEmpty().take(60)), stringResource(R.string.apagar), { apaga = false }) { apaga = false; c.app.apagaConversa(m.projeto, m.conversa) }
 }
 
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
 /** Os que rodam com o código da CLI, no Linux (android/comandos.mjs). */
 private val DA_CLI = setOf("check", "mutate", "prune", "merge", "map", "api", "dedupe", "trim", "why", "choices", "verify", "lsp", "hidden")
-private val COMANDOS = listOf("schedule" to R.string.k_schedule, "packages" to R.string.k_packages, "decisions" to R.string.k_decisions, "lsp" to R.string.k_lsp, "hidden" to R.string.k_hidden, "todo" to R.string.k_todo, "discuss" to R.string.k_discuss, "dual" to R.string.k_dual, "game" to R.string.k_game, "fast" to R.string.k_fast, "secrets" to R.string.k_secrets, "diff" to R.string.c_undo, "resume" to R.string.menu, "account" to R.string.contas, "theme" to R.string.g_config, "language" to R.string.g_config, "errors" to R.string.k_errors, "news" to R.string.k_news, "auto" to R.string.k_auto, "bypass" to R.string.k_bypass, "status" to R.string.x_c_context, "effort" to R.string.esforco,
+private val COMANDOS = listOf("help" to R.string.k_help, "add-dir" to R.string.k_dir, "agent" to R.string.a_titulo_d, "rename" to R.string.g_renomear, "pin" to R.string.g_fixar, "delete" to R.string.k_delete, "view" to R.string.k_view, "paste" to R.string.k_paste, "timestamps" to R.string.k_timestamps, "buddy" to R.string.k_buddy, "best" to R.string.k_best, "schedule" to R.string.k_schedule, "packages" to R.string.k_packages, "decisions" to R.string.k_decisions, "lsp" to R.string.k_lsp, "hidden" to R.string.k_hidden, "todo" to R.string.k_todo, "discuss" to R.string.k_discuss, "dual" to R.string.k_dual, "game" to R.string.k_game, "fast" to R.string.k_fast, "secrets" to R.string.k_secrets, "diff" to R.string.c_undo, "resume" to R.string.menu, "account" to R.string.contas, "theme" to R.string.g_config, "language" to R.string.g_config, "errors" to R.string.k_errors, "news" to R.string.k_news, "auto" to R.string.k_auto, "bypass" to R.string.k_bypass, "status" to R.string.x_c_context, "effort" to R.string.esforco,
     "why" to R.string.k_why, "choices" to R.string.k_choices, "verify" to R.string.k_verify, "check" to R.string.k_check,"mutate" to R.string.k_mutate, "prune" to R.string.k_prune, "trim" to R.string.k_trim, "dedupe" to R.string.k_dedupe, "map" to R.string.k_map, "api" to R.string.k_api, "merge" to R.string.k_merge,"plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "music" to R.string.mu_c, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "agents" to R.string.a_titulo_d, "setup" to R.string.ap_rever, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, dele: List<ComandoDele>, usa: (String) -> Unit, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -161,16 +177,23 @@ private val COMANDOS = listOf("schedule" to R.string.k_schedule, "packages" to R
     if (nomeia) Nomeia(stringResource(R.string.g_renomear), titulo.orEmpty(), { nomeia = false }) { n -> nomeia = false; app.escopo.launch { withContext(Dispatchers.IO) { app.estante.renomeia(m.projeto, m.conversa, n) }; app.mudouLista() } }
 }
 
+/** /timestamps: a hora, e a data quando o dia muda. Uma conversa de antes desta versão não guardou as dela. */
+@Composable private fun Hora(m: Motor, b: Bloco) { val em = b.hora ?: return; val c = LocalContext.current
+    val t = remember(b) { val antes = m.blocos.take(m.blocos.indexOf(b).coerceAtLeast(0)).lastOrNull { (it is DaPessoa || it is DoAgente) && it.hora != null }?.hora
+        val outroDia = antes == null || java.text.DateFormat.getDateInstance().let { it.format(antes) != it.format(em) }
+        android.text.format.DateUtils.formatDateTime(c, em, android.text.format.DateUtils.FORMAT_SHOW_TIME or if (outroDia) android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY else 0) }
+    Text(t, Modifier.fillMaxWidth().padding(top = 6.dp), fontSize = 12.sp, color = cores.fraco, textAlign = if (b is DaPessoa) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start) }
+
 @Composable private fun Conversa(m: Motor, entra: () -> Unit) {
-    val lista = rememberLazyListState()
+    val lista = rememberLazyListState(); val c = LocalContext.current
     // Colada no fim enquanto a pessoa não arrasta; se ela sobe para ler, o texto novo não a puxa de volta.
     var colada by remember(m.conversa) { mutableStateOf(true) }
     val arrastando by lista.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(arrastando, lista.isScrollInProgress) { if (arrastando) colada = false; if (!lista.isScrollInProgress && !lista.canScrollForward) colada = true }
     LaunchedEffect(m.conversa) { snapshotFlow { Triple(m.blocos.size, (m.blocos.lastOrNull() as? DoAgente)?.texto?.length, m.trabalhando) to (m.mudancas.size to m.agora.isEmpty()) }.collect { if (m.blocos.lastOrNull() is DaPessoa) colada = true; if (colada) { withFrameNanos {}; lista.scrollToItem(maxOf(0, lista.layoutInfo.totalItemsCount - 1), 1_000_000) } } }
     LazyColumn(Modifier.fillMaxSize(), lista, contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 16.dp)) {
-        items(m.blocos, key = { it.id }, contentType = { it::class }) { b -> when (b) {
-            is DaPessoa -> Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.CenterEnd) {
+        items(m.blocos, key = { it.id }, contentType = { it::class }) { b -> if (c.app.horas && (b is DaPessoa || b is DoAgente && b.texto.isNotBlank())) Hora(m, b); when (b) {
+            is DaPessoa ->Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.CenterEnd) {
                 Column(Modifier.padding(start = 48.dp).background(cores.caixa, RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp)).padding(16.dp, 12.dp)) {
                     if (b.imagens > 0) Text(pluralStringResource(R.plurals.imagens, b.imagens, b.imagens), fontSize = 14.sp, color = cores.fraco)
                     if (b.texto.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer { Text(b.texto, style = Corpo) }

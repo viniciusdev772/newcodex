@@ -25,7 +25,14 @@ class Projeto(pasta: File, val saidas: File, private val suasRegras: File? = nul
         while (!Files.exists(existe, java.nio.file.LinkOption.NOFOLLOW_LINKS)) existe = existe.parent ?: return false
         return try { contem(base.toPath().toRealPath(), existe.toRealPath()) } catch (_: java.io.IOException) { false }
     }
-    fun dentro(caminho: String) = dentroDe(raiz, arquivo(caminho))
+    /** /add-dir: outras pastas que a pessoa juntou a esta conversa. Valem como o projeto para ler, editar e desfazer; o shell começa no projeto. */
+    @Volatile var pastas: List<File> = emptyList()
+    fun dentro(caminho: String) = arquivo(caminho).let { f -> dentroDe(raiz, f) || pastas.any { dentroDe(it, f) } }
+    /** O fato para o modelo, com as regras de cada uma. Vazio se nunca houve nenhuma. */
+    internal fun dizPastas(jaDisse: Boolean): String = if (pastas.isEmpty()) (if (jaDisse) "$PASTAS\nThe user removed the added folders. Only the current directory is part of the project now." else "") else
+        "$PASTAS\nBesides the current directory, the user added these folders to the project. The same rules apply there for reading and editing. Use their full paths, also to list or search them:\n${pastas.joinToString("\n") { "- $it" }}\nThe shell still starts in the current directory." +
+            pastas.mapNotNull { p -> listOf("AGENTS.md", "CLAUDE.md").map(p::resolve).firstOrNull { it.isFile && dentroDe(p, it) } }.joinToString("") { "\n\n<project_instructions file=\"$it\">\n${esconde(it.readText()).take(32_000).trimEnd()}\n</project_instructions>" }
+    internal companion object { const val PASTAS = "# Folders of this project" }
     fun nossa(caminho: String) = arquivo(caminho).let { f -> (outras + saidas).any { dentroDe(it.canonicalFile, f) } }
 
     fun esconde(texto: String) = segredos.esconde(texto)

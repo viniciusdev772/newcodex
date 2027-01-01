@@ -111,7 +111,7 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
         require(!fundo || !processos.cheio) { "too many background commands; stop one with background_command" }
         val prazo = (a.inteiro("timeout_s") ?: 120).coerceIn(1, 28_800)
         var mostra = true
-        val c = Comando(aparelho.ambiente, a.texto("command")!!, projeto.raiz) { if (mostra) aoSair(projeto.esconde(it)) }
+        val c = Comando(aparelho.ambiente, a.texto("command")!!, projeto.raiz, mais = projeto.pastas) { if (mostra) aoSair(projeto.esconde(it)) }
         // Em segundo plano, um instante antes de soltar: porta ocupada e comando errado aparecem já na resposta.
         val acabou = try { emOutra { c.espera(if (fundo) 2500L else prazo * 1000L) } } catch (e: kotlinx.coroutines.CancellationException) { c.para("interrupted by the user"); throw e }
         mostra = false
