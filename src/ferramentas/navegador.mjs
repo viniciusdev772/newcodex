@@ -57,7 +57,7 @@ const saiu = (filho) => filho.exitCode !== null || filho.signalCode !== null;
  * Abre o navegador e devolve { cdp, fecha }. `hosts` são os únicos nomes de fora desta máquina que ele consegue resolver.
  * ponytail: com `hosts` e um proxy no sistema, quem resolve é o proxy, e os outros nomes passam. Não é uma barreira de segurança.
  */
-export async function abre({ janela = false, hosts = [], largura = 1280, altura = 720, sinal } = {}) {
+export async function abre({ janela = false, hosts = [], largura = 1280, altura = 720, sinal, rede = false } = {}) { // `rede`: sem limite de endereços
   const programa = navegador();
   if (janela && process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) throw new Error('window: true needs a screen, and this machine has none (no DISPLAY)');
   const perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'newcodex-jogo-'));
@@ -67,7 +67,7 @@ export async function abre({ janela = false, hosts = [], largura = 1280, altura 
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=Translate,MediaRouter', '--mute-audio',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', // sem foco, o jogo correria devagar
     '--enable-unsafe-swiftshader', // só o recurso quando não há placa: sem ele, o WebGL nem abriria
-    `--host-resolver-rules=${regras}`, ...(hosts.length ? [] : ['--no-proxy-server']),
+    ...(rede ? [] : [`--host-resolver-rules=${regras}`, ...(hosts.length ? [] : ['--no-proxy-server'])]),
     ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), // como root, o Chrome se recusa a abrir sem isto
     'about:blank'], { stdio: 'ignore', windowsHide: !janela, detached: process.platform !== 'win32' });
   abertos.add(filho);

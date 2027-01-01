@@ -116,6 +116,7 @@ Type `/` for the list. The names are in English in every language.
 | `/auto`, `/bypass` | asks less, or [asks nothing](#security) |
 | `/copy`, `/export` | copies the last answer; saves the conversation as Markdown |
 | `/status` | context, cache, usage and servers |
+| `/usage` | how much of each subscription is used, when it comes back, and balances: Claude, ChatGPT (through the installed Codex), OpenRouter and the accounts of OpenCode. It asks each program with its own sign-in and spends no quota |
 | `/account` | [several accounts](#several-accounts), such as personal and work |
 | `/language`, `/theme`, `/panel`, `/suggestions`, `/timestamps`, `/buddy` | the screen; `/buddy` is an optional companion beside the box that reacts to tests and questions, with no model involved |
 | `/help`, `/exit` | every key; quits |
@@ -466,6 +467,10 @@ In an answer, `![description](file)` alone on a line becomes the picture itself,
 
 **Generate.** Just ask: "generate a wood texture at assets/wood.png". The plan does not allow image generation for other apps, so NewCodex asks the official Codex, which must be installed and signed in (`npm i -g @openai/codex`, `codex login`). It takes about 20 seconds, uses your plan's image quota and accepts reference images to edit. Codex runs in an empty folder, read-only and without your configuration.
 
+Without Codex, and with [OpenRouter](#openrouter) connected, the image comes from there, paid per image: the approval says so, with the model. `/images by codex`, `/images by openrouter [model]` and `/images by auto` choose.
+
+**Pages.** With `check_page`, the agent opens a page of the project in Chrome or Edge, with no window, and gets the image, the console errors and what a script returned. With `web_fetch` it reads a public page as text; an address of your own network is refused. Both ask first.
+
 **Draw with code.** For icons, logos and diagrams, the model can write SVG or HTML, render it with Chrome or Edge, look at the result and fix it. This uses no image quota.
 
 ## Skills
@@ -605,6 +610,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `claudecode.mjs` | Claude on the user's subscription, with the installed Claude Code as the engine |
 | `anthropic.mjs`, `qual.mjs` | Anthropic: key, calls, price and translating the conversation; which provider a model belongs to |
 | `openrouter.mjs` | OpenRouter: sign-in, catalog, calls and translating the conversation between the two |
+| `uso.mjs`, `limites.mjs` | `/usage`: what Claude Code and Codex report, and what this NewCodex spent; the accounts of OpenCode, in a file the Android app also runs |
 | **`ferramentas/`** | **what the model can use** |
 | `ferramentas.mjs`, `patch.mjs` | file tools, shell, step list and brake |
 | `programa.mjs` | programs that call many tools |
@@ -622,6 +628,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `terminal.mjs`, `emulador.mjs`, `pty.mjs`, `pty.cs`, `pty.py` | interactive programs: the tool, the screen and opening a real terminal |
 | `vizinhos.mjs` | what each conversation has seen of each file, and the other NewCodex open |
 | `joga.mjs`, `navegador.mjs`, `servidor-local.mjs` | `play_game`: the steps of a match, the browser through DevTools and the local file server |
+| `web.mjs` | `web_fetch` and `check_page` |
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |
 | `skills.mjs`, `memoria.mjs` | skills and memory across conversations |

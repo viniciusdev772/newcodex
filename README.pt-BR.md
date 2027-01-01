@@ -115,6 +115,7 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/auto`, `/bypass` | pergunta menos, ou [não pergunta nada](#segurança) |
 | `/copy`, `/export` | copia a última resposta; salva a conversa em Markdown |
 | `/status` | contexto, cache, consumo e servidores |
+| `/usage` | quanto de cada assinatura já foi, quando volta e os saldos: Claude, ChatGPT (pelo Codex instalado), OpenRouter e as contas do OpenCode. Pergunta a cada programa, com o login dele, e não gasta cota |
 | `/account` | [várias contas](#várias-contas), como pessoal e trabalho |
 | `/language`, `/theme`, `/panel`, `/suggestions`, `/timestamps`, `/buddy` | a tela; o `/buddy` é um companheiro opcional ao lado da caixa, que reage a testes e perguntas, sem modelo no meio |
 | `/help`, `/exit` | todas as teclas; fecha |
@@ -465,6 +466,10 @@ Na resposta, `![descrição](arquivo)` sozinho numa linha vira a própria figura
 
 **Gerar.** Peça normalmente: "gere uma textura de madeira em assets/madeira.png". A assinatura não libera geração de imagem para outros apps, então o NewCodex pede ao Codex oficial, que precisa estar instalado e conectado (`npm i -g @openai/codex`, `codex login`). Leva uns 20 segundos, gasta a cota de imagens do seu plano e aceita imagens de referência para editar. O Codex roda numa pasta vazia, só lendo e sem a sua configuração.
 
+Sem o Codex, e com o [OpenRouter](#openrouter) conectado, a imagem vem de lá, paga por imagem: o pedido de aprovação diz isso, com o modelo. `/images by codex`, `/images by openrouter [modelo]` e `/images by auto` escolhem.
+
+**Páginas.** Com `check_page`, o agente abre uma página do projeto no Chrome ou no Edge, sem janela, e recebe a imagem, os erros do console e o que um script devolveu. Com `web_fetch`, lê uma página pública em texto; um endereço da sua rede é recusado. As duas perguntam antes.
+
 **Desenhar por código.** Para ícone, logo e diagrama, o modelo pode escrever SVG ou HTML, renderizar pelo Chrome ou Edge, olhar o resultado e corrigir. Não gasta cota de imagem.
 
 ## Skills
@@ -604,6 +609,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `claudecode.mjs` | o Claude na assinatura da pessoa, com o Claude Code instalado por motor |
 | `anthropic.mjs`, `qual.mjs` | Anthropic: chave, chamadas, preço e a tradução da conversa; de que provedor é um modelo |
 | `openrouter.mjs` | OpenRouter: login, catálogo, chamadas e a tradução da conversa entre os dois |
+| `uso.mjs`, `limites.mjs` | `/usage`: o que o Claude Code e o Codex informam, e o que este NewCodex gastou; as contas do OpenCode, num arquivo que o app Android também roda |
 | **`ferramentas/`** | **o que o modelo pode usar** |
 | `ferramentas.mjs`, `patch.mjs` | ferramentas de arquivo, shell, lista de passos e freio |
 | `programa.mjs` | programas que chamam muitas ferramentas |
@@ -621,6 +627,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `terminal.mjs`, `emulador.mjs`, `pty.mjs`, `pty.cs`, `pty.py` | programas interativos: a ferramenta, a tela e abrir um terminal de verdade |
 | `vizinhos.mjs` | o que cada conversa viu de cada arquivo, e os outros NewCodex abertos |
 | `joga.mjs`, `navegador.mjs`, `servidor-local.mjs` | `play_game`: os passos de uma partida, o navegador pelo DevTools e o servidor local de arquivos |
+| `web.mjs` | `web_fetch` e `check_page` |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |

@@ -21,6 +21,7 @@ import { detecta, idioma, idiomaDe, tr, usaIdioma } from './idioma.mjs';
 import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
 import { cofre } from './ferramentas/cofre.mjs';
+import { gerador } from './ferramentas/imagem.mjs';
 import { examina } from './ferramentas/pastas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { guarda } from './ferramentas/registros.mjs';
@@ -230,6 +231,7 @@ async function escolheModelo(avisa) {
   const { skills, avisos } = descobre({ desativadas: config.skillsDesligadas, aprendidas: aprendido ? Object.values(aprendido.dirs) : [], embutidas: [GUIA] });
   avisos.forEach(avisa);
   guarda.ligada = config.pacotes !== false;
+  Object.assign(gerador, config.gerador);
   const hooks = new Hooks();
   hooks.avisos.forEach(avisa);
   const novos = hooks.pendentes.length;

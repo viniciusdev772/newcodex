@@ -61,6 +61,8 @@ const COMO = {
     const codigo = (a.steps ?? []).map((p) => p?.code).filter((c) => typeof c === 'string').join('\n'); // roda na página, como um comando rodaria
     return [...(a.path ? [{ nomes: ['Read'], input: { file_path: cheio(a.path.split(/[?#]/)[0]) } }] : []), ...(codigo ? [{ ...comando({ command: codigo }), volta: undefined }] : [])];
   },
+  web_fetch: (a) => [{ nomes: ['WebFetch'], input: { url: a.url }, volta: (n) => ({ ...a, url: n.url }) }],
+  check_page: (a) => [...(/^https?:/i.test(a.path) ? [] : [{ nomes: ['Read'], input: { file_path: cheio(a.path.split(/[?#]/)[0]) } }]), ...(a.script ? [{ ...comando({ command: a.script }), volta: undefined }] : [])],
   render_image: (a) => (a.output ? [escreve({ file_path: cheio(a.output) })] : []),
   read_file: (a) => [{ nomes: ['Read'], input: semVazios({ file_path: cheio(a.path), offset: a.offset, limit: a.limit }), volta: (n) => ({ path: n.file_path, offset: n.offset, limit: n.limit }) }],
   write_file: (a) => [escreve({ file_path: cheio(a.path), content: a.content }, (n) => ({ path: n.file_path, content: n.content }))],

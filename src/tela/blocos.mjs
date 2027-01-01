@@ -13,7 +13,7 @@ const VERBO = porIdioma(() => ({
   read_file: [tr`Lendo`, tr`Leu`], list_dir: [tr`Listando`, tr`Listou`], find_files: [tr`Procurando`, tr`Procurou`], search: [tr`Buscando`, tr`Buscou`],
   apply_patch: EDITAR(), edit_file: EDITAR(), write_file: [tr`Escrevendo`, tr`Reescreveu`],
   move_file: [tr`Movendo`, tr`Moveu`], copy_file: [tr`Copiando`, tr`Copiou`], delete_file: [tr`Apagando`, tr`Apagou`],
-  generate_image: [tr`Gerando`, tr`Gerou`], render_image: [tr`Renderizando`, tr`Renderizou`],
+  generate_image: [tr`Gerando`, tr`Gerou`], render_image: [tr`Renderizando`, tr`Renderizou`], web_fetch: [tr`Lendo`, tr`Leu`], check_page: [tr`Abrindo`, tr`Abriu`],
   code: [tr`Consultando`, tr`Consultou`], debug: [tr`Depurando`, tr`Depurou`], rename_symbol: [tr`Renomeando`, tr`Renomeou`],
   ask_advisor: [tr`Consultando`, tr`Consultou`], report_findings: [tr`Entregando`, tr`Entregou`],
   use_skill: [tr`Abrindo`, tr`Usou`], remember: [tr`Guardando na memória`, tr`Guardou na memória`], recall: [tr`Consultando`, tr`Consultou`], forget: [tr`Esquecendo`, tr`Esqueceu`],

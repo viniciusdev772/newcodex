@@ -1,4 +1,4 @@
-// Imagens: gerar (pelo Codex oficial), renderizar SVG e HTML (pelo Chrome) e desenhar no terminal (Sixel).
+// Imagens: gerar (pelo Codex oficial ou pelo OpenRouter), renderizar SVG e HTML (pelo Chrome) e desenhar no terminal (Sixel).
 // A assinatura não libera a ferramenta image_generation para outros apps (medido em dez/2026); o Codex CLI, sim.
 import { execFile } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -8,8 +8,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
+import { acha } from '../acp/processo.mjs';
 import { podeEditar } from '../agente/equipe.mjs';
 import { lanca } from '../mcp/mcp.mjs';
+import { chama, chave } from '../provedores/openrouter.mjs';
 import { cofre } from './cofre.mjs';
 import { SAIDAS, dentro, limpa, mata } from './ferramentas.mjs';
 import { mosaico, redimensiona, tamanhoEmCelulas } from './mosaico.mjs';
@@ -54,25 +56,65 @@ export function imagemDa(nome, args = {}) {
 
 // ---------- gerar ----------
 
-/** Uma imagem por chamada. O Codex roda numa pasta vazia, só lendo, sem a sua configuração (nem os seus servidores MCP). */
-async function gera({ prompt, path: destino, references = [] }, { sinal, ui, chamada }) {
+/** Quem gera (/images by): 'codex', 'openrouter' ou nada, que é automático. Vem da configuração, uma vez, ao abrir. */
+export const gerador = { quem: undefined, modelo: undefined };
+export const MODELO_DE_IMAGEM = 'openai/gpt-image-2.6-flare';
+/** No automático, o Codex se estiver instalado; senão, a chave do OpenRouter. Nunca passa de um para o outro sozinho: o segundo cobra por imagem. */
+const peloOpenRouter = () => gerador.quem === 'openrouter' || (!gerador.quem && !acha('codex') && Boolean(chave()));
+
+async function gera(args, contexto) {
+  const { path: destino, references = [] } = args;
   if (!/\.png$/i.test(destino)) throw new Error('path must end in .png');
   if (fs.existsSync(destino)) throw new Error(`${destino} already exists; choose another name`);
   for (const r of references) if (typeof r !== 'string' || !FOTO.test(r) || !fs.existsSync(r)) throw new Error(`reference is not an existing image: ${r}`);
+  const inicio = Date.now();
+  const relogio = setInterval(() => contexto.ui?.andamento?.(contexto.chamada, tr`gerando há ${Math.round((Date.now() - inicio) / 1000)}s`), 1000);
+  let bytes;
+  try { bytes = await (peloOpenRouter() ? noOpenRouter : noCodex)({ ...args, references }, contexto); } finally { clearInterval(relogio); }
+  fs.mkdirSync(path.dirname(path.resolve(destino)), { recursive: true });
+  fs.writeFileSync(destino, bytes, { flag: 'wx' });
+  return [{ type: 'input_text', text: `${destino} created. Check it against the request:` }, paraModelo(destino)];
+}
+
+/** Pago por imagem, com a chave da pessoa: https://openrouter.ai/docs/guides/overview/multimodal/image-generation */
+async function noOpenRouter({ prompt, references }, { sinal, sessao }) {
+  const model = gerador.modelo ?? MODELO_DE_IMAGEM;
+  const tipo = (r) => path.extname(r).slice(1).toLowerCase().replace('jpg', 'jpeg');
+  const r = await chama('/images', { conta: sessao?.conta, sinal: AbortSignal.any([sinal, AbortSignal.timeout(600_000)].filter(Boolean)), corpo: { model, prompt, n: 1, ...(model.startsWith('openai/') && { output_format: 'png' }),
+    ...(references.length && { input_references: references.map((f) => ({ type: 'image_url', image_url: { url: `data:image/${tipo(f)};base64,${fs.readFileSync(f, 'base64')}` } })) }) } });
+  const { data, usage } = await r.json();
+  if (sessao?.gasto) sessao.gasto.dolares += usage?.cost ?? 0;
+  if (!data?.[0]?.b64_json) throw new Error(`OpenRouter (${model}) answered without an image`);
+  return emPng(Buffer.from(data[0].b64_json, 'base64'), sinal);
+}
+
+/** Há modelo que só devolve JPEG ou WebP: quem converte é o navegador, que lê todos. */
+async function emPng(bytes, sinal) {
+  if (bytes.length > 8 && bytes.readUInt32BE(0) === 0x89504e47) return bytes;
+  const { cdp, fecha } = await (await import('./navegador.mjs')).abre({ sinal });
+  try {
+    const { targetId } = await cdp.manda('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.manda('Target.attachToTarget', { targetId, flatten: true });
+    const r = await cdp.manda('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => { const i = new Image(); i.src = 'data:image/jpeg;base64,${bytes.toString('base64')}'; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/png').split(',')[1]; })()` }, sessionId, 60_000);
+    if (!r.result?.value) throw new Error('the image came in a format that could not be read');
+    return Buffer.from(r.result.value, 'base64');
+  } finally { await fecha(); }
+}
+
+/** O Codex roda numa pasta vazia, só lendo, sem a sua configuração (nem os seus servidores MCP). */
+async function noCodex({ prompt, references }, { sinal }) {
   const vazia = path.join(SAIDAS, 'vazia');
   fs.mkdirSync(vazia, { recursive: true, mode: 0o700 });
   let p;
   try {
     p = lanca('codex', ['exec', '--ignore-user-config', '--ephemeral', '--skip-git-repo-check', '-s', 'read-only', '-m', 'gpt-6-luna', '-c', 'model_reasoning_effort=low', '--json',
       ...references.flatMap((r) => ['-i', path.resolve(r)]), '-'], { cwd: vazia, env: process.env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-  } catch { throw new Error('image generation needs the official Codex CLI installed and signed in (npm i -g @openai/codex). Without it, draw the image as SVG and use render_image.'); }
+  } catch { throw new Error('image generation needs the official Codex CLI installed and signed in (npm i -g @openai/codex), or an OpenRouter key (/openrouter), paid per image. Without them, draw the image as SVG and use render_image.'); }
   let conversa;
   let fala = '';
   const para = () => mata(p);
   const limite = AbortSignal.any([sinal, AbortSignal.timeout(600_000)].filter(Boolean));
   limite.addEventListener('abort', para, { once: true });
-  const inicio = Date.now();
-  const relogio = setInterval(() => ui?.andamento?.(chamada, tr`gerando há ${Math.round((Date.now() - inicio) / 1000)}s`), 1000);
   try {
     // O pedido vai pela entrada padrão: não passa por linha de comando nenhuma.
     p.stdin.on('error', () => {}).end(`Use the built-in image generation tool exactly once${references.length ? ', using the attached images as references or as the image to edit' : ''}. Do not run commands and do not write files. Then reply only: done.\n\nImage request:\n${cofre.esconde(prompt)}`);
@@ -84,17 +126,12 @@ async function gera({ prompt, path: destino, references = [] }, { sinal, ui, cha
       if (e.type === 'error' || e.type === 'turn.failed') fala = e.message ?? e.error?.message ?? fala;
     });
     await new Promise((ok, erro) => p.on('error', erro).on('close', ok));
-  } finally {
-    clearInterval(relogio);
-    limite.removeEventListener('abort', para);
-  }
+  } finally { limite.removeEventListener('abort', para); }
   sinal?.throwIfAborted();
   const pasta = /^[\w-]+$/.test(conversa ?? '') && path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'generated_images', conversa);
   const feita = pasta && fs.existsSync(pasta) && fs.readdirSync(pasta).filter((f) => /\.png$/i.test(f)).sort().at(-1);
   if (!feita) throw new Error(`the Codex CLI did not produce an image${limite.aborted ? ' within 10 minutes' : ''}: ${limpa(fala).slice(0, 500) || 'no explanation. Is it signed in? (codex login)'}`);
-  fs.mkdirSync(path.dirname(path.resolve(destino)), { recursive: true });
-  fs.copyFileSync(path.join(pasta, feita), destino, fs.constants.COPYFILE_EXCL);
-  return [{ type: 'input_text', text: `${destino} created. Check it against the request:` }, paraModelo(destino)];
+  return fs.readFileSync(path.join(pasta, feita));
 }
 
 const paraModelo = (arquivo) => ({ type: 'input_image', image_url: `data:image/png;base64,${fs.readFileSync(arquivo, 'base64')}` });
@@ -159,7 +196,7 @@ const P = { type: 'string' };
 export const FERRAMENTAS_IMAGEM = {
   generate_image: {
     executa: gera, edita: true, caminhos: (a) => [a.path], perigo: (a) => (a.references ?? []).some((r) => !dentro(String(r))),
-    mostra: (a) => tr`gerar ${a.path}\n${a.prompt}`,
+    mostra: (a) => `${tr`gerar ${a.path}`}${peloOpenRouter() ? tr` pelo OpenRouter (${gerador.modelo ?? MODELO_DE_IMAGEM}), pago por imagem` : ''}\n${a.prompt}`,
     descricao: 'Create or edit a bitmap image with AI (photo, illustration, texture, sprite). Takes about 20 seconds and uses the user\'s image quota: one call per image wanted. For icons, logos and diagrams, prefer writing SVG.',
     parametros: { prompt: { ...P, description: 'What to draw: subject, style, composition, colors, background (say "transparent background" if wanted), exact text if any' }, path: { ...P, description: 'New .png file' }, references: { type: 'array', items: P, description: 'Existing images to edit or follow' } },
     obrigatorios: ['prompt', 'path'],

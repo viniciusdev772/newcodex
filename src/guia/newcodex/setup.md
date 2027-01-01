@@ -67,6 +67,7 @@ To confirm a new server, `newcodex mcp list` shows that it was saved; only `/mcp
 | `pacotes` | package check | `/packages` |
 | `skillsDesligadas` | skills turned off | `/skills` |
 | `memoria`, `aprender` | memory, learning | `/memory`, `/learned` |
+| `gerador` | who generates images, and the model | `/images by` |
 | `idioma`, `tema`, `imagens`, `painel`, `detalhes`, `sugerir`, `horas`, `bichinho` | the screen | `/language`, `/theme`, `/images`, `/panel`, Ctrl+O, `/suggestions`, `/timestamps`, `/buddy` |
 
 ## Where things are, in `~/.newcodex`

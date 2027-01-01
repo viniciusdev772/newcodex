@@ -27,6 +27,7 @@ import { le as lePatch } from '../ferramentas/patch.mjs';
 import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
 import { FERRAMENTAS_TERMINAL } from '../ferramentas/terminal.mjs';
+import { FERRAMENTAS_WEB } from '../ferramentas/web.mjs';
 import { fatosPara, frasesDosAusentes, guarda } from '../ferramentas/registros.mjs';
 import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/skills.mjs';
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
@@ -43,6 +44,7 @@ import { pede as pedeAnthropic } from '../provedores/anthropic.mjs';
 import { nomePlano, pede } from '../provedores/openrouter.mjs';
 import { ClaudeCode } from '../provedores/claudecode.mjs';
 import { daAnthropic, daAssinatura, deLa, doPlano, porUso } from '../provedores/qual.mjs';
+import { anota as anotaUso } from '../provedores/uso.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import * as escolhas from './escolhas.mjs';
 import { DESLIGADO, TITULO as ESPECIAL, esforcoDe, especialDe, fatoDoProjeto, guiaDe, textoDo } from './especial.mjs';
@@ -90,7 +92,7 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_JOGO, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, FERRAMENTAS_CONSELHO, FERRAMENTAS_CONVIDADOS, FERRAMENTAS_REVISOR, FERRAMENTAS_HUB, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_WEB, FERRAMENTAS_JOGO, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, FERRAMENTAS_CONSELHO, FERRAMENTAS_CONVIDADOS, FERRAMENTAS_REVISOR, FERRAMENTAS_HUB, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
 const SO_O_CAMINHO = ['read_file', 'list_dir', 'search', 'code', 'rename_symbol'];
@@ -441,6 +443,7 @@ export class Sessao {
       ...(this.#soLe ? [] : [espaco('interactive', 'Run a program that asks questions or needs a real terminal, and answer it: installers, REPLs, debuggers, git rebase -i.', Object.keys(FERRAMENTAS_TERMINAL))]),
       ...(this.#soLe ? [] : [espaco('debugger', 'Real values from a running program: trace expressions at chosen lines in one call, or stop at a line, an exception or a hang, for Node, Python and other languages.', Object.keys(FERRAMENTAS_DEPURA))]),
       ...(this.#soLe ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
+      espaco('web', 'Read a public web page by its address, and open a page of the project in a real browser to see and test it.', this.#daWeb),
       ...(this.comLsp ? [espaco('code', 'Language server: go to a definition, find every use, types, outline and errors of a file, and rename a symbol everywhere.', this.#deCodigo)] : []),
       ...(this.comConselho ? [espaco('advisor', 'A second model the user chose, to consult on a decision that is expensive to get wrong: the approach before big work, a failure two attempts did not fix, a risky change before finishing.', Object.keys(FERRAMENTAS_CONSELHO))] : []),
       ...(this.especial === 'game' ? [espaco('game', 'Play a browser game with real input and see it: images, state, errors, frame times.', Object.keys(FERRAMENTAS_JOGO))] : []),
@@ -461,9 +464,14 @@ export class Sessao {
 
   get comConselho() { return Boolean(!this.#restrito && this.opcoes?.conselheiro); }
 
+  /** Quem só lê pode ler uma página; abrir a do projeto roda o código dele. */
+  get #daWeb() { return this.#soLe ? ['web_fetch'] : Object.keys(FERRAMENTAS_WEB); }
+
   get #deCodigo() { return !this.comLsp ? [] : Object.keys(FERRAMENTAS_CODIGO).filter((n) => !this.#soLe || FERRAMENTAS[n].le); }
 
-  #soma(uso = {}) {
+  /** `slug`: o modelo que respondeu, para o /usage saber de qual conta saiu. */
+  #soma(uso = {}, slug = this.opcoes?.modelo?.slug) {
+    if (slug) anotaUso(slug, uso);
     this.gasto.pedidos++;
     this.gasto.entrada += uso.input_tokens ?? 0;
     this.gasto.cache += uso.input_tokens_details?.cached_tokens ?? 0;
@@ -498,9 +506,9 @@ export class Sessao {
       else if (e.type === 'newcodex.limite') this.dono.#avisaLimite(e.limite, ui);
       else if (e.type === 'response.completed') {
         this.#confereModelo(modelo.slug, e.response.model, ui);
-        return { itens, uso: this.#soma(e.response.usage ?? undefined), segurou: e.response.segurou };
+        return { itens, uso: this.#soma(e.response.usage ?? undefined, modelo.slug), segurou: e.response.segurou };
       }
-      if (e.type.startsWith('response.') && e.response?.usage) this.#soma(e.response.usage); // falhou ou veio pela metade, mas foi cobrada
+      if (e.type.startsWith('response.') && e.response?.usage) this.#soma(e.response.usage, modelo.slug); // falhou ou veio pela metade, mas foi cobrada
       if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
       else if (e.type === 'response.incomplete') throw new Error(tr`Resposta incompleta: ${e.response.incomplete_details?.reason ?? tr`sem motivo`}`);
       else if (e.type === 'error') throw erroDaResposta(e.error ?? e);
@@ -662,7 +670,7 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.#soLe ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...(this.especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.comConvidados ? Object.keys(FERRAMENTAS_CONVIDADOS) : []), ...(this.comHub ? Object.keys(FERRAMENTAS_HUB) : []), ...(this.#restrito ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...this.#daWeb,...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.#soLe ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...(this.especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.comConvidados ? Object.keys(FERRAMENTAS_CONVIDADOS) : []), ...(this.comHub ? Object.keys(FERRAMENTAS_HUB) : []), ...(this.#restrito ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = prontos ?? validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
@@ -766,7 +774,7 @@ export class Sessao {
     const modelo = opcoes.piloto ?? opcoes.modelo;
     return pilota({ tela: this.tela, objetivo, modelo, rapido: true, sinal: opcoes.sinal, confirma, recados: () => opcoes.recados?.({ soDaPessoa: true }) ?? [], // o que outro agente manda não dirige o mouse
       conversa: (corpo, historico) => conversaCom(this.fioPiloto, modelo, corpo, historico, [], opcoes.sinal), esquece: () => this.fioPiloto.esquece(),
-      soma: (uso) => this.#soma(uso), basta: () => Boolean(this.turnoAtual?.conta?.passou), andamento: (t) => opcoes.ui.andamento?.(chamada, t) });
+      soma: (uso) => this.#soma(uso, modelo.slug), basta: () => Boolean(this.turnoAtual?.conta?.passou), andamento: (t) => opcoes.ui.andamento?.(chamada, t) });
   }
 
   /** O que o modelo de decisão acha de um comando, ou null. Ele fora do ar não muda nada: vale a regra de sempre. */
@@ -1228,8 +1236,8 @@ export class Sessao {
 
   /** As ferramentas do NewCodex que um convidado recebe: as que ele não tem. Ler, editar e rodar comandos ele faz com as dele. */
   #ofertas({ especial, conselheiro, mcp } = {}) {
-    const nossas = [...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_DEPURA), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_IMAGEM), ...(this.comLsp ? this.#deCodigo : []),
-      ...(conselheiro ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), 'ask_user', ...(this.extras.memoria ? [...Object.keys(FERRAMENTAS_MEMORIA), ...Object.keys(FERRAMENTAS_CONVERSAS)] : [])];
+    const nossas = [...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_DEPURA), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_IMAGEM), 'check_page', ...(this.comLsp ? this.#deCodigo : []),
+...(conselheiro ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), 'ask_user', ...(this.extras.memoria ? [...Object.keys(FERRAMENTAS_MEMORIA), ...Object.keys(FERRAMENTAS_CONVERSAS)] : [])];
     const doMcp = ({ name, description, parameters }) => ({ name, description, inputSchema: parameters });
     return [...espaco('', '', [...new Set(nossas)]).tools.map(doMcp), ...(mcp?.esquema ?? []).flatMap((e) => e.tools.map((t) => doMcp({ ...t, name: nomePlano(e.name, t.name) })))];
   }
@@ -1460,7 +1468,7 @@ export class Sessao {
       if (e.type === 'response.output_text.delta') texto += e.delta;
       else if (e.type === 'response.failed') throw erroDaResposta(e.response.error);
       else if (e.type === 'response.completed') {
-        usou(this.#soma(e.response.usage ?? undefined));
+        usou(this.#soma(e.response.usage ?? undefined, modelo.slug));
         return texto;
       }
     }

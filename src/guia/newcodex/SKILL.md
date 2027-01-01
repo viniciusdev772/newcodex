@@ -10,7 +10,8 @@ Read only the chapter the question needs:
 
 | The user wants | Read |
 | --- | --- |
-| A command, a key, or "can it do X?" | `commands.md` |
+| A command, or "can it do X?" | `commands.md` |
+| A key, or how to move on the screen | `keys.md` |
 | To install, sign in, change settings, add an MCP server, find a file | `setup.md` |
 | Hooks, skills, `AGENTS.md`, memory, language servers, debug adapters, other agents (Claude Code, ACP) | `extend.md` |
 | Scripts, long work, queue, schedule, team, comparing models | `automate.md` |

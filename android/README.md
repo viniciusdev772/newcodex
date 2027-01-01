@@ -127,7 +127,7 @@ Os modelos das contas do OpenCode são modelos do app, como os da assinatura do 
 
 ### Limites de cada conta
 
-O OpenCode não informa os limites das contas dele. Quem pergunta é `limites.mjs` (em `nucleo/src/main/resources/`), um programa que roda no Node do Linux, ao lado dele: lê o `auth.json` que o OpenCode guarda, sem mudar nada, pergunta **só a quem emitiu cada login** e devolve porcentagens, datas e saldos. As chaves não chegam ao app, nem a um arquivo ou registro. É a única coisa do app que lê esse arquivo; o login do Claude Code e o do Codex continuam sem ser lidos.
+O OpenCode não informa os limites das contas dele. Quem pergunta é `limites.mjs` (em `../src/provedores/`, o mesmo do `/usage` no computador), um programa que roda no Node do Linux, ao lado dele: lê o `auth.json` que o OpenCode guarda, sem mudar nada, pergunta **só a quem emitiu cada login** e devolve porcentagens, datas e saldos. As chaves não chegam ao app, nem a um arquivo ou registro. É a única coisa do app que lê esse arquivo; o login do Claude Code e o do Codex continuam sem ser lidos.
 
 | O que mostra | De quem |
 |---|---|

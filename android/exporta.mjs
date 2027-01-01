@@ -24,7 +24,7 @@ import { VERSAO } from '../src/versao.mjs';
 
 const NOMES = ['read_file', 'list_dir', 'find_files', 'search', 'apply_patch', 'edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file', 'shell', 'background_command', 'update_plan', 'ask_user', 'present_plan', 'remember', 'recall', 'forget', 'use_skill',
   'list_models', 'spawn_agents', 'message_agent', 'wait_agents', 'stop_agent', 'ask_lead',
-  'run_program', 'run_before', 'terminal', 'search_sessions', 'code', 'rename_symbol', 'debug', 'debug_control', 'generate_image', 'render_image', 'play_game', 'ask_advisor', 'report_findings', 'talk_to_agent', 'list_mcp_resources', 'read_mcp_resource'];
+  'run_program', 'run_before', 'terminal', 'search_sessions', 'code', 'rename_symbol', 'debug', 'debug_control', 'generate_image', 'render_image', 'web_fetch', 'play_game', 'ask_advisor', 'report_findings', 'talk_to_agent', 'list_mcp_resources', 'read_mcp_resource'];
 /** As que ficam atrás de uma busca, nos provedores que sabem fazer isso: só custam quando usadas. O texto de cada grupo é o de agente.mjs. */
 const RARAS = {
   before: ['Run a check on the code as it was before this request: is a failure old, does a new test really catch the bug.', ['run_before']],
@@ -77,7 +77,6 @@ Object.assign(F, {
     parametros: { action: lista(['init', 'commit', 'branch', 'switch', 'fetch', 'pull', 'push', 'set_remote', 'full_history', 'discard']), message: P, name: { ...P, description: 'Branch name' }, url: { ...P, description: 'For set_remote: the https address of origin' }, paths: { type: 'array', items: P } }, obrigatorios: ['action'] },
   github_api: { descricao: 'Call the GitHub REST API with the account the user connected: issues, pull requests, checks, files of other repositories. GET runs without asking.',
     parametros: { method: lista(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']), path: { ...P, description: 'e.g. /repos/owner/name/pulls?state=open' }, body: { ...P, description: 'JSON text' } }, obrigatorios: ['method', 'path'] },
-  web_fetch: { descricao: 'Read a public web page or text file by its address. HTML comes back as plain text.', parametros: { url: P, offset: { ...N, description: 'Character to start from, for a long page' } }, obrigatorios: ['url'] },
   check_page: { descricao: 'Open an HTML page of the project in a real browser on the phone, without showing it, and get a screenshot, the console errors and the result of script. Use it to see and test what you made: script runs in the page after wait_ms and can click, call functions and return a value (await is allowed).',
     parametros: { path: { ...P, description: 'e.g. index.html, or http://localhost:5173 for a server you left running' }, script: { ...P, description: 'JavaScript function body; what it returns comes back' }, wait_ms: { ...N, description: 'Default 1000, max 20000' }, wide: { type: 'boolean', description: 'Desktop size instead of phone' } }, obrigatorios: ['path'] },
   music: { le: true, descricao: "Play music on the user's phone, only when they ask for it. Free full tracks (Audius, Internet Archive), live radio from the whole world, and the files on the phone. play replaces what is playing with the results of query, or with what is trending when there is no query; add puts them after it. Songs by artists of big labels are not in these sources: say so, and offer open_app, which opens the search in Spotify, YouTube Music or Deezer. It keeps playing while you work, so answer in one line and go on.",
@@ -113,6 +112,7 @@ const dados = {
 const grava = (arquivo, o) => { fs.mkdirSync(path.dirname(arquivo), { recursive: true }); fs.writeFileSync(arquivo, JSON.stringify(o)); };
 const [, , saida, provas] = process.argv;
 grava(saida, dados);
+fs.copyFileSync(path.join(import.meta.dirname, '../src/provedores/limites.mjs'), path.join(path.dirname(saida), 'limites.mjs')); // roda sozinho no Linux do celular (Limites.kt)
 
 if (provas) {
   const msg = (role, content) => ({ type: 'message', role, content });

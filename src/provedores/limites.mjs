@@ -1,12 +1,13 @@
-// Quanto de cada conta ligada no OpenCode já foi. Roda no Node do Linux do app, ao lado do OpenCode: lê os logins que ele guarda, sem mudar nada,
-// pergunta só a quem emitiu cada um e escreve apenas porcentagens, datas e saldos. Nenhuma chave sai daqui, nem para o app.
-// Argumentos: os provedores a perguntar; nenhum: todos. De onde veio cada formato: android/README.md.
+// Quanto de cada conta ligada no OpenCode já foi. Lê os logins que ele guarda, sem mudar nada, pergunta só a quem emitiu cada um e devolve
+// apenas porcentagens, datas e saldos. Nenhuma chave sai daqui. De onde veio cada formato: android/README.md.
+// Serve aos dois: a CLI importa (uso.mjs), e o app Android o roda sozinho no Node do Linux dele. Por isso não importa nada de src/.
+// Rodado sozinho, os argumentos são os provedores a perguntar; nenhum: todos.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PRAZO = 12_000;
-const agora = Date.now();
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 const lista = (x) => (Array.isArray(x) ? x : []);
 const num = (x) => { const n = typeof x === 'string' && x.trim() ? Number(x) : x; return typeof n === 'number' && Number.isFinite(n) ? n : undefined; };
@@ -22,7 +23,7 @@ const porDuracao = (s) => ({ 18000: 'five_hour', 86400: 'day', 604800: 'seven_da
 class Falha extends Error { constructor(tipo) { super(tipo); this.tipo = tipo; } }
 async function pede(url, chave, mais = {}) {
   let r;
-  try { r = await fetch(url, { headers: { authorization: `Bearer ${chave}`, accept: 'application/json', 'user-agent': 'newcodex-android', ...mais }, redirect: 'error', signal: AbortSignal.timeout(PRAZO) }); } catch { throw new Falha('rede'); }
+  try { r = await fetch(url, { headers: { authorization: `Bearer ${chave}`, accept: 'application/json', 'user-agent': 'newcodex', ...mais }, redirect: 'error', signal: AbortSignal.timeout(PRAZO) }); } catch { throw new Falha('rede'); }
   let corpo; try { corpo = JSON.parse(await r.text()); } catch { corpo = undefined; }
   if (!r.ok) { const f = new Falha(r.status === 401 ? 'login' : r.status === 403 ? 'sem_acesso' : r.status === 429 ? 'cheio' : `http ${r.status}`); f.corpo = corpo; f.status = r.status; throw f; }
   if (corpo === undefined) throw new Falha('formato');
@@ -34,7 +35,7 @@ async function pede(url, chave, mais = {}) {
 async function chatGpt(c) {
   if (c.type !== 'oauth') throw new Falha('sem_api'); // uma chave da API não conta o uso dela
   const r = await pede('https://chatgpt.com/backend-api/wham/usage', c.access, c.accountId ? { 'chatgpt-account-id': c.accountId } : {});
-  const uma = (w, id) => { w = obj(w); return janela(porDuracao(w.limit_window_seconds) ?? id, w.used_percent, w.reset_at ?? (num(w.reset_after_seconds) === undefined ? undefined : agora + w.reset_after_seconds * 1000)); };
+  const uma = (w, id) => { w = obj(w); return janela(porDuracao(w.limit_window_seconds) ?? id, w.used_percent, w.reset_at ?? (num(w.reset_after_seconds) === undefined ? undefined : Date.now() + w.reset_after_seconds * 1000)); };
   const l = obj(r.rate_limit); const mais = lista(r.additional_rate_limits).flatMap((x) => { const d = obj(x.rate_limit); const nome = x.limit_name ?? x.label ?? x.metered_feature; return nome ? [['primary_window', '5h'], ['secondary_window', '7d']].map(([k, quanto]) => d[k] && { ...uma(d[k], quanto), id: `${nome} · ${({ five_hour: '5h', seven_day: '7d', month: '30d', day: '24h' })[porDuracao(d[k].limit_window_seconds)] ?? quanto}` }).concat(d.primary_window ? [] : [janela(nome, x.used_percent, x.reset_at)]) : []; });
   const gasto = obj(obj(r.spend_control).individual_limit); const cr = obj(r.credits);
   return { plano: r.plan_type, janelas: [uma(l.primary_window, 'five_hour'), uma(l.secondary_window, 'seven_day'), uma(l.monthly_window, 'month'), num(gasto.remaining_percent) !== undefined && janela('month', 100 - num(gasto.remaining_percent), gasto.reset_at), r.code_review_rate_limit && uma({ ...obj(obj(r.code_review_rate_limit).primary_window), limit_window_seconds: undefined }, 'review'), ...mais],
@@ -81,7 +82,7 @@ const minimax = (base) => async (c) => {
   const r = await pede(`${base}/v1/token_plan/remains`, c.key); const s = obj(r.base_resp).status_code; if (s) throw new Falha(s === 1004 ? 'login' : 'sem_plano');
   const m = lista(r.model_remains).find((x) => num(x.current_interval_remaining_percent) !== undefined || num(x.current_interval_total_count) > 0); if (!m) throw new Falha('sem_plano');
   // `usage_count` tem o nome de uso e o valor do que resta. A porcentagem, quando vem, não deixa dúvida.
-  const uma = (id, k, fim, falta) => { const t = num(m[`current_${k}_total_count`]); const resta = num(m[`current_${k}_usage_count`]); const p = num(m[`current_${k}_remaining_percent`]); return janela(id, p !== undefined ? 100 - p : t > 0 && resta !== undefined ? 100 - (resta / t) * 100 : undefined, fim ?? (num(falta) === undefined ? undefined : agora + num(falta))); };
+  const uma = (id, k, fim, falta) => { const t = num(m[`current_${k}_total_count`]); const resta = num(m[`current_${k}_usage_count`]); const p = num(m[`current_${k}_remaining_percent`]); return janela(id, p !== undefined ? 100 - p : t > 0 && resta !== undefined ? 100 - (resta / t) * 100 : undefined, fim ?? (num(falta) === undefined ? undefined : Date.now() + num(falta))); };
   return { janelas: [uma('five_hour', 'interval', m.end_time, m.remains_time), uma('seven_day', 'weekly', m.weekly_end_time, m.weekly_remains_time)] };
 };
 
@@ -122,19 +123,26 @@ const QUEM = {
   xiaomi: mimo, 'xiaomi-token-plan-cn': mimoPlano('cn'), 'xiaomi-token-plan-ams': mimoPlano('ams'), 'xiaomi-token-plan-sgp': mimoPlano('sgp'), 'stepfun-ai-step-plan': stepfun('https://api.stepfun.ai'), 'stepfun-step-plan': stepfun('https://api.stepfun.com'), commandcode: commandCode,
 };
 
-async function um(id, c) {
+/** O uso de uma conta: { id, plano, janelas, saldos } ou { id, erro }. */
+export async function um(id, c) {
   try {
     if (!Object.hasOwn(QUEM, id)) throw new Falha('sem_api');
     // Renovar o login aqui invalidaria o que o OpenCode guarda: quem renova é ele, no próximo pedido.
-    if (c.type === 'oauth' && id !== 'github-copilot' && num(c.expires) > 0 && c.expires < agora) throw new Falha('expirou');
+    if (c.type === 'oauth' && id !== 'github-copilot' && num(c.expires) > 0 && c.expires < Date.now()) throw new Falha('expirou');
     const r = await QUEM[id](c); const janelas = lista(r.janelas).filter((j) => j && j.usado !== undefined); const saldos = lista(r.saldos).filter(Boolean);
     if (!janelas.length && !saldos.length) throw new Falha('formato');
     return { id, plano: typeof r.plano === 'string' ? r.plano.slice(0, 40) : undefined, janelas, saldos };
   } catch (e) { return { id, erro: e instanceof Falha ? e.tipo : 'formato' }; }
 }
 
-const casa = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/share'), 'opencode/auth.json');
-let contas = {}; try { contas = obj(JSON.parse(fs.readFileSync(casa, 'utf8'))); } catch { /* ninguém entrou ainda */ }
-const so = process.argv.slice(2);
-const r = await Promise.all(Object.entries(contas).filter(([id, c]) => (!so.length || so.includes(id)) && ['api', 'oauth'].includes(c?.type)).map(([id, c]) => um(id, c)));
-process.stdout.write(`LIMITES ${JSON.stringify({ quando: agora, provedores: r })}\n`);
+/** O uso de todas as contas do OpenCode, ou só das pedidas. */
+export async function doOpenCode(so = []) {
+  const casa = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/share'), 'opencode/auth.json');
+  let contas = {}; try { contas = obj(JSON.parse(fs.readFileSync(casa, 'utf8'))); } catch { /* ninguém entrou ainda */ }
+  return Promise.all(Object.entries(contas).filter(([id, c]) => (!so.length || so.includes(id)) && ['api', 'oauth'].includes(c?.type)).map(([id, c]) => um(id, c)));
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  const provedores = await doOpenCode(process.argv.slice(2));
+  process.stdout.write(`LIMITES ${JSON.stringify({ quando: Date.now(), provedores })}\n`);
+}

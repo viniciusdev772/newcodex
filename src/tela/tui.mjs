@@ -32,7 +32,7 @@ import { FERRAMENTAS, limpa, listaArquivos, perigoso, resume, semCitacao, shell 
 import { contemPastaPessoal } from '../ferramentas/fotos.mjs';
 import { abreOutras } from '../ferramentas/vizinhos.mjs';
 import { comHoras, dia, hora, lugares, mesmoDia } from '../agente/horas.mjs';
-import { abre, destino, ehImagem, figura, imagemDa, sixel } from '../ferramentas/imagem.mjs';
+import { MODELO_DE_IMAGEM, abre, destino, ehImagem, figura, gerador, imagemDa, sixel } from '../ferramentas/imagem.mjs';
 import { Tela as Janela } from '../ferramentas/janela.mjs';
 import { descricaoDe } from '../ferramentas/skills.mjs';
 import { doEvento } from '../ferramentas/terminal.mjs';
@@ -51,6 +51,7 @@ import { RODADAS, lePedido as leDebate } from '../acp/debate.mjs';
 import * as anthropic from '../provedores/anthropic.mjs';
 import { daAnthropic, daAssinatura, doPlano, porUso } from '../provedores/qual.mjs';
 import * as openrouter from '../provedores/openrouter.mjs';
+import { usoDeTudo } from '../provedores/uso.mjs';
 import { AgendaNaTela } from './agenda-tela.mjs';
 import { comandoRegras, ofereceVolta } from './regras-tela.mjs';
 import { achaSkills } from './skills-tela.mjs';
@@ -2090,6 +2091,10 @@ export class Tui {
           ...(openrouter.chave() ? [tr`**OpenRouter** ${openrouter.dolar(g.dolares)} desde que abriu, com ${g.decisoes} decisões de shell. Julga os comandos: ${juizDe(this.decidir) ?? tr`ninguém`}`] : []),
           ...(this.sessao.pastas?.length ? [tr`**Pastas acrescentadas** ${this.sessao.pastas.map((p) => p.pasta).join(' · ')}`] : []), tr`**MCP** ${m?.resumo.join(' · ') || tr`nenhum servidor`}`, tr`**Conversa** ${this.sessao.arquivo}`, tr`**Cota do plano** ${USO}`].join('\n'));
       }
+      case '/usage': {
+        this.avisa(tr`Perguntando a cada conta quanto já foi`);
+        return this.poe('texto', await usoDeTudo());
+      }
       case '/review': {
         if (arg.split(/\s/)[0] === 'with') return parado() && this.revisaCom(arg.slice(4).trim(), escolhe);
         const quais = leConserto(arg);
@@ -2242,6 +2247,14 @@ export class Tui {
           this.tela.limpa();
           this.poe('info', tr`Imagens ${this.usaSixel ? tr`em Sixel` : tr`em blocos de texto`}. Se não aparecerem, /images blocks.`);
         };
+        const [por, quem, qual] = arg.split(/\s+/);
+        if (por === 'by') {
+          if (!['auto', 'codex', 'openrouter'].includes(quem)) return this.poe('aviso', tr`Diga quem gera as imagens: /images by codex (plano do ChatGPT), /images by openrouter [modelo] (pago por imagem) ou /images by auto.`);
+          Object.assign(gerador, { quem: quem === 'auto' ? undefined : quem, modelo: quem === 'openrouter' ? qual : undefined });
+          this.salva({ gerador: gerador.quem && { ...gerador } });
+          if (quem === 'openrouter' && !openrouter.chave()) return this.poe('aviso', tr`As imagens vão sair pelo OpenRouter, mas falta conectar: /openrouter.`);
+          return this.poe('info', { auto: tr`Imagens geradas pelo Codex, se estiver instalado; senão, pelo OpenRouter.`, codex: tr`Imagens geradas pelo Codex, com o plano do ChatGPT.`, openrouter: tr`Imagens geradas pelo OpenRouter (${qual ?? MODELO_DE_IMAGEM}), pagas por imagem.` }[quem]);
+        }
         const jeito = { auto: 'auto', blocks: 'blocos', sixel: 'sixel' }[arg];
         if (jeito) return usa(jeito);
         return escolhe(tr`Imagens`, [['auto', tr`automático`, tr`Sixel onde funciona de fato; blocos no resto`], ['blocos', tr`blocos`, tr`texto colorido: aparece em qualquer terminal`], ['sixel', 'Sixel', tr`pixels de verdade; no VS Code precisa ligar terminal.integrated.enableImages`]].map(([valor, rotulo, detalhe]) => ({ rotulo, detalhe, valor })), ['auto', 'blocos', 'sixel'].indexOf(this.imagens), usa);

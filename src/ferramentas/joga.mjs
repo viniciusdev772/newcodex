@@ -216,7 +216,7 @@ class Partida {
     const url = this.#url.get(requestId) ?? '';
     if (canceled || url.endsWith('/favicon.ico')) return;
     const host = URL.canParse(url) ? new URL(url).hostname : '';
-    if (host && !LOCAIS.includes(host) && !this.hosts.includes(host)) this.bloqueados.set(host, (this.bloqueados.get(host) ?? 0) + 1);
+    if (host && !this.aberta && !LOCAIS.includes(host) && !this.hosts.includes(host)) this.bloqueados.set(host, (this.bloqueados.get(host) ?? 0) + 1);
     else this.pedidos.poe(`${errorText} ${this.#curta(url)}`);
   }
 
@@ -431,7 +431,8 @@ function fatosDaImagem({ quadros, desenho }, { domina, mudou }, { janela }) {
   return fatos;
 }
 
-async function executa(args, { sinal, ui, chamada, sessao }) {
+/** `verbo` e `rede` são do check_page (web.mjs): uma página comum pode buscar o que precisa fora, e vê-la não conta como jogar. */
+export async function joga(args, { sinal, ui, chamada, sessao }, { verbo = 'Played', rede: aberta = false } = {}) {
   const passos = confere(args.steps);
   const alvo = alvoDe(args);
   const hosts = args.hosts ?? [];
@@ -440,15 +441,15 @@ async function executa(args, { sinal, ui, chamada, sessao }) {
   if (!(largura >= 200 && largura <= 3840 && altura >= 200 && altura <= 2160)) throw new Error('width must be 200 to 3840 and height 200 to 2160');
   // O projeto como está agora é o que vai ser jogado: o fim do pedido compara com isto.
   const dono = sessao?.dono;
-  const foto = await dono?.fotos.tira().catch(() => null);
+  const foto = aberta ? null : await dono?.fotos.tira().catch(() => null);
   const janela = Boolean(args.window);
   let servidor, navegador, partida;
   const texto = [];
   try {
     if (alvo.raiz) servidor = await serve(alvo.raiz, { isola: args.isolate, ligacoes: sessao?.isolada?.ligacoes, nega: sessao?.travas?.naoLe });
-    navegador = await abre({ janela, hosts, largura, altura, sinal });
+    navegador = await abre({ janela, hosts, largura, altura, sinal, rede: aberta });
     partida = new Partida(navegador.cdp, sinal);
-    Object.assign(partida, { hosts, fotos: [], origem: servidor?.origem ?? new URL(alvo.url).origin, url: alvo.url ?? servidor.origem + alvo.pagina });
+    Object.assign(partida, { hosts, aberta, fotos: [], origem: servidor?.origem ?? new URL(alvo.url).origin, url: alvo.url ?? servidor.origem + alvo.pagina });
     await partida.comeca({ largura, altura });
     await partida.abre(partida.url, true);
     const ate = Date.now() + TEMPO;
@@ -483,9 +484,9 @@ async function executa(args, { sinal, ui, chamada, sessao }) {
       return [`Image ${i + 1}${nome ? ` (${corta(String(nome), 60)})` : ''}, ${quadros.length > 1 ? `${quadros.length} frames, ` : ''}${f.w}x${f.h}, saved in ${arq}${fatos.map((x) => `\n- ${x}`).join('')}`, { type: 'input_image', image_url: `data:${f.tipo};base64,${f.dados}` }];
     });
     // Um script que não carregou deixa a página vazia sem exceção nenhuma: também é erro, tenha faltado o arquivo ou a rede.
-    if (dono?.turnoAtual) dono.turnoAtual.jogada = { foto, erros: [excecoes.total, erros.total, pedidos.total, ...bloqueados.values()].reduce((s, v) => s + v, 0), parou: Boolean(parou) };
+    if (dono?.turnoAtual && !aberta) dono.turnoAtual.jogada = { foto, erros: [excecoes.total, erros.total, pedidos.total, ...bloqueados.values()].reduce((s, v) => s + v, 0), parou: Boolean(parou) };
     const cabeca = [
-      `Played ${args.path ?? alvo.url} at ${largura}x${altura}${janela ? ' in a window' : ', headless'}. Loaded in ${partida.carga} ms: ${rede.n} requests, ${Math.round(rede.bytes / 1000)} KB.${partida.pronto === false ? ' window.__ready never became true in 15s.' : ''}`,
+      `${verbo} ${args.path ?? alvo.url} at ${largura}x${altura}${janela ? ' in a window' : ', headless'}. Loaded in ${partida.carga} ms: ${rede.n} requests, ${Math.round(rede.bytes / 1000)} KB.${partida.pronto === false ? ' window.__ready never became true in 15s.' : ''}`,
       `Steps done: ${feitos} of ${passos.length}, in ${(duracao / 1000).toFixed(1)}s.${parou ? ` Not finished: ${parou}.` : ''}`,
       texto.join('\n'),
       excecoes.total + erros.total ? '' : 'No uncaught exceptions and no console errors.',
@@ -508,7 +509,7 @@ export const FERRAMENTAS_JOGO = {
   play_game: {
     // Nada no projeto muda: o servidor só lê e o perfil é temporário. Mas roda o código dele, e por isso pergunta como um comando.
     // Um "sempre" vale para os mesmos endereços de fora: o dado a um jogo sem rede não abre a rede depois.
-    executa, soRoda: true, chave: (a) => ['play_game', ...(a.hosts ?? []).map(String).toSorted()].join(' '), caminhos: (a) => (a.path ? [a.path.split(/[?#]/)[0]] : []),
+    executa: (a, contexto) => joga(a, contexto), soRoda: true, chave: (a) => ['play_game', ...(a.hosts ?? []).map(String).toSorted()].join(' '), caminhos: (a) => (a.path ? [a.path.split(/[?#]/)[0]] : []),
     mostra: (a) => limpa(`${tr`jogar ${a.path ?? a.url ?? ''}`}${a.window ? tr` numa janela` : ''}${a.hosts?.length ? tr` com acesso a ${a.hosts.join(', ')}` : ''}\n${(a.steps ?? []).map((p) => descreve(p ?? {})).join('\n')}`),
     descricao: `Open a browser game in Chrome or Edge and play it with real keyboard and mouse events, then read what happened: the images you asked for, game state, console errors, uncaught exceptions, failed requests and frame times. Each call starts from a fresh page. Steps run in order:
 - wait, press (hold "keys" together for ms), down and up (keys stay held across steps), move, click, drag, mouse_down, mouse_up, wheel, tap: input. Points are x and y in page pixels, or a CSS selector.
