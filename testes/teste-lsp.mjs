@@ -451,11 +451,11 @@ test('a ficha lê os arquivos de uma renomeação', () => {
 // ---------- /lsp ----------
 
 test('/lsp: mostra, para, desliga, acrescenta e guarda', async () => {
-  const { Tui } = await import('../src/tela/tui.mjs');
+  const { menuLsp } = await import('../src/tela/lsp-tela.mjs');
   poe({ 'a.fk': 'def loja\n' });
   const s = sessao();
   const salvos = [];
-  const t = Object.assign(Object.create(Tui.prototype), { sessao: s, extras: {}, salva: (c) => salvos.push(structuredClone(c)), avisos: [], poe(tipo, x) { this.avisos.push(`${tipo}: ${x}`); } });
+  const t = { sessao: s, extras: {}, salva: (c) => salvos.push(structuredClone(c)), avisos: [], poe(tipo, x) { this.avisos.push(`${tipo}: ${x}`); }, menuLsp(arg, e) { return menuLsp(this, arg, e); } };
   let menu;
   const escolhe = (titulo, itens, _, fn) => { menu = { titulo, itens, usa: (rotulo) => fn(itens.find((i) => i.rotulo === rotulo).valor) }; };
   await s.lsp.pega('a.fk');
