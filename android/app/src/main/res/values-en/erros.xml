@@ -94,4 +94,5 @@
     <string name="e_mcp_link">The link does not carry the server configuration.</string>
     <string name="e_mcp_falta_campo">Fill in %1$s.</string>
     <string name="e_mcp_numero">%1$s must be a number.</string>
+    <string name="e_nao_toca">Could not play %1$s.</string>
 </resources>

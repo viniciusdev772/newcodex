@@ -1,0 +1,41 @@
+<resources>
+    <string name="mu_titulo">Music</string>
+    <string name="mu_verbo">Music</string>
+    <string name="mu_musicas">Songs</string>
+    <string name="mu_radios">Radio</string>
+    <string name="mu_albuns">Albums and shows</string>
+    <string name="mu_celular">On this phone</string>
+    <string name="mu_busca">Song, artist, station or style</string>
+    <string name="mu_favoritas">Favorites</string>
+    <string name="mu_recentes">Recently played</string>
+    <string name="mu_em_alta">Trending</string>
+    <string name="mu_daqui">Stations in your country</string>
+    <string name="mu_celular_d">Play the music you already have on the phone. The app only reads the list; nothing leaves the device.</string>
+    <string name="mu_permitir">Allow</string>
+    <string name="mu_albuns_d">Search Audius playlists, and free shows and albums from the Internet Archive.</string>
+    <string name="mu_nada">Nothing found.</string>
+    <string name="mu_gravadora">Artists from big labels only play in their own apps. Search in:</string>
+    <string name="mu_a_seguir">Play next</string>
+    <string name="mu_na_fila">Add to the queue</string>
+    <string name="mu_favoritar">Add to favorites</string>
+    <string name="mu_desfavoritar">Remove from favorites</string>
+    <string name="mu_pagina">Open the page</string>
+    <string name="mu_tocar">Play</string>
+    <string name="mu_pausar">Pause</string>
+    <string name="mu_parar">Stop the music</string>
+    <string name="mu_proxima">Next</string>
+    <string name="mu_anterior">Previous</string>
+    <string name="mu_sortear">Shuffle</string>
+    <string name="mu_repetir">Repeat</string>
+    <string name="mu_ao_vivo">Live</string>
+    <string name="mu_fila">Queue</string>
+    <string name="mu_com_agente">Play only while the agent works</string>
+    <string name="mu_com_agente_d">When the music stops, it is done</string>
+    <string name="mu_dormir">Stop after</string>
+    <string name="mu_nunca">Never</string>
+    <string name="mu_minutos">%1$d minutes</string>
+    <string name="mu_c">Listen to music, or /music and what to play</string>
+    <string name="mu_d">Songs, radio and the ones on the phone</string>
+    <string name="mu_procurando">Looking for \"%1$s\"…</string>
+    <plurals name="mu_faixas"><item quantity="one">%1$d track</item><item quantity="other">%1$d tracks</item></plurals>
+</resources>

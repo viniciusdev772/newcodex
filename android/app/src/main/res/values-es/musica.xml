@@ -1,0 +1,41 @@
+<resources>
+    <string name="mu_titulo">Música</string>
+    <string name="mu_verbo">Música</string>
+    <string name="mu_musicas">Canciones</string>
+    <string name="mu_radios">Radios</string>
+    <string name="mu_albuns">Álbumes y conciertos</string>
+    <string name="mu_celular">En el teléfono</string>
+    <string name="mu_busca">Canción, artista, radio o estilo</string>
+    <string name="mu_favoritas">Favoritas</string>
+    <string name="mu_recentes">Escuchadas hace poco</string>
+    <string name="mu_em_alta">Tendencias</string>
+    <string name="mu_daqui">Radios de tu país</string>
+    <string name="mu_celular_d">Reproduce la música que ya tienes en el teléfono. La app solo lee la lista; nada sale del dispositivo.</string>
+    <string name="mu_permitir">Permitir</string>
+    <string name="mu_albuns_d">Busca listas de Audius y conciertos y álbumes libres de Internet Archive.</string>
+    <string name="mu_nada">No se encontró nada.</string>
+    <string name="mu_gravadora">Los artistas de discográficas solo suenan en sus apps. Buscar en:</string>
+    <string name="mu_a_seguir">Reproducir después</string>
+    <string name="mu_na_fila">Añadir a la cola</string>
+    <string name="mu_favoritar">Añadir a favoritas</string>
+    <string name="mu_desfavoritar">Quitar de favoritas</string>
+    <string name="mu_pagina">Abrir la página</string>
+    <string name="mu_tocar">Reproducir</string>
+    <string name="mu_pausar">Pausar</string>
+    <string name="mu_parar">Detener la música</string>
+    <string name="mu_proxima">Siguiente</string>
+    <string name="mu_anterior">Anterior</string>
+    <string name="mu_sortear">Orden aleatorio</string>
+    <string name="mu_repetir">Repetir</string>
+    <string name="mu_ao_vivo">En vivo</string>
+    <string name="mu_fila">Cola</string>
+    <string name="mu_com_agente">Sonar solo mientras el agente trabaja</string>
+    <string name="mu_com_agente_d">Cuando la música para, ha terminado</string>
+    <string name="mu_dormir">Parar después de</string>
+    <string name="mu_nunca">Nunca</string>
+    <string name="mu_minutos">%1$d minutos</string>
+    <string name="mu_c">Escuchar música, o /music y qué poner</string>
+    <string name="mu_d">Canciones, radios y las del teléfono</string>
+    <string name="mu_procurando">Buscando \"%1$s\"…</string>
+    <plurals name="mu_faixas"><item quantity="one">%1$d pista</item><item quantity="many">%1$d pistas</item><item quantity="other">%1$d pistas</item></plurals>
+</resources>

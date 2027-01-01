@@ -379,6 +379,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         override suspend fun joga(raiz: File, a: Args, anda: (String) -> Unit) = app.navegador.joga(raiz, a, anda)
         override suspend fun desenha(raiz: File, a: Args) = app.navegador.desenha(raiz, a)
         override val github get() = app.gitHub
+        override val musica: (suspend (Args) -> String) = { a -> app.tocador.pede(a) }
         override val desenhista get() = app.desenhista
         override suspend fun emPng(imagem: ByteArray): ByteArray = withContext(Dispatchers.Default) { val b = android.graphics.BitmapFactory.decodeByteArray(imagem, 0, imagem.size) ?: throw IllegalArgumentException("the image came in a format this phone cannot read")
             java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() }

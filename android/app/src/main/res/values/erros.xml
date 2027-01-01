@@ -94,4 +94,5 @@
     <string name="e_mcp_link">O link não traz a configuração do servidor.</string>
     <string name="e_mcp_falta_campo">Preencha %1$s.</string>
     <string name="e_mcp_numero">%1$s precisa ser um número.</string>
+    <string name="e_nao_toca">Não consegui tocar %1$s.</string>
 </resources>
