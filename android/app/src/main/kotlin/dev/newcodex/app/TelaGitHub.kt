@@ -23,7 +23,7 @@ import dev.newcodex.nucleo.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-fun abreNoNavegador(c: Context, url: String) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+fun abreNoNavegador(c: Context, url: String) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { if (c !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }) } }
 
 /** Escolher um repositório e baixar: os seus primeiro, e qualquer público pela busca. */
 @Composable fun TelaRepos(contas: () -> Unit, volta: () -> Unit) {

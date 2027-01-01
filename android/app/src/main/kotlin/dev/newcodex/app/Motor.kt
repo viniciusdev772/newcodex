@@ -26,6 +26,7 @@ class Mudanca(val arquivo: String, val linhas: List<LinhaDoDiff>, val mais: Int,
 /** O que o agente perguntou com opções, ou o plano que ele quer aprovar. */
 class Consulta(val perguntas: List<Questao>, val resposta: CompletableDeferred<List<String?>> = CompletableDeferred())
 class PedidoDeSenha(val comando: String, val linha: String, val resposta: CompletableDeferred<String?> = CompletableDeferred())
+class PerguntaMcp(val pedido: PedidoMcp, val resposta: CompletableDeferred<RespostaMcp> = CompletableDeferred())
 class PlanoPronto(val texto: String, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
 class Pergunta(val acao: Acao, val resposta: CompletableDeferred<Resposta> = CompletableDeferred())
 
@@ -52,7 +53,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     var planejando by mutableStateOf(false); private set
     var ramo by mutableStateOf<String?>(null); private set
     /** Espera por você, de qualquer jeito. */
-    val esperaVoce get() = pergunta != null || consulta != null || planoPronto != null || senha != null
+    val esperaVoce get() = pergunta != null || consulta != null || planoPronto != null || senha != null || pedidoMcp != null
     var mudancas by mutableStateOf<List<Mudanca>>(emptyList()); private set
     var abrindo by mutableStateOf(true); private set
     var dolares by mutableStateOf(0.0); private set
@@ -62,6 +63,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     val mcp get() = lugar.mcp
     val oficina = Oficina({ app.ambiente }, pasta.canonicalFile)
     var senha by mutableStateOf<PedidoDeSenha?>(null); private set
+    /** O que um servidor MCP pergunta no meio de uma chamada. */
+    var pedidoMcp by mutableStateOf<PerguntaMcp?>(null); private set
     fun respondeSenha(t: String?) { senha?.resposta?.complete(t) }
     fun avisa(t: String) { blocos += DeAviso(t) }
     fun mudouLimites() { sessao?.let { it.teto = app.teto; it.limiteDaPessoa = app.limiteDeContexto } }
@@ -176,14 +179,26 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     /** Os servidores MCP abrem no primeiro pedido, e de novo quando a lista muda. Um que falha não impede o trabalho. */
     private suspend fun ligaMcp() {
         val ligou = lugar.vezDoMcp.withLock {
-            if (lugar.mcpLido == app.mcpVez) return
-            val l = ServidorMcp.le(app.mcpTexto); lugar.mcpLido = app.mcpVez
+            // Sem rede no começo, um servidor ficaria de fora a conversa inteira: quem falhou tem outra chance.
+            if (lugar.mcpLido == app.mcpVez && (mcp.retratos.none { it.estado == EstadoMcp.FALHOU && it.transporte != "stdio" } || System.currentTimeMillis() - lugar.mcpTentou < 120_000)) return
+            val l = withContext(Dispatchers.IO) { app.servidoresDe(projeto) }; val deNovo = lugar.mcpLido == app.mcpVez; lugar.mcpLido = app.mcpVez; lugar.mcpTentou = System.currentTimeMillis()
             if (l.any { it.ligado }) agora = app.getString(R.string.mcp_ligando)
             try { mcp.liga(l) } catch (e: CancellationException) { lugar.mcpLido = 0; throw e }; agora = ""
-            mcp.estado.toMap()
+            if (deNovo) emptyMap() else mcp.estado.toMap()
         }
         for ((n, e) in ligou) if (e.isNotEmpty()) blocos += DeAviso(app.getString(R.string.mcp_falhou, n, mcp.falhas[n]?.let { app.diz(it) } ?: e), erro = true)
+        if (!avisouMcp) { avisouMcp = true; val n = withContext(Dispatchers.IO) { app.pendentesMcp(projeto).size }; if (n > 0) blocos += DeAviso(app.resources.getQuantityString(R.plurals.m_projeto_traz, n, n)) }
     }
+    private var avisouMcp = false
+    /** Liga o que falta, sem mandar nada ao modelo: a tela de MCP mostra o que cada um oferece. */
+    fun olhaMcp() { app.escopo.launch { runCatching { ligaMcp(); agora = "" } } }
+    fun religaMcp(nome: String) { app.escopo.launch { withContext(Dispatchers.Default) { runCatching { mcp.religa(nome) } } } }
+    /** Os prompts dos servidores ligados, como comandos: /servidor:prompt. */
+    val promptsMcp get() = mcp.retratos.flatMap { r -> r.prompts.map { Triple("${r.nome}:${it.nome}", r.nome, it) } }
+    /** O servidor escreve o pedido, e ele vai como da pessoa. */
+    fun usaPrompt(servidor: String, p: PromptMcp, args: JsonObject, falhou: (Exception) -> Unit) { app.escopo.launch { try { val r = withContext(Dispatchers.Default) { mcp.prompt(servidor, p.nome, args, ouvinte) }
+        envia(if (r is JsonArray) r.mapNotNull { it.jsonObject.texto("text") }.joinToString("\n") else textoDe(r), (r as? JsonArray).orEmpty().mapNotNull { it.jsonObject.texto("image_url") }, rotulo = "/$servidor:${p.nome}") } catch (e: CancellationException) { throw e } catch (e: Exception) { falhou(e) } } }
+    val ouvinte = object : OuvinteMcp { override suspend fun responde(p: PedidoMcp): RespostaMcp = withContext(Dispatchers.Main) { val x = PerguntaMcp(p); pedidoMcp = x; try { x.resposta.await() } finally { if (pedidoMcp === x) pedidoMcp = null } } }
     /** Põe na fila, ou manda já se nada está rodando. */
     fun enfileira(t: String) { if (trabalhando) filaDePedidos += t else envia(t) }
     /** /goal continue: o que ficou aberto, ou o que a pessoa interrompeu. */
@@ -245,7 +260,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     /** Nada dela continua rodando. Fora da thread principal. */
     fun fecha() { sono?.cancel(); sessao?.fecha(); fechaConexoes(); oficina.fecha() }
     /** Encerra os programas dos agentes de fora, que voltam no próximo pedido. Fora da thread principal. */
-    fun dormem() { sessao?.dormem(); oficina.dorme(); synchronized(this) { provedores.values.toList() }.forEach { it.dorme() } }
+    fun dormem() { sessao?.dormem(); oficina.dorme(); mcp.dorme(); synchronized(this) { provedores.values.toList() }.forEach { it.dorme() } }
     /** `foco`: o que o resumo não pode perder. `ficam`: o que volta por inteiro. */
     fun compacta(foco: String? = null, ficam: List<Peca> = emptyList()) {
         val s = sessao ?: return; val m = app.modelo ?: return
@@ -343,6 +358,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         override fun compactou(antes: Int, depois: Int) = naTela { blocos += DeAviso(app.getString(R.string.compactou)) }
         override suspend fun responde(perguntas: List<Questao>) = espera(Consulta(perguntas), { consulta = it }) { it.resposta.await() }.also { r -> naTela { blocos += DaPessoa(perguntas.mapIndexed { i, q -> "${q.pergunta}\n${r[i] ?: app.getString(R.string.voce_decide)}" }.joinToString("\n\n")) } }
         override suspend fun senha(comando: String, linha: String): String? = espera(PedidoDeSenha(comando, linha), { senha = it }) { it.resposta.await() }
+        override suspend fun pedeMcp(p: PedidoMcp): RespostaMcp = espera(PerguntaMcp(p), { pedidoMcp = it }) { it.resposta.await() }
         override suspend fun aprovaPlano(plano: String): Resposta = espera(PlanoPronto(plano), { planoPronto = it }) { it.resposta.await() }.also { r -> naTela { blocos += DoAgente(plano).apply { pronto = true }; if (r !is Resposta.Nao) planejando = false else if (r.porque.isNotEmpty()) blocos += DaPessoa(r.porque) } }
         private suspend fun <T : Any, R> espera(x: T, poe: (T?) -> Unit, aguarda: suspend (T) -> R): R = withContext(Dispatchers.Main) {
             drena(); poe(x); Trabalho.atualiza(app)

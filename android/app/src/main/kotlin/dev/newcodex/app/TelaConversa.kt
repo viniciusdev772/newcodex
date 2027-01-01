@@ -45,13 +45,14 @@ import androidx.compose.ui.unit.sp
 import dev.newcodex.nucleo.*
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable fun TelaConversa(m: Motor, gaveta: () -> Unit, revisa: () -> Unit, arquivos: (File?) -> Unit, github: () -> Unit, saberes: () -> Unit, terminal: () -> Unit, mcp: () -> Unit, clona: () -> Unit, vai: (String) -> Unit, linux: () -> Unit) {
     val c = LocalContext.current; var contexto by remember { mutableStateOf(false) }
-    var texto by m::rascunho; val imagens = m.imagens
+    var texto by m::rascunho; val imagens = m.imagens; var preenche by remember { mutableStateOf<Triple<String, String, PromptMcp>?>(null) }
     var ajustes by remember { mutableStateOf<Ajuste?>(null) }; var escolhe by remember { mutableStateOf<Escolhe?>(null) }; var foco by remember { mutableStateOf("") }
     val licenca = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Principal.rascunho) { Principal.rascunho?.let { texto = if (texto.isBlank()) it else "$texto\n$it"; Principal.rascunho = null } }
@@ -78,7 +79,7 @@ import kotlinx.coroutines.withContext
         val raiz = remember(m) { c.app.pastaDe(m.projeto) }
         fun roda(qual: String) = when (qual) { "review" -> comando(m, Dados.revisar, "/review") { ajustes = Ajuste.MODELO }; "explain" -> comando(m, Dados.explicar, "/explain") { ajustes = Ajuste.MODELO }; else -> comando(m, Dados.iniciar, "/init") { ajustes = Ajuste.MODELO } }
         CompositionLocalProvider(LocalProjeteiro provides remember(raiz, m.trabalhando) { Projeteiro(raiz) { arquivos(it) } }) { Box(Modifier.weight(1f)) { if (m.blocos.isEmpty() && !m.abrindo) Inicio(m, clona, ::roda) else Conversa(m) { vai("agents") } } }
-        if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1), m.comandosDele, { texto = "/$it "; m.foco++ }) { qual ->
+        if (texto.startsWith("/") && texto.none { it.isWhitespace() }) Comandos(texto.drop(1), m.comandosDele + remember(c.app.mcpEstado) { m.promptsMcp }.map { ComandoDele(it.first, it.third.descricao) }, { n -> val p = m.promptsMcp.firstOrNull { it.first == n }; if (p == null) { texto = "/$n "; m.foco++ } else { texto = ""; if (p.third.campos.isEmpty()) m.usaPrompt(p.second, p.third, JsonObject(emptyMap())) { e -> Toast.makeText(c, c.app.diz(e), Toast.LENGTH_LONG).show() } else preenche = p } }) { qual ->
             texto = ""
             when (qual) {
                 "plan" -> m.planeja(!m.planejando); "new" -> c.app.abreConversa(m.projeto); "compact" -> m.compacta(); "context" -> contexto = true; "hooks", "rules", "background", "usage", "agents" -> vai(qual); "setup" -> c.app.etapa = 0; "learned" -> saberes(); "learn", "budget" -> texto = "/$qual "; "suggestions" -> { c.app.gosta(sugere = !c.app.sugerir); Toast.makeText(c, if (c.app.sugerir) R.string.x_sugerir_sim else R.string.x_sugerir_nao, Toast.LENGTH_SHORT).show() }; "copy" -> copia(c, m); "export" -> leva(c, m); "undo" -> revisa(); "model" -> ajustes = Ajuste.MODELO; "files" -> arquivos(null); "github" -> github(); "memory", "skills" -> saberes(); "terminal" -> terminal(); "linux" -> linux()
@@ -94,6 +95,8 @@ import kotlinx.coroutines.withContext
     }
     m.pergunta?.let { p -> key(p) { Aprovacao(p, m) } }
     m.consulta?.let { q -> key(q) { Perguntas(q, m) } }
+    m.pedidoMcp?.let { p -> key(p) { FolhaDoPedido(p.pedido) { p.resposta.complete(it) } } }
+    preenche?.let { p -> FolhaDeCampos("/${p.first}", p.third.descricao, p.third.campos, stringResource(R.string.enviar), { preenche = null }) { args -> preenche = null; m.usaPrompt(p.second, p.third, args) { e -> Toast.makeText(c, c.app.diz(e), Toast.LENGTH_LONG).show() } } }
     m.planoPronto?.let { p -> key(p) { PlanoParaAprovar(p, m) } }
     m.senha?.let { p -> key(p) { Senha(p, m) } }
     escolhe?.let { q -> EscolheModelos(q, { escolhe = null }) { l -> escolhe = null; if (q == Escolhe.REVISORES) m.revisaCom(l, foco) else c.app.aconselhaCom(l.firstOrNull()) } }
@@ -224,7 +227,7 @@ fun emDados(b: Bitmap): String { val m = maxOf(b.width, b.height); val x = if (m
                     Borda(stringResource(R.string.recusar), true, Modifier.weight(1f)) { m.responde(Resposta.Nao()) }
                     if (a.perigo) Cheio(stringResource(R.string.permitir), true, Modifier.weight(1f), cores.ruim, cores.fundo) { m.responde(Resposta.Sim) } else Cheio(stringResource(R.string.permitir), true, Modifier.weight(1f)) { m.responde(Resposta.Sim) }
                 }
-                Column { if (!a.perigo) Leve(stringResource(R.string.sempre)) { m.responde(Resposta.Sempre) }; Leve(stringResource(R.string.recusar_dizer)) { dizendo = true } }
+                Column { if (!a.perigo) Leve(stringResource(R.string.sempre)) { m.responde(Resposta.Sempre) }; a.mcp?.takeIf { !a.perigo && a.porque == null && c.app.ehMeuMcp(it.first) }?.let { (s, f) -> Leve(stringResource(R.string.m_sempre_todas)) { c.app.liberaMcp(s, f, true); m.responde(Resposta.Sempre) } }; Leve(stringResource(R.string.recusar_dizer)) { dizendo = true } }
             }
         }
     }

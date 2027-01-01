@@ -152,7 +152,13 @@ Limites: os `.env` são escondidos do que você escreve e do que fica no histór
 - `Vigia.kt`: as cobranças antes de encerrar (resposta vazia, plano aberto, código mudado sem nada rodar depois, comando ainda ligado) e a parada na repetição. Só fatos, uma vez cada.
 - `/goal` (`Objetivo`): só encerra quando outra leitura, sem o raciocínio do agente, confirma, ou no prazo. Aprovação sem resposta em 3 minutos vira recusa, e o limite do plano é esperado.
 - `Equipe.kt`: subagentes que editam, 3 ao mesmo tempo, com as aprovações na conversa principal. Um arquivo em uso por um agente é recusado aos outros. Um agente não cria o próprio time, para caber na memória.
-- `Mcp.kt`: servidores por HTTP (com token) ou por um comando no Linux. O login por navegador (OAuth) ainda não existe.
+- **MCP** (`Mcp.kt`, `LoginMcp.kt`, `ConfigMcp.kt`, `LojaMcp.kt`, `TelaMcp.kt`): servidores por endereço ou por um programa no Linux.
+  - *Protocolo:* fala 2026-07-28 e volta para os antigos, até o SSE de 2024. Perguntas do servidor à pessoa (formulário ou endereço), progresso, recursos, imagens e prompts, que viram `/servidor:prompt`. Ficam de fora: telas `ui://` (MCP Apps), tarefas longas (tasks) e o aviso de listas mudadas por HTTP, que pediria uma conexão sempre aberta.
+  - *Login:* pelo navegador (OAuth 2.1 com PKCE, emissor conferido e registro automático), com renovação e revogação; ou um token. O GitHub usa o que já está conectado no app. Os valores citados como `${NOME}` ficam cifrados.
+  - *Acrescentar:* lista dos mais usados, busca no [catálogo oficial](https://registry.modelcontextprotocol.io), colar qualquer formato (Claude, Cursor, VS Code, Codex, Gemini, OpenCode, `claude mcp add …`, links de instalar) ou importar do Linux. Docker não roda no celular.
+  - *Projeto:* os servidores de `.mcp.json` e parecidos só ligam depois de aprovados, e a aprovação cai se a configuração mudar.
+  - *Permissão:* toda chamada pergunta. A pessoa libera uma ferramenta, todas as que só leem, ou a desliga.
+  - *Bateria:* a lista de ferramentas de um programa fica guardada por 7 dias, e ele só abre quando uma é usada.
 
 ## As ferramentas do computador
 

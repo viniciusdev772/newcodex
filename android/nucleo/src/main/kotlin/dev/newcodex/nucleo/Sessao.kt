@@ -18,7 +18,7 @@ sealed interface Resposta {
 /** O que a pessoa vê antes de decidir. `perigo`: pergunta mesmo no automático. */
 /** `de`: o subagente que pede. `dele`: quem executa é um agente de fora, e `nome` pode ser de uma ferramenta que só ele tem. */
 /** `porque`: a regra ou o hook da pessoa que pede esta confirmação. */
-class Acao(val id: String, val nome: String, val args: Args, val perigo: Boolean, val fora: List<String>, val dele: Boolean = false, val de: String? = null, val porque: String? = null)
+class Acao(val id: String, val nome: String, val args: Args, val perigo: Boolean, val fora: List<String>, val dele: Boolean = false, val de: String? = null, val porque: String? = null, /** O servidor MCP e a ferramenta dele. */ val mcp: Pair<String, String>? = null)
 /** O que a pessoa acrescentou ao trabalho: hooks, regras e o que o agente aprendeu. `intocaveis`: arquivos do app que o agente não edita. */
 class Extras(val hooks: Hooks? = null, val regras: Regras? = null, val aprendidas: Aprendidas? = null, val intocaveis: List<File> = emptyList())
 /** Uma regra barrou, um hook falhou... `chave` diz o quê, e a tela tem a frase. */
@@ -57,6 +57,8 @@ interface Tela {
     suspend fun aprovaPlano(plano: String): Resposta = Resposta.Nao()
     /** Um programa pede uma senha: a pessoa digita, e ela vai direto para ele. null: não quis. */
     suspend fun senha(comando: String, linha: String): String? = null
+    /** Um servidor MCP pede dados à pessoa, ou que ela abra um endereço. */
+    suspend fun pedeMcp(p: PedidoMcp): RespostaMcp = RespostaMcp.CANCELA
     suspend fun aprova(a: Acao): Resposta
 }
 
@@ -382,7 +384,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         if (!grupo.startsWith("mcp_") || grupo == "mcp_resources") return analisa(c.chamada, c.nome, c.bruto)
         requireNotNull(caixa.deFora(grupo, c.nome)) { "unknown tool: $grupo.${c.nome}" }
         val args = try { Json.parseToJsonElement(c.bruto.ifEmpty { "{}" }).jsonObject } catch (_: IllegalArgumentException) { throw IllegalArgumentException("the arguments are not valid JSON") }
-        return Analise(Acao(c.chamada, "${grupo.removePrefix("mcp_")}: ${c.nome}", args, false, emptyList(), de = ajudante?.nome), livre = false, muda = true, grupo = grupo)
+        return Analise(Acao(c.chamada, "${grupo.removePrefix("mcp_")}: ${c.nome}", args, false, emptyList(), de = ajudante?.nome, mcp = mcp?.quem(grupo, c.nome)), livre = mcp?.livre(grupo, c.nome) == true, muda = true, grupo = grupo)
     }
     private fun analisa(id: String, nome: String, bruto: String, dele: Boolean = false): Analise {
         require(dele || nome in nomes) { "unknown tool: $nome" }
@@ -485,7 +487,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         val inicio = System.currentTimeMillis()
         // Um comando pode mudar um arquivo protegido sem dizer: o que a regra guarda é medido antes e depois.
         val cerca = if (acao.muda && Dados.ferramentas[a.nome]?.edita != true && trava == null) withContext(Dispatchers.IO) { extras.regras?.retrato() } else null
-        var (saida, falhou) = try { (if (acao.grupo != null) mcp!!.chama(acao.grupo, c.nome, a.args).let { if (it is JsonArray) it else JsonPrimitive(projeto.resume(textoDe(it), 60_000)) } else if (a.nome in DO_TIME) doTime(a) else if (a.nome in NOVAS) dasNovas(a) else { val antes = System.currentTimeMillis(); ferramentas.roda(a.nome, a.args) { tela.saida(a.id, it) }.also { if (a.nome == "shell" || a.nome == "background_command") lento = maxOf(lento, System.currentTimeMillis() - antes) } }) to false } catch (e: CancellationException) { cerca?.let { extras.regras?.repoe(it) }; throw e } catch (e: Exception) {
+        var (saida, falhou) = try { (if (acao.grupo != null) mcp!!.chama(acao.grupo, c.nome, a.args, ouvinteMcp(a.id)).let { if (it is JsonArray) it else JsonPrimitive(projeto.resume(textoDe(it), 60_000)) } else if (a.nome in DO_TIME) doTime(a) else if (a.nome in NOVAS) dasNovas(a) else { val antes = System.currentTimeMillis(); ferramentas.roda(a.nome, a.args) { tela.saida(a.id, it) }.also { if (a.nome == "shell" || a.nome == "background_command") lento = maxOf(lento, System.currentTimeMillis() - antes) } }) to false } catch (e: CancellationException) { cerca?.let { extras.regras?.repoe(it) }; throw e } catch (e: Exception) {
             JsonPrimitive("Error: ${if (e is java.nio.file.NoSuchFileException) "${e.file} does not exist" else if (e is java.nio.file.DirectoryNotEmptyException) "${e.file} is not empty" else e.message ?: e.toString()}") to true
         }
         cerca?.let { x -> withContext(Dispatchers.IO) { extras.regras!!.repoe(x) } }?.takeIf { it.isNotEmpty() }?.let { l -> tela.recado("regra_voltou", listOf(l.joinToString())); saida = comMais(saida, "\n\n[harness] This changed files the user's rules protect, so NewCodex put them back as they were: ${l.joinToString()}. Do not try to change them another way.") }
@@ -510,7 +512,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         "run_before" -> JsonPrimitive(antesDoPedido(a))
         "search_sessions" -> JsonPrimitive(projeto.esconde(withContext(Dispatchers.IO) { dono.arquivo!!.parentFile.let { Conversas(it, dono.id, projeto::esconde).procura(a.args) } }))
         "list_mcp_resources" -> JsonPrimitive(projeto.resume(mcp!!.recursos.joinToString("\n").ifEmpty { "No resources." }))
-        "read_mcp_resource" -> JsonPrimitive(projeto.resume(mcp!!.leRecurso(a.args.texto("server")!!, a.args.texto("uri")!!)))
+        "read_mcp_resource" -> mcp!!.leRecurso(a.args.texto("server")!!, a.args.texto("uri")!!, ouvinteMcp(a.id)).let { if (it is JsonArray) it else JsonPrimitive(projeto.resume(textoDe(it))) }
         "play_game" -> aparelho.joga(projeto.raiz, a.args) { tela.saida(a.id, "$it\n") }.let(::semSegredos)
         "render_image" -> desenha(a)
         "ask_advisor" -> JsonPrimitive(aconselha(a.args.texto("question")!!, (a.args["files"] as? JsonArray).orEmpty().map { textoDe(it) }))
@@ -716,6 +718,12 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         if (grupos.isEmpty()) return@withContext null
         val faltou = time.agentes.filter { it !in prontos }.map { quem.getValue(it.nome).first.slug }
         "${Dados.conferirRevisao}\n\nReviewed: uncommitted changes, with new files.${if (foco.isBlank()) "" else " I asked to focus on: $foco"}\nReviewers: ${prontos.joinToString { quem.getValue(it.nome).first.slug }}.${if (faltou.isEmpty()) "" else " Did not finish: ${faltou.joinToString()}."}${if (grupos.size > 40) " Only the 40 most serious of ${grupos.size} findings are below; say so in the answer." else ""}\n\nFindings (JSON):\n${JsonArray(grupos.take(40))}"
+    }
+
+    /** O que um servidor MCP diz ou pergunta no meio de uma chamada. Num objetivo, a pessoa pode estar longe: a pergunta não espera para sempre. */
+    private fun ouvinteMcp(id: String) = object : OuvinteMcp {
+        override fun anda(t: String) { if (t.isNotBlank()) tela.saida(id, projeto.esconde(t) + "\n") }
+        override suspend fun responde(p: PedidoMcp) = dono.umaPergunta.withLock { if (dono.objetivoAtual == null) tela.pedeMcp(p) else withTimeoutOrNull(Objetivo.AUSENTE) { tela.pedeMcp(p) } ?: RespostaMcp.CANCELA }
     }
 
     /** A regra das perguntas, uma só para as nossas ferramentas e para as dos agentes de fora. null: pode. */

@@ -273,11 +273,7 @@
     <string name="objetivo_travado">What could be done is done. The rest depends on you:</string>
     <string name="objetivo_prazo">The time for the goal is over.</string>
     <string name="mcp">MCP servers</string>
-    <string name="mcp_dica">Connect outside tools, such as databases and services, by address or by a command that runs on this phone\'s Linux. Every call asks you first. Only connect servers you trust.</string>
-    <string name="mcp_novo">Add</string>
-    <string name="mcp_onde">Address, command or JSON</string>
     <string name="mcp_token">Token (if the server asks for one)</string>
-    <string name="mcp_ligado">Connected, %1$d tools</string>
     <string name="mcp_ligando">connecting the MCP servers</string>
     <string name="mcp_falhou">The MCP server %1$s did not connect: %2$s</string>
     <string name="programou">Ran a program</string>

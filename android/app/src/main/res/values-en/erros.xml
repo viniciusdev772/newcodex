@@ -49,7 +49,7 @@
     <string name="e_fechou_motivo">%1$s closed (%2$s).</string>
     <string name="e_programa_fechou">The program closed (%1$s).</string>
     <string name="e_programa">The program did not start: %1$s</string>
-    <string name="e_mcp_login">The server wants a sign-in or token (HTTP %1$s). Check the token.</string>
+    <string name="e_mcp_login">The server wants a login (HTTP %1$s). Sign in under MCP servers.</string>
     <string name="e_sem_resposta">%1$s did not answer. Try again.</string>
     <string name="e_demorou">%1$s did not answer in %2$s s. Try again.</string>
     <string name="e_versao_acp">%1$s speaks ACP version %2$s, and the app speaks 1. Update the program.</string>
@@ -83,4 +83,15 @@
     <string name="e_nao_zip">That is not a .zip with files. Choose another one.</string>
     <string name="e_projeto">project</string>
     <string name="e_modo_recusado">%1$s did not accept the mode that asks before acting, so it did not start. Update it in Agents.</string>
+    <string name="e_mcp_falta_valor">The value of %1$s is missing. Fill it in under MCP servers › Saved values.</string>
+    <string name="e_mcp_versao">The server only speaks protocol versions the app does not know (%1$s).</string>
+    <string name="e_mcp_pasta">The folder %1$s, set in the configuration, does not exist.</string>
+    <string name="e_mcp_endereco">Address refused: %1$s</string>
+    <string name="e_mcp_sem_login">The server does not say how to sign in with the browser. Use one of its tokens.</string>
+    <string name="e_mcp_sem_registro">This server only accepts apps it has registered. Use one of its tokens, or set an oauth_client_id in the configuration.</string>
+    <string name="e_mcp_registro">The server refused the app: %1$s</string>
+    <string name="e_mcp_sem_nada">I found no server in this text: the command or address is missing.</string>
+    <string name="e_mcp_link">The link does not carry the server configuration.</string>
+    <string name="e_mcp_falta_campo">Fill in %1$s.</string>
+    <string name="e_mcp_numero">%1$s must be a number.</string>
 </resources>
