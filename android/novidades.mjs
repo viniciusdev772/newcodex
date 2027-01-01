@@ -1,6 +1,7 @@
 // O que o app lê para se atualizar: atualizacao.json, com a versão, a soma do APK e um resumo por IA do que mudou, nas três línguas.
 // Roda no GitHub Actions (android.yml), depois de o APK ser assinado. uso: novidades.mjs <apk> <pasta de saída> [atualizacao.json anterior]
-// O resumo sai do OpenRouter, com OPENROUTER_API_KEY. Sem ela, ou se ele falhar, vão os títulos das mudanças, e o app diz que não é resumo.
+// O resumo é o que o agente que fez a mudança escreveu em resumos/<versão>.json. Sem ele, e com OPENROUTER_API_KEY, um modelo o faz pelo diff.
+// Sem nenhum dos dois, vão os títulos das mudanças, e o app diz que não é resumo.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -26,7 +27,8 @@ The text must be complete and very short at the same time:
 
 Write the same content in Brazilian Portuguese (pt), English (en) and Spanish (es).`;
 
-const texto = (r) => { const o = JSON.parse(r); for (const l of Object.keys(LINGUAS)) if (typeof o[l] !== 'string' || !o[l].trim() || o[l].length > 6000) throw new Error(`o resumo em ${l} não serve`); return Object.fromEntries(Object.keys(LINGUAS).map((l) => [l, o[l].trim()])); };
+/** Confere as três línguas de um resumo, em JSON. */
+export const texto = (r) => { const o = JSON.parse(r); for (const l of Object.keys(LINGUAS)) if (typeof o[l] !== 'string' || !o[l].trim() || o[l].length > 6000) throw new Error(`o resumo em ${l} não serve`); return Object.fromEntries(Object.keys(LINGUAS).map((l) => [l, o[l].trim()])); };
 
 /** O resumo nas três línguas. */
 export async function resume({ commits, diff }, { chave, modelo = MODELO, pede = fetch }) {
@@ -80,11 +82,14 @@ async function principal([apk, saida, velho]) {
   const onde = ['--', 'android', 'src'];
   const commits = git('log', '--no-merges', '--format=%s%n%b', `${de}..HEAD`, ...onde);
   const assuntos = git('log', '--no-merges', '--format=%s', `${de}..HEAD`, ...onde).split('\n').filter(Boolean);
-  const diff = git('diff', `${de}..HEAD`, ...onde, ':!android/app/src/main/res/values-*', ':!src/idiomas', ':!*.md', ':!*Test.kt');
+  const diff = git('diff', `${de}..HEAD`, ...onde, ':!android/app/src/main/res/values-*', ':!src/idiomas', ':!android/resumos', ':!*.md', ':!*Test.kt');
 
+  // Só se ele foi escrito agora: o de uma versão já publicada não diz o que mudou depois dela.
   let textos = null;
+  const escrito = path.join(import.meta.dirname, 'resumos', `${versionName}.json`);
+  if (fs.existsSync(escrito) && (!anterior || git('diff', '--name-only', `${de}..HEAD`, '--', escrito))) textos = texto(fs.readFileSync(escrito, 'utf8'));
   const chave = process.env.OPENROUTER_API_KEY;
-  if (!chave) console.log('::warning::Sem o segredo OPENROUTER_API_KEY: vão os títulos das mudanças no lugar do resumo por IA.');
+  if (!textos && !chave) console.log(`::warning::Sem resumos/${versionName}.json novo nem o segredo OPENROUTER_API_KEY: vão os títulos das mudanças no lugar do resumo por IA.`);
   for (let i = 0; chave && !textos && i < 2; i++) try { textos = await resume({ commits, diff }, { chave, modelo: process.env.MODELO_DO_RESUMO || undefined }); } catch (e) { console.log(`::warning::O resumo por IA falhou: ${e.message}`); }
 
   const dados = fs.readFileSync(apk);

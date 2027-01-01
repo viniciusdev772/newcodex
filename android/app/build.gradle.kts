@@ -24,8 +24,10 @@ abstract class AjustaJGit : AsmClassVisitorFactory<InstrumentationParameters.Non
 }
 androidComponents { onVariants { it.instrumentation.transformClassesWith(AjustaJGit::class.java, InstrumentationScope.ALL) {} } }
 
-// A assinatura nunca entra no repositório: quem a tem pode publicar atualizações do app. Sem ela, sai um APK assinado para teste.
+// A chave do app está no repositório, por decisão do dono, e por isso a senha não é segredo. Trocá-la obriga quem usa o app a desinstalá-lo.
+// NEWCODEX_CHAVE e NEWCODEX_SENHA assinam com outra.
 val chave: String? = System.getenv("NEWCODEX_CHAVE")
+val senha: String = if (chave == null) "newcodex" else System.getenv("NEWCODEX_SENHA").orEmpty()
 
 android {
     namespace = "dev.newcodex.app"
@@ -40,8 +42,8 @@ android {
         versionName = "0.21.0"
     }
     signingConfigs {
-        if (chave != null) create("nossa") {
-            storeFile = file(chave); storePassword = System.getenv("NEWCODEX_SENHA"); keyAlias = "newcodex"; keyPassword = System.getenv("NEWCODEX_SENHA")
+        create("nossa") {
+            storeFile = file(chave ?: rootDir.resolve("assinatura/newcodex.jks")); storePassword = senha; keyAlias = "newcodex"; keyPassword = senha
         }
     }
     buildTypes {
@@ -49,7 +51,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "regras.pro")
-            signingConfig = signingConfigs.findByName("nossa") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("nossa")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

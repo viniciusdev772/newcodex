@@ -16,24 +16,15 @@ NEWCODEX_LINUX=1 ./gradlew :nucleo:test       # também instala um Alpine de ver
 
 `NEWCODEX_CLAUDE=<pasta>` acrescenta os agentes de verdade: instala o Claude Code no Alpine e o faz trabalhar contra uma API de mentira. O proot 5.1 do Debian não conhece `statx`, e o Claude Code e o npm não acham arquivos com ele: aponte `NEWCODEX_PROOT` para outro.
 
-Sem `NEWCODEX_CHAVE` (o arquivo `.jks`) e `NEWCODEX_SENHA`, o APK sai com a assinatura de teste, e não instala por cima do oficial. A chave nunca entra no repositório.
+O APK sai assinado com `assinatura/newcodex.jks` (senha e apelido `newcodex`).
 
 ## Atualização
 
-A cada mudança na `main` que chega ao app, o GitHub Actions (`android.yml`) testa, compila, assina e publica o APK na release [`android`](https://github.com/viniciusdev772/newcodex/releases/tag/android), sempre a mesma. O `versionCode` é o número de commits da `main`. Se o APK sai igual ao publicado, nada é publicado.
+A cada mudança na `main` que chega ao app, o GitHub Actions (`android.yml`) testa, compila e publica o APK na release [`android`](https://github.com/viniciusdev772/newcodex/releases/tag/android), sempre a mesma. O `versionCode` é o número de commits da `main`. Se o APK sai igual ao publicado, nada é publicado.
 
 - **No app** (`Atualiza.kt`, `Atualizador.kt`): ao abrir, no máximo a cada 6 horas, ele lê o `atualizacao.json` da release, baixa o APK, confere a soma e mostra o que mudou desde a versão instalada, mesmo pulando versões. Instalar espera o toque da pessoa, porque fecha o app e o que estiver rodando. Do Android 12 em diante não há outra pergunta; antes, o sistema mostra a dele. Desliga-se em Configurações, Atualizações.
-- **Resumo** (`novidades.mjs`): feito por IA, pelo OpenRouter, a partir dos commits e do diff desde a última publicação, nas três línguas. Sem a chave, ou se falhar, vão os títulos dos commits, e o app diz que não é resumo.
-
-Segredos do repositório (Settings, Secrets and variables, Actions):
-
-| Segredo | O que é |
-|---|---|
-| `NEWCODEX_CHAVE_BASE64` | o arquivo `.jks` em base64 (`base64 -w0 arquivo.jks`; no PowerShell, `[Convert]::ToBase64String([IO.File]::ReadAllBytes("arquivo.jks"))`). Tem de ser a chave do app já instalado: com outra, o Android recusa a atualização |
-| `NEWCODEX_SENHA` | a senha dela |
-| `OPENROUTER_API_KEY` | quem faz o resumo. Opcional |
-
-Sem os dois primeiros, nada é publicado e o CI avisa. Depois de guardá-los, rode o workflow Android à mão (Run workflow). A variável `MODELO_DO_RESUMO` troca o modelo. Só o passo que assina vê a chave, e ele não roda código de dependência.
+- **Resumo** (`novidades.mjs`): feito por IA. Quem muda o app escreve `resumos/<versionName>.json`, nas três línguas, no mesmo pull request. Sem ele, e com o segredo `OPENROUTER_API_KEY` no repositório, um modelo o faz pelo diff (a variável `MODELO_DO_RESUMO` troca qual). Sem nenhum dos dois, vão os títulos dos commits, e o app diz que não é resumo.
+- **Assinatura:** a chave está no repositório, que é público, por decisão do dono: a anterior se perdeu. Com ela, qualquer um assina um APK que o Android aceita por cima deste app. Por isso, instale só o da release. O app só baixa de lá, e só publica nela quem tem acesso ao repositório.
 
 ## Erros do app
 
