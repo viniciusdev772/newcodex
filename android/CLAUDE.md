@@ -114,4 +114,4 @@ O APK sai em `app/build/outputs/apk/release/app-release.apk`.
 - Avisos do compilador são erros no núcleo.
 - `NEWCODEX_LINUX=1` instala um Alpine de verdade (rede e proot). `NEWCODEX_CLAUDE=<pasta>` testa o Claude Code publicado contra uma API de mentira: só no Linux x86_64, e com um proot que conheça `statx` em `NEWCODEX_PROOT` (o 5.1 do Debian não conhece).
 - Os agentes de mentira são os do computador, em `../testes/acp/`.
-- O CI (`.github/workflows/android.yml`) roda a cada mudança em `android/` ou `src/`: testes, compilação e `confere-api.py`. Na `main`, o job `distribui` publica. O `novidades.mjs` é testado em `../testes/teste-novidades.mjs`.
+- O CI (`.github/workflows/android.yml`) roda a cada mudança em `android/` ou `src/`: testes e lint num job, APK e `confere-api.py` em outro, ao mesmo tempo. Na `main`, o job `distribui` publica depois dos dois. O cache (`.github/actions/prepara-android`) guarda dependências, compilação e testes que passaram com as mesmas entradas: teste que lê um arquivo novo de fora do núcleo exige declará-lo em `tasks.test`, ou o CI o dá por passado sem rodar. O `novidades.mjs` é testado em `../testes/teste-novidades.mjs`.

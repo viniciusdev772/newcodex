@@ -1,0 +1,35 @@
+name: Prepara o build do Android
+description: Node, Java, dependências e o que o Gradle já fez antes. Dois caches, porque mudam em ritmos diferentes.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+    - shell: bash
+      run: npm ci --ignore-scripts
+    # A versão do app muda a cada publicação e não muda dependência nenhuma: fica fora da chave.
+    - id: chave
+      shell: bash
+      run: echo "deps=$(cat android/*.gradle.kts android/*/build.gradle.kts android/gradle.properties android/gradle/wrapper/gradle-wrapper.properties | grep -vE 'version(Code|Name)' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    # O que se baixa. O passo guarda sozinho no fim do job, e só quando a chave é nova.
+    - uses: actions/cache@v6
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/caches/*/transforms
+          ~/.gradle/caches/*/kotlin-dsl
+          ~/.gradle/wrapper
+        key: gradle-deps-${{ github.job }}-${{ steps.chave.outputs.deps }}
+        restore-keys: gradle-deps-${{ github.job }}-
+    # O que já foi compilado e testado com as mesmas entradas. Quem guarda é o job, na main.
+    - uses: actions/cache/restore@v6
+      with:
+        path: ~/.gradle/caches/build-cache-1
+        key: gradle-feito-${{ github.job }}-${{ github.sha }}-${{ github.run_attempt }}
+        restore-keys: gradle-feito-${{ github.job }}-
