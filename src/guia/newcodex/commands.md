@@ -70,3 +70,4 @@ The user types these. They are in English in every screen language. `<x>` is a v
 - `/new`, `/copy` (last answer), `/export` (Markdown file in this folder), `/exit`.
 - `/paste` pastes a copied image (Ctrl+V or Alt+V), `/view <image>` shows one, `/images auto|blocks|sixel` how they are drawn. `/images by codex|openrouter [model]|auto`: who generates them (Codex uses the ChatGPT plan, OpenRouter is paid per image).
 - `/language en|pt|es`, `/theme auto|light|dark`, `/panel`, `/suggestions`, `/timestamps on|off`, `/buddy [name <x>|off]`, `/help`.
+- `/news` says what changed in each version. `/errors` shows the errors of NewCodex itself, kept only on this computer, and copies a report.

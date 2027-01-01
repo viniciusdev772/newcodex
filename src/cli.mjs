@@ -43,6 +43,8 @@ import * as openrouter from './provedores/openrouter.mjs';
 import { daAnthropic, daAssinatura, doPlano } from './provedores/qual.mjs';
 import { modelos } from './provedores/rede.mjs';
 import { rodape } from './tela/blocos.mjs';
+import { anota as anotaFalha } from './falhas.mjs';
+import { novidades } from './novidades.mjs';
 import { precisaDeBoasVindas, recebe } from './tela/boasvindas.mjs';
 import { Tui } from './tela/tui.mjs';
 import { VERSAO } from './versao.mjs';
@@ -381,7 +383,11 @@ async function conversa(primeiro, { retomar = false, refazer = false, avisos }) 
   tui = new Tui({ ...escolha, pastas, central, mcp: central.liga(), auto: op.auto, bypass: op.bypass, salva });
   avisos.push(...vizinhos.abre());
   tui.abre({ primeiro, retomar });
-  if (de) tui.poe('info', tr`NewCodex atualizado: ${limpa(de)} → ${versaoDaqui()}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
+  if (de) {
+    const mudou = novidades(de);
+    tui.poe('info', mudou ? tr`NewCodex atualizado: ${limpa(de)} → ${versaoDaqui()}. O que mudou (também em /news):` : tr`NewCodex atualizado: ${limpa(de)} → ${versaoDaqui()}. O que mudou: https://github.com/viniciusdev772/newcodex/commits/main`);
+    if (mudou) tui.poe('texto', mudou);
+  }
   for (const t of avisos) tui.poe('aviso', t);
 }
 
@@ -457,6 +463,7 @@ async function principal() {
 }
 
 principal().catch((e) => {
+  anotaFalha(e);
   console.error(styleText('red', tr`Erro: ${limpa(e.message)}`, { stream: process.stderr }));
   process.exit(1);
 });

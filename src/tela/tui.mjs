@@ -39,6 +39,8 @@ import { doEvento } from '../ferramentas/terminal.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { guarda } from '../ferramentas/registros.mjs';
 import { comandoDe, resumoHook, temDeChamada } from '../hooks/hooks-config.mjs';
+import { anota as anotaFalha, apagaFalhas, falhas, relatorio } from '../falhas.mjs';
+import { novidades } from '../novidades.mjs';
 import { resumo as resumoMcp } from '../mcp/mcp-config.mjs';
 import * as loja from '../mcp/mcp-loja.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
@@ -148,7 +150,7 @@ export class Tui {
 
   /** `retomar`: a última conversa da pasta, ou a do id dado. */
   abre({ primeiro, retomar } = {}) {
-    const encerra = (e) => { this.tela.sai(); console.error(e); process.exit(1); };
+    const encerra = (e) => { this.tela.sai(); anotaFalha(e, 'fechou'); console.error(e); process.exit(1); };
     process.on('uncaughtException', encerra); // sem isto o erro sumiria junto com a tela alternativa
     process.on('exit', () => {
       this.tela.sai();
@@ -349,6 +351,22 @@ export class Tui {
     c.blocos.push(b);
     this.pede();
     return b;
+  }
+
+  /** Um erro que a pessoa lê, e que fica no /errors para alguém corrigir. */
+  falhou(e) { anotaFalha(e); this.poe('erro', e.message); }
+
+  /** /errors: o que deu errado, só neste computador até você copiar o relatório. */
+  menuErros(escolhe) {
+    const l = falhas();
+    if (!l.length) return this.poe('info', tr`Nenhum erro guardado.`);
+    const tipos = { fechou: tr`fechou o programa`, inesperado: tr`inesperado`, previsto: tr`explicado na hora` };
+    const quando = (ms) => new Date(ms).toLocaleString(local(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return escolhe(tr`Erros do NewCodex`, [
+      { rotulo: tr`Copiar o relatório`, detalhe: tr`${l.length} erros; leia antes de enviar a alguém`, valor: () => this.copia(relatorio(l)) },
+      { rotulo: tr`Apagar todos`, valor: () => { apagaFalhas(); this.poe('info', tr`Erros apagados.`); } },
+      ...l.map((f) => ({ rotulo: limpa(f.mensagem).split('\n')[0].slice(0, 80) || f.erro, detalhe: [tipos[f.tipo], tr`${f.vezes} vez(es)`, quando(f.ultima), f.versao].join(' · '), valor: () => this.poe('texto', relatorio([f])) })),
+    ], 0, (f) => f());
   }
 
   muda(b, campos) { Object.assign(b, campos); b.versao++; this.pede(); }
@@ -749,7 +767,7 @@ export class Tui {
     } catch (e) {
       if (this.controle.signal.aborted && this.paradoPor) this.poe('aviso', tr`Interrompido por ${this.paradoPor}.`);
       else if (this.controle.signal.aborted) { this.extras.hub?.segura(); this.poe('aviso', tr`Interrompido. Diga como continuar.`); }
-      else this.poe('erro', e.message);
+      else this.falhou(e);
     }
     clearInterval(giro);
     if (Date.now() - this.inicio > 15_000) process.stdout.write('\x07'); // avisa que terminou
@@ -1988,7 +2006,7 @@ export class Tui {
     const arg = ['/skills', '/learned', '/memory', '/decisions', '/theme', '/images', '/budget', '/timestamps', '/secrets', '/choices', '/verify', '/game'].includes(nome) ? palavra(resto) : resto;
     const parado = () => { if (this.controle) this.poe('aviso', tr`Espere o agente terminar para usar ${nome}, ou interrompa com Esc.`); return !this.controle; };
     const escolhe = (titulo, itens, i, fn, filtro = '') => {
-      const usa = async (x) => { this.menu = null; this.pede(); try { await fn(x.valor); } catch (e) { this.poe('erro', e.message); } };
+      const usa = async (x) => { this.menu = null; this.pede(); try { await fn(x.valor); } catch (e) { this.falhou(e); } };
       const longa = itens.length > 12; // lista comprida: digitar filtra
       this.menu = { titulo, cor: COR.acento, rodape: tr`Enter escolhe · ${longa ? tr`digite para filtrar · ` : ''}Esc fecha`, itens, i: Math.max(0, i), escolhe: usa, fecha: true, ...(longa && { todos: itens, filtro: '' }) };
       if (longa && filtro) this.filtra(filtro);
@@ -2121,6 +2139,8 @@ export class Tui {
           ...(openrouter.chave() ? [tr`**OpenRouter** ${openrouter.dolar(g.dolares)} desde que abriu, com ${g.decisoes} decisões de shell. Julga os comandos: ${juizDe(this.decidir) ?? tr`ninguém`}`] : []),
           ...(this.sessao.pastas?.length ? [tr`**Pastas acrescentadas** ${this.sessao.pastas.map((p) => p.pasta).join(' · ')}`] : []), tr`**MCP** ${m?.resumo.join(' · ') || tr`nenhum servidor`}`, tr`**Conversa** ${this.sessao.arquivo}`, tr`**Cota do plano** ${USO}`].join('\n'));
       }
+      case '/errors': return this.menuErros(escolhe);
+      case '/news': return this.poe('texto', novidades() || tr`Nada guardado sobre as versões.`);
       case '/usage': {
         this.avisa(tr`Perguntando a cada conta quanto já foi`);
         return this.poe('texto', await usoDeTudo());
@@ -2640,7 +2660,7 @@ export class Tui {
       const comBarra = texto.replace(/^\/\w+/, (n) => canonico(n));
       if (this.vendo && texto && !texto.startsWith('/')) return this.falaComAgente(texto);
       if (texto && !(this.naAba && /^(\/(todo|panel)\b|!)/.test(comBarra))) this.aba = 'conversa'; // a resposta aparece lá
-      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(goal|team|plan|todo|best|queue|schedule)\s/.test(comBarra))) return this.comando(texto).catch((erro) => this.poe('erro', erro.message));
+      if (/^\/[\w:.-]+(\s|$)/.test(texto) && (!texto.includes('\n') || /^\/(goal|team|plan|todo|best|queue|schedule)\s/.test(comBarra))) return this.comando(texto).catch((erro) => this.falhou(erro));
       if (/^!\s*\S/.test(texto)) return this.roda(this.expande(texto.slice(1).trim()));
       return texto ? this.envia(texto) : undefined;
     }

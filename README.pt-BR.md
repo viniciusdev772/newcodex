@@ -106,6 +106,7 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/init` | cria o `AGENTS.md`, ou confere com o código o que você já tem |
 | `/trim` | tira os [comentários desnecessários](#comentário-desnecessário) do último pedido |
 | `/new`, `/resume` | começa uma conversa, ou abre uma anterior: `/resume all` lista as de todas as pastas, e com um texto procura no que foi dito |
+| `/news`, `/errors` | o que mudou em cada versão, que também aparece depois de atualizar; os erros do NewCodex, guardados só no seu computador, com um relatório para copiar |
 | `/rename`, `/pin`, `/delete` | dá um nome a esta conversa, deixa no começo do `/resume` ou apaga do disco |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memória](#memória) e [o que ele aprendeu](#aprende-com-o-que-deu-certo) |
 | `/agent`, `/discuss` | [conversa com o Claude Code e outros agentes](#outros-agentes), e põe modelos para discutir um assunto |
@@ -580,7 +581,8 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | Em `src/` | Papel |
 | --- | --- |
 | `cli.mjs` | argumentos, login e modo `exec` |
-| `atualiza.mjs`, `versao.mjs` | atualização automática pelo npm e pelo GitHub |
+| `atualiza.mjs`, `versao.mjs`, `novidades.mjs` | atualização automática pelo npm e pelo GitHub; o que mudou em cada versão (`novidades.json`) |
+| `falhas.mjs` | `/errors`: os erros do próprio NewCodex |
 | `idioma.mjs`, `idiomas/` | idioma da tela: detecção, busca e um dicionário por idioma |
 | [`android/`](https://github.com/viniciusdev772/newcodex/tree/main/android) (fora de `src/`) | o app para Android: laço próprio e telas em Kotlin, mais o Claude Code e agentes ACP no próprio celular e parte de `src/` rodando no Linux dele, com os prompts e as ferramentas tirados de `src/` a cada build |
 | `hub/` | `newcodex hub`: `hub.mjs` (o servidor local e os terminais), `ligacao.mjs` (o lado de cada NewCodex e a ferramenta `hub`), `pagina.html`, `.css` e `.js` (o quadro) |

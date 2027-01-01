@@ -72,6 +72,8 @@ export const COMANDOS = porIdioma(() => [
   ['/panel', tr`liga e desliga o resumo do time, das tarefas e das edições ao lado da conversa`],
   ['/images', tr`como desenhar imagens: em blocos (qualquer terminal) ou Sixel (mais nítido); /images by escolhe quem gera`],
   ['/buddy', tr`um companheiro pequeno ao lado da caixa; /buddy name Pipo dá um nome, /buddy off esconde`],
+  ['/news', tr`o que mudou em cada versão do NewCodex`],
+  ['/errors', tr`os erros do NewCodex, guardados só neste computador: ver, copiar o relatório, apagar`],
   ['/help', tr`mostra as teclas`],
   ['/language', tr`troca o idioma da tela: /language en`],
   ['/exit', tr`fecha o NewCodex`],

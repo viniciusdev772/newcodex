@@ -107,6 +107,7 @@ Type `/` for the list. The names are in English in every language.
 | `/init` | creates `AGENTS.md`, or checks the one you have against the code |
 | `/trim` | removes the [needless comments](#needless-comments) of the last request |
 | `/new`, `/resume` | starts a conversation, or opens an earlier one: `/resume all` lists every folder, and with some text it searches what was said |
+| `/news`, `/errors` | what changed in each version, which also shows after an update; the errors of NewCodex, kept only on your computer, with a report to copy |
 | `/rename`, `/pin`, `/delete` | names this conversation, keeps it at the top of `/resume`, or deletes it from the disk |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memory](#memory) and [what it learned](#learns-from-what-worked) |
 | `/agent`, `/discuss` | [talks to Claude Code and other agents](#other-agents), and has models discuss a subject |
@@ -581,7 +582,8 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | In `src/` | Role |
 | --- | --- |
 | `cli.mjs` | arguments, sign-in and `exec` mode |
-| `atualiza.mjs`, `versao.mjs` | automatic update from npm and GitHub |
+| `atualiza.mjs`, `versao.mjs`, `novidades.mjs` | automatic update from npm and GitHub; what changed in each version (`novidades.json`) |
+| `falhas.mjs` | `/errors`: the errors of NewCodex itself |
 | `idioma.mjs`, `idiomas/` | language of the screen: detection, lookup and one dictionary per language |
 | [`android/`](https://github.com/viniciusdev772/newcodex/tree/main/android) (outside `src/`) | the Android app: its own loop and screens in Kotlin, plus Claude Code and ACP agents on the phone, and part of `src/` running on its Linux, with the prompts and tools taken from `src/` on every build |
 | `hub/` | `newcodex hub`: `hub.mjs` (the local server and the terminals), `ligacao.mjs` (the side of each NewCodex and the `hub` tool), `pagina.html`, `.css` and `.js` (the board) |
