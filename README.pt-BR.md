@@ -519,6 +519,8 @@ newcodex mcp add outro --env CHAVE=valor -- npx -y pacote
 newcodex mcp login nome                          # servidor que pede login
 ```
 
+`/mcp find` lista os mais usados, e `/mcp find postgres` procura no [catálogo oficial](https://registry.modelcontextprotocol.io). `/mcp add` aceita o que você colar: o JSON do Claude, Cursor, VS Code, Codex, Gemini, Zed ou OpenCode, um endereço, um link de instalar ou uma linha `claude mcp add …`. Você vê o que vai rodar e diz sim antes de algo ser guardado; a chave que ele pedir fica no seu ambiente, nunca na configuração.
+
 Na tela, `/mcp` mostra o estado de cada servidor, entra, religa, importa e aprova. Fica em `mcp`, no `~/.newcodex/config.json`, com as mesmas chaves do Codex (`enabled_tools`, `tool_timeout_sec`...).
 
 - Fala o protocolo 2026-07-28 e os anteriores, por processo, HTTP e SSE antigo: ferramentas, recursos, prompts (viram `/servidor:prompt`), pedidos de dado ao usuário e login OAuth.
@@ -646,7 +648,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `depurador.mjs`, `mostra.mjs`, `mapa.mjs` | a ferramenta, o que o modelo lê, source maps |
 | `no.mjs`, `fio.mjs`, `liga.cjs`, `dap.mjs`, `adaptadores.mjs`, `py/` | Node pelo inspetor dele; Python e as outras linguagens por DAP |
 | **`mcp/`** | **servidores MCP** |
-| `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | cliente, login OAuth, configuração e aprovação |
+| `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs`, `mcp-loja.mjs` | cliente, login OAuth, configuração e aprovação; o catálogo oficial e o que você cola em `/mcp add` |
 | **`tela/`** | **o terminal** |
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs`, `questionario.mjs` | conversa, visualizador, menus, mouse; o conteúdo de cada aba; os menus da fila e da agenda; o diálogo das perguntas do agente |
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |

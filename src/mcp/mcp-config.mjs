@@ -21,7 +21,7 @@ const textos = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const mapa = (v) => ehObjeto(v) && Object.values(v).every((x) => typeof x === 'string');
 
 /** Só os campos conhecidos passam: nada que o usuário não veja no resumo muda o comportamento. */
-function valida(c) {
+export function valida(c) {
   if (!ehObjeto(c)) throw new Error(tr`não é um objeto`);
   const r = {};
   const copia = (chave, serve) => {

@@ -55,7 +55,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 
 ## What you can use
 
-- `/mcp` shows MCP servers: approve, sign in, reconnect, turn off, import.
+- `/mcp` shows MCP servers: approve, sign in, reconnect, turn off, import. `/mcp find [text]` lists the most used or searches the official registry; `/mcp add <pasted JSON, address or command>` takes any program's format.
 - `/lsp` shows language servers. `/lsp add .zig zls`, `errors on|off`, `restart`, `on`, `off`.
 - `/skills [filter]` lists, `off|on <name>`, `find [words]` online (`extend.md`). Call one with `/name` or `$name` (only `$name` if a command has it).
 - `/memory` shows what you remember between conversations. `/memory forget <name>`, `on`, `off`.

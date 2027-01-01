@@ -39,6 +39,8 @@ import { doEvento } from '../ferramentas/terminal.mjs';
 import { sixelDeVerdade } from '../ferramentas/mosaico.mjs';
 import { guarda } from '../ferramentas/registros.mjs';
 import { comandoDe, resumoHook, temDeChamada } from '../hooks/hooks-config.mjs';
+import { resumo as resumoMcp } from '../mcp/mcp-config.mjs';
+import * as loja from '../mcp/mcp-loja.mjs';
 import { ehDeHook } from '../hooks/nomes.mjs';
 import { abreNavegador } from '../mcp/mcp-login.mjs';
 import { IDIOMAS, idioma, local, mil, porIdioma, tr, usaIdioma } from '../idioma.mjs';
@@ -1751,17 +1753,27 @@ export class Tui {
 
   // ---------- MCP ----------
 
-  async menuMcp(escolhe) {
+  async menuMcp(escolhe, arg = '') {
     const m = this.ligados;
     if (!m) return this.poe('info', tr`Os servidores MCP ainda estão ligando.`);
     const c = this.central;
+    const [acao, resto] = [/^\S*/.exec(arg)[0], arg.replace(/^\S*\s*/, '')];
+    if (acao === 'find') {
+      const tem = new Set(m.servidores.map((s) => s.nome));
+      if (resto) this.avisa(tr`Procurando no catálogo oficial`);
+      const achados = resto ? (await loja.busca(resto)).map((a) => ({ rotulo: a.id, detalhe: a.descricao, valor: a })) : loja.FAMOSOS.filter((f) => !tem.has(f.nome)).map((f) => ({ rotulo: f.titulo, detalhe: `${f.config.url}${f.entra ? tr` · pede login` : ''}`, valor: f }));
+      if (!achados.length) return this.poe('info', tr`Nenhum servidor com "${limpa(resto)}" no catálogo oficial que rode aqui.`);
+      return escolhe(resto ? tr`Catálogo oficial de MCP` : tr`Servidores MCP mais usados`, achados, 0, (a) => this.acrescentaMcp([a], escolhe));
+    }
+    if (acao === 'add') return this.acrescentaMcp(loja.entende(resto), escolhe);
+    if (acao) return this.poe('aviso', tr`Use /mcp, /mcp find [texto] para procurar, ou /mcp add e cole a configuração, o endereço ou o comando do servidor.`);
     const itens = [
       ...c.pendentes().map((p) => ({ rotulo: p.nome, detalhe: tr`veio com o projeto; ainda não aprovado`, valor: () => this.aprovaMcp(p, escolhe) })),
       ...m.servidores.map((s) => ({ rotulo: s.nome, valor: () => this.menuServidor(s, escolhe),
         detalhe: [ESTADO_MCP()[s.estado], s.estado === 'ligado' && tr`${s.ferramentas.length} ferramentas`, s.recursos && tr`${s.recursos} recursos`, s.prompts && `${s.prompts} prompts`, s.erro].filter(Boolean).join(' · ') })),
       ...c.importaveis().map((i) => ({ rotulo: tr`Importar ${i.nome}`, detalhe: tr`do ${i.origem}: ${i.resumo.replace(/\s+/g, ' ')}`, valor: () => { c.importa(i); return this.religaMcp(); } })),
+      { rotulo: tr`Acrescentar um dos mais usados`, detalhe: tr`/mcp find <texto> procura no catálogo oficial; /mcp add aceita o que você colar`, valor: () => this.menuMcp(escolhe, 'find') },
     ];
-    if (!itens.length) return this.poe('info', tr`Nenhum servidor MCP. No terminal: newcodex mcp add nome -- comando, ou newcodex mcp add nome --url https://...`);
     escolhe(tr`Servidores MCP`, itens, 0, (f) => f());
   }
 
@@ -1804,6 +1816,21 @@ export class Tui {
         ...(l.estado === 'desligado' ? [{ rotulo: tr`Voltar a usar`, detalhe: tr`fica guardado`, valor: () => usa(true) }] : [{ rotulo: tr`Não usar`, detalhe: tr`fica guardado`, valor: async () => { usa(false); await lsp.religa(l.chave); } }]),
         { rotulo: tr`Fechar`, valor: () => {} },
       ], 0, (f) => f());
+    });
+  }
+
+  /** Mostra o que vai rodar ou ser acessado, e só guarda depois do sim. Um nome que já existe não é trocado. */
+  acrescentaMcp(novos, escolhe) {
+    const tem = new Set(this.ligados.servidores.map((s) => s.nome));
+    const repetido = novos.find((x) => tem.has(x.nome));
+    if (repetido) return this.poe('aviso', tr`Já há um servidor "${repetido.nome}". Tire-o antes: newcodex mcp remove ${repetido.nome}`);
+    const faltam = novos.flatMap((x) => x.faltam ?? []);
+    this.poe('aviso', [...novos.map((x) => `**${x.nome}**\n${resumoMcp(x.config, { oculta: false })}`), ...(faltam.length ? [tr`Antes de ligar, defina no seu ambiente e reabra o NewCodex:\n${faltam.map((f) => `- ${f.variavel}${f.diz ? `: ${f.diz}` : ''}`).join('\n')}`] : []),
+      tr`Um servidor MCP roda ou é acessado com as suas permissões, e estar no catálogo não garante que seja seguro. Acrescente só se confia nele.`].join('\n'));
+    return escolhe(novos.length > 1 ? tr`Acrescentar ${novos.length} servidores?` : tr`Acrescentar ${novos[0].nome}?`, [{ rotulo: tr`Não`, valor: false }, { rotulo: tr`Sim, confio`, valor: true }], 0, (sim) => {
+      if (!sim) return;
+      for (const x of novos) this.central.importa(x);
+      return this.religaMcp();
     });
   }
 
@@ -2055,7 +2082,7 @@ export class Tui {
         return escolhe(tr`Memória`, itens, 0, (x) => this.poe('texto', tr`${memoria.le(x.nome)}\n\nArquivo: \`${x.arquivo}\`. Para apagar: \`/memory forget ${x.nome}\``));
       }
       case '/secrets': return this.menuSegredos(arg, escolhe);
-      case '/mcp': return this.central ? this.menuMcp(escolhe) : this.poe('info', tr`Nenhum servidor MCP.`);
+      case '/mcp': return this.central ? this.menuMcp(escolhe, arg) : this.poe('info', tr`Nenhum servidor MCP.`);
       case '/lsp': return this.menuLsp(arg, escolhe);
       case '/hooks': return this.menuHooks(escolhe);
       case '/rules': return comandoRegras(this, arg, escolhe, parado);

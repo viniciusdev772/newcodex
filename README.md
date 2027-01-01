@@ -520,6 +520,8 @@ newcodex mcp add other --env KEY=value -- npx -y package
 newcodex mcp login name                          # a server that needs sign-in
 ```
 
+`/mcp find` lists the most used servers, and `/mcp find postgres` searches the [official registry](https://registry.modelcontextprotocol.io). `/mcp add` takes whatever you paste: the JSON of Claude, Cursor, VS Code, Codex, Gemini, Zed or OpenCode, an address, an install link or a `claude mcp add …` line. You see what will run and say yes before anything is saved; a key it needs stays in your environment, never in the settings.
+
 On screen, `/mcp` shows the state of each server, signs in, reconnects, imports and approves. The settings live under `mcp` in `~/.newcodex/config.json`, with the same keys as Codex (`enabled_tools`, `tool_timeout_sec`...).
 
 - Speaks protocol 2026-07-28 and earlier ones, over a process, HTTP and legacy SSE: tools, resources, prompts (they become `/server:prompt`), requests for user input and OAuth sign-in.
@@ -647,7 +649,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `depurador.mjs`, `mostra.mjs`, `mapa.mjs` | the tool, what the model reads, source maps |
 | `no.mjs`, `fio.mjs`, `liga.cjs`, `dap.mjs`, `adaptadores.mjs`, `py/` | Node by its inspector; Python and the other languages by DAP |
 | **`mcp/`** | **MCP servers** |
-| `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs` | client, OAuth sign-in, settings and approval |
+| `mcp.mjs`, `mcp-login.mjs`, `mcp-config.mjs`, `mcp-loja.mjs` | client, OAuth sign-in, settings and approval; the official registry and what you paste in `/mcp add` |
 | **`tela/`** | **the terminal** |
 | `tui.mjs`, `abas.mjs`, `agenda-tela.mjs`, `questionario.mjs` | conversation, viewer, menus, mouse; the content of each tab; the queue and schedule menus; the dialog of the agent's questions |
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
