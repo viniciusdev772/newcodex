@@ -188,7 +188,7 @@ class App : Application() {
             // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
             modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null), p.getBoolean("temRapido", false))
         }
-        rapido = p.getBoolean("rapido", false); jogo = p.getBoolean("jogo", false); planejador = leModelo(p.getString("planejador", null)); semSegredos = p.getBoolean("semSegredos", false); aVista = p.getStringSet("aVista", emptySet())!!.toSet()
+        rapido = p.getBoolean("rapido", false); jogo = p.getBoolean("jogo", false); planejador = leModelo(p.getString("planejador", null)); semSegredos = p.getBoolean("semSegredos", false); liberados = p.getStringSet("segredosLiberados", emptySet())!!.toSet()
         esforco = p.getString("esforco", null)
         conselheiro = leModelo(p.getString("conselheiro", null))
         sugerir = p.getBoolean("sugerir", true); aprender = p.getBoolean("aprender", true); teto = p.getString("teto", null)?.let(Teto::le); limiteDeContexto = p.getInt("limiteDeContexto", 0).takeIf { it > 0 }
@@ -215,10 +215,10 @@ class App : Application() {
 
     /** /secrets: a proteção inteira, e os nomes liberados em cada projeto ("projeto\nNOME"). */
     @Volatile var semSegredos = false; private set
-    @Volatile private var aVista = emptySet<String>()
-    fun segredosAVista(p: String): Set<String>? = if (semSegredos) null else aVista.mapNotNull { x -> x.removePrefix("$p\n").takeIf { it != x } }.toSet()
+    @Volatile private var liberados = emptySet<String>()
+    fun segredosAVista(p: String): Set<String>? = if (semSegredos) null else liberados.mapNotNull { x -> x.removePrefix("$p\n").takeIf { it != x } }.toSet()
     fun protege(sim: Boolean) { semSegredos = !sim; prefs.edit { putBoolean("semSegredos", !sim) } }
-    fun mostraSegredo(p: String, nome: String, sim: Boolean) { aVista = if (sim) aVista + "$p\n$nome" else aVista - "$p\n$nome"; prefs.edit { putStringSet("aVista", aVista) } }
+    fun mostraSegredo(p: String, nome: String, sim: Boolean) { liberados = if (sim) liberados + "$p\n$nome" else liberados - "$p\n$nome"; prefs.edit { putStringSet("segredosLiberados", liberados) } }
 
     val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || agentes(linuxVez).isNotEmpty())
 
