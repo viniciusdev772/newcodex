@@ -14,7 +14,9 @@ import { eventos } from './rede.mjs';
 const API = 'https://api.anthropic.com/v1';
 export const CONSOLE = 'https://platform.claude.com';
 export const CHAVES = `${CONSOLE}/settings/keys`;
-const BETAS = 'thinking-binding-controls-2026-08-01'; // sem ele, mudar as ferramentas no meio da conversa daria erro 400
+export const VERSAO_DA_API = '2026-10-21'; // estas constantes vão também para o app Android (android/exporta.mjs)
+export const BUSCA_DA_WEB = 'web_search_20260318';
+export const BETAS = 'thinking-binding-controls-2026-08-01'; // sem ele, mudar as ferramentas no meio da conversa daria erro 400
 const ESFORCOS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const SAIDA = 128_000; // o pensamento conta aqui: menos que isto corta um passo longo de código (guia do Opus 5.6)
 const PAUSAS = 10; // vezes que a busca na web pode pausar a resposta
@@ -24,7 +26,7 @@ const LADO = 8000; // pixels
 const LADO_COM_MUITAS = 3000; // com mais de 20 imagens no pedido
 
 // Preços por milhão de tokens, lidos em 30/12/2026. O cache guardado por 1 hora custa o dobro da entrada; por 5 minutos, 1,25.
-const MODELOS = {
+export const MODELOS = {
   'claude-opus-5-6': { entrada: 4, saida: 20, lido: 0.2 },
   'claude-sonnet-5-6': { entrada: 2, saida: 10, lido: 0.1 },
 };
@@ -87,7 +89,7 @@ export async function chama(caminho, { corpo, sinal, conta, key = chave(conta) }
   if (!key) throw new Error(tr`A Anthropic não está conectada. Use /anthropic ou rode "newcodex anthropic login".`);
   const r = await fetch(API + caminho, {
     method: corpo ? 'POST' : 'GET', signal: sinal, redirect: 'error', // redirecionamento levaria a chave junto
-    headers: { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'content-type': 'application/json', 'user-agent': `newcodex/${VERSAO}`, ...(corpo && { 'anthropic-beta': BETAS }) },
+    headers: { 'x-api-key': key, 'anthropic-version': VERSAO_DA_API, 'content-type': 'application/json', 'user-agent': `newcodex/${VERSAO}`, ...(corpo && { 'anthropic-beta': BETAS }) },
     ...(corpo && { body: JSON.stringify(cofre.paraFora(corpo)) }),
   });
   if (r.ok) return r;
@@ -211,7 +213,7 @@ function ferramentas(tools) {
   const { planas, volta } = achata(tools);
   return { volta, tools: planas.map((t) => (t.name
     ? { name: t.name, description: t.description, input_schema: esquema(t.parameters), eager_input_streaming: true } // o que ele escreve aparece aos poucos; quem confere os argumentos é o harness
-    : { type: 'web_search_20260318', name: 'web_search', allowed_callers: ['direct'] })) }; // direto: sem o contêiner de código que a filtragem abriria
+    : { type: BUSCA_DA_WEB, name: 'web_search', allowed_callers: ['direct'] })) }; // direto: sem o contêiner de código que a filtragem abriria
 }
 
 // ---------- resposta ----------

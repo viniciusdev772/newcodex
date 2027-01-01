@@ -40,6 +40,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Equipe.kt` | subagentes: quem roda, espera e pergunta | `equipe.mjs` |
 | `Caixa.kt` | as ferramentas da sessão no formato de cada provedor, MCP incluído | `openrouter.mjs` |
 | `Rede.kt` | ChatGPT (WebSocket e HTTP) e OpenRouter | `rede.mjs`, `openrouter.mjs` |
+| `Anthropic.kt` | Claude pela API, com a chave da pessoa; a tradução é comparada com o JavaScript em `IgualdadeTest` | `anthropic.mjs` |
 | `ClaudeDoPlano.kt` | Claude pela assinatura, com o Claude Code só de motor | `claudecode.mjs` |
 | `DoOpenCode.kt` | os modelos das contas do OpenCode: ele só como motor, com as nossas ferramentas (um servidor para todas as conversas) | (só no app) |
 | `Convidado.kt` | Codex e Gemini por ACP, com as ferramentas deles e as nossas por MCP | `acp/` |

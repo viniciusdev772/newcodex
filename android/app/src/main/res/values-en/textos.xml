@@ -759,6 +759,19 @@
     <string name="bi_longo">This is a long one. Go drink some water.|Still working. I am keeping an eye on it.</string>
     <string name="bi_terminou">Done!|Finished. Want to take a look?</string>
     <string name="bi_falhou">It failed. We will get there.</string>
+    <string name="k_anthropic">Claude Opus 5.6 and Sonnet 5.6 with your API key, paid per use</string>
+    <string name="k_anthropic_modelo">Anthropic, paid per use</string>
+    <string name="k_anthropic_entrar">Connect Anthropic with a key</string>
+    <string name="k_anthropic_d">Claude paid per use. Create the key on the site that opens and paste it here. To use the subscription, connect Claude Code.</string>
+    <string name="e_anthropic_assinatura">This is the Claude subscription sign-in, and Anthropic does not allow other programs to use it. Create an API key on the site.</string>
+    <string name="e_anthropic_sem_modelo">The key works, but gives no access to Claude Opus 5.6 or Sonnet 5.6.</string>
+    <string name="k_opencode">The models of your OpenCode accounts</string>
+    <string name="k_conta_em_uso">%1$s · in use</string>
+    <string name="k_conta_usar">Use this one in new conversations</string>
+    <string name="k_conta_outra">Add another ChatGPT account</string>
+    <string name="k_conta_nao_ha">There is no account %1$s. Use its number on the Accounts screen, or the email.</string>
+    <string name="k_conta_projeto">New conversations in this project use the account %1$s. Existing ones stay with the account they started in. /account off undoes it.</string>
+    <string name="k_conta_padrao">New conversations in this project use the account chosen under Accounts again.</string>
     <string name="k_ocupado">Wait for the request to finish, or stop it, to use /%1$s.</string>
     <string name="k_git">Installing Git in the app\'s Linux</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d call</item><item quantity="other">%1$d calls</item></plurals>

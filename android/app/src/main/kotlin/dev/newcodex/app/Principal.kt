@@ -277,7 +277,20 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
     }
     val email = app.chatGpt.email; val livre = esperando == null
     if (email == null) { Cheio(stringResource(R.string.com_chatgpt), livre, Modifier.fillMaxWidth()) { entra { abre -> app.chatGpt.entra(pagina, abre); if (app.modelo == null) runCatching { dev.newcodex.nucleo.ChatGpt { app.chatGpt.token(it) }.modelos().firstOrNull() }.getOrNull()?.let { m -> withContext(Dispatchers.Main) { app.escolhe(m) } } } }; Nota(R.string.com_chatgpt_d) }
-    else Conectada("ChatGPT", email) { app.escopo.launch { app.chatGpt.sai(); app.contas++ } }
+    else {
+        for (id in app.contasChatGpt) { val quem = app.chatGptDe(id).email ?: continue
+            Conectada("ChatGPT", if (id == app.contaPadrao && app.contasChatGpt.size > 1) stringResource(R.string.k_conta_em_uso, quem) else quem) { app.escopo.launch { app.saiDaConta(id) } }
+            if (id != app.contaPadrao) Leve(stringResource(R.string.k_conta_usar)) { app.usaConta(id) } }
+        // No navegador, a pessoa escolhe com que conta entra; a de antes continua aqui.
+        Leve(stringResource(R.string.k_conta_outra)) { if (livre) entra { abre -> val nova = app.novaConta(); nova.entra(pagina, abre); withContext(Dispatchers.Main) { app.entrou(nova) } } }
+    }
+    Spacer(Modifier.height(20.dp))
+    var deles by remember { mutableStateOf<String?>(null) }; val ka = deles
+    if (app.anthropic.chave != null) Conectada("Anthropic", stringResource(R.string.conectado)) { app.anthropic.sai(); app.contas++ } else {
+        Borda(stringResource(R.string.k_anthropic_entrar), livre, Modifier.fillMaxWidth()) { deles = ""; abreNoNavegador(c, dev.newcodex.nucleo.Anthropic.CHAVES) }; Nota(R.string.k_anthropic_d)
+        if (ka != null) { OutlinedTextField(ka, { deles = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("sk-ant-api…") })
+            Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { withContext(Dispatchers.IO) { app.conectaAnthropic(ka) }; deles = null } catch (e: CancellationException) { throw e } catch (_: IllegalArgumentException) { erro = app.getString(R.string.chave_ruim) } catch (e: Exception) { erro = if (e is dev.newcodex.nucleo.ErroApi && e.tipo == dev.newcodex.nucleo.ErroApi.Tipo.DESCONECTADO) app.getString(R.string.chave_ruim) else app.diz(e) } } } }
+    }
     Spacer(Modifier.height(20.dp))
     if (app.openRouter.chave == null) {
         Borda(stringResource(R.string.com_openrouter), livre, Modifier.fillMaxWidth()) { entra { abre -> app.openRouter.entra(pagina, abre) } }; Nota(R.string.com_openrouter_d)

@@ -22,6 +22,7 @@ import { DESLIGADO, TITULO as TITULO_DO_JOGO, fatoDoProjeto, guiaDe, textoDo } f
 import { pedeJogar } from '../src/agente/jogo.mjs';
 import { avisaTarefas } from '../src/agente/tarefas.mjs';
 import { JULGAR } from '../src/agente/melhor.mjs';
+import { BETAS, BUSCA_DA_WEB, MODELOS, VERSAO_DA_API, paraLa as paraAnthropic } from '../src/provedores/anthropic.mjs';
 import { CONCLUIR, RODADAS, paraConcluir, regras as regrasDoDebate } from '../src/acp/debate.mjs';
 import * as patch from '../src/ferramentas/patch.mjs';
 import { achata, paraLa } from '../src/provedores/openrouter.mjs';
@@ -114,6 +115,7 @@ const jogo = {
 };
 const dados = {
   debate: { regras: regrasDoDebate('\0', ['\x01']), acordo: paraConcluir({ falas: [], acordo: true }).trimEnd(), aberto: paraConcluir({ falas: [], acordo: false }).trimEnd(), concluir: CONCLUIR, rodadas: RODADAS },
+  anthropic: { versao: VERSAO_DA_API, betas: BETAS, busca: BUSCA_DA_WEB, modelos: MODELOS },
   julgar: JULGAR, jogo, tarefas: troca(avisaTarefas([['poe', '\0']]), '- added: \0', '\0'),
   agente, memoria: REGRAS, credencial: CREDENCIAL.source, skills: AJUDA,
   versao: VERSAO, nucleo, perfil: PERFIL, perfis, lider: LIDER, conferir: CONFERIR, objetivo: abreObjetivo(''), fechaObjetivo: FECHA_OBJETIVO, pausaObjetivo: PAUSA_OBJETIVO, comandoLento: COMANDO_LENTO, resumir: RESUMIR, codigoVale: CODIGO_VALE, modo: MODO, planejar, implementar: IMPLEMENTAR, revisar, explicar: EXPLICAR, iniciar: INICIAR,
@@ -166,6 +168,8 @@ if (provas) {
   grava(provas, {
     cabecas: cabecas.map((t) => { try { const { campos, corpo } = frontmatter(t); return [t, campos?.name ?? null, campos?.description ?? null, corpo]; } catch { return [t, null, null, null]; } }),
     conversa,
+    anthropic: [conversa, [...conversa, { type: 'reasoning', bloco: { type: 'thinking', thinking: 'hm', signature: 'x' }, de: 'claude-opus-5-6' }, { type: 'web_search_call', action: { type: 'search', query: 'q' }, bloco: { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'q' } }, de: 'claude-opus-5-6' },
+      chama('20', 'read_file', { path: 'z' }), volta('20', 'z'), msg('user', 'e agora?'), msg('developer', 'um aviso'), chama('21', 'read_file', { path: 'sem resposta' })]].map((itens) => ({ itens, sai: paraAnthropic(itens) })),
     openrouter: Object.fromEntries(['x/y', 'openai/gpt-6-sol'].flatMap((slug) => [[slug, paraLa(conversa, { slug, imagens: true })], [`${slug}#cega`, paraLa(conversa, { slug, imagens: false })]])),
     estima: conversa.map((i) => estima([i])), transcricao: transcreve(conversa), ficha: registro.ficha('/t.md', conversa),
     perigosos: comandos.map((c) => [c, perigoso(c)]), limpos: ['a\u001b[31mb\r\nc\u202ed\u0007', 'ok\tx'].map((t) => [t, limpa(t)]),

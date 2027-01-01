@@ -18,6 +18,10 @@ class IgualdadeTest {
         for (n in 1..conversa.size) aosPoucos.traduz(conversa.take(n))
         assertEquals(caso, esperado, JsonArray(aosPoucos.traduz(conversa).map(Json::parseToJsonElement)))
     }
+    @Test fun `conversa para a Anthropic`() = js.getValue("anthropic").jsonArray.forEachIndexed { n, c ->
+        val itens = c.jsonObject.getValue("itens").jsonArray.map { Item(it.jsonObject) }; val t = Anthropic.paraLa(itens)
+        assertEquals("caso $n", c.jsonObject.getValue("sai"), buildJsonObject { put("system", JsonArray(t.system)); put("messages", JsonArray(t.messages)); put("segurou", t.segurou) })
+    }
     @Test fun `estimativa e transcricao`() {
         assertEquals(js.getValue("estima").jsonArray.map { it.jsonPrimitive.int }, conversa.map(::estima))
         assertEquals(js.getValue("transcricao").t(), transcreve(conversa))

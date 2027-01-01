@@ -24,7 +24,9 @@ data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String
     val doClaude get() = slug.endsWith("@plan")
     /** De uma conta do OpenCode, com ele por motor (DoOpenCode.kt): "@opencode/provedor/modelo". */
     val doOpenCode get() = slug == "@opencode" || slug.startsWith("@opencode/")
-    val doChatGpt get() = !doOpenRouter && !doClaude && !doOpenCode && agente == null
+    /** Claude pela API da Anthropic, com a chave da pessoa (Anthropic.kt). */
+    val daAnthropic get() = slug.startsWith("claude-") && !doClaude
+    val doChatGpt get() = !doOpenRouter && !doClaude && !daAnthropic && !doOpenCode && agente == null
     /** Um agente de fora, e não um modelo de um provedor nosso (Convidado.kt). */
     val agente get() = if (doOpenCode) null else Agente.de(slug)
     companion object {

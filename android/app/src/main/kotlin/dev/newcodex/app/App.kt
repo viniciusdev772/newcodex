@@ -26,7 +26,29 @@ import kotlinx.serialization.json.*
 class App : Application() {
     val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val guarda by lazy { Cofre(this) }
-    val chatGpt by lazy { ContaChatGpt(guarda) }
+    /** As contas do ChatGPT da pessoa, na ordem em que entraram, e a que as conversas novas usam. Cada conversa fica na conta em que nasceu: o raciocínio cifrado só abre lá. */
+    var contasChatGpt by mutableStateOf(listOf("chatgpt")); private set
+    var contaPadrao by mutableStateOf("chatgpt"); private set
+    private val asContas = java.util.concurrent.ConcurrentHashMap<String, ContaChatGpt>()
+    fun chatGptDe(id: String) = asContas.getOrPut(id) { ContaChatGpt(guarda, id = id) }
+    val chatGpt get() = chatGptDe(contaPadrao)
+    private fun gravaContas() = prefs.edit { putString("contasChatGpt", contasChatGpt.joinToString("\n")); putString("contaPadrao", contaPadrao) }
+    fun usaConta(id: String) { contaPadrao = id; catalogoLido = 0L to emptyList(); gravaContas(); contas++ }
+    /** Uma conta a mais só entra na lista depois do login. */
+    fun novaConta(): ContaChatGpt = chatGptDe("chatgpt-" + generateSequence(2) { it + 1 }.first { "chatgpt-$it" !in contasChatGpt })
+    fun entrou(c: ContaChatGpt) { if (c.id !in contasChatGpt) contasChatGpt = contasChatGpt + c.id; usaConta(c.id) }
+    suspend fun saiDaConta(id: String) { chatGptDe(id).sai(); if (id != "chatgpt") contasChatGpt = contasChatGpt - id; if (contaPadrao == id) contaPadrao = contasChatGpt.firstOrNull { chatGptDe(it).email != null } ?: "chatgpt"; catalogoLido = 0L to emptyList(); gravaContas(); contas++ }
+    /** /account numa pasta: as conversas novas deste projeto usam esta. */
+    fun contaDo(projeto: String): String = prefs.getString("conta $projeto", null)?.takeIf { it in contasChatGpt } ?: contaPadrao
+    fun ligaConta(projeto: String, id: String?) = prefs.edit { putString("conta $projeto", id) }
+    /** A de uma conversa. Sem registro, ela é da primeira: só existia essa. */
+    fun contaDaConversa(chave: String): String? = prefs.getString("conta de $chave", null)
+    fun guardaConta(chave: String, id: String) { if (contaDaConversa(chave) == null) prefs.edit { putString("conta de $chave", id) } }
+
+    /** Claude pela API, com a chave da pessoa. */
+    val anthropic by lazy { ContaAnthropic(guarda) }
+    fun modelosDaAnthropic(): List<Modelo> = if (anthropic.chave == null) emptyList() else prefs.getString("modelosDaAnthropic", "")!!.split(',').let { l -> Anthropic.todos().filter { it.slug in l } }
+    suspend fun conectaAnthropic(k: String) { val l = anthropic.usa(k); prefs.edit { putString("modelosDaAnthropic", l.joinToString(",") { it.slug }) }; withContext(Dispatchers.Main) { catalogoLido = 0L to emptyList(); contas++; if (modelo == null) escolhe(l.first()) } }
     val openRouter by lazy { ContaOpenRouter(guarda) }
     val suasRegras: File get() = filesDir.resolve("AGENTS.md")
     val explorador by lazy { Explorador(filesDir.resolve("lixeira")).also { e -> Thread { runCatching { e.esvazia(24 * 3_600_000L) } }.start() } }
@@ -59,7 +81,7 @@ class App : Application() {
     /** O que a primeira tela precisa já foi lido. O Keystore leva centenas de milésimos num celular lento. */
     var pronto by mutableStateOf(false); private set
     private fun aquece() {
-        escopo.launch(Dispatchers.IO) { runCatching { for (n in listOf("chatgpt", "openrouter", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it }; runCatching { filesDir.resolve("cota-chatgpt.json").readText() }.getOrNull()?.let(Cota::le)?.let { cotaChatGpt = it }; leModelosDele()
+        escopo.launch(Dispatchers.IO) { runCatching { for (n in contasChatGpt + listOf("openrouter", "anthropic", "github", "mcp")) guarda.le(n); Dados.ferramentas; estante.nomeDe(""); linux.instalado; medidor; runCatching { filesDir.resolve("cota.json").readText() }.getOrNull()?.let(Cota::le)?.let { cota = it }; runCatching { filesDir.resolve("cota-chatgpt.json").readText() }.getOrNull()?.let(Cota::le)?.let { cotaChatGpt = it }; leModelosDele()
             val nomes = prefs.getString("contasDele", null)?.lines()?.mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap().orEmpty(); val ditos = runCatching { Limites.le(filesDir.resolve("limites.json").readText()) }.getOrDefault(emptyList()); naTela { contasDele = nomes; limites.putAll(ditos.associateBy { it.id }) } }
             // Quem já usa o app não é apresentado a ele.
             if (!prefs.getBoolean("apresentado", false)) { if (runCatching { conectado }.getOrDefault(false)) prefs.edit { putBoolean("apresentado", true) } else etapa = 0 }
@@ -183,7 +205,7 @@ class App : Application() {
         detecta = prefs.getBoolean("detectar", true); vigiaQuedas()
         Idioma.comeca(this)
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
-        val p = prefs; aquece(); confereMorte(); convidaFundo = !p.getBoolean("fundoVisto", false)
+        val p = prefs; contasChatGpt = p.getString("contasChatGpt", "chatgpt")!!.lines(); contaPadrao = p.getString("contaPadrao", "chatgpt")!!; aquece(); confereMorte(); convidaFundo = !p.getBoolean("fundoVisto", false)
         p.getString("modelo", null)?.let { s ->
             // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
             modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null), p.getBoolean("temRapido", false))
@@ -249,7 +271,7 @@ class App : Application() {
     fun protege(sim: Boolean) { semSegredos = !sim; prefs.edit { putBoolean("semSegredos", !sim) } }
     fun mostraSegredo(p: String, nome: String, sim: Boolean) { liberados = if (sim) liberados + "$p\n$nome" else liberados - "$p\n$nome"; prefs.edit { putStringSet("segredosLiberados", liberados) } }
 
-    val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || agentes(linuxVez).isNotEmpty())
+    val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || anthropic.chave != null || agentes(linuxVez).isNotEmpty())
 
     fun escolhe(m: Modelo) {
         modelo = m; esforco = m.padrao
@@ -334,7 +356,7 @@ class App : Application() {
     private var catalogoLido = 0L to emptyList<Modelo>()
     suspend fun catalogo(): List<Modelo> {
         if (System.currentTimeMillis() - catalogoLido.first < 30 * 60_000) return catalogoLido.second
-        val l = agentes(linuxVez).flatMap { a -> when (a.id) { "claude" -> a.comoModelos(); "opencode" -> modelosDele[a.id].orEmpty(); else -> emptyList() } } + (if (chatGpt.email != null) runCatching { ChatGpt { chatGpt.token(it) }.modelos() }.getOrDefault(emptyList()) else emptyList()) + (if (openRouter.chave != null) runCatching { OpenRouter { openRouter.chave }.modelos() }.getOrDefault(emptyList()) else emptyList())
+        val l = agentes(linuxVez).flatMap { a -> when (a.id) { "claude" -> a.comoModelos(); "opencode" -> modelosDele[a.id].orEmpty(); else -> emptyList() } } + modelosDaAnthropic() + (if (chatGpt.email != null) runCatching { ChatGpt { chatGpt.token(it) }.modelos() }.getOrDefault(emptyList()) else emptyList()) + (if (openRouter.chave != null) runCatching { OpenRouter { openRouter.chave }.modelos() }.getOrDefault(emptyList()) else emptyList())
         catalogoLido = System.currentTimeMillis() to l
         return l
     }

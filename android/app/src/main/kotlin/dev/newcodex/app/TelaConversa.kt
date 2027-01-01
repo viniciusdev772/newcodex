@@ -77,7 +77,7 @@ import kotlinx.coroutines.withContext
             "fast" -> if (c.app.modelo?.rapido != true) m.avisa(c.getString(R.string.k_fast_sem)) else { c.app.acelera(!c.app.rapido); m.avisa(c.getString(if (c.app.rapido) R.string.k_fast_sim else R.string.k_fast_nao)) }
             "review", "explain", "init" -> roda(qual)
             // Os que aqui são uma tela ou um botão, pelo nome que têm na CLI.
-            "diff" -> revisa(); "resume" -> gaveta(); "status" -> contexto = true; "effort" -> ajustes = Ajuste.MODELO; "auto", "bypass" -> ajustes = Ajuste.PERMISSAO; "account", "theme", "language", "errors", "news" -> vai(qual)
+            "diff" -> revisa(); "resume" -> gaveta(); "status" -> contexto = true; "effort" -> ajustes = Ajuste.MODELO; "auto", "bypass" -> ajustes = Ajuste.PERMISSAO; "account", "theme", "language", "errors", "news" -> vai(qual); "anthropic", "openrouter" -> vai("account"); "opencode" -> vai("agents")
             in DA_CLI -> m.daCli(qual, "")
         }
     }
@@ -96,6 +96,7 @@ import kotlinx.coroutines.withContext
             "/compact" -> { if (resto == "pick") contexto = true else m.compacta(resto.ifEmpty { null }); texto = ""; return }
             "/budget" -> { val t = Teto.le(resto); if (resto == "off" || t != null) { c.app.limita(gasto = t); texto = "" }; Toast.makeText(c, if (t != null) c.getString(R.string.x_teto_agora, t.toString()) else c.getString(if (resto == "off") R.string.x_teto_nenhum else R.string.x_teto_como), Toast.LENGTH_LONG).show(); return }
             "/queue" -> if (resto.isNotEmpty()) { m.enfileira(resto); texto = ""; return }
+            "/account" -> if (resto.isNotEmpty()) { m.trocaConta(resto); texto = ""; return }
             "/add-dir" -> { m.pastas(resto); texto = ""; return }
             "/rename" -> if (resto.isNotEmpty() && m.blocos.isNotEmpty()) { c.app.escopo.launch { withContext(Dispatchers.IO) { c.app.estante.renomeia(m.projeto, m.conversa, resto) }; c.app.mudouLista() }; texto = ""; return }
             "/view" -> if (resto.isNotEmpty()) { val f = c.app.pastaDe(m.projeto).resolve(resto.removePrefix("@")); texto = ""; if (f.isFile) arquivos(f) else Toast.makeText(c, c.getString(R.string.k_view_nao, resto), Toast.LENGTH_LONG).show(); return }
@@ -143,7 +144,7 @@ import kotlinx.coroutines.withContext
 private fun comando(m: Motor, texto: String, rotulo: String, semModelo: () -> Unit) { if (m.temModelo) m.envia(texto, rotulo = rotulo) else semModelo() }
 /** Os que rodam com o código da CLI, no Linux (android/comandos.mjs). */
 private val DA_CLI = setOf("check", "mutate", "prune", "merge", "map", "api", "dedupe", "trim", "why", "choices", "verify", "lsp", "hidden")
-private val COMANDOS = listOf("help" to R.string.k_help, "add-dir" to R.string.k_dir, "agent" to R.string.a_titulo_d, "rename" to R.string.g_renomear, "pin" to R.string.g_fixar, "delete" to R.string.k_delete, "view" to R.string.k_view, "paste" to R.string.k_paste, "timestamps" to R.string.k_timestamps, "buddy" to R.string.k_buddy, "best" to R.string.k_best, "schedule" to R.string.k_schedule, "packages" to R.string.k_packages, "decisions" to R.string.k_decisions, "lsp" to R.string.k_lsp, "hidden" to R.string.k_hidden, "todo" to R.string.k_todo, "discuss" to R.string.k_discuss, "dual" to R.string.k_dual, "game" to R.string.k_game, "fast" to R.string.k_fast, "secrets" to R.string.k_secrets, "diff" to R.string.c_undo, "resume" to R.string.menu, "account" to R.string.contas, "theme" to R.string.g_config, "language" to R.string.g_config, "errors" to R.string.k_errors, "news" to R.string.k_news, "auto" to R.string.k_auto, "bypass" to R.string.k_bypass, "status" to R.string.x_c_context, "effort" to R.string.esforco,
+private val COMANDOS = listOf("anthropic" to R.string.k_anthropic, "openrouter" to R.string.com_openrouter_d, "opencode" to R.string.k_opencode, "help" to R.string.k_help, "add-dir" to R.string.k_dir, "agent" to R.string.a_titulo_d, "rename" to R.string.g_renomear, "pin" to R.string.g_fixar, "delete" to R.string.k_delete, "view" to R.string.k_view, "paste" to R.string.k_paste, "timestamps" to R.string.k_timestamps, "buddy" to R.string.k_buddy, "best" to R.string.k_best, "schedule" to R.string.k_schedule, "packages" to R.string.k_packages, "decisions" to R.string.k_decisions, "lsp" to R.string.k_lsp, "hidden" to R.string.k_hidden, "todo" to R.string.k_todo, "discuss" to R.string.k_discuss, "dual" to R.string.k_dual, "game" to R.string.k_game, "fast" to R.string.k_fast, "secrets" to R.string.k_secrets, "diff" to R.string.c_undo, "resume" to R.string.menu, "account" to R.string.contas, "theme" to R.string.g_config, "language" to R.string.g_config, "errors" to R.string.k_errors, "news" to R.string.k_news, "auto" to R.string.k_auto, "bypass" to R.string.k_bypass, "status" to R.string.x_c_context, "effort" to R.string.esforco,
     "why" to R.string.k_why, "choices" to R.string.k_choices, "verify" to R.string.k_verify, "check" to R.string.k_check,"mutate" to R.string.k_mutate, "prune" to R.string.k_prune, "trim" to R.string.k_trim, "dedupe" to R.string.k_dedupe, "map" to R.string.k_map, "api" to R.string.k_api, "merge" to R.string.k_merge,"plan" to R.string.c_plan, "goal" to R.string.c_goal, "team" to R.string.c_team, "queue" to R.string.c_queue, "new" to R.string.nova_conversa, "review" to R.string.c_review, "review with" to R.string.c_review_with, "advisor" to R.string.c_advisor, "explain" to R.string.c_explain, "init" to R.string.c_init, "compact" to R.string.c_compact, "music" to R.string.mu_c, "context" to R.string.x_c_context, "hooks" to R.string.x_c_hooks, "rules" to R.string.x_c_rules, "learn" to R.string.x_c_learn, "learned" to R.string.x_c_learned, "budget" to R.string.x_c_budget, "usage" to R.string.u_c, "agents" to R.string.a_titulo_d, "setup" to R.string.ap_rever, "suggestions" to R.string.x_c_suggestions, "background" to R.string.f_c, "copy" to R.string.x_copiar_resposta, "export" to R.string.x_exportar, "undo" to R.string.c_undo, "files" to R.string.arquivos, "github" to R.string.c_github, "terminal" to R.string.c_terminal, "linux" to R.string.c_linux, "memory" to R.string.c_memory, "skills" to R.string.c_skills, "mcp" to R.string.c_mcp, "model" to R.string.escolha_modelo)
 @Composable private fun Comandos(comeco: String, dele: List<ComandoDele>, usa: (String) -> Unit, faz: (String) -> Unit) = Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
     for ((n, d) in COMANDOS.filter { it.first.startsWith(comeco, true) }) Row(Modifier.fillMaxWidth().clickable { faz(n) }.heightIn(min = 48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -295,7 +296,7 @@ private enum class Escolhe(val dica: Int, val um: Boolean) { CONSELHEIRO(R.strin
             val l = modelos
             if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
             else items(l.filter { procura.isBlank() || procura.trim().lowercase() in Agente.nomeDe(it.slug).lowercase() }, key = { it.slug }) { x ->
-                Escolha(Agente.nomeDe(x.slug), if (x.doOpenRouter) "OpenRouter" else if (x.doClaude) stringResource(R.string.claude_plano) else if (x.doOpenCode) deQuem(x) else "ChatGPT", if (qual.um) deAgora?.slug == x.slug else x in marcados) { if (qual.um) pronto(listOf(x)) else if (!marcados.remove(x) && marcados.size < 4) marcados += x } }
+                Escolha(Agente.nomeDe(x.slug), if (x.doOpenRouter) "OpenRouter" else if (x.daAnthropic) stringResource(R.string.k_anthropic_modelo) else if (x.doClaude) stringResource(R.string.claude_plano) else if (x.doOpenCode) deQuem(x) else "ChatGPT", if (qual.um) deAgora?.slug == x.slug else x in marcados) { if (qual.um) pronto(listOf(x)) else if (!marcados.remove(x) && marcados.size < 4) marcados += x } }
         }
         if (!qual.um) Cheio(stringResource(if (qual == Escolhe.DEBATE) R.string.k_discuss_com else R.string.revisar_com, marcados.size), marcados.size >= if (qual == Escolhe.DEBATE) 2 else 1,Modifier.fillMaxWidth().padding(20.dp, 8.dp, 20.dp, 16.dp)) { pronto(marcados.toList()) }
     } }
@@ -366,7 +367,8 @@ enum class Ajuste { MODELO, PERMISSAO }
     val modelos by produceState<List<Modelo>?>(null) {
         value = withContext(Dispatchers.IO) {
             val todos = ArrayList<Modelo>()
-            if (app.chatGpt.email != null) try { todos += ChatGpt { app.chatGpt.token(it) }.modelos() } catch (e: Exception) { erro = app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message) }
+            todos += app.modelosDaAnthropic()
+            if (app.chatGpt.email != null) try { todos += m.modelosDoChatGpt().modelos() } catch (e: Exception) { erro = app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message) }
             if (app.openRouter.chave != null) try { todos += OpenRouter { app.openRouter.chave }.modelos() } catch (e: Exception) { erro = app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message) }
             todos
         }
@@ -386,7 +388,7 @@ enum class Ajuste { MODELO, PERMISSAO }
                 Escolha(Agente.nomeDe(x.slug), if (x.doClaude) stringResource(R.string.claude_plano) else if (x.doOpenCode) deQuem(x) else if (dele.isEmpty()) stringResource(R.string.agente_local) else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }
             val l = modelos
             if (l == null) item { Text(stringResource(R.string.carregando), Modifier.padding(20.dp, 12.dp), color = cores.fraco) }
-            else items(l.filter { procura.isBlank() || procura.trim().lowercase() in it.slug.lowercase() }, key = { it.slug }) { x -> Escolha(x.slug, if (x.doOpenRouter) "OpenRouter" else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }
+            else items(l.filter { procura.isBlank() || procura.trim().lowercase() in it.slug.lowercase() }, key = { it.slug }) { x -> Escolha(x.slug, if (x.doOpenRouter) "OpenRouter" else if (x.daAnthropic) stringResource(R.string.k_anthropic_modelo) else "ChatGPT", app.modelo?.slug == x.slug) { app.escolhe(x) } }
         }
     }
 }

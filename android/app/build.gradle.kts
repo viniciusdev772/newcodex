@@ -39,7 +39,7 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         // O GitHub Actions numera pelos commits da main (sempre crescente), e assim cada APK publicado é mais novo que o anterior. O número daqui vale para um APK feito à mão.
         versionCode = System.getenv("NEWCODEX_BUILD")?.toInt() ?: 25
-        versionName = "0.26.0"
+        versionName = "0.27.0"
     }
     signingConfigs {
         if (chave != null) create("nossa") {

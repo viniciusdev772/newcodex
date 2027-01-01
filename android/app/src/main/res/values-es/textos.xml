@@ -759,6 +759,19 @@
     <string name="bi_longo">Este es de los largos. Ve a beber agua.|Sigue trabajando. Yo lo vigilo.</string>
     <string name="bi_terminou">¡Listo!|Terminó. ¿Quieres echar un vistazo?</string>
     <string name="bi_falhou">Falló. Ya lo lograremos.</string>
+    <string name="k_anthropic">Claude Opus 5.6 y Sonnet 5.6 con tu clave de API, de pago por uso</string>
+    <string name="k_anthropic_modelo">Anthropic, de pago por uso</string>
+    <string name="k_anthropic_entrar">Conectar Anthropic con una clave</string>
+    <string name="k_anthropic_d">Claude de pago por uso. Crea la clave en el sitio que se abre y pégala aquí. Para usar la suscripción, conecta Claude Code.</string>
+    <string name="e_anthropic_assinatura">Este es el acceso de la suscripción de Claude, y Anthropic no permite usarlo en otros programas. Crea una clave de API en el sitio.</string>
+    <string name="e_anthropic_sem_modelo">La clave funciona, pero no da acceso a Claude Opus 5.6 ni a Sonnet 5.6.</string>
+    <string name="k_opencode">Los modelos de tus cuentas de OpenCode</string>
+    <string name="k_conta_em_uso">%1$s · en uso</string>
+    <string name="k_conta_usar">Usar esta en las conversaciones nuevas</string>
+    <string name="k_conta_outra">Añadir otra cuenta de ChatGPT</string>
+    <string name="k_conta_nao_ha">No hay una cuenta %1$s. Usa su número en la pantalla Cuentas o el correo.</string>
+    <string name="k_conta_projeto">Las conversaciones nuevas de este proyecto usan la cuenta %1$s. Las que ya existen siguen en la cuenta en que nacieron. /account off lo deshace.</string>
+    <string name="k_conta_padrao">Las conversaciones nuevas de este proyecto vuelven a usar la cuenta elegida en Cuentas.</string>
     <string name="k_ocupado">Espera a que termine la solicitud, o detenla, para usar /%1$s.</string>
     <string name="k_git">Instalando Git en el Linux de la app</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d llamada</item><item quantity="many">%1$d llamadas</item><item quantity="other">%1$d llamadas</item></plurals>

@@ -61,7 +61,8 @@ internal class Retorno(porta: Int, private val caminho: String) : AutoCloseable 
 class RecusouLogin(motivo: String) : IOException(motivo)
 
 /** "Sign in with ChatGPT", o caminho oficial para apps locais: https://developers.openai.com/siwc/token-sharing-open-source/sign-in. O mesmo de src/provedores/auth.mjs. */
-class ContaChatGpt(private val guarda: Guarda, private val http: OkHttpClient = clienteHttp, private val emissor: String = "https://auth.openai.com") {
+/** `id`: onde ela é guardada. A pessoa pode ter mais de uma; a primeira é "chatgpt". */
+class ContaChatGpt(private val guarda: Guarda, private val http: OkHttpClient = clienteHttp, private val emissor: String = "https://auth.openai.com", val id: String = "chatgpt") {
     private companion object {
         const val RECURSO = "https://api.openai.com/v1"
         const val PLANO = "chatgpt.tokens.use.direct"
@@ -70,8 +71,8 @@ class ContaChatGpt(private val guarda: Guarda, private val http: OkHttpClient = 
     }
     private val vez = Mutex() // o refresh token muda a cada uso: duas renovações juntas derrubariam o login
 
-    private fun conta() = guarda.le("chatgpt")?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
-    private fun grava(o: Map<String, JsonElement>) = guarda.grava("chatgpt", JsonObject(o).toString())
+    private fun conta() = guarda.le(id)?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
+    private fun grava(o: Map<String, JsonElement>) = guarda.grava(id, JsonObject(o).toString())
     val email get() = conta().takeIf { "refresh_token" in it }?.texto("email")
 
     private suspend fun posta(caminho: String, vararg campos: Pair<String, String>): JsonObject = http.usa(Request.Builder().url("$emissor$caminho").post(FormBody.Builder().apply { campos.forEach { (k, v) -> add(k, v) } }.build()).build()) { r ->
@@ -158,6 +159,17 @@ class ContaChatGpt(private val guarda: Guarda, private val http: OkHttpClient = 
         grava(c - setOf("access_token", "refresh_token", "expira"))
         ok
     }
+}
+
+/** A chave de API da Anthropic, criada pela pessoa no site. O login da assinatura não entra aqui: a Anthropic não deixa outro programa usá-lo. */
+class ContaAnthropic(private val guarda: Guarda, private val confere: suspend (String) -> List<Modelo> = { k -> Anthropic { k }.modelos() }) {
+    val chave get() = guarda.le("anthropic")
+    /** Confere a chave com uma chamada que não custa nada, e só então a guarda. Devolve os modelos que ela pode usar. */
+    suspend fun usa(chave: String): List<Modelo> {
+        val k = chave.trim(); require(k.isNotEmpty() && k.all { it in '!'..'~' }) { "invalid key" }; if (k.startsWith("sk-ant-oat")) throw FalhaDita("this is the subscription sign-in, which other programs may not use", "anthropic_assinatura")
+        return confere(k).ifEmpty { throw FalhaDita("the key works, but gives no access to these models", "anthropic_sem_modelo") }.also { guarda.grava("anthropic", k) }
+    }
+    fun sai() = guarda.grava("anthropic", null)
 }
 
 /** Login do OpenRouter por OAuth PKCE: a pessoa autoriza no navegador, e a chave criada é só deste app. */

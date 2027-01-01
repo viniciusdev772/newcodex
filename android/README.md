@@ -195,7 +195,8 @@ Todas as do CLI existem aqui, menos `hub`, `use_window` e `screen`. Um modelo as
 
 ## O que muda em relação ao computador
 
-- Provedores: assinatura do ChatGPT e OpenRouter, a assinatura do Claude, mais os agentes acima.
+- Provedores: assinatura do ChatGPT (uma ou mais contas), OpenRouter, Anthropic por chave de API (`Anthropic.kt`), a assinatura do Claude, mais os agentes acima. Cada conversa fica na conta do ChatGPT em que nasceu: o raciocínio cifrado só abre lá.
+- O que o Android impede: `newcodex hub` e a janela do `/window` (um app não abre nem controla as janelas de outros), e tudo o que é do terminal (`/panel`, `/images` em Sixel, `/exit`, atalhos de teclado).
 - O shell é o do Android (`sh` e toybox) até a pessoa ligar o **Linux**: um Alpine baixado de dl-cdn.alpinelinux.org (com a soma conferida) e aberto pelo proot, sem root. Aí o agente e o terminal têm Node, Python, Git, compiladores e servidores. O projeto fica no mesmo caminho lá dentro, e o resto do app não aparece.
 - O proot vem do Termux por `traz-proot.py` e as licenças estão em `LICENCAS-proot.md`. O Android só executa o que veio no APK: por isso ele vai em `jniLibs`, e o carregador dele abre os programas do Alpine.
 - Comandos em segundo plano como no computador; o botão Ver e `check_page` abrem um servidor em `localhost`.

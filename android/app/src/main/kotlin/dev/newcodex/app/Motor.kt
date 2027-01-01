@@ -150,8 +150,18 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         }
     }
 
-    @Synchronized private fun provedor(m: Modelo): Provedor = provedores.getOrPut(if (m.doOpenRouter) "openrouter" else if (m.doClaude) "claude" else if (m.doOpenCode) "opencode" else "chatgpt") { novo(m) }
-    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }) else if (m.doOpenCode) DoOpenCode(app.openCode, pasta.canonicalFile, app::medidorDe) else ChatGpt(medidor = app.medidor) { app.chatGpt.token(it) }
+    @Synchronized private fun provedor(m: Modelo): Provedor = provedores.getOrPut(if (m.doOpenRouter) "openrouter" else if (m.doClaude) "claude" else if (m.daAnthropic) "anthropic" else if (m.doOpenCode) "opencode" else "chatgpt") { novo(m) }
+    /** A conta do ChatGPT desta conversa: a que ela já usou ou, se ainda está em branco, a do projeto. Uma conversa de antes das várias contas é da primeira. */
+    private val conta get() = app.contaDaConversa(chave) ?: if (sessao?.historico?.registro?.pedidoMaisNovo.isNullOrEmpty()) app.contaDo(projeto) else "chatgpt"
+    fun modelosDoChatGpt() = ChatGpt { app.chatGptDe(conta).token(it) }
+    /** /account 2, ou o e-mail: a conta das conversas novas deste projeto. /account off volta à padrão. */
+    fun trocaConta(t: String) {
+        if (t == "off") { app.ligaConta(projeto, null); diz(R.string.k_conta_padrao); return }
+        val id = app.contasChatGpt.getOrNull((t.toIntOrNull() ?: 0) - 1) ?: app.contasChatGpt.firstOrNull { app.chatGptDe(it).email.equals(t, true) }
+        if (id == null) { diz(R.string.k_conta_nao_ha, t); return }
+        app.ligaConta(projeto, id); diz(R.string.k_conta_projeto, app.chatGptDe(id).email ?: id)
+    }
+    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }) else if (m.doOpenCode) DoOpenCode(app.openCode, pasta.canonicalFile, app::medidorDe) else if (m.daAnthropic) Anthropic { app.anthropic.chave } else ChatGpt(medidor = app.medidor) { app.chatGptDe(conta).token(it) }
     fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
     private fun fechaConexoes() { val velhos = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; velhos.forEach { it.fecha() } }
     val terminal get() = lugar.terminal
@@ -192,6 +202,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
     private suspend fun pede(s: Sessao, modelo: Modelo, conteudo: JsonElement, objetivo: Objetivo? = null, emTime: Boolean = false) {
         val agente = modelo.agente
         suspend fun faz(c: JsonElement) { if (agente != null) s.turnoDe(agente, c, modelo, app.esforco) else s.turno(c, modelo, esforcoDe(modelo)) }
+        app.guardaConta(chave, conta) // antes de o pedido entrar: depois dele, a conversa já não está em branco
         ligaMcp(); withContext(Dispatchers.IO) { contaDoServidor(s) }
         if (agente == null) s.turno(conteudo, modelo, esforcoDe(modelo), objetivo, emTime) else faz(conteudo)
         while (true) faz(s.sobrou() ?: break) // escrito no instante em que ele terminava
