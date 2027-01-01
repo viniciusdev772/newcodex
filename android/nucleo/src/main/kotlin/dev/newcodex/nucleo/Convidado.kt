@@ -52,6 +52,8 @@ class Agente(val id: String, val nome: String, val mb: Int, val instala: String,
     fun comoModelos() = if (id == "claude") ClaudeDoPlano.TODOS else listOf(Modelo("@$id", 200_000))
     /** Como a pessoa o abre no terminal, com a tela dele. */
     val naTela get() = if (id == "codex") CODEX else id
+    /** O mesmo, na última conversa desta pasta. */
+    val retoma get() = naTela + when (id) { "codex" -> " resume --last"; "gemini" -> " --resume latest"; else -> " --continue" }
     /** As contas dele se ligam pelo app, sem terminal. */
     val temContas get() = id == "codex" || id == "opencode"
 
@@ -59,6 +61,7 @@ class Agente(val id: String, val nome: String, val mb: Int, val instala: String,
         private const val DO_CODEX = "/usr/local/lib/node_modules/@agentclientprotocol/codex-acp/node_modules/.bin/codex"
         /** A caixa de proteção dele (bubblewrap) não funciona no celular: sem isto, todo comando falha. Ele pergunta quando julga preciso; não há mais o modo que pergunta sempre. */
         const val CODEX = "$DO_CODEX -s danger-full-access -a on-request"
+        const val RETOMA_NEWCODEX = "newcodex resume"
         /** O NewCodex do computador, na primeira vez instalado do npm. */
         const val NEWCODEX = "command -v newcodex >/dev/null || { apk add --no-cache nodejs npm git bash ripgrep python3 && npm install -g --no-fund --no-audit newcodex; } && newcodex"
         private const val NPM = "apk add --no-cache nodejs npm git bash ripgrep && npm install -g --no-fund --no-audit"

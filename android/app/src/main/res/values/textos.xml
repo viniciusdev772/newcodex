@@ -791,6 +791,16 @@
     <string name="t_menor">Letra menor</string>
     <string name="t_mensagem">Escreva e envie ao programa</string>
     <string name="t_chamou">Terminou ou espera você</string>
+    <string name="t_shell">Shell</string>
+    <string name="t_abrir_shell">Abrir um shell</string>
+    <string name="t_continuar">Continuar</string>
+    <string name="t_newcodex">O do computador. Instala no primeiro uso.</string>
+    <string name="t_precisa">Claude Code, Codex e os outros rodam nele</string>
+    <string name="t_fim">Ir para o fim</string>
+    <string name="t_mais_teclas">Mais teclas</string>
+    <string name="copy_text">Copiar</string>
+    <string name="paste_text">Colar</string>
+    <string name="text_selection_more">Mais…</string>
     <string name="k_ocupado">Espere o pedido terminar, ou pare, para usar /%1$s.</string>
     <string name="k_git">Instalando o Git no Linux do app</string>
     <plurals name="u_chamadas"><item quantity="one">%1$d chamada</item><item quantity="many">%1$d chamadas</item><item quantity="other">%1$d chamadas</item></plurals>

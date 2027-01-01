@@ -330,6 +330,7 @@ class App : Application() {
         val nativos = File(applicationInfo.nativeLibraryDir.orEmpty())
         Linux(filesDir.resolve("linux"), nativos, when (nativos.name) { "arm64" -> "aarch64"; "arm" -> "armv7"; else -> nativos.name }, outras = listOf(pastaDeSkills, filesDir.resolve("saidas")))
     }
+    val letraDoTerminal: android.graphics.Typeface by lazy { resources.getFont(R.font.terminal) }
     val ambiente: Ambiente get() = if (linux.instalado) linux else DoAndroid
     /** O que está sendo feito ("" nada, "linux", ou o id do pacote); `linuxVez` muda quando algo ficou pronto. */
     var linuxFazendo by mutableStateOf(""); private set

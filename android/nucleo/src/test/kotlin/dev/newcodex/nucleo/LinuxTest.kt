@@ -46,6 +46,7 @@ class LinuxTest {
         val p = ProcessBuilder("/bin/sh", "-c", ". ${perfil.path}; echo \$BROWSER; alias codex").redirectErrorStream(true).start(); val saiu = p.inputStream.bufferedReader().readText()
         assertTrue(saiu, saiu.startsWith("xdg-open") && "danger-full-access" in saiu)
         assertEquals(listOf("claude", Agente.CODEX, "gemini", "opencode"), Agente.TODOS.map { it.naTela })
+        assertEquals(listOf("claude --continue", "${Agente.CODEX} resume --last", "gemini --resume latest", "opencode --continue"), Agente.TODOS.map { it.retoma })
     }
 
     @Test fun `o tar nao sai da pasta`() {

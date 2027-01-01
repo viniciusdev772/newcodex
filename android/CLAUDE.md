@@ -102,7 +102,7 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por pro
 - **Comando `/`**: em `COMANDOS` e no `when` de `TelaConversa.kt`, em inglês; os que levam texto são lidos em `manda`.
 - **Provedor novo**: implemente `Provedor`, com os eventos da Responses API, e ligue-o em `Motor.novo`, `Modelo` e `App.catalogo`.
 - **Biblioteca nova ou de versão nova**: rode `confere-api.py` no APK. A JVM dos testes tem métodos que o Android 8 não tem. O JGit fica na 6.4.
-- **Atualizar o proot**: `traz-proot.py`, e confira `LICENCAS-proot.md`. O emulador de terminal é o `traz-terminal.py`, que precisa do NDK.
+- **Atualizar o proot**: `traz-proot.py`, e confira `LICENCAS-proot.md`. O emulador de terminal é o `traz-terminal.py`, que precisa do NDK, e a fonte dele, o `traz-fonte.py`: símbolo que aparece como quadradinho entra lá.
 
 ## Testar e gerar o APK
 

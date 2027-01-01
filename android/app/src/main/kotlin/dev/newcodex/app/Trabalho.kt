@@ -70,6 +70,9 @@ class Trabalho : Service() {
         private var instancia: Trabalho? = null
         fun confere() { instancia?.confere() }
         fun avisa(app: App, titulo: String, texto: String, m: Motor? = null) { if (if (m == null) !app.aVista else !app.naFrente(m)) canais(app).notify(m?.chave, FIM, base(app, "avisos", m).setContentTitle(titulo).setContentText(texto).setAutoCancel(true).build()) }
+        /** O programa de uma aba do terminal chamou, e o app não está na tela: o toque leva ao terminal do projeto. */
+        fun chamaDoTerminal(app: App, projeto: String, titulo: String, texto: String) { if (!app.aVista) canais(app).notify(TERMINAL + projeto, FIM, base(app, "avisos").setContentIntent(PendingIntent.getActivity(app, (TERMINAL + projeto).hashCode(), Intent(app, Principal::class.java).putExtra(TERMINAL, projeto), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).setContentTitle(titulo).setContentText(texto).setAutoCancel(true).build()) }
+        const val TERMINAL = "terminal:"
         fun tira(app: App, chave: String) { val nm = app.getSystemService(NotificationManager::class.java); nm.cancel(chave, FIM); nm.cancel(chave, PERGUNTA) }
         private fun precisa(app: App) = entrando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.temLigado || app.trabalhando.isNotEmpty()
 

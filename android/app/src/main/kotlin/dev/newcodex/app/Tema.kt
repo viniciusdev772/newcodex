@@ -21,8 +21,7 @@ private val ESCURO = Cores(Color(0xFF111317), Color(0xFFE8EAEF), Color(0xFFA0A7B
 private val LocalCores = staticCompositionLocalOf { CLARO }
 val cores @Composable @ReadOnlyComposable get() = LocalCores.current
 
-@Composable fun Folha(conteudo: @Composable () -> Unit) {
-    val escuro = isSystemInDarkTheme()
+@Composable fun Folha(escuro: Boolean = isSystemInDarkTheme(), conteudo: @Composable () -> Unit) {
     val c = if (escuro) ESCURO else CLARO
     val base = if (escuro) darkColorScheme() else lightColorScheme()
     CompositionLocalProvider(LocalCores provides c) {
@@ -36,6 +35,8 @@ val cores @Composable @ReadOnlyComposable get() = LocalCores.current
 private fun traco(d: String) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
     .addPath(PathParser().parsePathString(d).toNodes(), stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
 object Icones {
+    val desce = traco("M12,5 V19 M6,13 L12,19 L18,13"); val esquerda = traco("M19,12 H5 M11,6 L5,12 L11,18"); val direita = traco("M5,12 H19 M13,6 L19,12 L13,18"); val enter = traco("M19,5 V13 H6 M10,8.5 L5.5,13 L10,17.5")
+    val clipe = traco("M18.5,11 L11.8,17.7 A3.9,3.9 0 0 1 6.3,12.2 L13.2,5.3 A2.6,2.6 0 0 1 16.9,9 L10.2,15.7 A1.3,1.3 0 0 1 8.3,13.8 L14.4,7.7")
     val ajustes = traco("M4,8 H12.5 M17.5,8 H20 M15,10.5 A2.5,2.5 0 1 1 15,5.5 A2.5,2.5 0 1 1 15,10.5 M4,16 H6.5 M11.5,16 H20 M9,18.5 A2.5,2.5 0 1 1 9,13.5 A2.5,2.5 0 1 1 9,18.5"); val alfinete = traco("M9,4 H15 L14.3,10 L17,13.5 H7 L9.7,10 Z M12,13.5 V20"); val frente = traco("M9,6 L15,12 L9,18")
     val foto = traco("M4,6 H20 V18.5 H4 Z M4,16 L9,11.5 L13,15 L15.5,13 L20,16.5 M15,9.5 V9.51"); val escudo = traco("M12,4 L18.5,6.5 V11.5 C18.5,15.5 16,18.5 12,20 C8,18.5 5.5,15.5 5.5,11.5 V6.5 Z"); val barra = traco("M14.5,5 L9.5,19"); val alvo = traco("M12,20 A8,8 0 1 1 12,4 A8,8 0 1 1 12,20 M12,15 A3,3 0 1 1 12,9 A3,3 0 1 1 12,15"); val time = traco("M9,11 A3,3 0 1 1 9,5 A3,3 0 1 1 9,11 M3.5,19 C4,15.5 6,14 9,14 C12,14 14,15.5 14.5,19 M15.5,5.5 A2.8,2.8 0 0 1 15.5,10.8 M17,14.3 C19,15 20.2,16.5 20.5,19"); val balao = traco("M4.5,5.5 H19.5 V16 H11 L7,19.5 V16 H4.5 Z"); val erro = traco("M12,4.5 L20.5,19 H3.5 Z M12,10 V14 M12,16.5 V16.51"); val livro = traco("M12,7 C10,5.5 7,5 4,5.5 V18 C7,17.5 10,18 12,19.5 C14,18 17,17.5 20,18 V5.5 C17,5 14,5.5 12,7 Z M12,7 V19.5"); val pagina = traco("M4,5 H20 V19 H4 Z M4,9 H20 M6.5,7 V7.01"); val jogo = traco("M7,8 H17 C20,8 21,17 18.5,17 C17,17 16.5,14.5 15,14.5 H9 C7.5,14.5 7,17 5.5,17 C3,17 4,8 7,8 Z M8.5,10 V12.5 M7.2,11.2 H9.8 M15.5,11.2 V11.21")
     val celular = traco("M7.5,3.5 H16.5 V20.5 H7.5 Z M11,17.8 H13"); val computador = traco("M3.5,5 H20.5 V16 H3.5 Z M9,20 H15 M12,16 V20"); val camera = traco("M4,8 H8 L9.5,5.5 H14.5 L16,8 H20 V18.5 H4 Z M12,16 A3,3 0 1 1 12,10 A3,3 0 1 1 12,16")

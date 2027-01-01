@@ -56,11 +56,13 @@ class Principal : ComponentActivity() {
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); pegaErros(intent) }
     /** Uma notificação diz de que conversa fala. */
-    private fun pegaErros(i: Intent) { i.getStringExtra(Trabalho.CONVERSA)?.let { k -> i.removeExtra(Trabalho.CONVERSA); val p = k.substringBefore('/'); if (app.pastaDe(p).isDirectory && p in app.projetos()) { app.abreConversa(p, k.substringAfter('/')); chamada++ } } }
+    private fun pegaErros(i: Intent) {
+        i.getStringExtra(Trabalho.TERMINAL)?.let { p -> i.removeExtra(Trabalho.TERMINAL); if (app.pastaDe(p).isDirectory) { app.abre(p); noTerminal = true; chamada++ } }
+        i.getStringExtra(Trabalho.CONVERSA)?.let { k -> i.removeExtra(Trabalho.CONVERSA); val p = k.substringBefore('/'); if (app.pastaDe(p).isDirectory && p in app.projetos()) { app.abreConversa(p, k.substringAfter('/')); chamada++ } } }
     override fun onStart() { super.onStart(); app.aVista = true; app.viu(); Trabalho.atualiza(app); app.atualizacoes.aoVoltar() }
     override fun onStop() { super.onStop(); app.aVista = false; app.guardaRascunhos(); Trabalho.atualiza(app) }
 
-    companion object { var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
+    companion object { /** A notificação chamou para o terminal, e não para a conversa. */ var noTerminal = false; var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
 }
 
 private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, HOOKS, TRAVAS, FUNDO, USO, AGENTES, MUSICA, ERROS, ATUALIZA }
@@ -77,7 +79,7 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
     val fecha: () -> Unit = { escopo.launch { gaveta.close() } }
     // De onde a tela foi aberta: das Configurações volta-se para elas.
     var base by remember { mutableStateOf(Tela.CONVERSA) }; val volta = { tela = base; base = Tela.CONVERSA }
-    LaunchedEffect(Principal.chamada) { if (Principal.chamada > 0) { base = Tela.CONVERSA; tela = Tela.CONVERSA; gaveta.snapTo(DrawerValue.Closed) } }
+    LaunchedEffect(Principal.chamada) { if (Principal.chamada > 0) { base = Tela.CONVERSA; tela = if (Principal.noTerminal) Tela.TERMINAL else Tela.CONVERSA; Principal.noTerminal = false; gaveta.snapTo(DrawerValue.Closed) } }
     when (tela) {
         Tela.CONFIG -> TelaConfig({ base = Tela.CONFIG; tela = it }) { tela = Tela.CONVERSA }
         Tela.CONTAS -> TelaContas({ tela = Tela.LINUX }) { volta() }
