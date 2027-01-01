@@ -1,0 +1,44 @@
+<resources>
+    <string name="at_app">The app</string>
+    <string name="at_titulo">Updates</string>
+    <string name="at_sozinha">Update automatically</string>
+    <string name="at_sozinha_d">Finds and downloads the latest version from GitHub when you open the app. You see what changed and tap to install.</string>
+    <string name="at_instalada">Installed version: %1$s</string>
+    <string name="at_nova">Version %1$s ready to install</string>
+    <string name="at_procurando">Checking…</string>
+    <string name="at_baixando">Downloading: %1$d%%</string>
+    <string name="at_instalando">Installing. The app will close.</string>
+    <string name="at_em_dia">You have the latest version.</string>
+    <string name="at_procurar">Check now</string>
+    <string name="at_instalar">Install</string>
+    <string name="at_depois">Later</string>
+    <string name="at_mudou">What changed</string>
+    <string name="at_ia">Summary written by AI from the code</string>
+    <string name="at_sem_ia">Change titles, without an AI summary</string>
+    <string name="at_encerra">Installing closes the app and stops what is running: agent, terminal and servers.</string>
+    <string name="at_permita">Allow NewCodex to install apps, come back and tap Install again.</string>
+    <string name="at_feita">Updated to %1$s. Tap to open.</string>
+    <string name="at_sem">No update has been published yet.</string>
+    <string name="at_soma">The downloaded file does not match the published one. Try again.</string>
+    <string name="at_assinatura">Android refused the update: its signature differs from the installed app, or it does not fit this device. %1$s</string>
+    <string name="at_falhou">The installation did not finish. %1$s</string>
+    <string name="er_titulo">App errors</string>
+    <string name="er_titulo_d">What went wrong during use, to fix later</string>
+    <string name="er_detectar">Detect and save errors</string>
+    <string name="er_detectar_d">Crashes, freezes and every error the app shows.</string>
+    <string name="er_privado">They stay on this device only. Read before sharing: a message may mention your file names, addresses or text. Logins stored in the app are hidden.</string>
+    <string name="er_nenhum">No saved errors.</string>
+    <string name="er_fechou">Crashed the app</string>
+    <string name="er_travou">The app stopped responding</string>
+    <string name="er_apareceu">Unexpected errors</string>
+    <string name="er_previsto">Expected: network, limits, sign-in</string>
+    <string name="er_copiar">Copy report</string>
+    <string name="er_enviar_todos">Share all</string>
+    <string name="er_apagar_todos">Delete all</string>
+    <string name="er_resolvido">Solved: remove from the list</string>
+    <string name="er_apagar_certeza">Delete all saved errors?</string>
+    <plurals name="er_vezes">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+</resources>

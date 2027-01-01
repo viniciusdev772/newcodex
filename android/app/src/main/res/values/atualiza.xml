@@ -1,0 +1,45 @@
+<resources>
+    <string name="at_app">O app</string>
+    <string name="at_titulo">Atualizações</string>
+    <string name="at_sozinha">Atualizar automaticamente</string>
+    <string name="at_sozinha_d">Procura e baixa a versão mais recente do GitHub ao abrir o app. Você vê o que mudou e toca para instalar.</string>
+    <string name="at_instalada">Versão instalada: %1$s</string>
+    <string name="at_nova">Versão %1$s pronta para instalar</string>
+    <string name="at_procurando">Procurando…</string>
+    <string name="at_baixando">Baixando: %1$d%%</string>
+    <string name="at_instalando">Instalando. O app vai fechar.</string>
+    <string name="at_em_dia">Você já tem a versão mais recente.</string>
+    <string name="at_procurar">Procurar agora</string>
+    <string name="at_instalar">Instalar</string>
+    <string name="at_depois">Depois</string>
+    <string name="at_mudou">O que mudou</string>
+    <string name="at_ia">Resumo feito por IA a partir do código</string>
+    <string name="at_sem_ia">Títulos das mudanças, sem resumo por IA</string>
+    <string name="at_encerra">Instalar fecha o app e encerra o que está rodando: agente, terminal e servidores.</string>
+    <string name="at_permita">Permita que o NewCodex instale apps, volte e toque em Instalar de novo.</string>
+    <string name="at_feita">Atualizado para %1$s. Toque para abrir.</string>
+    <string name="at_sem">Nenhuma atualização foi publicada ainda.</string>
+    <string name="at_soma">O arquivo baixado não confere com o publicado. Tente de novo.</string>
+    <string name="at_assinatura">O Android recusou a atualização: a assinatura dela é diferente da do app instalado, ou ela não serve neste aparelho. %1$s</string>
+    <string name="at_falhou">A instalação não terminou. %1$s</string>
+    <string name="er_titulo">Erros do app</string>
+    <string name="er_titulo_d">O que deu errado durante o uso, para corrigir depois</string>
+    <string name="er_detectar">Detectar e salvar erros</string>
+    <string name="er_detectar_d">Quedas, travamentos e todo erro que o app mostra.</string>
+    <string name="er_privado">Ficam só neste aparelho. Ao compartilhar, leia antes: uma mensagem pode citar nomes de arquivos, endereços ou textos seus. Logins guardados no app são escondidos.</string>
+    <string name="er_nenhum">Nenhum erro guardado.</string>
+    <string name="er_fechou">Fechou o app</string>
+    <string name="er_travou">O app parou de responder</string>
+    <string name="er_apareceu">Erros inesperados</string>
+    <string name="er_previsto">Previstos: rede, limites, login</string>
+    <string name="er_copiar">Copiar relatório</string>
+    <string name="er_enviar_todos">Compartilhar todos</string>
+    <string name="er_apagar_todos">Apagar todos</string>
+    <string name="er_resolvido">Resolvido: tirar da lista</string>
+    <string name="er_apagar_certeza">Apagar todos os erros guardados?</string>
+    <plurals name="er_vezes">
+        <item quantity="one">%1$d vez</item>
+        <item quantity="many">%1$d vezes</item>
+        <item quantity="other">%1$d vezes</item>
+    </plurals>
+</resources>

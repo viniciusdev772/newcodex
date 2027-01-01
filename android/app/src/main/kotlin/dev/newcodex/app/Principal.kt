@@ -57,13 +57,13 @@ class Principal : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); pegaErros(intent) }
     /** Uma notificação diz de que conversa fala. */
     private fun pegaErros(i: Intent) { i.getStringExtra(Trabalho.CONVERSA)?.let { k -> i.removeExtra(Trabalho.CONVERSA); val p = k.substringBefore('/'); if (app.pastaDe(p).isDirectory && p in app.projetos()) { app.abreConversa(p, k.substringAfter('/')); chamada++ } } }
-    override fun onStart() { super.onStart(); app.aVista = true; app.viu(); Trabalho.atualiza(app) }
+    override fun onStart() { super.onStart(); app.aVista = true; app.viu(); Trabalho.atualiza(app); app.atualizacoes.aoVoltar() }
     override fun onStop() { super.onStop(); app.aVista = false; app.guardaRascunhos(); Trabalho.atualiza(app) }
 
     companion object { var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
 }
 
-private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, HOOKS, TRAVAS, FUNDO, USO, AGENTES, MUSICA }
+private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, HOOKS, TRAVAS, FUNDO, USO, AGENTES, MUSICA, ERROS, ATUALIZA }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
@@ -94,11 +94,13 @@ private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GI
         Tela.TRAVAS -> if (nome != null) TelaTravas(app.motor(nome)) { volta() }
         Tela.FUNDO -> TelaFundo { volta() }
         Tela.MUSICA -> TelaMusica { volta() }
+        Tela.ERROS -> TelaErros { volta() }
+        Tela.ATUALIZA -> TelaAtualiza { volta() }
         Tela.USO -> TelaUso({ tela = Tela.AGENTES }) { volta() }
         Tela.AGENTES -> TelaAgentes({ if (nome != null) { app.motor(nome).terminal.roda(it); tela = Tela.TERMINAL } }, { tela = Tela.LINUX }) { volta() }
         Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { volta() }
         Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 340.dp)) { Gaveta(gaveta.isOpen || gaveta.targetValue == DrawerValue.Open, fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
-            BackHandler(gaveta.isOpen) { fecha() }
+            BackHandler(gaveta.isOpen) { fecha() }; ConviteParaAtualizar()
             if (nome != null) { val m = app.motor(nome); LaunchedEffect(m, m.trabalhando) { if (app.aVista) app.viu() }
                 key(m) { TelaConversa(m, { escopo.launch { gaveta.open() } }, { if (m.mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }, { tela = Tela.REPOS }, { tela = when (it) { "hooks" -> Tela.HOOKS; "background" -> Tela.FUNDO; "usage" -> Tela.USO; "music" -> Tela.MUSICA; "agents" -> Tela.AGENTES; else -> Tela.TRAVAS } }) { tela = Tela.LINUX } } }
         }
@@ -225,6 +227,8 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
             if (limite) Nomeia(stringResource(R.string.x_teto_como), app.teto?.toString() ?: "200k", { limite = false }) { t -> val v = dev.newcodex.nucleo.Teto.le(t); if (v != null || t.trim() == "off" || t.trim() == "0") { app.limita(gasto = v); limite = false } }
             Secao(R.string.mu_titulo); Cartao { LinhaDoCartao(Icones.nota, stringResource(R.string.mu_titulo), stringResource(R.string.mu_d)) { vai(Tela.MUSICA) } }
             Secao(R.string.n_ambiente); Cartao { LinhaDoCartao(Icones.celular, stringResource(R.string.f_titulo), stringResource(R.string.f_titulo_d)) { vai(Tela.FUNDO) }; Risca(); LinhaDoCartao(Icones.chip, stringResource(R.string.g_linux), stringResource(R.string.g_linux_d)) { vai(Tela.LINUX) }; Risca(); LinhaDoCartao(Icones.ramo, stringResource(R.string.mcp), stringResource(R.string.g_mcp_d)) { vai(Tela.MCP) } }
+            val erros by produceState(0, app.errosVez) { value = withContext(Dispatchers.IO) { app.falhas.lista().size } }
+            Secao(R.string.at_app); Cartao { LinhaDoCartao(Icones.recarrega, stringResource(R.string.at_titulo), app.atualizacoes.let { a -> a.nova?.let { stringResource(R.string.at_nova, it.nome) } ?: a.nome }, forte = app.atualizacoes.nova != null) { vai(Tela.ATUALIZA) }; Risca(); LinhaDoCartao(Icones.erro, stringResource(R.string.er_titulo), stringResource(R.string.er_titulo_d), if (erros > 0) "$erros" else "") { vai(Tela.ERROS) } }
         }
     }
 }

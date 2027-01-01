@@ -6,7 +6,8 @@ App próprio em Kotlin. O laço do agente é daqui; os textos que o modelo lê v
 
 - **Nada de emulador**: quem testa em aparelho é o dono do projeto. Teste o núcleo na JVM, gere o APK e entregue. Não diga que algo funciona no celular sem ele ter confirmado.
 - A chave de assinatura (`.jks`) e a senha nunca entram no repositório. Confira antes do commit: `git diff --cached --name-only | grep -E 'jks|senha|local.prop|\.apk'` não pode mostrar nada.
-- A versão do app (`versionCode` e `versionName`, em `app/build.gradle.kts`) não tem relação com a do `package.json`, que publica no npm. Todo APK entregue sobe o `versionCode`.
+- A versão do app (`versionCode` e `versionName`, em `app/build.gradle.kts`) não tem relação com a do `package.json`, que publica no npm. O CI dá o `versionCode` pelo número de commits; o do arquivo vale para um APK feito à mão. Suba o `versionName` a cada mudança que a pessoa nota.
+- **Mesclar na `main` é publicar**: com os segredos no repositório, o CI assina o APK e quem usa o app o recebe (`README.md`, em Atualização). A release e a tag `android` são fixas: não as renomeie, os apps instalados leem de lá.
 - O app nunca lê, pede ou guarda o login do Claude Code nem o dos outros agentes: a pessoa entra no programa deles, pelo terminal.
 
 ## O que vem de `src/`
@@ -56,6 +57,8 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Estante.kt` | a lista de conversas: títulos, nomes dados pela pessoa, fixas, sem projeto (`soltas`) e busca | só daqui |
 | `Locais.kt` | como um projeto sobe o servidor dele, e que endereços locais respondem; quem liga é `Servidor.kt` e quem mostra é `Ver.kt`, em `app/` | só daqui |
 | `Erros.kt` | erros que a pessoa também lê: mensagem em inglês e a chave da tradução | (só no app) |
+| `Falhas.kt` | os erros do app guardados para corrigir depois; quem os anota é `App.anota`, `conhecido` e `vigiaQuedas`, em `app/` | (só no app) |
+| `Atualizador.kt` | procura, baixa e confere a versão nova; quem instala é `Atualiza.kt`, em `app/`, e quem publica, `novidades.mjs` no CI | (só no app) |
 | `Cota.kt` | quanto das assinaturas já foi | (só no app) |
 | `Hooks.kt` | hooks da pessoa, do projeto, do Claude Code e do Codex | `src/hooks/` |
 | `Regras.kt`, `Lexico.kt` | regras da pessoa e as palavras de um comando | `travas.mjs`, `lexico.mjs` |
@@ -83,6 +86,7 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por pro
 
 ## Receitas
 
+- **Erro mostrado à pessoa**: passe por `diz` ou `conhecido`, que o traduzem e o anotam. Não crie a exceção dentro de um `@Composable` sem `remember`: cada redesenho contaria como um erro novo.
 - **Texto que a pessoa lê**: em `app/src/main/res/values/`, `values-en/` e `values-es/textos.xml`, nas três línguas. Depois rode `python3 confere-textos.py`: chaves, argumentos e plurais de todos os `.xml` dessas pastas (o CI roda antes de compilar).
 - **Ferramenta que já existe em `src/`**: nome em `NOMES` (`exporta.mjs`), frases em `Frases.kt` e execução num destes: `Ferramentas.faz`, se só mexe em arquivos; a oficina, se o módulo de `src/` funciona sozinho no Node (ponha-a em `DE`, em `oficina.mjs`, e em `Oficina.FERRAMENTAS`); `Sessao.dasNovas`, se precisa do laço. Se ela muda algo ou roda comandos, veja `analisa` e `comandoDe`. Se depende de algo estar ligado, `Sessao.quais`.
 - **Ferramenta só do celular**: descrição em inglês no `Object.assign(F, …)` de `exporta.mjs`, e o resto igual.
@@ -109,4 +113,4 @@ O APK sai em `app/build/outputs/apk/release/app-release.apk`. Sem a chave ele le
 - Avisos do compilador são erros no núcleo.
 - `NEWCODEX_LINUX=1` instala um Alpine de verdade (rede e proot). `NEWCODEX_CLAUDE=<pasta>` testa o Claude Code publicado contra uma API de mentira: só no Linux x86_64, e com um proot que conheça `statx` em `NEWCODEX_PROOT` (o 5.1 do Debian não conhece).
 - Os agentes de mentira são os do computador, em `../testes/acp/`.
-- O CI (`.github/workflows/android.yml`) roda a cada mudança em `android/` ou `src/`: testes, compilação e `confere-api.py`. Ele não assina nem distribui o APK.
+- O CI (`.github/workflows/android.yml`) roda a cada mudança em `android/` ou `src/`: testes, compilação e `confere-api.py`. Na `main`, o job `distribui` assina e publica. O `novidades.mjs` é testado em `../testes/teste-novidades.mjs`.

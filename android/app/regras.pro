@@ -1,3 +1,7 @@
+# Os nomes ficam, e as linhas também: a pilha de um erro que a pessoa envia se lê sem o mapa daquele APK.
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable
+
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
