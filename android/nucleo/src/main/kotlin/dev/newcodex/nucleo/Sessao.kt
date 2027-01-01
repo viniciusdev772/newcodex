@@ -88,6 +88,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private fun quais(): Set<String> = Dados.ferramentas.keys - buildSet {
         if (ajudante != null) { addAll(setOf("present_plan", "remember", "forget", "talk_to_agent")); addAll(DO_LIDER) } else { add("ask_lead"); if (novoProvedor == null) addAll(DO_LIDER) }
         if (ajudante?.revisa == null) add("report_findings")
+        if (ajudante != null || aparelho.musica == null) add("music")
         if (oficina == null || aparelho.ambiente.oficina() == null) addAll(if (aparelho.desenhista == null) Oficina.FERRAMENTAS else Oficina.FERRAMENTAS - "generate_image")
         if (dono.arquivo == null) add("search_sessions")
         if (conselheiro == null || novoProvedor == null) add("ask_advisor")
@@ -959,7 +960,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
 
     companion object {
         /** O que os agentes de fora não têm: o que só o app alcança, e o que depende da pessoa. */
-        private val OFERTAS = setOf("run_before", "terminal", "debug", "debug_control", "code", "rename_symbol", "generate_image", "render_image", "check_page", "github_api", "ask_user", "remember", "recall", "forget", "search_sessions", "use_skill", "ask_advisor", "list_mcp_resources", "read_mcp_resource")
+        private val OFERTAS = setOf("run_before", "terminal", "debug", "debug_control", "code", "rename_symbol", "generate_image", "render_image", "check_page", "music", "github_api", "ask_user", "remember", "recall", "forget", "search_sessions", "use_skill", "ask_advisor", "list_mcp_resources", "read_mcp_resource")
         /** A conversa com um agente de fora, no histórico, é uma chamada com este nome; a resposta dele vem depois de RESPOSTA. */
         const val FALA = "talk_to_agent"
         const val RESPOSTA = "Its answer:\n"

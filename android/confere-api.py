@@ -51,8 +51,8 @@ def desde(classe, metodo):
         if d: achados.append(max(d, sp))
     return min(achados) if achados else 0
 
-# O que aparece e não roda: o JGit só usa JMX se a configuração pedir (não pede) e PatchApplier não é usado; o OkHttp olha a versão antes.
-SABIDOS = {'java/lang/management', 'javax/management', 'java/sql/Timestamp', 'nullInputStream', 'nullOutputStream', 'setApplicationProtocols', 'getApplicationProtocol'}
+# O que aparece e não roda: o JGit só usa JMX se a configuração pedir (não pede) e PatchApplier não é usado; o OkHttp e o Media3 (threadId) olham a versão antes.
+SABIDOS = {'java/lang/management', 'javax/management', 'java/sql/Timestamp', 'nullInputStream', 'nullOutputStream', 'setApplicationProtocols', 'getApplicationProtocol', 'threadId'}
 ruins = set()
 with zipfile.ZipFile(apk) as z:
     for n in z.namelist():

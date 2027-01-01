@@ -48,6 +48,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Mcp.kt` | cliente dos servidores MCP da pessoa | `mcp/mcp.mjs` |
 | `LoginMcp.kt` | o login deles pelo navegador | `mcp/mcp-login.mjs` |
 | `ConfigMcp.kt` | lê as configurações de qualquer programa e mostra o que vai rodar | `mcp/mcp-config.mjs` |
+| `Musica.kt` | onde o app acha música e rádio; quem toca é `Tocador.kt`, no app | - |
 | `LojaMcp.kt` | a lista dos mais usados e o catálogo oficial | - |
 | `Linux.kt`, `Shell.kt` | o Alpine pelo proot, e rodar comandos nele ou no shell do Android | só daqui |
 | `Historico.kt`, `Registro.kt` | a conversa em `.jsonl` e os fatos exatos para compactar | `compacta.mjs` |

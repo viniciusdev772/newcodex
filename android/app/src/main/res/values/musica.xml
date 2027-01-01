@@ -1,0 +1,41 @@
+<resources>
+    <string name="mu_titulo">Música</string>
+    <string name="mu_verbo">Música</string>
+    <string name="mu_musicas">Músicas</string>
+    <string name="mu_radios">Rádios</string>
+    <string name="mu_albuns">Álbuns e shows</string>
+    <string name="mu_celular">No celular</string>
+    <string name="mu_busca">Música, artista, rádio ou estilo</string>
+    <string name="mu_favoritas">Favoritas</string>
+    <string name="mu_recentes">Ouvidas há pouco</string>
+    <string name="mu_em_alta">Em alta</string>
+    <string name="mu_daqui">Rádios do seu país</string>
+    <string name="mu_celular_d">Toque aqui as músicas que você já tem no celular. O app só lê a lista; nada sai do aparelho.</string>
+    <string name="mu_permitir">Permitir</string>
+    <string name="mu_albuns_d">Busque listas do Audius e shows e álbuns livres do Internet Archive.</string>
+    <string name="mu_nada">Nada encontrado.</string>
+    <string name="mu_gravadora">Artistas de gravadora só tocam nos apps deles. Buscar em:</string>
+    <string name="mu_a_seguir">Tocar a seguir</string>
+    <string name="mu_na_fila">Pôr no fim da fila</string>
+    <string name="mu_favoritar">Favoritar</string>
+    <string name="mu_desfavoritar">Tirar das favoritas</string>
+    <string name="mu_pagina">Abrir a página</string>
+    <string name="mu_tocar">Tocar</string>
+    <string name="mu_pausar">Pausar</string>
+    <string name="mu_parar">Parar a música</string>
+    <string name="mu_proxima">Próxima</string>
+    <string name="mu_anterior">Anterior</string>
+    <string name="mu_sortear">Ordem aleatória</string>
+    <string name="mu_repetir">Repetir</string>
+    <string name="mu_ao_vivo">Ao vivo</string>
+    <string name="mu_fila">Fila</string>
+    <string name="mu_com_agente">Tocar só enquanto o agente trabalha</string>
+    <string name="mu_com_agente_d">Quando a música para, ele terminou</string>
+    <string name="mu_dormir">Parar depois de</string>
+    <string name="mu_nunca">Nunca</string>
+    <string name="mu_minutos">%1$d minutos</string>
+    <string name="mu_c">Ouvir música, ou /music e o que tocar</string>
+    <string name="mu_d">Músicas, rádios e as do celular</string>
+    <string name="mu_procurando">Procurando \"%1$s\"…</string>
+    <plurals name="mu_faixas"><item quantity="one">%1$d faixa</item><item quantity="many">%1$d faixas</item><item quantity="other">%1$d faixas</item></plurals>
+</resources>

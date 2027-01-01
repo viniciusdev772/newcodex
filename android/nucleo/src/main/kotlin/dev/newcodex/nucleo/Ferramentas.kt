@@ -6,7 +6,7 @@ import kotlinx.serialization.json.*
 
 typealias Args = JsonObject
 fun Args.texto(k: String) = (this[k] as? JsonPrimitive)?.content
-internal fun Args.inteiro(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
+fun Args.inteiro(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
 internal fun Args.sim(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?: false
 
 /** Item da lista de tarefas. `status`: pending, in_progress ou completed. */
@@ -20,6 +20,8 @@ interface Aparelho {
     suspend fun joga(raiz: File, a: Args, anda: (String) -> Unit): JsonElement = throw IllegalArgumentException("play_game is not available here")
     /** Desenha um .svg ou .html em PNG; o endereço de um arquivo, se foi pedido, é `saida`. */
     suspend fun desenha(raiz: File, a: Args): ByteArray = throw IllegalArgumentException("render_image is not available here")
+    /** Toca, para e procura música. null: aqui não há som. */
+    val musica: (suspend (Args) -> String)? get() = null
     val github: GitHub? get() = null
     /** Quem gera imagens agora. null: o Codex instalado, com o plano do ChatGPT. */
     val desenhista: Desenhista? get() = null
@@ -58,7 +60,7 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
             "apply_patch" -> Patch.le(a.texto("patch")!!).flatMap { listOfNotNull(it.path, it.destino) }
             "move_file", "copy_file" -> listOf(a.texto("from")!!, a.texto("to")!!)
             "git_write" -> (a["paths"] as? JsonArray)?.map { textoDe(it) }.orEmpty()
-            "github_api", "web_fetch", "read_mcp_resource", "search_sessions" -> emptyList()
+            "github_api", "web_fetch", "music", "read_mcp_resource", "search_sessions" -> emptyList()
             "play_game" -> listOfNotNull(a.texto("path")?.substringBefore('?')?.substringBefore('#'))
             "render_image" -> listOfNotNull(a.texto("path"), a.texto("output"))
             "generate_image" -> listOf(a.texto("path")!!) + (a["references"] as? JsonArray).orEmpty().map { textoDe(it) }
@@ -98,6 +100,7 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
         "forget" -> JsonPrimitive(semMemoria().esquece(a.texto("name")!!))
         "use_skill" -> JsonPrimitive(projeto.esconde((skills ?: throw IllegalArgumentException("no skills here")).carrega(a.texto("name")!!, a.texto("arguments").orEmpty())))
         "check_page" -> aparelho.pagina(projeto.raiz, a)
+        "music" -> JsonPrimitive((aparelho.musica ?: throw IllegalArgumentException("there is no music player here"))(a))
         else -> throw IllegalArgumentException("unknown tool: $nome")
     }
 

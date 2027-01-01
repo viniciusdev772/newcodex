@@ -8,7 +8,7 @@ import dev.newcodex.nucleo.*
 fun verbo(c: Context, nome: String): String = c.getString(when (nome) {
     !in Dados.ferramentas -> R.string.usou
     "read_file" -> R.string.leu; "list_dir" -> R.string.listou; "find_files" -> R.string.achou; "search" -> R.string.buscou; "apply_patch", "edit_file" -> R.string.editou; "write_file" -> R.string.criou
-    "git_read", "git_write" -> R.string.git; "github_api" -> R.string.github; "web_fetch" -> R.string.abriu; "remember" -> R.string.lembrou; "recall" -> R.string.consultou; "forget" -> R.string.esqueceu; "use_skill" -> R.string.usou_skill; "spawn_agents" -> R.string.delegou; "message_agent" -> R.string.disse_a; "wait_agents" -> R.string.esperou; "stop_agent" -> R.string.parou_agente; "ask_lead" -> R.string.perguntou_lider; "list_models" -> R.string.viu_modelos; "run_program" -> R.string.programou; "terminal" -> R.string.terminal; "search_sessions" -> R.string.procurou_conversas; "code" -> R.string.consultou_codigo; "rename_symbol" -> R.string.renomeou; "debug", "debug_control" -> R.string.depurou; "generate_image", "render_image" -> R.string.desenhou; "play_game" -> R.string.jogou; "ask_advisor" -> R.string.consultou_modelo; "talk_to_agent" -> R.string.disse_a; "list_mcp_resources", "read_mcp_resource" -> R.string.leu; "background_command" -> R.string.acompanhou; "check_page" -> R.string.testou
+    "git_read", "git_write" -> R.string.git; "github_api" -> R.string.github; "web_fetch" -> R.string.abriu; "remember" -> R.string.lembrou; "recall" -> R.string.consultou; "forget" -> R.string.esqueceu; "use_skill" -> R.string.usou_skill; "spawn_agents" -> R.string.delegou; "message_agent" -> R.string.disse_a; "wait_agents" -> R.string.esperou; "stop_agent" -> R.string.parou_agente; "ask_lead" -> R.string.perguntou_lider; "list_models" -> R.string.viu_modelos; "run_program" -> R.string.programou; "terminal" -> R.string.terminal; "search_sessions" -> R.string.procurou_conversas; "code" -> R.string.consultou_codigo; "rename_symbol" -> R.string.renomeou; "debug", "debug_control" -> R.string.depurou; "generate_image", "render_image" -> R.string.desenhou; "play_game" -> R.string.jogou; "ask_advisor" -> R.string.consultou_modelo; "talk_to_agent" -> R.string.disse_a; "list_mcp_resources", "read_mcp_resource" -> R.string.leu; "background_command" -> R.string.acompanhou; "check_page" -> R.string.testou; "music" -> R.string.mu_verbo
     "move_file" -> R.string.moveu; "copy_file" -> R.string.copiou; "delete_file" -> R.string.apagou; else -> R.string.rodou
 })
 /** Uma ferramenta que só um agente de fora tem: o nome dela e o que veio, sem interpretar. */
@@ -27,7 +27,7 @@ fun alvo(nome: String, a: Args): String = when (nome) {
     "spawn_agents" -> agentes(a).joinToString(", ") { it.first }; "message_agent", "stop_agent" -> a.texto("name").orEmpty(); "wait_agents" -> (a["names"] as? kotlinx.serialization.json.JsonArray)?.joinToString(", ") { textoDe(it) }.orEmpty(); "ask_lead" -> a.texto("question").orEmpty(); "list_models" -> a.texto("query").orEmpty(); "background_command" -> a.texto("id").orEmpty()
     "git_read" -> listOfNotNull(a.texto("what"), a.texto("path")).joinToString(" ")
     "git_write" -> listOfNotNull(a.texto("action"), a.texto("name"), a.texto("message")).joinToString(" ")
-    "github_api" -> "${a.texto("method")} ${a.texto("path")}"; "web_fetch" -> a.texto("url").orEmpty()
+    "github_api" -> "${a.texto("method")} ${a.texto("path")}"; "web_fetch" -> a.texto("url").orEmpty(); "music" -> a.texto("query")?.ifEmpty { null } ?: a.texto("action").orEmpty()
     else -> a.texto("path").orEmpty().ifEmpty { "." }
 }.let(::limpa).replace('\n', ' ')
 
@@ -64,6 +64,7 @@ fun frase(@Suppress("UNUSED_PARAMETER") c: Context, nome: String, a: Args): Stri
     "rename_symbol" -> a.texto("changes") ?: alvo(nome, a)
     "generate_image" -> listOfNotNull(a.texto("path"), a.texto("prompt"), (a["references"] as? kotlinx.serialization.json.JsonArray)?.takeIf { it.isNotEmpty() }?.joinToString("\n") { textoDe(it) }).joinToString("\n\n")
     "debug", "debug_control", "play_game" -> a.entries.joinToString("\n") { (k, v) -> "$k: ${if (v is kotlinx.serialization.json.JsonPrimitive) v.content else if (v is kotlinx.serialization.json.JsonArray) v.joinToString("") { "\n  $it" } else v}" }
+    "music" -> alvo(nome, a)
     "check_page" -> "${a.texto("path")}\n${a.texto("script").orEmpty()}".trim()
     else -> alvo(nome, a)
 }).replace(Regex("\\s{60,}")) { "\n… ${it.value.length} …\n" } // um vão enorme empurraria para fora da tela o que importa
