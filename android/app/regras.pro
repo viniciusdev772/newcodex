@@ -1,5 +1,6 @@
-# Os nomes ficam, e as linhas também: a pilha de um erro que a pessoa envia se lê sem o mapa daquele APK.
+# Os nomes ficam, e as nossas classes não são juntadas: a pilha de um erro que a pessoa envia diz onde foi. A linha exata pede o mapa daquele APK.
 -dontobfuscate
+-keep,allowshrinking class dev.newcodex.** { *; }
 -keepattributes SourceFile,LineNumberTable
 
 -dontwarn org.conscrypt.**

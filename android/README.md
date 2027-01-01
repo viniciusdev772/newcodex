@@ -1,6 +1,6 @@
 # NewCodex para Android
 
-App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.21.0:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
+App próprio, em Kotlin, feito a partir do que existe em `src/`. **Versão 0.21.1:** o núcleo é testado; as telas são testadas por uma pessoa, no aparelho.
 
 - `nucleo/`: o laço do agente em Kotlin puro, sem nada do Android, testado sem emulador.
 - `app/`: as telas (Compose, no desenho "Folha"), o serviço que mantém o trabalho vivo fora da tela, os logins cifrados pelo Keystore e a tela Ver, que roda a página do projeto.
@@ -34,7 +34,7 @@ Configurações, Erros do app (`Falhas.kt`, `TelaErros.kt`) guarda o que deu err
 - o que só o Android vê, lido na abertura seguinte: app travado (ANR) e queda em código nativo. Do Android 11 em diante;
 - todo erro que o app mostra (`conhecido`, em `Erros.kt`), separado entre o inesperado e o previsto (rede, limites, login).
 
-O que o código trata de propósito sem dizer a ninguém não entra. Fica só no aparelho, com os logins guardados no app escondidos, até a pessoa compartilhar o relatório. O R8 não troca os nomes (`regras.pro`), para a pilha se ler sem o mapa; o mapa de cada APK, que acerta as linhas, fica 90 dias nos artefatos do CI.
+O que o código trata de propósito sem dizer a ninguém não entra. Fica só no aparelho, com os logins guardados no app escondidos, até a pessoa compartilhar o relatório. O R8 não troca os nomes nem junta as nossas classes (`regras.pro`), e a pilha diz em que função foi. Os números de linha só valem com o mapa daquele APK, que fica 90 dias nos artefatos do CI: o `r8-map-id` da pilha é o `pg_map_id` dele.
 
 ## O texto da conversa
 

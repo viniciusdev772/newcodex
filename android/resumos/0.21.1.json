@@ -1,0 +1,5 @@
+{
+  "pt": "**Corrigido**\n- O app fechava ao tocar numa sugestão, num comando ou em outro atalho que preenche o campo de escrever.\n\n**Mudou**\n- **Erros do app**: o relatório agora diz em que parte do NewCodex o erro aconteceu.",
+  "en": "**Fixed**\n- The app crashed when you tapped a suggestion, a command or another shortcut that fills the message box.\n\n**Changed**\n- **App errors**: the report now says which part of NewCodex the error happened in.",
+  "es": "**Corregido**\n- La aplicación se cerraba al tocar una sugerencia, un comando u otro atajo que rellena el campo de escritura.\n\n**Cambió**\n- **Errores de la aplicación**: el informe ahora dice en qué parte de NewCodex ocurrió el error."
+}
