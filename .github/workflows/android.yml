@@ -1,4 +1,4 @@
-# O app Android: testes do núcleo, as telas compilam e, na main, o APK novo é assinado e vai para a release "android", de onde o app se atualiza. À parte do publica.yml: não segura o npm nem quem usa "atualizar": "main".
+# O app Android: testes do núcleo, as telas compilam e, na main, o APK novo vai para a release "android", de onde o app se atualiza. À parte do publica.yml: não segura o npm nem quem usa "atualizar": "main".
 # src/ também dispara: é de lá que saem os prompts e as ferramentas dele (android/exporta.mjs).
 name: Android
 on:
@@ -7,7 +7,7 @@ on:
     paths: ['android/**', '!android/**/*.md', 'src/**', '.github/workflows/android.yml']
   pull_request:
     paths: ['android/**', '!android/**/*.md', 'src/**', '.github/workflows/android.yml']
-  workflow_dispatch: # publicar de novo, por exemplo depois de guardar os segredos
+  workflow_dispatch: # publicar de novo, se algo falhou
 permissions:
   contents: read
 jobs:
@@ -36,11 +36,10 @@ jobs:
       - name: Nada que falte no Android 8
         run: python3 confere-api.py app/build/outputs/apk/release/app-release.apk "$(ls -d "$ANDROID_HOME"/platforms/android-37*/data/api-versions.xml | tail -1)" 26
         working-directory: android
-      # Ainda com a assinatura de teste: a chave não entra neste job, que roda código de dependência.
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
-          name: apk-sem-assinar
+          name: apk
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/mapping/release/mapping.txt
@@ -58,48 +57,25 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Há com que assinar?
-        id: chave
-        env:
-          CHAVE: ${{ secrets.NEWCODEX_CHAVE_BASE64 }}
-          SENHA: ${{ secrets.NEWCODEX_SENHA }}
-        run: |
-          if [ -n "$CHAVE" ] && [ -n "$SENHA" ]; then echo "tem=sim" >> "$GITHUB_OUTPUT"
-          else echo "::warning::Faltam os segredos NEWCODEX_CHAVE_BASE64 e NEWCODEX_SENHA: o APK não foi publicado. Veja android/README.md, em Atualização."; fi
-      - if: steps.chave.outputs.tem
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - if: steps.chave.outputs.tem
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
-      - if: steps.chave.outputs.tem
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
-          name: apk-sem-assinar
+          name: apk
           path: ${{ runner.temp }}/apk
-      - name: Assina
-        if: steps.chave.outputs.tem
-        env:
-          CHAVE: ${{ secrets.NEWCODEX_CHAVE_BASE64 }}
-          SENHA: ${{ secrets.NEWCODEX_SENHA }}
-        run: |
-          cd "$RUNNER_TEMP"
-          umask 077; trap 'rm -f chave.jks' EXIT
-          base64 -d <<< "$CHAVE" > chave.jks
-          assina="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          "$assina" sign --ks chave.jks --ks-key-alias newcodex --ks-pass env:SENHA --key-pass env:SENHA --out pronto.apk "$(find apk -name app-release.apk)"
-          "$assina" verify --print-certs pronto.apk
       - name: O que mudou, com resumo por IA
         id: novidades
-        if: steps.chave.outputs.tem
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MODELO_DO_RESUMO: ${{ vars.MODELO_DO_RESUMO }}
         run: |
+          cp "$(find "$RUNNER_TEMP/apk" -name app-release.apk)" "$RUNNER_TEMP/pronto.apk"
           if gh release view android --json assets --jq '.assets[].name' 2>/dev/null | grep -qx atualizacao.json; then gh release download android -p atualizacao.json -D "$RUNNER_TEMP/anterior"; fi
           export NEWCODEX_BUILD="$(git rev-list --count HEAD)"
           # Tudo o que vai no APK, menos a assinatura e o manifesto, que leva o número da versão.

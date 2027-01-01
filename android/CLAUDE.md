@@ -5,9 +5,10 @@ App próprio em Kotlin. O laço do agente é daqui; os textos que o modelo lê v
 ## Regras
 
 - **Nada de emulador**: quem testa em aparelho é o dono do projeto. Teste o núcleo na JVM, gere o APK e entregue. Não diga que algo funciona no celular sem ele ter confirmado.
-- A chave de assinatura (`.jks`) e a senha nunca entram no repositório. Confira antes do commit: `git diff --cached --name-only | grep -E 'jks|senha|local.prop|\.apk'` não pode mostrar nada.
+- A chave de assinatura (`assinatura/newcodex.jks`) está no repositório por decisão do dono. Não a troque nem apague: quem usa o app teria de desinstalá-lo. Nenhum outro segredo entra: confira antes do commit com `git diff --cached --name-only | grep -E 'senha|local.prop|\.apk|\.jks'`.
 - A versão do app (`versionCode` e `versionName`, em `app/build.gradle.kts`) não tem relação com a do `package.json`, que publica no npm. O CI dá o `versionCode` pelo número de commits; o do arquivo vale para um APK feito à mão. Suba o `versionName` a cada mudança que a pessoa nota.
-- **Mesclar na `main` é publicar**: com os segredos no repositório, o CI assina o APK e quem usa o app o recebe (`README.md`, em Atualização). A release e a tag `android` são fixas: não as renomeie, os apps instalados leem de lá.
+- **Mesclar na `main` é publicar**: o CI publica o APK e quem usa o app o recebe (`README.md`, em Atualização). A release e a tag `android` são fixas: não as renomeie, os apps instalados leem de lá.
+- **Todo `versionName` novo leva `resumos/<versionName>.json`**, que o app mostra antes de instalar: uma linha por mudança que a pessoa nota, com o nome da tela ou do comando, em pt, en e es. Completo e curto (até 12 itens de 20 palavras), sob **Novo**, **Mudou** e **Corrigido**. `teste-novidades.mjs` cobra.
 - O app nunca lê, pede ou guarda o login do Claude Code nem o dos outros agentes: a pessoa entra no programa deles, pelo terminal.
 
 ## O que vem de `src/`
@@ -103,14 +104,14 @@ Precisa de Node 24, JDK 17 ou mais novo, `npm ci --ignore-scripts` na raiz e, pa
 cd android
 ./gradlew :nucleo:test                               # o de todo dia
 ./gradlew :nucleo:test --tests '*ConvidadoTest*'     # um arquivo
-NEWCODEX_CHAVE=<arquivo.jks> NEWCODEX_SENHA=<senha> ./gradlew :app:assembleRelease
+./gradlew :app:assembleRelease
 python3 confere-api.py app/build/outputs/apk/release/app-release.apk "$ANDROID_HOME"/platforms/android-37*/data/api-versions.xml 26
 ```
 
-O APK sai em `app/build/outputs/apk/release/app-release.apk`. Sem a chave ele leva a assinatura de teste e não instala por cima do oficial.
+O APK sai em `app/build/outputs/apk/release/app-release.apk`.
 
 - Nomes de teste com acento quebram a compilação se o locale for POSIX: use `LC_ALL=C.UTF-8`, ou escreva o nome sem acento.
 - Avisos do compilador são erros no núcleo.
 - `NEWCODEX_LINUX=1` instala um Alpine de verdade (rede e proot). `NEWCODEX_CLAUDE=<pasta>` testa o Claude Code publicado contra uma API de mentira: só no Linux x86_64, e com um proot que conheça `statx` em `NEWCODEX_PROOT` (o 5.1 do Debian não conhece).
 - Os agentes de mentira são os do computador, em `../testes/acp/`.
-- O CI (`.github/workflows/android.yml`) roda a cada mudança em `android/` ou `src/`: testes, compilação e `confere-api.py`. Na `main`, o job `distribui` assina e publica. O `novidades.mjs` é testado em `../testes/teste-novidades.mjs`.
+- O CI (`.github/workflows/android.yml`) roda a cada mudança em `android/` ou `src/`: testes, compilação e `confere-api.py`. Na `main`, o job `distribui` publica. O `novidades.mjs` é testado em `../testes/teste-novidades.mjs`.

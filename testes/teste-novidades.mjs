@@ -1,7 +1,8 @@
 // O que o app Android lê para se atualizar (android/novidades.mjs).
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
-import { dispensa, monta, notas, resume, titulos } from '../android/novidades.mjs';
+import { dispensa, monta, notas, resume, texto, titulos } from '../android/novidades.mjs';
 
 const textos = { pt: '- novo', en: '- new', es: '- nuevo' };
 const responde = (conteudo, ok = true) => { const f = async (url, o) => { f.pedido = { url, ...o, corpo: JSON.parse(o.body) }; return { ok, status: ok ? 200 : 402, json: async () => ({ choices: [{ message: { content: conteudo } }] }) }; }; return f; };
@@ -33,4 +34,10 @@ test('não publica por cima do mais novo, nem um APK igual', () => {
   assert.equal(dispensa(a, a), null); // tentar de novo a mesma
   assert.ok(dispensa({ versionCode: 9, conteudo: 'y' }, a));
   assert.ok(dispensa({ versionCode: 11, conteudo: 'x' }, a));
+});
+test('todo resumo escrito à mão tem as três línguas, e a versão do app tem o dela', () => {
+  const pasta = new URL('../android/resumos/', import.meta.url); const l = fs.readdirSync(pasta);
+  for (const n of l) assert.ok(texto(fs.readFileSync(new URL(n, pasta), 'utf8')).pt, n);
+  const versao = fs.readFileSync(new URL('../android/app/build.gradle.kts', import.meta.url), 'utf8').match(/versionName = "([^"]+)"/)[1];
+  assert.ok(l.includes(`${versao}.json`), `falta android/resumos/${versao}.json`);
 });
