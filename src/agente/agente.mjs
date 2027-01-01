@@ -26,6 +26,7 @@ import { FERRAMENTAS_MEMORIA } from '../ferramentas/memoria.mjs';
 import { le as lePatch } from '../ferramentas/patch.mjs';
 import { Processos, emSegundoPlano } from '../ferramentas/processos.mjs';
 import { GRANDE, roda, rodape } from '../ferramentas/programa.mjs';
+import { FERRAMENTAS_MUSICA } from '../ferramentas/musica.mjs';
 import { FERRAMENTAS_TERMINAL } from '../ferramentas/terminal.mjs';
 import { FERRAMENTAS_WEB } from '../ferramentas/web.mjs';
 import { fatosPara, frasesDosAusentes, guarda } from '../ferramentas/registros.mjs';
@@ -94,7 +95,7 @@ const RECURSOS = {
     executa: async (a, { mcp, sinal }) => { const r = await mcp.leRecurso(a.server, a.uri, sinal); return typeof r === 'string' ? resume(r) : r; },
   },
 };
-Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_WEB, FERRAMENTAS_JOGO, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, FERRAMENTAS_CONSELHO, FERRAMENTAS_CONVIDADOS, FERRAMENTAS_REVISOR, FERRAMENTAS_HUB, RECURSOS);
+Object.assign(FERRAMENTAS, FERRAMENTAS_ANTES, FERRAMENTAS_CODIGO, FERRAMENTAS_DEPURA, FERRAMENTAS_PLANO, FERRAMENTAS_SKILLS, FERRAMENTAS_MEMORIA, FERRAMENTAS_CONVERSAS, FERRAMENTAS_LIDER, FERRAMENTAS_AGENTE, FERRAMENTAS_IMAGEM, FERRAMENTAS_WEB, FERRAMENTAS_MUSICA, FERRAMENTAS_JOGO, FERRAMENTAS_TELA, FERRAMENTAS_TERMINAL, FERRAMENTAS_CONSELHO, FERRAMENTAS_CONVIDADOS, FERRAMENTAS_REVISOR, FERRAMENTAS_HUB, RECURSOS);
 for (const n of ['remember', 'forget']) FERRAMENTAS[n].interna = true;
 const COM_VALOR = ['edit_file', 'write_file', 'move_file', 'copy_file', 'delete_file']; // o segredo citado num argumento vira o valor; no shell e no patch, isso é com eles
 const SO_O_CAMINHO = ['read_file', 'list_dir', 'search', 'code', 'rename_symbol'];
@@ -439,6 +440,7 @@ export class Sessao {
       ...(this.#soLe ? [] : [espaco('debugger', 'Real values from a running program: trace expressions at chosen lines in one call, or stop at a line, an exception or a hang, for Node, Python and other languages.', Object.keys(FERRAMENTAS_DEPURA))]),
       ...(this.#soLe ? [] : [espaco('images', 'Create or edit bitmap images with AI, and render SVG or HTML files to PNG to see how they look.', Object.keys(FERRAMENTAS_IMAGEM))]),
       espaco('web', 'Read a public web page by its address, and open a page of the project in a real browser to see and test it.', this.#daWeb),
+      ...(this.#restrito ? [] : [espaco('music', "Play music and radio on the user's computer.", Object.keys(FERRAMENTAS_MUSICA))]),
       ...(this.comLsp ? [espaco('code', 'Language server: go to a definition, find every use, types, outline and errors of a file, and rename a symbol everywhere.', this.#deCodigo)] : []),
       ...(this.comConselho ? [espaco('advisor', 'A second model the user chose, to consult on a decision that is expensive to get wrong: the approach before big work, a failure two attempts did not fix, a risky change before finishing.', Object.keys(FERRAMENTAS_CONSELHO))] : []),
       ...(this.especial === 'game' ? [espaco('game', 'Play a browser game with real input and see it: images, state, errors, frame times.', Object.keys(FERRAMENTAS_JOGO))] : []),
@@ -665,7 +667,7 @@ export class Sessao {
         },
       } };
     }
-    const oferecidas = [...this.nomes, ...this.#daWeb,...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.#soLe ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...(this.especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.comConvidados ? Object.keys(FERRAMENTAS_CONVIDADOS) : []), ...(this.comHub ? Object.keys(FERRAMENTAS_HUB) : []), ...(this.#restrito ? [] : Object.keys(FERRAMENTAS_LIDER))];
+    const oferecidas = [...this.nomes, ...this.#daWeb, ...(this.#restrito ? [] : Object.keys(FERRAMENTAS_MUSICA)), ...(this.tela ? Object.keys(FERRAMENTAS_TELA) : []), ...Object.keys(RECURSOS), ...(this.#soLe ? [] : [...Object.keys(FERRAMENTAS_IMAGEM), ...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_DEPURA)]), ...(this.especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), ...this.#deCodigo, ...(this.comConselho ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(this.comConvidados ? Object.keys(FERRAMENTAS_CONVIDADOS) : []), ...(this.comHub ? Object.keys(FERRAMENTAS_HUB) : []), ...(this.#restrito ? [] : Object.keys(FERRAMENTAS_LIDER))];
     if (!oferecidas.includes(chamada.name)) throw new Error(`unknown tool: ${chamada.name}`);
     const args = prontos ?? validaArgs(chamada.name, bruto);
     const f = FERRAMENTAS[chamada.name];
@@ -1231,7 +1233,7 @@ export class Sessao {
 
   /** As ferramentas do NewCodex que um convidado recebe: as que ele não tem. Ler, editar e rodar comandos ele faz com as dele. */
   #ofertas({ especial, conselheiro, mcp } = {}) {
-    const nossas = [...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_DEPURA), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_IMAGEM), 'check_page', ...(this.comLsp ? this.#deCodigo : []),
+    const nossas = [...Object.keys(FERRAMENTAS_ANTES), ...Object.keys(FERRAMENTAS_DEPURA), ...Object.keys(FERRAMENTAS_TERMINAL), ...Object.keys(FERRAMENTAS_IMAGEM), 'check_page', 'music',...(this.comLsp ? this.#deCodigo : []),
 ...(conselheiro ? Object.keys(FERRAMENTAS_CONSELHO) : []), ...(especial === 'game' ? Object.keys(FERRAMENTAS_JOGO) : []), 'ask_user', ...(this.extras.memoria ? [...Object.keys(FERRAMENTAS_MEMORIA), ...Object.keys(FERRAMENTAS_CONVERSAS)] : [])];
     const doMcp = ({ name, description, parameters }) => ({ name, description, inputSchema: parameters });
     return [...espaco('', '', [...new Set(nossas)]).tools.map(doMcp), ...(mcp?.esquema ?? []).flatMap((e) => e.tools.map((t) => doMcp({ ...t, name: nomePlano(e.name, t.name) })))];

@@ -23,6 +23,7 @@ import { limpa, semCitacao } from './ferramentas/ferramentas.mjs';
 import { aprendidas } from './ferramentas/aprendidas.mjs';
 import { cofre } from './ferramentas/cofre.mjs';
 import { gerador } from './ferramentas/imagem.mjs';
+import { tocador } from './ferramentas/musica.mjs';
 import { examina } from './ferramentas/pastas.mjs';
 import { memoria } from './ferramentas/memoria.mjs';
 import { guarda } from './ferramentas/registros.mjs';
@@ -237,6 +238,7 @@ async function escolheModelo(avisa) {
   avisos.forEach(avisa);
   guarda.ligada = config.pacotes !== false;
   Object.assign(gerador, config.gerador);
+  tocador.comAgente = Boolean(config.musicaComAgente);
   const hooks = new Hooks();
   hooks.avisos.forEach(avisa);
   const novos = hooks.pendentes.length;

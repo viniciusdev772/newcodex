@@ -68,6 +68,9 @@ import { Bichinho, LARGO, cabe } from './bichinho.mjs';
 import { questionario } from './questionario.mjs';
 import { ContasNaTela } from './contas-tela.mjs';
 import * as estante from './estante-tela.mjs';
+import { menuGitHub } from './github-tela.mjs';
+import { comandoMusica } from './musica-tela.mjs';
+import { tocador } from '../ferramentas/musica.mjs';
 import * as estruturaNaTela from './estrutura-tela.mjs';
 import { depoisDoCheck, ensaiaMerge, podaPedido, testesDeAntes } from './copias-tela.mjs';
 import { Decodificador, Editor } from './entrada.mjs';
@@ -760,6 +763,7 @@ export class Tui {
     this.controle = new AbortController();
     this.inicio = Date.now();
     this.fase = tr`Pensando`;
+    tocador.trabalhando(true);
     const giro = setInterval(() => this.pede(), 100);
     let seguiu = false;
     try {
@@ -771,6 +775,7 @@ export class Tui {
       else this.falhou(e);
     }
     clearInterval(giro);
+    tocador.trabalhando(false);
     if (Date.now() - this.inicio > 15_000) process.stdout.write('\x07'); // avisa que terminou
     this.controle = null;
     for (const c of [this, ...this.conversas.values()]) {
@@ -2153,6 +2158,8 @@ export class Tui {
           ...(openrouter.chave() ? [tr`**OpenRouter** ${openrouter.dolar(g.dolares)} desde que abriu, com ${g.decisoes} decisões de shell. Julga os comandos: ${juizDe(this.decidir) ?? tr`ninguém`}`] : []),
           ...(this.sessao.pastas?.length ? [tr`**Pastas acrescentadas** ${this.sessao.pastas.map((p) => p.pasta).join(' · ')}`] : []), tr`**MCP** ${m?.resumo.join(' · ') || tr`nenhum servidor`}`, tr`**Conversa** ${this.sessao.arquivo}`, tr`**Cota do plano** ${USO}`].join('\n'));
       }
+      case '/github': return menuGitHub(this, escolhe, parado);
+      case '/music': return comandoMusica(this, arg, escolhe);
       case '/errors': return this.menuErros(escolhe);
       case '/news': return this.poe('texto', novidades() || tr`Nada guardado sobre as versões.`);
       case '/usage': {
@@ -3121,6 +3128,7 @@ export class Tui {
       partes.push([[tr`contexto `, COR.fraco], ['━'.repeat(cheios), f > 0.7 ? COR.aviso : COR.acento], ['━'.repeat(8 - cheios), COR.borda], [tr` ${mil(contexto)} de ${mil(limite)}`, COR.fraco]]);
       if (gasto?.cache) partes.push([[tr`cache ${Math.round((gasto.cache / gasto.entrada) * 100)}%`, COR.fraco]]);
     }
+    if (tocador.atual) partes.push([[`${tocador.estado === 'pausado' ? '⏸' : '♪'} ${encurta(limpa(tocador.atual.titulo), 30)}`, COR.fraco]]);
     partes.push([[this.tudoAberto ? tr`Ctrl+O recolhe tudo` : tr`Ctrl+O abre tudo`, COR.borda]], [[tr`uso: ${daAssinatura(modelo.slug) ? 'claude.ai/settings/usage' : daAnthropic(modelo.slug) ? 'platform.claude.com/usage' : openrouter.deLa(modelo.slug) ? 'openrouter.ai/activity' : doOpenCode(modelo.slug) ? '/usage' : USO.slice(8)}`, COR.borda]]);
     const linha = [[' ', '']];
     for (const p of partes) { // o que não couber inteiro fica de fora

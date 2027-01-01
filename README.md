@@ -107,6 +107,8 @@ Type `/` for the list. The names are in English in every language.
 | `/init` | creates `AGENTS.md`, or checks the one you have against the code |
 | `/trim` | removes the [needless comments](#needless-comments) of the last request |
 | `/new`, `/resume` | starts a conversation, or opens an earlier one: `/resume all` lists every folder, and with some text it searches what was said |
+| `/github` | issues, pull requests and CI of the repository, through your [`gh`](https://cli.github.com): hands one to the agent to solve, review or fix |
+| `/music` | free full tracks (Audius), live shows (Internet Archive), radio from the whole world and your own files: `/music lofi`, `/music radio jazz`. `/music working` plays only while the agent works. Windows plays by itself; on macOS and Linux it needs mpv, ffmpeg or VLC |
 | `/news`, `/errors` | what changed in each version, which also shows after an update; the errors of NewCodex, kept only on your computer, with a report to copy |
 | `/rename`, `/pin`, `/delete` | names this conversation, keeps it at the top of `/resume`, or deletes it from the disk |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memory](#memory) and [what it learned](#learns-from-what-worked) |
@@ -637,6 +639,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `vizinhos.mjs` | what each conversation has seen of each file, and the other NewCodex open |
 | `joga.mjs`, `navegador.mjs`, `servidor-local.mjs` | `play_game`: the steps of a match, the browser through DevTools and the local file server |
 | `web.mjs` | `web_fetch` and `check_page` |
+| `musica.mjs` | `/music`: the sources, the queue and who plays |
 | `imagem.mjs`, `mosaico.mjs` | generate, render and draw images in the terminal, in Sixel or text blocks |
 | `colar.mjs` | clipboard, dragged files and long text become tags |
 | `skills.mjs`, `memoria.mjs` | skills and memory across conversations |
@@ -659,6 +662,7 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | `boasvindas.mjs`, `comandos.mjs` | the first screen; the `/` commands and the help |
 | `jogo-tela.mjs`, `pixels.mjs` | the Game Dev switch and animations, drawn with half blocks |
 | `contas-tela.mjs`, `bichinho.mjs`, `estante-tela.mjs` | the `/account` menus; `/buddy`; `/resume`, `/rename`, `/pin` and `/delete` |
+| `musica-tela.mjs`, `github-tela.mjs` | `/music`; `/github` |
 | `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | the menus of the commands above, and the drawing of the map |
 | `blocos.mjs`, `cores.mjs` | how each action and answer becomes lines; syntax colors |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | flicker-free drawing, wrapping and colors, keyboard and mouse |

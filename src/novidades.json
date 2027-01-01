@@ -1,4 +1,9 @@
 {
+  "0.37.0": {
+    "pt": "**Novo**\n- **/music**: músicas livres, shows, rádios do mundo todo e os seus arquivos. `/music working` toca só enquanto o agente trabalha, e o silêncio avisa que ele terminou.\n- **/github**: issues, pull requests e CI do repositório, pelo seu `gh`, e o agente para resolver, revisar ou consertar.",
+    "en": "**New**\n- **/music**: free music, live shows, radio from the whole world and your own files. `/music working` plays only while the agent works, and silence tells you it has finished.\n- **/github**: issues, pull requests and CI of the repository, through your `gh`, and the agent to solve, review or fix them.",
+    "es": "**Nuevo**\n- **/music**: música libre, conciertos, radios de todo el mundo y tus archivos. `/music working` suena solo mientras el agente trabaja, y el silencio avisa de que terminó.\n- **/github**: issues, pull requests y CI del repositorio, con tu `gh`, y el agente para resolver, revisar o arreglar."
+  },
   "0.36.0": {
     "pt": "**Novo**\n- **/opencode**: os modelos das contas do seu OpenCode (Copilot, SuperGrok, OpenCode Go e outras) em `/model`, com as ferramentas, as permissões e o `/undo` daqui. Precisa do OpenCode 2.",
     "en": "**New**\n- **/opencode**: the models of your OpenCode accounts (Copilot, SuperGrok, OpenCode Go and others) in `/model`, with the tools, permissions and `/undo` from here. Needs OpenCode 2.",

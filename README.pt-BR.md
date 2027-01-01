@@ -106,6 +106,8 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/init` | cria o `AGENTS.md`, ou confere com o código o que você já tem |
 | `/trim` | tira os [comentários desnecessários](#comentário-desnecessário) do último pedido |
 | `/new`, `/resume` | começa uma conversa, ou abre uma anterior: `/resume all` lista as de todas as pastas, e com um texto procura no que foi dito |
+| `/github` | issues, pull requests e CI do repositório, pelo seu [`gh`](https://cli.github.com): entrega um deles ao agente para resolver, revisar ou consertar |
+| `/music` | músicas inteiras e livres (Audius), shows (Internet Archive), rádios do mundo todo e os seus arquivos: `/music lofi`, `/music radio jazz`. `/music working` toca só enquanto o agente trabalha. O Windows toca sozinho; no macOS e no Linux precisa do mpv, do ffmpeg ou do VLC |
 | `/news`, `/errors` | o que mudou em cada versão, que também aparece depois de atualizar; os erros do NewCodex, guardados só no seu computador, com um relatório para copiar |
 | `/rename`, `/pin`, `/delete` | dá um nome a esta conversa, deixa no começo do `/resume` ou apaga do disco |
 | `/skills`, `/memory`, `/learned`, `/learn` | [skills](#skills), [memória](#memória) e [o que ele aprendeu](#aprende-com-o-que-deu-certo) |
@@ -636,6 +638,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `vizinhos.mjs` | o que cada conversa viu de cada arquivo, e os outros NewCodex abertos |
 | `joga.mjs`, `navegador.mjs`, `servidor-local.mjs` | `play_game`: os passos de uma partida, o navegador pelo DevTools e o servidor local de arquivos |
 | `web.mjs` | `web_fetch` e `check_page` |
+| `musica.mjs` | `/music`: as fontes, a fila e quem toca |
 | `imagem.mjs`, `mosaico.mjs` | gerar, renderizar e desenhar imagens no terminal, em Sixel ou em blocos de texto |
 | `colar.mjs` | área de transferência, arquivo arrastado e texto comprido viram etiquetas |
 | `skills.mjs`, `memoria.mjs` | skills e memória entre conversas |
@@ -658,6 +661,7 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | `boasvindas.mjs`, `comandos.mjs` | a primeira tela; os comandos `/` e a ajuda |
 | `jogo-tela.mjs`, `pixels.mjs` | a chave e as animações do Game Dev, desenhadas em meios blocos |
 | `contas-tela.mjs`, `bichinho.mjs`, `estante-tela.mjs` | os menus do `/account`; o `/buddy`; `/resume`, `/rename`, `/pin` e `/delete` |
+| `musica-tela.mjs`, `github-tela.mjs` | `/music`; `/github` |
 | `regras-tela.mjs`, `copias-tela.mjs`, `estrutura-tela.mjs`, `mapa-tela.mjs`, `skills-tela.mjs` | os menus dos comandos acima, e o desenho do mapa |
 | `blocos.mjs`, `cores.mjs` | como cada ação e resposta vira linhas; cores de sintaxe |
 | `tela.mjs`, `texto.mjs`, `entrada.mjs` | desenho sem piscar, quebra e cores, teclado e mouse |
