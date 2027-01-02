@@ -22,6 +22,11 @@ interface Aparelho {
     suspend fun desenha(raiz: File, a: Args): ByteArray = throw IllegalArgumentException("render_image is not available here")
     /** Toca, para e procura música. null: aqui não há som. */
     val musica: (suspend (Args) -> String)? get() = null
+    /** Abre outros apps, começa mensagens e ligações, lê e responde notificações. null: aqui não há celular. */
+    val telefone: (suspend (Args) -> String)? get() = null
+    /** Usar a tela de outro app. null: o ajudante não está instalado e ligado. `achaApp`, do nome para o pacote. */
+    val celular: Celular? get() = null
+    fun achaApp(nome: String): String = throw IllegalArgumentException("no app called $nome")
     val github: GitHub? get() = null
     /** Quem gera imagens agora. null: o Codex instalado, com o plano do ChatGPT. */
     val desenhista: Desenhista? get() = null
@@ -60,7 +65,7 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
             "apply_patch" -> Patch.le(a.texto("patch")!!).flatMap { listOfNotNull(it.path, it.destino) }
             "move_file", "copy_file" -> listOf(a.texto("from")!!, a.texto("to")!!)
             "git_write" -> (a["paths"] as? JsonArray)?.map { textoDe(it) }.orEmpty()
-            "github_api", "web_fetch", "music", "read_mcp_resource", "search_sessions" -> emptyList()
+            "github_api", "web_fetch", "music", "use_phone", "use_app", "read_mcp_resource", "search_sessions" -> emptyList()
             "play_game" -> listOfNotNull(a.texto("path")?.substringBefore('?')?.substringBefore('#'))
             "render_image" -> listOfNotNull(a.texto("path"), a.texto("output"))
             "generate_image" -> listOf(a.texto("path")!!) + (a["references"] as? JsonArray).orEmpty().map { textoDe(it) }
@@ -100,6 +105,8 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
         "forget" -> JsonPrimitive(semMemoria().esquece(a.texto("name")!!))
         "use_skill" -> JsonPrimitive(projeto.esconde((skills ?: throw IllegalArgumentException("no skills here")).carrega(a.texto("name")!!, a.texto("arguments").orEmpty())))
         "check_page" -> aparelho.pagina(projeto.raiz, a)
+        "use_phone" -> JsonPrimitive(projeto.esconde((aparelho.telefone ?: throw IllegalArgumentException("there is no phone here"))(a)))
+        "use_app" -> (aparelho.celular ?: throw IllegalArgumentException("the NewCodex helper is off. The user turns it on in Settings, Phone control.")).usa(a, aparelho::achaApp).let { if (it is JsonPrimitive) JsonPrimitive(projeto.esconde(it.content)) else it }
         "music" -> JsonPrimitive((aparelho.musica ?: throw IllegalArgumentException("there is no music player here"))(a))
         else -> throw IllegalArgumentException("unknown tool: $nome")
     }

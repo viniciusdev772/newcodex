@@ -15,7 +15,7 @@ const SO_NA_CLI = {
   exit: 'quem fecha o app é o Android', images: 'desenhar imagens no terminal', panel: 'o painel ao lado, que é do terminal', window: 'um app não controla a janela de outro',
 };
 const SO_NO_APP = {
-  agents: 'na CLI é /agent', background: 'as licenças do Android para trabalhar com a tela apagada', files: 'o explorador de arquivos do app', linux: 'o Linux dentro do app',
+  agents: 'na CLI é /agent', background: 'as licenças do Android para trabalhar com a tela apagada', files: 'o explorador de arquivos do app', linux: 'o Linux dentro do app', phone: 'usar os outros apps do celular (no Windows, é /window)',
   'review with': 'na CLI é /review with', setup: 'na CLI é newcodex setup', terminal: 'na CLI, o terminal é onde ela está',
 };
 const FERRAMENTAS_SO_DA_CLI = { use_window: 'um app não controla a janela de outro', screen: 'a janela do /window', hub: 'o hub é do computador' };

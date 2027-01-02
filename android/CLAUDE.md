@@ -73,6 +73,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Agenda.kt` | os pedidos do `/schedule`; quem acorda o app é `Despertador.kt`, em `app/` | `horario.mjs`, `agenda.mjs` |
 | `Estima.kt` | tokens do que o servidor ainda não contou; `IgualdadeTest` exige o mesmo número do JavaScript (`../docs/contexto.md`) | `estima.mjs` |
 | `Pecas.kt` | o que fica por inteiro ao compactar, os pesos do contexto e o limite de gasto | `pecas.mjs`, `orcamento.mjs` |
+| `Celular.kt` | usar a tela e as notificações de outros apps: o que o modelo vê, o que pergunta e o que nunca é feito (`../docs/controle-do-celular.md`). Quem toca é `maos/`; quem abre apps é `Telefone.kt`, em `app/` | só daqui |
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
 | `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |
 | `Realce.kt` | cores do código, com a biblioteca SyntaxMP: linguagem nova entra em `IRMAS` ou numa versão nova dela, nunca com leitor próprio | só daqui |
@@ -96,6 +97,8 @@ Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por pro
 - **Nada de laço com `delay` que continue com a tela fechada**: use `repeatOnLifecycle`, ou `Comando.aguarda`. Uma espera longa usa `esperaAte`, porque `delay` para de contar com o celular dormindo.
 - `Tela` pode ser chamada de qualquer thread; em `Motor`, todo estado muda na principal. Encerrar um programa (`fecha`, `dorme`) nunca na principal.
 - Mais de uns 32 processos juntos, e o Android mata os comandos do app; memória também é curta. Por isso o time tem 3 agentes ao mesmo tempo e o Claude fecha após 3 minutos parado.
+
+- **O app principal não declara acessibilidade, notificações nem SMS**: o Play Protect recusaria a instalação dele. Ficam no ajudante (`maos/`), que não tem internet nem dependências. Mudou o ajudante? Suba o `versionCode` dele, ou ele não é publicado.
 
 ## Receitas
 

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cel_titulo">Phone control</string>
+    <string name="cel_d">The agent in your other apps: WhatsApp, calendar, notifications</string>
+    <string name="cel_usou">Used the phone</string>
+    <string name="cel_pode">Do this on the phone?</string>
+    <string name="cel_basico">It already opens your apps</string>
+    <string name="cel_basico_d">Ask \"write to Ana on WhatsApp\": the app opens with the text ready, and you tap send. It also dials, sets alarms, events and maps.</string>
+    <string name="cel_escolha">Choose which apps</string>
+    <string name="cel_ligado_d">It sees the screen, taps and types only in the apps turned on below. It asks before sending or deleting, except in Free.</string>
+    <string name="cel_desliga">Turn off now</string>
+    <string name="cel_falso">There is an app with the helper\'s name, but it is not ours. Uninstall it.</string>
+    <string name="cel_chaves">What it can reach</string>
+    <string name="cel_contatos">Contacts</string>
+    <string name="cel_contatos_d">To find the number of the people you mention</string>
+    <string name="cel_ajudante">NewCodex Hands</string>
+    <string name="cel_ajudante_d">A separate app that touches the screen for it. It does not use the internet.</string>
+    <string name="cel_ajudante_antes">Android is strict with apps that touch the screen, because scammers use the same permission. Play Protect may warn you or refuse the install. The code is open, and the decision is yours.\n\nWhile it is on, bank apps may refuse to open. You can turn it off in one tap.</string>
+    <string name="cel_tela">Use the screen</string>
+    <string name="cel_tela_d">In Accessibility, turn on NewCodex Hands</string>
+    <string name="cel_avisos">Notifications</string>
+    <string name="cel_avisos_d">Read and answer those from the apps you choose</string>
+    <string name="cel_cinza">Is the switch greyed out?</string>
+    <string name="cel_cinza_d">Android locks it for apps from outside the store</string>
+    <string name="cel_cinza_passos">Try turning it on once. Then open the helper\'s app info here, tap the three dots and \"Allow restricted settings\", and turn it on again.</string>
+    <string name="cel_apps">In which apps</string>
+    <string name="cel_apps_d">What shows on their screens and notifications goes to the model you use. Leave out banks, passwords and anything private.</string>
+    <string name="cel_procura">Search apps</string>
+    <string name="cel_cuidado">It can make mistakes, and a message can try to trick it. Watch the screen: Stop is always in sight. WhatsApp bans accounts that send messages in bulk.</string>
+    <string name="cel_instala">Android did not install the helper: %1$s</string>
+    <string name="d_ligado">On</string>
+    <string name="d_ligar">Turn on</string>
+    <plurals name="cel_usa"><item quantity="one">%d app allowed</item><item quantity="other">%d apps allowed</item></plurals>
+</resources>

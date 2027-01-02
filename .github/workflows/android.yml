@@ -22,7 +22,7 @@ jobs:
       - name: Textos nas três línguas
         run: python3 android/confere-textos.py
       - uses: ./.github/actions/prepara-android
-      - run: ./gradlew :nucleo:test :app:lintVitalRelease
+      - run: ./gradlew :nucleo:test :app:lintVitalRelease :maos:lintVitalRelease
         working-directory: android
       - &guarda # só a main guarda: o cache dela serve aos pull requests, e o deles não serve a mais ninguém
         if: github.ref == 'refs/heads/main'
@@ -53,7 +53,7 @@ jobs:
           test -n "$CHAVE" || { echo "::error::Falta o segredo ANDROID_CHAVE"; exit 1; }
           (umask 077; base64 -d <<< "$CHAVE" > "$RUNNER_TEMP/newcodex.jks")
           echo "NEWCODEX_CHAVE=$RUNNER_TEMP/newcodex.jks" >> "$GITHUB_ENV"
-      - run: ./gradlew :app:assembleRelease -x lintVitalRelease # o lint roda no outro job
+      - run: ./gradlew :app:assembleRelease :maos:assembleRelease -x lintVitalRelease # o lint roda no outro job
         working-directory: android
         env:
           NEWCODEX_SENHA: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.ANDROID_SENHA || '' }}
@@ -67,6 +67,7 @@ jobs:
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/mapping/release/mapping.txt
+            android/maos/build/outputs/apk/release/maos-release.apk
           if-no-files-found: error
           overwrite: true
       - *guarda
@@ -95,6 +96,15 @@ jobs:
         with:
           name: apk
           path: ${{ runner.temp }}/apk
+      # O ajudante antes do app que o oferece. Só quando a versão dele sobe (maos/build.gradle.kts): quem o ligou não precisa mexer nele a cada versão do app.
+      - name: Publica o ajudante
+        run: |
+          gh release view android >/dev/null 2>&1 || exit 0 # a primeira de todas é criada abaixo; ele vai na seguinte
+          gh release download android -p maos.json -D "$RUNNER_TEMP/maos" 2>/dev/null || true
+          node android/maos/publica.mjs "$(find "$RUNNER_TEMP/apk" -name maos-release.apk)" "$RUNNER_TEMP/maos-novo" "$RUNNER_TEMP/maos/maos.json"
+          if [ -f "$RUNNER_TEMP/maos-novo/maos.json" ]; then
+            cd "$RUNNER_TEMP/maos-novo"; gh release upload android newcodex-maos-*.apk --clobber; gh release upload android maos.json --clobber
+          fi
       - name: O que mudou, com resumo por IA
         id: novidades
         env:
@@ -121,4 +131,4 @@ jobs:
           # O APK antes do arquivo que aponta para ele. O anterior fica: alguém pode estar baixando.
           gh release upload android "$APK" --clobber
           gh release upload android atualizacao.json --clobber
-          gh release view android --json assets --jq '.assets[].name' | grep '\.apk$' | grep -vxF -e "$APK" -e "${ANTES:-$APK}" | while read -r velho; do gh release delete-asset android "$velho" --yes; done || true
+          gh release view android --json assets --jq '.assets[].name' | grep '^newcodex-android-.*\.apk$' | grep -vxF -e "$APK" -e "${ANTES:-$APK}" | while read -r velho; do gh release delete-asset android "$velho" --yes; done || true

@@ -1,6 +1,7 @@
 // O que o app Android lê para se atualizar (android/novidades.mjs).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { dispensa, monta, notas, resume, texto, titulos } from '../android/novidades.mjs';
 
@@ -40,4 +41,13 @@ test('todo resumo escrito à mão tem as três línguas, e a versão do app tem 
   for (const n of l) assert.ok(texto(fs.readFileSync(new URL(n, pasta), 'utf8')).pt, n);
   const versao = fs.readFileSync(new URL('../android/app/build.gradle.kts', import.meta.url), 'utf8').match(/versionName = "([^"]+)"/)[1];
   assert.ok(l.includes(`${versao}.json`), `falta android/resumos/${versao}.json`);
+});
+
+test('o ajudante do app só é publicado de novo quando a versão dele sobe', async () => {
+  const { monta: montaMaos } = await import('../android/maos/publica.mjs');
+  const gradle = fs.readFileSync(path.join(import.meta.dirname, '../android/maos/build.gradle.kts'), 'utf8');
+  const v = montaMaos(gradle, Buffer.from('apk'), null);
+  assert.ok(v.versionCode >= 1 && v.sha256.length === 64 && v.tamanho === 3 && v.apk === `newcodex-maos-${v.versionName}-${v.versionCode}.apk`);
+  assert.equal(montaMaos(gradle, Buffer.from('outro'), v), null);
+  assert.ok(montaMaos(gradle, Buffer.from('apk'), { versionCode: v.versionCode - 1 }));
 });

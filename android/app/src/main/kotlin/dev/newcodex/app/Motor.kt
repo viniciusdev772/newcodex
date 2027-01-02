@@ -462,7 +462,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
 
     private fun roda(faz: suspend () -> Unit) {
         sono?.cancel(); usado = System.currentTimeMillis()
-        trabalhando = true; dormeAte = 0; app.mudouTrabalho(); agora = ""; mudancas = emptyList(); pasta.setLastModified(System.currentTimeMillis())
+        maosDele.comeca(); trabalhando = true; dormeAte = 0; app.mudouTrabalho(); agora = ""; mudancas = emptyList(); pasta.setLastModified(System.currentTimeMillis())
         Trabalho.liga(app)
         tarefa = app.escopo.launch {
             var fim = app.getString(R.string.pronto); var bateu = false
@@ -609,6 +609,8 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         }
     }
 
+    /** A faixa do ajudante tem um Parar: é o mesmo do cartão de escrever. */
+    private val maosDele by lazy { app.telefone.celular { app.naTela { para() } } }
     private inner class Maos : Aparelho {
         override val ambiente get() = app.ambiente
         override suspend fun pagina(raiz: File, a: Args) = app.navegador.abre(raiz, a)
@@ -616,6 +618,9 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         override suspend fun desenha(raiz: File, a: Args) = app.navegador.desenha(raiz, a)
         override val github get() = app.gitHub
         override val musica: (suspend (Args) -> String) = { a -> app.tocador.pede(a) }
+        override val telefone: (suspend (Args) -> String) = { a -> app.telefone.faz(a, maosDele) }
+        override val celular get() = maosDele.takeIf { app.telefone.estado.tela }
+        override fun achaApp(nome: String) = app.telefone.acha(nome)
         override val desenhista get() = app.desenhista
         override suspend fun emPng(imagem: ByteArray): ByteArray = withContext(Dispatchers.Default) { val b = android.graphics.BitmapFactory.decodeByteArray(imagem, 0, imagem.size) ?: throw IllegalArgumentException("the image came in a format this phone cannot read")
             java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() }

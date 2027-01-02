@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cel_titulo">Control del teléfono</string>
+    <string name="cel_d">El agente en tus otras apps: WhatsApp, agenda, notificaciones</string>
+    <string name="cel_usou">Usó el teléfono</string>
+    <string name="cel_pode">¿Hacer esto en el teléfono?</string>
+    <string name="cel_basico">Ya abre tus apps</string>
+    <string name="cel_basico_d">Pide \"escribe a Ana por WhatsApp\": la app se abre con el texto listo, y tú tocas enviar. También llama, pone alarmas, eventos y mapas.</string>
+    <string name="cel_escolha">Elige en qué apps</string>
+    <string name="cel_ligado_d">Ve la pantalla, toca y escribe solo en las apps activadas abajo. Antes de enviar o borrar, pregunta, salvo en modo Libre.</string>
+    <string name="cel_desliga">Desactivar ahora</string>
+    <string name="cel_falso">Hay una app con el nombre del ayudante, pero no es la nuestra. Desinstálala.</string>
+    <string name="cel_chaves">Qué alcanza</string>
+    <string name="cel_contatos">Contactos</string>
+    <string name="cel_contatos_d">Para encontrar el número de quien mencionas</string>
+    <string name="cel_ajudante">NewCodex Manos</string>
+    <string name="cel_ajudante_d">Una app aparte que toca la pantalla por él. No usa internet.</string>
+    <string name="cel_ajudante_antes">Android es estricto con las apps que tocan la pantalla, porque los estafadores usan el mismo permiso. Play Protect puede avisar o rechazar la instalación. El código es abierto, y la decisión es tuya.\n\nMientras esté activada, las apps de bancos pueden negarse a abrir. Se desactiva con un toque.</string>
+    <string name="cel_tela">Usar la pantalla</string>
+    <string name="cel_tela_d">En Accesibilidad, activa NewCodex Manos</string>
+    <string name="cel_avisos">Notificaciones</string>
+    <string name="cel_avisos_d">Leer y responder las de las apps que elijas</string>
+    <string name="cel_cinza">¿El interruptor está gris?</string>
+    <string name="cel_cinza_d">Android lo bloquea en apps de fuera de la tienda</string>
+    <string name="cel_cinza_passos">Intenta activarlo una vez. Luego abre aquí los datos del ayudante, toca los tres puntos y \"Permitir ajustes restringidos\", y actívalo de nuevo.</string>
+    <string name="cel_apps">En qué apps</string>
+    <string name="cel_apps_d">Lo que aparece en su pantalla y notificaciones va al modelo que usas. Deja fuera bancos, contraseñas y lo que sea solo tuyo.</string>
+    <string name="cel_procura">Buscar app</string>
+    <string name="cel_cuidado">Puede equivocarse, y un mensaje puede intentar engañarlo. Mira la pantalla: Parar está siempre a la vista. WhatsApp bloquea cuentas que envían mensajes en serie.</string>
+    <string name="cel_instala">Android no instaló el ayudante: %1$s</string>
+    <string name="d_ligado">Activado</string>
+    <string name="d_ligar">Activar</string>
+    <plurals name="cel_usa"><item quantity="one">%d app permitida</item><item quantity="many">%d apps permitidas</item><item quantity="other">%d apps permitidas</item></plurals>
+</resources>

@@ -66,14 +66,14 @@ class Principal : ComponentActivity() {
     private fun recebe(r: Recebido) { val m = app.atual; if (r.texto != null) rascunho = r.texto; chamada++
         if (m != null && r.imagens.isNotEmpty()) app.escopo.launch { for (u in r.imagens) runCatching { withContext(Dispatchers.IO) { reduz(app, u) } }.onSuccess { m.imagens += it }.onFailure { Toast.makeText(app, app.diz(it), Toast.LENGTH_LONG).show() } }
         if (r.zip != null) app.escopo.launch { importa(app, r.zip)?.let { Toast.makeText(app, app.getString(R.string.importou_ruim, it), Toast.LENGTH_LONG).show() } } }
-    override fun onStart() { super.onStart(); app.aVista = true; app.viu(); Trabalho.atualiza(app); app.atualizacoes.aoVoltar() }
+    override fun onStart() { super.onStart(); app.aVista = true; app.viu(); Trabalho.atualiza(app); app.atualizacoes.aoVoltar(); app.telefone.rele() }
     override fun onStop() { super.onStop(); app.aVista = false; app.guardaRascunhos(); Trabalho.atualiza(app) }
 
     companion object { /** Para que tela quem abriu o app quer ir, quando não é a conversa. */ var rota: Rota? = null; const val IR = "ir"; var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
 }
 
 /** As telas inteiras. Folhas e caixas não entram aqui: vivem por cima de uma delas (`Janelas.kt`). */
-enum class Rota { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, CONFIG_AGENTE, CONFIG_LIGA, CONFIG_APP, HOOKS, TRAVAS, FUNDO, USO, AGENTES, MUSICA, ERROS, ATUALIZA }
+enum class Rota { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, CONFIG_AGENTE, CONFIG_LIGA, CONFIG_APP, HOOKS, TRAVAS, FUNDO, USO, AGENTES, MUSICA, ERROS, ATUALIZA, CELULAR }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
@@ -102,6 +102,7 @@ enum class Rota { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SA
             Rota.MUSICA -> TelaMusica(volta)
             Rota.ERROS -> TelaErros({ pilha.raiz(); gaveta.fechaJa() }, volta)
             Rota.ATUALIZA -> TelaAtualiza(volta)
+            Rota.CELULAR -> TelaCelular(volta)
             Rota.USO -> TelaUso({ vai(Rota.AGENTES) }, volta)
             Rota.AGENTES -> TelaAgentes({ if (nome != null) { app.motor(nome).terminal.abre(comando = it); vai(Rota.TERMINAL) } }, { vai(Rota.LINUX) }, volta)
             Rota.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica), volta)

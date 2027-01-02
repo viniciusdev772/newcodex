@@ -102,10 +102,10 @@ class Atualizacoes(private val app: App) {
 /** O que o Android conta da instalação. Só o sistema fala com ele. */
 class Chegada : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) { val app = c.app; when (i.action) {
-        TERMINOU -> app.atualizacoes.terminou(i)
+        TERMINOU -> app.atualizacoes.terminou(i); AJUDANTE -> app.telefone.terminou(i)
         Intent.ACTION_MY_PACKAGE_REPLACED -> Trabalho.avisa(app, "NewCodex", app.getString(R.string.at_feita, app.atualizacoes.nome)) // instalar fecha o app, e ele não volta sozinho
     } }
-    companion object { const val TERMINOU = "dev.newcodex.app.TERMINOU" }
+    companion object { const val TERMINOU = "dev.newcodex.app.TERMINOU"; const val AJUDANTE = "dev.newcodex.app.AJUDANTE" }
 }
 
 /** O que muda da versão instalada até `v`, a mais nova primeiro. */
