@@ -44,7 +44,7 @@
     <string name="sp_pareia_d">Una sola vez, con un código que muestra Android</string>
     <string name="sp_pareado">Vinculado. Deja activada la Depuración inalámbrica cuando quieras usarlo.</string>
     <string name="sp_parear">Vincular</string>
-    <string name="sp_poder">La Depuración inalámbrica le da a NewCodex el poder que tendría una computadora conectada al teléfono. Solo la usa para abrir la pantalla oculta, y la conexión se cierra al terminar el pedido. Las apps de bancos pueden negarse a abrir con ella activada.</string>
+    <string name="sp_poder">La Depuración inalámbrica le da a NewCodex el poder que tendría una computadora conectada al teléfono. Solo la usa para abrir la pantalla oculta, y la conexión se cierra al terminar el pedido. Las apps de bancos pueden negarse a abrir con ella activada. Es experimental: si algo se traba, reinicia el teléfono y la pantalla oculta desaparece.</string>
     <string name="sp_passos">1. Conéctate a tu propio Wi-Fi.\n2. En Opciones para desarrolladores, activa la Depuración inalámbrica y abre esa fila. Si no existen, toca siete veces Número de compilación en Acerca del teléfono.\n3. Toca Vincular dispositivo con código.\n4. Sin salir de ahí, baja las notificaciones y escribe el código en la de NewCodex, que avisa cuando encuentra la ventana.\n\nEn Xiaomi, si no puedes responder ahí, cambia el estilo de las notificaciones a Android, en los ajustes de Notificaciones.</string>
     <string name="sp_comeca">Abrir las opciones</string>
     <string name="sp_mao">¿No funcionó? Con la pantalla dividida, escribe aquí el código y el puerto que muestra Android: los números después de los dos puntos.</string>

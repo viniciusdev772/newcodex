@@ -44,7 +44,7 @@
     <string name="sp_pareia_d">Uma vez só, com um código que o Android mostra</string>
     <string name="sp_pareado">Pareado. Deixe a Depuração por Wi-Fi ligada quando quiser usar.</string>
     <string name="sp_parear">Parear</string>
-    <string name="sp_poder">A Depuração por Wi-Fi dá ao NewCodex o poder que um computador ligado ao celular teria. Ele a usa só para abrir a tela escondida, e a conexão fecha quando o pedido termina. Apps de banco podem se recusar a abrir com ela ligada.</string>
+    <string name="sp_poder">A Depuração por Wi-Fi dá ao NewCodex o poder que um computador ligado ao celular teria. Ele a usa só para abrir a tela escondida, e a conexão fecha quando o pedido termina. Apps de banco podem se recusar a abrir com ela ligada. É experimental: se algo travar, reinicie o celular, e a tela escondida some.</string>
     <string name="sp_passos">1. Conecte-se a um Wi-Fi seu.\n2. Nas Opções do desenvolvedor, ligue a Depuração por Wi-Fi e abra essa linha. Se as opções não existirem, toque sete vezes em Número da versão, em Sobre o telefone.\n3. Toque em Parear dispositivo com código.\n4. Sem sair dali, puxe as notificações e digite o código na do NewCodex, que avisa quando acha a janela.\n\nNa Xiaomi, se não der para responder ali, mude o estilo das notificações para Android, nas configurações de Notificações.</string>
     <string name="sp_comeca">Abrir as opções</string>
     <string name="sp_mao">Não funcionou? Com a tela dividida, digite aqui o código e a porta que o Android mostra: os números depois dos dois-pontos.</string>

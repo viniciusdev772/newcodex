@@ -44,7 +44,7 @@
     <string name="sp_pareia_d">Only once, with a code Android shows</string>
     <string name="sp_pareado">Paired. Keep Wireless debugging on when you want to use it.</string>
     <string name="sp_parear">Pair</string>
-    <string name="sp_poder">Wireless debugging gives NewCodex the power a computer plugged into the phone would have. It uses it only to open the hidden screen, and the connection closes when the request ends. Bank apps may refuse to open while it is on.</string>
+    <string name="sp_poder">Wireless debugging gives NewCodex the power a computer plugged into the phone would have. It uses it only to open the hidden screen, and the connection closes when the request ends. Bank apps may refuse to open while it is on. This is experimental: if something freezes, restart the phone, and the hidden screen goes away.</string>
     <string name="sp_passos">1. Connect to your own Wi-Fi.\n2. In Developer options, turn on Wireless debugging and open that row. If the options are missing, tap Build number seven times in About phone.\n3. Tap Pair device with pairing code.\n4. Without leaving, pull down the notifications and type the code in the one from NewCodex, which alerts you when it finds the window.\n\nOn Xiaomi, if you cannot reply there, change the notification style to Android in the Notifications settings.</string>
     <string name="sp_comeca">Open the options</string>
     <string name="sp_mao">Did not work? In split screen, type here the code and the port Android shows: the digits after the colon.</string>
