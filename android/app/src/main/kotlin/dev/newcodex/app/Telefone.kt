@@ -51,7 +51,12 @@ class Telefone(private val app: App) {
         val b = try { app.contentResolver.call(Uri.parse("content://$AJUDANTE.porta"), "pede", o.toString(), null) } catch (e: RuntimeException) { throw IllegalArgumentException("the NewCodex helper did not answer: ${e.message}") } ?: throw IllegalArgumentException("the NewCodex helper did not answer")
         Json.parseToJsonElement(b.getString("r")!!).jsonObject to b.getByteArray("foto") }
     /** Uma vista da tela por conversa: duas ao mesmo tempo não se confundem. */
-    fun celular(para: () -> Unit) = Celular(::pede, { liberados }, ::nomeDe, app.packageName, para, if (Build.VERSION.SDK_INT >= 30) fundo.tela() else null)
+    fun celular(para: () -> Unit) = Celular(::pede, { liberados }, ::nomeDe, app.packageName, para, if (Build.VERSION.SDK_INT >= 30) fundo.tela() else null, ::leFoto)
+    /** O Tesseract, no Linux do app: nada sai do celular. Instalado no primeiro uso. */
+    private suspend fun leFoto(jpg: ByteArray): String = withContext(Dispatchers.IO) { require(app.linux.instalado) { "reading text from pictures needs the app's Linux environment, which the user turns on in the menu. Take a screenshot instead" }; val (aqui, la) = app.linux.rascunho()
+        try { aqui.resolve("t.jpg").writeBytes(jpg); val pasta = app.filesDir.resolve("projetos").apply { mkdirs() }.canonicalFile; fun roda(c: String, s: Int) = Comando(app.linux, c, pasta).let { x -> if (!x.espera(s * 1000L)) x.para("timed out"); x }
+            if (!app.linux.tem(Linux.OCR)) roda("apk add --no-cache ${Linux.OCR.apk}", 400).let { require(app.linux.tem(Linux.OCR)) { "the text reader could not be installed: ${limpa(it.tudo()).takeLast(300)}" } }
+            roda("OMP_THREAD_LIMIT=2 tesseract $la/t.jpg $la/t -l por+eng+spa --psm 11 tsv", 60).let { x -> aqui.resolve("t.tsv").takeIf { it.isFile }?.readText() ?: throw IllegalArgumentException("the text could not be read: ${limpa(x.tudo()).takeLast(300)}") } } finally { aqui.deleteRecursively() } }
     /** A tela escondida, e o pareamento dela. */
     val fundo by lazy { SegundoPlanoDoApp(app) }
 
@@ -131,11 +136,15 @@ class Telefone(private val app: App) {
             mostra(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, de).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, de + (a.inteiro("minutes") ?: 60) * 60_000L).putExtra(CalendarContract.Events.TITLE, a.pega("title")).putExtra(CalendarContract.Events.DESCRIPTION, a.texto("text").orEmpty()), "The calendar is open with the event. The user taps save.") }
         "map" -> mostra(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(a.pega("query"))}")), "The map is open.")
         "contacts" -> withContext(Dispatchers.IO) { contatos(a.pega("query"), false).joinToString("\n") { "${it.nome} · ${it.onde}" }.ifEmpty { "No contact matches." } }
+        "share" -> { val f = File(a.pega("path")); require(f.isFile) { "${f.name} is not a file" }; val p = a.texto("app")?.ifBlank { null }?.let { withContext(Dispatchers.IO) { acha(it) } }; val u = withContext(Dispatchers.IO) { endereco(app, f) }
+            val i = Intent(Intent.ACTION_SEND).setType(Tipo.de(f).mime).setPackage(p).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri("", u); a.texto("text")?.ifBlank { null }?.let { putExtra(Intent.EXTRA_TEXT, it) } }
+            mostra(if (p == null) Intent.createChooser(i, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) else i, "${p?.let(::nomeDe) ?: "The share sheet"} is open with ${f.name}. The user picks who gets it. Nothing was sent yet.") }
+        "wait_notification" -> c.espera(a.texto("app")?.ifBlank { null }?.let { withContext(Dispatchers.IO) { acha(it) } }, a.inteiro("seconds") ?: 120)
         "notifications" -> c.recados(); "reply" -> c.responde(a.pega("id"), a.pega("text")); "dismiss" -> c.tira(a.pega("id"))
         else -> throw IllegalArgumentException("unknown action: $acao") } }
 
     companion object { const val AJUDANTE = "dev.newcodex.maos"
         /** O `versionCode` do ajudante a partir do qual ele entende tudo o que se pede aqui. */
-        private const val PRECISA = 3
+        private const val PRECISA = 4
         private fun simples(t: String) = Normalizer.normalize(t, Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }.lowercase().trim() }
 }

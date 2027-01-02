@@ -13,8 +13,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Publicado só quando este número sobe (android.yml): quem já o ligou não precisa religar a cada versão do app.
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 4
+        versionName = "2.2"
     }
     signingConfigs { if (chave != null) create("nossa") { storeFile = file(chave); storePassword = senha; keyAlias = "newcodex"; keyPassword = senha } }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "regras.pro"); signingConfig = signingConfigs.getByName(if (chave != null) "nossa" else "debug") } }

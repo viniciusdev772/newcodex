@@ -29,6 +29,8 @@ class Linux(private val base: File, private val nativos: File, private val arqui
         )
         /** Só para a tela em segundo plano (TelaEscondida.kt): não aparece na lista nem é dito ao modelo. */
         val ADB = Pacote("adb", "adb", "android-tools-adb", "usr/bin/adb")
+        /** O texto de uma foto de tela (`read_image`). Também instalado só quando é usado. */
+        val OCR = Pacote("ocr", "Tesseract", "tesseract-ocr tesseract-ocr-data-por tesseract-ocr-data-eng tesseract-ocr-data-spa", "usr/bin/tesseract")
     }
     val raiz = base.resolve("alpine")
     private val falsos = base.resolve("proc")

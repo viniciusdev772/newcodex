@@ -201,7 +201,7 @@ private fun citaNaConversa(l: List<File>, projeto: File) { Principal.rascunho = 
 // ---------- para fora do app ----------
 
 /** Só o que está no projeto tem endereço para outro app; o resto vai por uma cópia. */
-private fun endereco(app: App, f: File): android.net.Uri = FileProvider.getUriForFile(app, "dev.newcodex.app.arquivos", runCatching { f.canonicalFile.takeIf { it.path.startsWith(app.filesDir.resolve("projetos").canonicalPath + "/") } }.getOrNull() ?: app.cacheDir.resolve("enviar").apply { mkdirs() }.resolve(f.name).also { f.copyTo(it, true) })
+internal fun endereco(app: App, f: File): android.net.Uri = FileProvider.getUriForFile(app, "dev.newcodex.app.arquivos", runCatching { f.canonicalFile.takeIf { it.path.startsWith(app.filesDir.resolve("projetos").canonicalPath + "/") } }.getOrNull() ?: app.cacheDir.resolve("enviar").apply { mkdirs() }.resolve(f.name).also { f.copyTo(it, true) })
 fun abreCom(app: App, f: File): Intent? = runCatching { Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(endereco(app, f), Tipo.de(f).mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null) }.getOrNull()
 fun envia(app: App, l: List<File>): Intent? = runCatching { val u = ArrayList(l.map { endereco(app, it) }); val i = if (u.size == 1) Intent(Intent.ACTION_SEND).setType(Tipo.de(l[0]).mime).putExtra(Intent.EXTRA_STREAM, u[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, u)
     i.clipData = android.content.ClipData.newRawUri("", u[0]).also { d -> u.drop(1).forEach { d.addItem(android.content.ClipData.Item(it)) } }; Intent.createChooser(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }.getOrNull()
