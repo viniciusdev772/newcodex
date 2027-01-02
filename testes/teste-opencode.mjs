@@ -122,3 +122,15 @@ test('subagentes dividem o mesmo servidor, cada um com a conversa e as ferrament
   const [lider, ana] = so('permissoes');
   assert.notEqual(lider.permissoes.at(-1).action, ana.permissoes.at(-1).action);
 });
+
+test('o tamanho da conversa inclui o resultado que o OpenCode ainda não contou, e o limite é o da entrada', async () => {
+  fs.writeFileSync('grande.txt', 'linha de texto qualquer aqui\n'.repeat(900));
+  const s = nova();
+  const v = vistos();
+  const tamanhos = [];
+  await s.turno(faz([['read_file', { path: 'grande.txt' }]], [['read_file', { path: 'a.txt' }]]), opcoes(v, { ui: { ...v.ui, uso: () => tamanhos.push(s.contexto) } }));
+  assert.ok(tamanhos[1] > 5000, `depois de ler o arquivo grande: ${tamanhos}`);
+  const { dosDele } = await import('../src/provedores/opencode.mjs');
+  const um = (limit) => dosDele([{ id: 'x', providerID: 'p', enabled: true, capabilities: { tools: true }, limit }], [{ integrationID: 'p' }])[0].contexto;
+  assert.deepEqual([um({ context: 400_000, input: 272_000 }), um({ context: 200_000 }), um(undefined)], [272_000, 200_000, 128_000]);
+});

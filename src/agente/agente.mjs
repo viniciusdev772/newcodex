@@ -34,7 +34,7 @@ import { FERRAMENTAS_SKILLS, carrega, catalogo, citadas } from '../ferramentas/s
 import { ABERTOS, Vistos, avisosDe, editou } from '../ferramentas/vizinhos.mjs';
 import { comandoDe } from '../hooks/hooks-config.mjs';
 import { HooksDaSessao } from '../hooks/hooks-sessao.mjs';
-import { ehDeAgente } from '../hooks/nomes.mjs';
+import { ehDeAgente, ehDeHook } from '../hooks/nomes.mjs';
 import { FERRAMENTAS_HUB, HUB } from '../hub/ligacao.mjs';
 import { FERRAMENTAS_DEPURA } from '../depura/depurador.mjs';
 import { doFim } from '../estrutura/fim.mjs';
@@ -45,7 +45,7 @@ import { pede as pedeAnthropic } from '../provedores/anthropic.mjs';
 import { nomePlano, pede } from '../provedores/openrouter.mjs';
 import { ClaudeCode } from '../provedores/claudecode.mjs';
 import { OpenCode } from '../provedores/opencode.mjs';
-import { daAnthropic, daAssinatura, deLa, doOpenCode, doPlano, porUso } from '../provedores/qual.mjs';
+import { contador, daAnthropic, daAssinatura, deLa, doOpenCode, doPlano, porUso } from '../provedores/qual.mjs';
 import { anota as anotaUso } from '../provedores/uso.mjs';
 import { Fio, erroDaResposta } from '../provedores/rede.mjs';
 import * as escolhas from './escolhas.mjs';
@@ -55,7 +55,8 @@ import { deNavegador, doJogo, linhaDoJogo, pedeJogar } from './jogo.mjs';
 import * as relatos from './relato.mjs';
 import { anota, anotaFim, medeMudancas, registro as numeraAta } from './ata.mjs';
 import { APRENDER, materia, propostas, sinais } from './aprende.mjs';
-import { RESUMIR, Registro, copiaDe, estima, textoDe, transcreve } from './compacta.mjs';
+import { RESUMIR, Registro, copiaDe, textoDe, transcreve } from './compacta.mjs';
+import { estima, estimaFerramentas } from './estima.mjs';
 import { ACONSELHAR, CONSULTAS, FERRAMENTAS_CONSELHO, PRAZO as PRAZO_DO_CONSELHO, SOBRE_O_PLANO, conselho, destinoDe, nomeDe, nomeDoDestino, pacote } from './conselheiro.mjs';
 import { decide } from './decide.mjs';
 import { AGENTE, Equipe, FERRAMENTAS_AGENTE, FERRAMENTAS_LIDER, LIDER, podeEditar } from './equipe.mjs';
@@ -121,6 +122,8 @@ export function limpaVelhos() {
 }
 
 const ehChamada = (i) => i.type === 'function_call' || i.type === 'custom_tool_call';
+/** Saiu do modelo, ou já é um resumo do que saiu. O que vem depois do último ele ainda não leu. */
+const doModelo = (i) => ehChamada(i) || i.type === 'reasoning' || i.type === 'compaction' || /web_search/.test(i.type) || (i.type === 'message' && i.role === 'assistant');
 const saidaDe = (c, output) => ({ type: `${c.type}_output`, call_id: c.call_id, output });
 const aviso = (content) => ({ type: 'message', role: 'developer', content });
 const linhaCurta = (t) => t.split('\n')[0].slice(0, 120);
@@ -174,7 +177,10 @@ export class Sessao {
     this.lsp = pai?.lsp ?? new Lsp(extras.lsp); // servidores de linguagem: nenhum liga até alguém pedir
     this.conta = pai?.conta ?? contaEmUso(); // o raciocínio cifrado e o cache do servidor são dela
     this.fio = new Fio(this.conta);
-    this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico
+    this.contado = { tokens: 0, ate: 0 }; // o que o servidor já contou do histórico, e por que modelo (`de`)
+    this.fixo = 0; // as ferramentas, enquanto o servidor não contou nada: depois, elas estão no número dele
+    this.piso = 0; // o tamanho com que a última compactação deixou a conversa
+    this.medePiso = false; // ele ainda é estimativa: a próxima resposta diz o certo
     this.gasto = pai?.gasto ?? { pedidos: 0, entrada: 0, cache: 0, saida: 0, dolares: 0, decisoes: 0 }; // dólares: só o OpenRouter e a Anthropic cobram por uso
     this.juiz = pai?.juiz ?? { falhas: 0 }; // o modelo de decisão
     this.adiar = true; // carregar ferramentas sob demanda, enquanto o modelo aceitar
@@ -236,6 +242,7 @@ export class Sessao {
     if (!fs.readFileSync(s.arquivo, 'utf8').endsWith('\n')) fs.appendFileSync(s.arquivo, '\n'); // linha cortada não engole a próxima
     for (const i of itens) s.registro.anota(i);
     s.enxuga();
+    s.#reconta();
     s.modeloAuto = cabeca?.modelo;
     s.escolhas = cabeca?.escolhas ?? s.escolhas;
     // Se o programa morreu no meio de uma ferramenta, a API recusaria a chamada sem resposta.
@@ -424,7 +431,29 @@ export class Sessao {
 
   // ---------- chamada ao modelo ----------
 
-  get contexto() { return this.contado.tokens + estima(this.historico.slice(this.contado.ate)); }
+  /** Quantos tokens tem a conversa agora: o que o servidor contou na última resposta e a estimativa do que veio depois. É este número que decide a compactação. */
+  get contexto() {
+    const slug = this.opcoes?.modelo?.slug ?? this.contado.de ?? '';
+    if (!this.contado.tokens || contador(this.contado.de) !== contador(slug)) return this.fixo + estima(this.historico, slug); // outro modelo conta diferente e leva outras ferramentas
+    return this.contado.tokens + estima(this.historico.slice(this.contado.ate), slug);
+  }
+
+  /** O histórico mudou de lugar: vale a última contagem do servidor que ainda estiver nele. Ela fica no próprio item, e por isso sobrevive a fechar o programa. */
+  #reconta() {
+    const i = this.historico.findLastIndex((x) => x.soma);
+    this.contado = i < 0 ? { tokens: 0, ate: 0 } : { tokens: this.historico[i].soma[0], de: this.historico[i].soma[1], ate: i + 1 };
+  }
+
+  /** O que o modelo respondeu entra no histórico com o tamanho que o servidor informou. */
+  #recebe({ itens, uso }, { slug }) {
+    // Numa resposta que buscou na web, alguns servidores somam cada passada, e o total fica várias vezes maior que a conversa.
+    const tokens = uso.total_tokens && itens.some((i) => /web_search/.test(i.type)) && !daAssinatura(slug) ? Math.min(uso.total_tokens, this.contexto + estima(itens, slug)) : uso.total_tokens;
+    if (tokens && itens.length) itens.at(-1).soma = [tokens, slug];
+    this.guarda(...itens);
+    if (!tokens) return;
+    this.contado = { tokens, de: slug, ate: this.historico.length };
+    if (this.medePiso) [this.piso, this.medePiso] = [Math.max(this.piso, tokens), false];
+  }
 
   /** As ferramentas do projeto vão sempre; imagens, time, código de antes e MCP grande ficam atrás de uma busca, que só custa quando usada. */
   #ferramentas(mcp) {
@@ -569,13 +598,20 @@ export class Sessao {
   /**
    * Troca o histórico por três coisas: o resumo nativo da OpenAI (guarda também o raciocínio) ou, fora dela, o que o
    * modelo escrever; a ficha exata do harness; e o caminho da transcrição completa, onde o modelo procura o que faltar.
-   * `escolhidas` são peças de pecas(historico) que você quis manter: voltam por inteiro, depois da ficha.
+   * `escolhidas` são peças de pecas(historico) que você quis manter: voltam por inteiro, depois da ficha. `estourou`: o servidor recusou a conversa por tamanho.
    */
-  async compacta(opcoes, foco, escolhidas = []) {
+  async compacta(opcoes, foco, escolhidas = [], { estourou } = {}) {
+    const { slug } = opcoes.modelo;
     const ficam = guardadas(this.historico, escolhidas);
     if (ficam.length && escolhidas.reduce((s, p) => s + p.tokens, 0) > this.tetoDasPecas(opcoes)) throw new Error(tr`O que você escolheu manter não deixa espaço para trabalhar. Nada foi compactado: escolha menos.`);
     const dosHooks = await this.hooks?.compacta(opcoes, foco);
     const antes = this.contexto;
+    // O que a pessoa acabou de dizer e o modelo ainda não leu não se resume: volta inteiro, com as imagens.
+    const depois = this.historico.findLastIndex(doModelo) + 1;
+    const pedido = this.historico.findIndex((i, n) => n >= depois && i.type === 'message' && i.role === 'user' && !ehDeHook(i));
+    let novos = pedido < 0 ? [] : this.historico.slice(pedido);
+    // A não ser que ele próprio seja o que não cabe: aí a ficha leva o começo e o fim, e a transcrição tem o resto.
+    if (estima(novos, slug) > this.limiteDe(opcoes) / 2 || (estourou && !this.historico.some(doModelo))) novos = [];
     this.registro.vezes++;
     const transcricao = path.join(SESSOES, `${this.id}.antes-${this.registro.vezes}.md`);
     fs.mkdirSync(SESSOES, { recursive: true, mode: 0o700 });
@@ -586,23 +622,39 @@ export class Sessao {
     if (horas.length) fs.writeFileSync(transcricao.replace(/\.md$/, '.horas.json'), JSON.stringify(horas), { mode: 0o600 });
     let resumo;
     let escrito = '';
-    const fora = !doPlano(opcoes.modelo.slug);
-    try {
-      const mudo = { ...opcoes, soTexto: fora, ui: { ...opcoes.ui, texto() {}, raciocinio() {}, mensagem() {}, rascunha() {}, rascunho() {} } };
+    const velho = this.historico;
+    const base = novos.length ? velho.slice(0, pedido) : velho;
+    const cabe = antes < (opcoes.modelo.contexto ?? 250_000) * 0.95;
+    // Trocou para um modelo menor do que a conversa? Quem a leu até aqui ainda consegue resumi-la.
+    const quem = !cabe && this.ultimo && (this.ultimo.contexto ?? 0) > (opcoes.modelo.contexto ?? 250_000) ? this.ultimo : opcoes.modelo;
+    const resume = async (modelo, historico) => {
+      const fora = !(doPlano(modelo.slug) && doPlano(slug)); // o resumo nativo só serve a quem também o lê
+      const mudo = { ...opcoes, modelo, ...(modelo !== opcoes.modelo && { esforco: undefined }), soTexto: fora, ui: { ...opcoes.ui, texto() {}, raciocinio() {}, mensagem() {}, rascunha() {}, rascunho() {} } };
       const extra = [...(foco ? [aviso(`When you summarize the conversation, keep every detail about: ${foco}`)] : []), ...(dosHooks ? [dosHooks] : []), fora ? aviso(RESUMIR) : { type: 'compaction_trigger' }];
-      const { itens, segurou } = await this.#insiste(mudo, extra);
-      if (segurou) throw new Error(tr`havia uma busca na web pendente`); // o pedido de resumo nem foi: o que veio é outra coisa
-      if (fora) escrito = textoDe(itens.findLast((i) => i.type === 'message')?.content).trim();
-      if (fora && !escrito) throw new Error(tr`ele não escreveu nada`); // na Anthropic ele ainda pode chamar uma ferramenta em vez de escrever
-      else resumo = itens.find((i) => i.type === 'compaction');
+      this.historico = historico;
+      try {
+        const { itens, segurou } = await this.#insiste(mudo, extra);
+        if (segurou) throw new Error(tr`havia uma busca na web pendente`); // o pedido de resumo nem foi: o que veio é outra coisa
+        if (fora) escrito = textoDe(itens.findLast((i) => i.type === 'message')?.content).trim();
+        if (fora && !escrito) throw new Error(tr`ele não escreveu nada`); // na Anthropic ele ainda pode chamar uma ferramenta em vez de escrever
+        if (!fora) resumo = itens.find((i) => i.type === 'compaction');
+      } finally { this.historico = velho; }
+    };
+    if (base.some(doModelo)) try {
+      try { await resume(quem, base); } catch (e) {
+        opcoes.sinal.throwIfAborted();
+        if (e.code !== 'context_length_exceeded' && quem === opcoes.modelo) throw e;
+        await resume(opcoes.modelo, copiaDe(base)); // nem para resumir ela cabe: vai com as saídas longas cortadas
+      }
     } catch (e) {
       opcoes.sinal.throwIfAborted();
       opcoes.ui.aviso(tr`o resumo do modelo falhou (${e.message}); compactei só com a ficha do harness`);
     }
-    const velho = this.historico;
     this.historico = resumo ? [resumo] : [];
     this.fio.esquece();
+    const perderam = Object.entries(this.ouviu ?? {}).filter(([, ate]) => ate < 0 || velho.slice(ate).some((i) => i.type === 'message' && i.role === 'assistant')).map(([nome]) => nome);
     this.contado = { tokens: 0, ate: 0 };
+    this.#pesaFerramentas(opcoes);
     this.regrasVistas.clear(); // os AGENTS.md de subpasta voltam quando o agente tocar nelas de novo
     this.registroBase = structuredClone(this.registro);
     this.#regrava();
@@ -611,19 +663,25 @@ export class Sessao {
     this.guarda(aviso(this.registro.ficha(transcricao, velho) + (escrito && `\n\n## The summary you wrote right before this point\n${escrito}`) + (this.equipe?.agentes.length ? `\n\n## Your agents\n${this.equipe.resumo()}` : '') + (this.processos.rodando.length ? `\n\n## Background commands\n${this.processos.resumo()}` : '')));
     this.guarda(...ficam);
     if (this.hooks) { await this.hooks.recomeca(opcoes); this.guarda(...this.hooks.abertura); }
+    for (const i of novos) i.visto = true; // o registro já os anotou
+    this.guarda(...novos);
+    for (const nome of Object.keys(this.ouviu ?? {})) this.ouviu[nome] = perderam.includes(nome) ? -1 : this.historico.length;
     this.aposCompactar = this.historico.length;
-    this.piso = this.contexto;
+    [this.piso, this.medePiso] = [this.contexto, true];
     return { antes, depois: this.contexto, transcricao };
   }
 
   /** Quantos tokens podem ficar por inteiro numa compactação, para ela ainda deixar espaço. */
   tetoDasPecas(opcoes) {
     const instrucoes = this.historico.filter((i) => i.role === 'developer' && [NUCLEO.slice(0, 40), PERFIL].some((t) => textoDe(i.content).startsWith(t)));
-    return teto(opcoes, estima([...instrucoes, aviso(this.registro.ficha('', this.historico))]));
+    this.#pesaFerramentas(opcoes);
+    return teto(opcoes, this.fixo + estima([...instrucoes, aviso(this.registro.ficha('', this.historico))], opcoes.modelo.slug));
   }
 
+  #pesaFerramentas({ modelo, mcp }) { this.fixo = estimaFerramentas(this.#ferramentas(mcp), modelo.slug); }
+
   /** Com quantos tokens a conversa é compactada. */
-  #limiteDe({ modelo, limite, compactar }) {
+  limiteDe({ modelo, limite, compactar }) {
     const maximo = modelo.contexto ?? 250_000;
     // Se a última compactação já deixou a conversa perto do limite escolhido, dá espaço para trabalhar antes da
     // próxima. Sem isso ela se repetiria a cada poucos passos, só gastando cota.
@@ -631,9 +689,10 @@ export class Sessao {
   }
 
   async #cabe(opcoes) {
-    const limite = this.#limiteDe(opcoes);
-    // Sem nada novo desde a última compactação, compactar de novo giraria em falso.
-    if (this.contexto < limite || this.historico.length <= (this.aposCompactar ?? 0)) return;
+    if (!this.contado.tokens || contador(this.contado.de) !== contador(opcoes.modelo.slug)) this.#pesaFerramentas(opcoes);
+    const limite = this.limiteDe(opcoes);
+    // Sem nada do modelo ainda, não há o que resumir. Sem nada novo desde a última compactação, compactar de novo giraria em falso.
+    if (this.contexto < limite || this.historico.length <= (this.aposCompactar ?? 0) || !this.historico.some(doModelo)) return;
     opcoes.ui.aviso(tr`contexto quase cheio: compactando a conversa`);
     await this.#compactaSePuder(opcoes);
   }
@@ -645,7 +704,7 @@ export class Sessao {
       opcoes.ui.compactou?.(feita);
     } catch (e) {
       if (!e.hook) throw e;
-      this.piso = this.contexto;
+      [this.piso, this.medePiso] = [this.contexto, false];
       opcoes.ui.aviso(e.message);
     }
   }
@@ -1051,7 +1110,7 @@ export class Sessao {
       const saidas = await Promise.all(grupo.map((c, k) => (opcoes.sinal.aborted ? INTERROMPIDO : this.usa(c, opcoes, i + k === ultima))));
       const itens = grupo.map((c, k) => saidaDe(c, saidas[k]));
       // Num campo à parte, e não no texto: muita coisa aqui lê a última linha de um resultado. Quem o escreve é a tradução (comResta).
-      if (fim === chamadas.length && perfilDe(opcoes.modelo.slug).startsWith('claude-')) itens.at(-1).resta = Math.max(0, Math.round((this.#limiteDe(opcoes) - this.contexto - estima(itens)) / 1000));
+      if (fim === chamadas.length && perfilDe(opcoes.modelo.slug).startsWith('claude-')) itens.at(-1).resta = Math.max(0, Math.round((this.limiteDe(opcoes) - this.contexto - estima(itens, opcoes.modelo.slug)) / 1000));
       this.guarda(...itens);
       i = fim;
     }
@@ -1327,8 +1386,8 @@ export class Sessao {
 
   /** O que o modelo principal disse e fez desde a última vez que este convidado falou. Vazio se nada: a conversa dele já guarda o resto. */
   #perdeu(nome, daPessoa) {
-    const desde = this.ouviu?.[nome] ?? 0;
-    if (!daPessoa || !this.historico.slice(desde).some((i) => i.type === 'message' && i.role === 'assistant')) return '';
+    const desde = this.ouviu?.[nome] ?? 0; // -1: o que ele não ouviu foi embora numa compactação, e só a ficha conta
+    if (!daPessoa || (desde >= 0 && !this.historico.slice(desde).some((i) => i.type === 'message' && i.role === 'assistant'))) return '';
     return this.registro.ficha(null, this.historico);
   }
 
@@ -1875,13 +1934,13 @@ export class Sessao {
         } catch (e) {
           if (e.code !== 'context_length_exceeded' || encheu) throw e;
           encheu = true; // a estimativa errou para menos: compacta e tenta uma vez
-          const feita = await this.compacta(opcoes); // fora do ?.(): dentro dele, sem `compactou`, nem rodaria
+          const feita = await this.compacta(opcoes, undefined, [], { estourou: true }); // fora do ?.(): dentro dele, sem `compactou`, nem rodaria
           opcoes.ui.compactou?.(feita);
           continue;
         }
-        this.guarda(...r.itens);
+        this.#recebe(r, opcoes.modelo);
+        if (!direto) [encheu, this.ultimo] = [false, opcoes.modelo]; // coube: se encher de novo, compacta de novo
         for (const i of r.itens) if (i.type === 'web_search_call') this.dono.turnoAtual.ata.push({ nome: 'web_search', alvo: cofre.esconde(JSON.stringify(i.action ?? {})).slice(0, 300), estado: 'ok', olhou: true, fim: '' });
-        if (r.uso.total_tokens) this.contado = { tokens: r.uso.total_tokens, ate: this.historico.length };
         opcoes.ui.uso(r.uso);
         const chamadas = r.itens.filter(ehChamada);
         if (chamadas.length) {
@@ -2074,9 +2133,10 @@ export class Sessao {
     this.registroBase = t.registroBase;
     this.escolhas = t.escolhasAntes ?? this.escolhas;
     for (const x of this.turnos) x.escolhas = undefined; // a lista voltou: /choices pode olhar de novo
-    this.aposCompactar = 0;
+    [this.aposCompactar, this.piso, this.medePiso] = [0, 0, false];
+    for (const nome of Object.keys(this.ouviu ?? {})) this.ouviu[nome] = Math.min(this.ouviu[nome], this.historico.length);
     this.fio.esquece();
-    this.contado = { tokens: 0, ate: 0 };
+    this.#reconta();
     this.#regrava();
     return { ...r, ...(recusasDeVolta.length && { recusasDeVolta }), pedido: t.pedido, semFoto: t.antes === false || (t.antes && !t.depois) };
   }

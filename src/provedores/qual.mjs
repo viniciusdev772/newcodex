@@ -12,3 +12,8 @@ export const daAnthropic = (slug) => !deLa(slug) && !daAssinatura(slug) && Boole
 export const doPlano = (slug) => !doOpenCode(slug) && !deLa(slug) && !daAnthropic(slug) && !daAssinatura(slug);
 /** Cobra em dólares, por uso. */
 export const porUso = (slug) => deLa(slug) || daAnthropic(slug);
+/**
+ * Quem conta os tokens de um modelo: por onde ele é chamado e o tokenizador dele. Dois com o mesmo contador dão o mesmo número à mesma
+ * conversa; trocar de um para outro muda o número, as ferramentas que vão junto e o raciocínio que atravessa.
+ */
+export const contador = (slug = '') => `${doOpenCode(slug) ? 'opencode' : deLa(slug) ? 'openrouter' : daAssinatura(slug) ? 'plan' : daAnthropic(slug) ? 'anthropic' : 'chatgpt'} ${slug.includes('claude-') ? 'claude' : doPlano(slug) || slug.includes('openai/') ? 'gpt' : slug}`;

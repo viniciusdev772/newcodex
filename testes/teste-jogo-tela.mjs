@@ -138,7 +138,7 @@ function monta(L = 100, A = 30, op = {}) {
   t.terminal = new Terminal(L, A);
   t.tela = new Tela(t.terminal);
   t.tela.entra();
-  t.sessao = { id: 's', turnos: [], edicoes: async () => [], historico: [], registro: { vezes: 0 }, gasto: { entrada: 0, cache: 0 } };
+  t.sessao = { id: 's', turnos: [], edicoes: async () => [], historico: [], registro: { vezes: 0 }, gasto: { entrada: 0, cache: 0 }, limiteDe: () => 900 };
   const desenha = t.tela.desenha.bind(t.tela);
   t.tela.desenha = (l, ...r) => { t.quadro = l.map(stripVTControlCharacters); assert.equal(l.length, A); t.quadro.forEach((x) => assert.equal(largura(x), L, x)); desenha(l, ...r); };
   t.ve = () => { t.desenha(); return t.quadro.join('\n'); };

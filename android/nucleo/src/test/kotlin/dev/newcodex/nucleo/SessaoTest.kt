@@ -233,6 +233,50 @@ class SessaoTest {
         assertEquals(s.historico.registro.paraJson(), sessao(tela).historico.registro.paraJson().let { JsonObject(it) }.also { assertTrue("pedidos" in it) })
     }
 
+    private fun corpo() = srv.takeRequest(5, TimeUnit.SECONDS)!!.body!!.utf8()
+    private fun cheia() = MockResponse.Builder().code(400).body("""{"error":{"message":"too many input tokens"}}""").build()
+
+    @Test fun `antes de o servidor contar entram as ferramentas, e reabrir nao perde o numero dele`() {
+        srv.enqueue(sse(eventos(fala("um"), total = 0))); val s = sessao(Falsa()); s.roda("a")
+        assertTrue(s.contexto > s.historico.lista().sumOf { estima(it, modelo.slug) } + 2000)
+        srv.enqueue(sse(eventos(fala("dois"), total = 60_000))); s.roda("b"); assertEquals(60_000, s.contexto)
+        val outra = sessao(Falsa()); assertEquals(60_000, outra.contexto); srv.enqueue(sse(eventos(fala("três"), total = 61_000))); outra.roda("c")
+        repeat(2) { corpo() }; corpo().let { assertFalse("\"soma\"" in it || "\"visto\"" in it) }
+        assertEquals(61_000, outra.pesos(modelo).total); assertEquals("o limite é o do modelo", 90_000, outra.pesos(modelo).limite)
+    }
+    @Test fun `compactar na hora do pedido, e ele e as imagens chegam inteiros`() {
+        srv.enqueue(sse(eventos(fala("um"), total = 89_000))); val tela = Falsa(); val s = sessao(tela); s.roda("a")
+        val meio = "começo ${"palavra ".repeat(4000)}NO-MEIO ${"palavra ".repeat(4000)}fim"
+        srv.enqueue(sse(eventos(fala("resumo do modelo")))); srv.enqueue(sse(eventos(fala("li"), total = 20_000)))
+        runBlocking { withTimeout(20_000) { s.turno(Json.parseToJsonElement("""[{"type":"input_text","text":"$meio"},{"type":"input_image","image_url":"data:image/png;base64,AAAA"}]"""), modelo) } }
+        corpo(); assertFalse("o resumo é do que veio antes", "NO-MEIO" in corpo()); corpo().let { assertTrue("NO-MEIO" in it && "base64,AAAA" in it) }
+        assertEquals(1, tela.compactou.size); assertEquals("contado uma vez só", 2, sessao(Falsa()).historico.registro.todosOsPedidos.size)
+    }
+    @Test fun `o que a compactacao deixou e medido pelo servidor, e ela nao se repete a cada passo`() {
+        srv.enqueue(sse(eventos(fala("um"), total = 60_000))); val tela = Falsa(); val s = sessao(tela); s.limiteDaPessoa = 50_000; s.roda("a")
+        srv.enqueue(sse(eventos(fala("resumo")))); repeat(4) { srv.enqueue(sse(eventos(chama("$it", "list_dir", "{}"), total = 48_000))) }; srv.enqueue(sse(eventos(fala("pronto"), total = 48_500))); s.roda("b")
+        assertEquals(1, tela.compactou.size)
+    }
+    @Test fun `encher duas vezes no mesmo pedido compacta nas duas`() {
+        srv.enqueue(sse(eventos(fala("um")))); val tela = Falsa(); val s = sessao(tela); s.roda("a")
+        srv.enqueue(cheia()); srv.enqueue(sse(eventos(fala("resumo")))); srv.enqueue(sse(eventos(chama("1", "list_dir", "{}")))); srv.enqueue(cheia()); srv.enqueue(sse(eventos(fala("resumo")))); srv.enqueue(sse(eventos(fala("pronto")))); s.roda("b")
+        assertEquals(2, tela.compactou.size)
+    }
+    @Test fun `um modelo menor que a conversa deixa o resumo para quem a leu, e a busca na web nao incha a conta`() {
+        srv.enqueue(sse(eventos(fala("um"), total = 90_000))); val s = sessao(Falsa()); s.roda("a", Modelo("openai/grande", 100_000))
+        srv.enqueue(sse(eventos(fala("resumo")))); srv.enqueue(sse(eventos("""{"type":"openrouter:web_search_call","action":{}}""", fala("ok"), total = 39_000))); s.roda("b", Modelo("openai/mini", 40_000))
+        corpo(); assertEquals(listOf("openai/grande", "openai/mini"), List(2) { j(corpo()).texto("model") }); assertTrue("${s.contexto}", s.contexto < 20_000)
+    }
+    @Test fun `o que falhou tambem foi cobrado, e o Claude sabe quanto resta`() {
+        val gasto = ArrayList<Uso>(); val claude = Modelo("anthropic/claude-opus-5.6", 1_000_000)
+        val s = sessao(object : Tela { override fun uso(u: Uso) { gasto += u }; override suspend fun aprova(a: Acao) = Resposta.Sim })
+        srv.enqueue(sse(listOf("""{"type":"response.incomplete","response":{"usage":{"input_tokens":700,"output_tokens":9,"total_tokens":709},"incomplete_details":{"reason":"max_output_tokens"}}}""")))
+        assertThrows(ErroApi::class.java) { s.roda("a", claude) }; assertEquals(listOf(700), gasto.map { it.entrada })
+        srv.enqueue(sse(eventos(chama("1", "list_dir", "{}"), total = 100_000))); srv.enqueue(sse(eventos(chama("2", "list_dir", "{}"), total = 200_000))); srv.enqueue(sse(eventos(fala("ok"), total = 200_500))); s.roda("b", claude)
+        repeat(2) { corpo() }; val um = saidas(j(corpo())); val dois = saidas(j(corpo()))
+        assertTrue(um.getValue("1"), "about 800k tokens left" in um.getValue("1")); assertEquals("o que já foi não muda", um["1"], dois["1"]); assertTrue("about 700k tokens left" in dois.getValue("2"))
+    }
+
     @Test fun `para quando repete a mesma acao`() {
         repeat(8) { srv.enqueue(sse(eventos(chama("$it", "list_dir", "{}")))) }
         assertThrows(AgenteParou::class.java) { sessao(Falsa()).roda("x") }

@@ -223,7 +223,10 @@ function usoDe(u, slug) {
   const [novo, lido, guardado, saida] = [u.input_tokens ?? 0, u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0, u.output_tokens ?? 0];
   const hora = u.cache_creation?.ephemeral_1h_input_tokens ?? 0;
   const entrada = novo + lido + guardado;
-  return { input_tokens: entrada, input_tokens_details: { cached_tokens: lido }, output_tokens: saida, total_tokens: entrada + saida,
+  // Com busca na web, os números de cima somam todas as passadas: servem para a conta, e não para o tamanho da conversa, que é o da última.
+  const ultima = u.iterations?.findLast?.((x) => x.type === 'message');
+  const total = ultima ? (ultima.input_tokens ?? 0) + (ultima.cache_read_input_tokens ?? 0) + (ultima.cache_creation_input_tokens ?? 0) + (ultima.output_tokens ?? 0) : entrada + saida;
+  return { input_tokens: entrada, input_tokens_details: { cached_tokens: lido }, output_tokens: saida, total_tokens: total,
     cost: (novo * p.entrada + lido * p.lido + hora * p.entrada * 2 + (guardado - hora) * p.entrada * 1.25 + saida * p.saida) / 1e6 + (u.server_tool_use?.web_search_requests ?? 0) * BUSCA };
 }
 
@@ -265,7 +268,7 @@ export async function* pede({ tools, tool_choice, parallel_tool_calls, reasoning
     const abertos = new Map(); // índice -> { b, json }
     let [recebido, uso, parou, detalhe] = [slug, {}, null, null];
     let acabou = false;
-    for await (const e of eventos(r.body)) {
+    try { for await (const e of eventos(r.body)) {
       if (e.type === 'error') throw erroDe(e);
       if (e.type === 'message_start') { recebido = e.message.model; uso = { ...e.message.usage }; }
       else if (e.type === 'content_block_start') {
@@ -299,7 +302,7 @@ export async function* pede({ tools, tool_choice, parallel_tool_calls, reasoning
         detalhe = e.delta?.stop_details ?? detalhe;
         for (const [k, v] of Object.entries(e.usage ?? {})) if (v !== null) uso[k] = v; // os números são o total até aqui
       } else if (e.type === 'message_stop') acabou = true;
-    }
+    } } catch (e) { if (uso.input_tokens !== undefined) yield { type: 'response.cut', response: { usage: usoDe(uso, slug) } }; throw e; } // parou no meio, mas a entrada foi cobrada
     const usage = usoDe(uso, slug);
     if (!acabou) { yield { type: 'response.cut', response: { usage } }; return; } // a conexão caiu: quem chama tenta de novo
     if (parou === 'pause_turn' && pausas < PAUSAS) { yield { type: 'response.paused', response: { usage } }; continue; }

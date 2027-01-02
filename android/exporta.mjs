@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import '../src/agente/agente.mjs'; // primeiro: é ele que junta as ferramentas, e os módulos se importam em círculo
 import { CODIGO_VALE } from '../src/agente/harness.mjs';
-import { RESUMIR, Registro, estima, transcreve } from '../src/agente/compacta.mjs';
+import { RESUMIR, Registro, transcreve } from '../src/agente/compacta.mjs';
+import { estima } from '../src/agente/estima.mjs';
 import { MODO, PLANEJAR, IMPLEMENTAR } from '../src/agente/plano.mjs';
 import { AGENTE, LIDER } from '../src/agente/equipe.mjs';
 import { CONFERIR, FECHA_OBJETIVO, PAUSA_OBJETIVO, abreObjetivo } from '../src/agente/objetivo.mjs';
@@ -158,6 +159,14 @@ if (provas) {
     msg('assistant', [{ type: 'output_text', text: 'Pronto. '.repeat(300), annotations: [] }]),
     msg('user', [{ type: 'input_text', text: 'veja' }, { type: 'input_image', image_url: 'data:image/png;base64,AA' }]),
   ];
+  // O que mais pesa numa conversa: cada tipo de texto, imagem, raciocínio e resumo tem de dar o mesmo número nos dois lados.
+  const png = Buffer.alloc(24); png.writeUInt32BE(0x89504e47); png.writeUInt32BE(3840, 16); png.writeUInt32BE(2160, 20);
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xc0, 0, 11, 8, 4, 0, 6, 0, 1, 1]);
+  const pesados = [...['você não vai acreditar — ação!', 'const umNome = fazIsso(x1, "b");\n\n    return a  +  b;', '3f2a9c4e-8b1d-4f6a', '你好，世界', '🎮🎮 ok 👍', 'مرحبا بالعالم', 'Привет', '\u001b[31merro\u001b[0m\t\t', '┌──┐\n│  │', ''].map((t) => msg('user', t)),
+    ...[png, jpg].map((b, n) => msg('user', [{ type: 'input_image', image_url: `data:image/${n ? 'jpeg' : 'png'};base64,${b.toString('base64')}` }, { type: 'input_text', text: 'veja' }])), msg('user', [{ type: 'input_file', filename: 'a.pdf', file_data: 'x'.repeat(5000) }]),
+    { type: 'reasoning', summary: [], encrypted_content: 'x'.repeat(9000) }, { type: 'compaction', encrypted_content: 'x'.repeat(9000) },
+    { type: 'reasoning', de: 'claude-opus-5-6', bloco: { type: 'thinking', thinking: 'pensando bem nisso', signature: 's'.repeat(4000) } }, { type: 'web_search_tool_result', de: 'claude-opus-5-6', bloco: { type: 'web_search_tool_result', tool_use_id: 's1', content: [{ type: 'web_search_result', url: 'https://a.b/c', encrypted_content: 'z'.repeat(500) }] } },
+    { type: 'tool_search_output', call_id: null, tools: [{ type: 'namespace', name: 'team', tools: [{ name: 'x', description: 'faz "isso"' }] }] }, { type: 'message', role: 'user', content: null }];
   const registro = new Registro();
   for (const i of conversa) registro.anota(i);
   registro.tarefa = 0;
@@ -175,10 +184,10 @@ if (provas) {
   grava(provas, {
     cabecas: cabecas.map((t) => { try { const { campos, corpo } = frontmatter(t); return [t, campos?.name ?? null, campos?.description ?? null, corpo]; } catch { return [t, null, null, null]; } }),
     conversa,
-    anthropic: [conversa, [...conversa, { type: 'reasoning', bloco: { type: 'thinking', thinking: 'hm', signature: 'x' }, de: 'claude-opus-5-6' }, { type: 'web_search_call', action: { type: 'search', query: 'q' }, bloco: { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'q' } }, de: 'claude-opus-5-6' },
+    anthropic: [conversa, conversa.map((i) => (i.call_id === '5' && i.output ? { ...i, resta: 42 } : i)), [...conversa, { type: 'reasoning', bloco: { type: 'thinking', thinking: 'hm', signature: 'x' }, de: 'claude-opus-5-6' }, { type: 'web_search_call', action: { type: 'search', query: 'q' }, bloco: { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'q' } }, de: 'claude-opus-5-6' },
       chama('20', 'read_file', { path: 'z' }), volta('20', 'z'), msg('user', 'e agora?'), msg('developer', 'um aviso'), chama('21', 'read_file', { path: 'sem resposta' })]].map((itens) => ({ itens, sai: paraAnthropic(itens) })),
     openrouter: Object.fromEntries(['x/y', 'openai/gpt-6-sol'].flatMap((slug) => [[slug, paraLa(conversa, { slug, imagens: true })], [`${slug}#cega`, paraLa(conversa, { slug, imagens: false })]])),
-    estima: conversa.map((i) => estima([i])), transcricao: transcreve(conversa), ficha: registro.ficha('/t.md', conversa),
+    estima: [...conversa, ...pesados].flatMap((i) => ['', 'gpt-6-luna', 'claude-opus-5-6', 'x/y'].map((slug) => estima([i], slug))), pesados, transcricao: transcreve(conversa), ficha: registro.ficha('/t.md', conversa),
     perigosos: comandos.map((c) => [c, perigoso(c)]), limpos: ['a\u001b[31mb\r\nc\u202ed\u0007', 'ok\tx'].map((t) => [t, limpa(t)]),
     remendos: remendos.map(([texto, r]) => [texto, r, tenta(() => patch.aplica(texto, patch.le(r)[0].partes))]),
     perfis: ['gpt-6.3-astra', 'gpt-6.4-sol', 'gpt-5.4', 'openai/gpt-6-luna', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6', 'deepseek/x'].map((s) => [s, s.includes('claude') ? `${PERFIL}\n\n${perfis[perfilDe(s)]}` : perfil(s)]),

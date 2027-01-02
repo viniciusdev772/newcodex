@@ -153,14 +153,24 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private val recados = java.util.concurrent.ConcurrentLinkedQueue<JsonElement>()
     private val umaPergunta = Mutex()
     private var web = true
-    private var contado = 0 to 0 // tokens que o servidor contou, e até que item
+    /** O que o servidor contou por último, ou null. */
+    @Volatile private var contado: Contado? = historico.ultimaSoma()
     private var aposCompactar = 0
-    private var piso = 0
+    /** O tamanho com que a última compactação deixou a conversa. É estimativa até a resposta seguinte dizer o certo (`medePiso`). */
+    @Volatile private var piso = 0; private var medePiso = false
+    /** O modelo que deu a última resposta. */
+    private var ultimo: Modelo? = null
     /** As mudanças do último pedido, para rever e desfazer. */
     val fotos get() = ferramentas.fotos
     val processos get() = ferramentas.processos
 
-    val contexto get() = contado.first + historico.desde(minOf(contado.second, historico.tamanho)).sumOf(::estima)
+    /** Quantos tokens tem a conversa agora: o que o servidor contou na última resposta e a estimativa do que veio depois. É este número que decide a compactação. */
+    val contexto: Int get() = tamanho(atual?.first ?: contado?.de?.let { Modelo(it, 0) })
+    private fun tamanho(m: Modelo?): Int { val c = contado; val slug = m?.slug.orEmpty()
+        // Outro modelo conta diferente e leva outras ferramentas.
+        return if (c != null && (m == null || Estima.contador(c.de) == Estima.contador(slug))) c.tokens + historico.copia(c.ate).sumOf { estima(it, slug) } else (m?.let(caixa::peso) ?: 0) + historico.copia().sumOf { estima(it, slug) } }
+    /** Saiu do modelo, ou já é um resumo do que saiu. O que vem depois do último ele ainda não leu. */
+    private fun doModelo(i: Item) = i.ehChamada || i.tipo == "reasoning" || i.tipo == "compaction" || "web_search" in i.tipo || (i.tipo == "message" && i.papel == "assistant")
 
     /** Escrito enquanto ele trabalha: entra no próximo passo. */
     fun recado(conteudo: JsonElement) { if (convidado?.recado(projeto.esconde(textoDosPedacos(conteudo)), imagensDe(conteudo)) == true) guarda(daPessoa(conteudo)) else recados += conteudo }
@@ -179,7 +189,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         return Item(buildJsonObject { put("type", "message"); put("role", "user"); put("content", limpo) })
     }
 
-    private var atual: Pair<Modelo, String?>? = null
+    @Volatile private var atual: Pair<Modelo, String?>? = null
     /** Onde o último pedido começa, e em que geração do histórico. */
     private var inicioDoPedido = 0 to 0
     /** Já houve um pedido desde que a conversa foi aberta. */
@@ -243,14 +253,15 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             prepara(modelo)
             if (System.currentTimeMillis() > fim && vencido == 0) { vencido = maxOf(passo, 1); ordem = Item.aviso("The time the user gave for this goal is over. Do not start anything new: leave the project in a working state, then write the final answer with what is done, what is not, and what you decided on your own.") }
             olhaTeto()
-            if (contexto >= limite(modelo) && historico.tamanho > aposCompactar) compacta(modelo, esforco)
+            if (contexto >= limite(modelo) && historico.tamanho > aposCompactar && historico.lista().any(::doModelo)) compacta(modelo, esforco)
             ordem?.let { o -> if (historico.lista().none { it === o }) guarda(o) } // na primeira vez, e de novo se uma compactação a levou
             val itens = try { insiste(modelo, esforco) } catch (e: ErroApi) {
                 if (e.tipo != ErroApi.Tipo.CONTEXTO || encheu) throw e
                 encheu = true // a estimativa errou para menos: compacta e tenta uma vez
-                compacta(modelo, esforco)
+                withContext(Dispatchers.Default) { resume(modelo, esforco, null, emptyList(), false, estourou = true) }
                 continue
             }
+            encheu = false; ultimo = modelo // coube: se encher de novo, compacta de novo
             val chamadas = itens.filter { it.ehChamada }
             if (chamadas.isNotEmpty()) {
                 passo++; if (chamadas.any { it.nome == "update_plan" }) listaEm = passo
@@ -324,11 +335,13 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     // ---------- modelo ----------
 
     /** Só guarda a resposta que chegou inteira. */
-    private suspend fun responde(modelo: Modelo, esforco: String?, extra: List<Item> = emptyList(), mudo: Boolean = false): Pair<List<Item>, Uso> {
+    private suspend fun responde(modelo: Modelo, esforco: String?, extra: List<Item> = emptyList(), mudo: Boolean = false, conversa: Historico = historico): Pair<List<Item>, Uso> {
         val itens = mutableListOf<Item>()
         var uso: Uso? = null
-        provedor(modelo).pede(Chamada(modelo, esforco, id, historico, extra, web && extras.regras?.semWeb != true, semFerramentas = mudo && !modelo.doChatGpt, ferramentas = caixa, rapido = dono.rapido, resta = if (!mudo && "claude-" in modelo.slug) maxOf(0, ((limite(modelo) - contexto) / 1000).toInt()) else null)) { e ->
-            when (e.texto("type")) {
+        provedor(modelo).pede(Chamada(modelo, esforco, id, conversa, extra, web && extras.regras?.semWeb != true, semFerramentas = mudo && !modelo.doChatGpt, ferramentas = caixa, rapido = dono.rapido)) { e ->
+            val tipo = e.texto("type").orEmpty()
+            if (tipo.startsWith("response.") && tipo != "response.completed") (e.obj("response")?.get("usage") as? JsonObject)?.let { anotaGasto(usoDe(it)) } // falhou ou veio pela metade, mas foi cobrada
+            when (tipo) {
                 "response.output_item.added" -> if (!mudo && e.obj("item")?.texto("type") == "message") tela.mensagem()
                 "response.output_text.delta" -> if (!mudo) tela.texto(e.texto("delta").orEmpty())
                 "response.reasoning_summary_text.delta" -> if (!mudo) tela.raciocinio(e.texto("delta").orEmpty())
@@ -346,8 +359,11 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
 
     private suspend fun insiste(modelo: Modelo, esforco: String?): List<Item> {
         val (itens, uso) = comPaciencia(modelo) { responde(modelo, esforco) }
+        // Numa resposta que buscou na web, alguns servidores somam cada passada, e o total fica várias vezes maior que a conversa.
+        val total = if (uso.total > 0 && !modelo.doClaude && itens.any { "web_search" in it.tipo }) minOf(uso.total, tamanho(modelo) + itens.sumOf { estima(it, modelo.slug) }) else uso.total
+        if (total > 0) itens.lastOrNull()?.soma = total to modelo.slug
         guarda(*itens.toTypedArray())
-        if (uso.total > 0) contado = uso.total to historico.tamanho
+        if (total > 0) { contado = Contado(total, modelo.slug, historico.tamanho); if (medePiso) { piso = maxOf(piso, total); medePiso = false } }
         return itens
     }
 
@@ -380,44 +396,69 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
 
     // ---------- compactação ----------
 
-    /** Se a última compactação já deixou a conversa perto do limite, dá espaço para trabalhar antes da próxima. */
-    private fun limite(m: Modelo) = provedor(m).janela(m).let { j -> minOf(j, dono.limiteDaPessoa ?: j) }.let { cabe -> minOf(cabe * 0.95, maxOf(cabe * 0.9, if (piso > 0) piso + 30_000.0 else 0.0)) }
+    /** Com quantos tokens a conversa é compactada. Se a última compactação já a deixou perto do limite, dá espaço para trabalhar antes da próxima. */
+    private fun limite(m: Modelo): Double { val janela = provedor(m).janela(m); return minOf(janela * 0.95, maxOf((dono.limiteDaPessoa ?: janela) * 0.9, if (piso > 0) piso + 30_000.0 else 0.0)) }
 
     /** Os pedaços da conversa que podem ficar por inteiro, do mais pesado ao mais leve. */
-    fun pecas(): List<Peca> = Pecas.de(historico.lista().toList())
-    /** Quantos tokens eles podem somar: metade do limite, no máximo. Com mais, a próxima compactação viria logo e os levaria embora. */
-    fun cabemPecas(m: Modelo) = maxOf(0, (limite(m) / 2 - 10_000).toInt())
-    fun pesos(m: Modelo): Peso = Pecas.pesa(historico.lista().toList(), limite(m).toInt())
+    fun pecas(): List<Peca> = Pecas.de(historico.copia(), atual?.first?.slug ?: contado?.de.orEmpty())
+    /** Quantos tokens eles podem somar, além do que volta de qualquer jeito: instruções, ferramentas, ficha e resumo. Metade do limite, no máximo: com mais, a próxima compactação viria logo e os levaria embora. */
+    fun cabemPecas(m: Modelo): Int { val janela = provedor(m).janela(m); val cheio = minOf(janela * 0.95, (dono.limiteDaPessoa ?: janela) * 0.9); val l = historico.copia()
+        val fixo = caixa.peso(m) + l.filter { i -> i.papel == "developer" && (i.texto.startsWith(Dados.nucleo.take(40)) || i.texto.startsWith(Dados.perfil)) }.sumOf { estima(it, m.slug) } + estima(Item.aviso(historico.registro.ficha("", l)), m.slug)
+        return maxOf(0.0, minOf(cheio / 2, cheio - minOf(30_000.0, cheio / 2) - fixo - 10_000)).toInt() }
+    fun pesos(m: Modelo): Peso = Pecas.pesa(historico.copia(), m.slug, caixa.peso(m), tamanho(m), limite(m).toInt())
 
     /** `foco`: o que o resumo não pode perder. `ficam`: pedaços que voltam por inteiro, depois da ficha. */
     suspend fun compacta(modelo: Modelo, esforco: String? = null, foco: String? = null, ficam: List<Peca> = emptyList(), manual: Boolean = false) = withContext(Dispatchers.Default) { resume(modelo, esforco, foco, ficam, manual) }
-    private suspend fun resume(modelo: Modelo, esforco: String?, foco: String?, ficam: List<Peca>, manual: Boolean) {
+    /** `estourou`: o servidor recusou a conversa por tamanho. */
+    private suspend fun resume(modelo: Modelo, esforco: String?, foco: String?, ficam: List<Peca>, manual: Boolean, estourou: Boolean = false) {
         val inteiras = Pecas.guardadas(historico.lista(), ficam)
-        val dosHooks = if (chefe == null) try { hs?.compacta(manual, foco) } catch (e: HookParou) { if (manual) throw e; tela.recado("hook_compacta", listOf(e.motivo)); aposCompactar = historico.tamanho; return } else null
-        val antes = contexto
+        val dosHooks = if (chefe == null) try { hs?.compacta(manual, foco) } catch (e: HookParou) { if (manual) throw e; tela.recado("hook_compacta", listOf(e.motivo)); aposCompactar = historico.tamanho; piso = tamanho(modelo); medePiso = false; return } else null
+        val antes = tamanho(modelo)
         val registro = historico.registro
         registro.vezes++
         projeto.saidas.mkdirs()
         val velho = historico.lista().toList()
+        // O que a pessoa acabou de dizer e o modelo ainda não leu não se resume: volta inteiro, com as imagens. A não ser que ele próprio seja o que não cabe: aí a ficha leva o começo e o fim, e a transcrição tem o resto.
+        val pedido = (velho.indexOfLast(::doModelo) + 1 until velho.size).firstOrNull { velho[it].let { i -> i.tipo == "message" && i.papel == "user" && !i.ehDeHook } } ?: velho.size
+        val novos = velho.drop(pedido).takeUnless { l -> l.sumOf { estima(it, modelo.slug) } > limite(modelo) / 2 || (estourou && velho.none(::doModelo)) }.orEmpty()
+        val base = if (novos.isEmpty()) velho else velho.take(pedido)
         val transcricao = projeto.saidas.resolve("$id.antes-${registro.vezes}.md").apply { writeText(projeto.esconde(transcreve(velho))) }
         var resumo: Item? = null
         var escrito = ""
-        try {
-            val extra = if (!modelo.doChatGpt) Item.aviso(Dados.resumir) else Item(buildJsonObject { put("type", "compaction_trigger") })
-            val (itens, _) = comPaciencia(modelo) { responde(modelo, esforco, listOfNotNull(foco?.takeIf { it.isNotBlank() }?.let { Item.aviso("When you summarize the conversation, keep every detail about: ${projeto.esconde(it)}") }, dosHooks, extra), mudo = true) }
-            if (!modelo.doChatGpt) escrito = itens.lastOrNull { it.tipo == "message" }?.texto.orEmpty().trim() else resumo = itens.firstOrNull { it.tipo == "compaction" }
+        suspend fun tenta(m: Modelo, e: String?, conversa: Historico) {
+            val nativo = m.doChatGpt && modelo.doChatGpt // o resumo do servidor só serve a quem também o lê
+            val extra = if (!nativo) Item.aviso(Dados.resumir) else Item(buildJsonObject { put("type", "compaction_trigger") })
+            val (itens, _) = comPaciencia(m) { responde(m, e, listOfNotNull(foco?.takeIf { it.isNotBlank() }?.let { Item.aviso("When you summarize the conversation, keep every detail about: ${projeto.esconde(it)}") }, dosHooks, extra), mudo = true, conversa = conversa) }
+            if (!nativo) escrito = itens.lastOrNull { it.tipo == "message" }?.texto.orEmpty().trim() else resumo = itens.firstOrNull { it.tipo == "compaction" }
+        }
+        // Trocou para um modelo menor do que a conversa? Quem a leu até aqui ainda consegue resumi-la.
+        val quem = ultimo?.takeIf { u -> antes >= provedor(modelo).janela(modelo) * 0.95 && provedor(u).janela(u) > provedor(modelo).janela(modelo) } ?: modelo
+        if (base.any(::doModelo)) try {
+            try { tenta(quem, if (quem === modelo) esforco else null, if (base === velho) historico else Historico(null).apply { guarda(base) }) } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                if ((e as? ErroApi)?.tipo != ErroApi.Tipo.CONTEXTO && quem === modelo) throw e
+                provedor(quem).esquece(); tenta(modelo, esforco, Historico(null).apply { guarda(base.filter { it.papel == "developer" } + semOGrande(base)) }) // nem para resumir ela cabe: vai com as saídas longas cortadas
+            }
         } catch (e: IOException) { currentCoroutineContext().ensureActive() } // sem o resumo do modelo, vale a ficha, que é exata
-        provedor(modelo).esquece()
+        provedor(quem).esquece(); provedor(modelo).esquece()
+        // Um agente de fora que ainda não ouviu o que saiu daqui recebe a ficha na próxima vez (-1).
+        val ouviram = sabe.filterValues { it is JsonObject }.mapValues { (_, v) -> val o = v.jsonObject; val ate = o.inteiro("ate") ?: 0; o to (ate < 0 || velho.drop(ate).any { it.papel == "assistant" || it.ehChamada }) }
         historico.troca(listOfNotNull(resumo))
-        contado = 0 to 0
+        contado = null
         prepara(modelo)
         guarda(Item.aviso(registro.ficha(transcricao.path, velho) + if (escrito.isEmpty()) "" else "\n\n## The summary you wrote right before this point\n$escrito"))
         if (inteiras.isNotEmpty()) guarda(*inteiras.toTypedArray())
         if (chefe == null) hs?.recomeca()?.let { guarda(it) }
+        novos.forEach { it.visto = true }; guarda(*novos.toTypedArray())
+        if (ouviram.isNotEmpty()) { sabe = JsonObject(sabe + ouviram.mapValues { (_, x) -> JsonObject(x.first + ("ate" to JsonPrimitive(if (x.second) -1 else historico.tamanho))) }); gravaSabe() }
         aposCompactar = historico.tamanho
-        piso = contexto
+        piso = tamanho(modelo); medePiso = true
         tela.compactou(antes, piso)
     }
+    /** A conversa enxuta: sem instruções, sem raciocínio e com as saídas longas cortadas. */
+    private fun semOGrande(l: List<Item>): List<Item> { val prontas = l.filter { it.tipo.endsWith("_call_output") }.mapTo(HashSet()) { it.chamada }
+        return l.filter { it.tipo == "compaction" || (it.tipo == "message" && it.papel != "developer") || (it.ehChamada && it.chamada in prontas) || it.tipo.endsWith("_call_output") }.map { i ->
+            val t = if (i.tipo.endsWith("_call_output")) i.texto else ""; Item(JsonObject(i.json - "id" + if (t.length > 4000) mapOf("output" to JsonPrimitive(Registro.corta(t, 4000) + "\n[output cut in this copy, ${t.length} characters in all]")) else emptyMap())) } }
 
     // ---------- ferramentas ----------
 
@@ -477,11 +518,14 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
                 grupo.forEachIndexed { k, c -> if (Dados.ferramentas[c.nome]?.edita == true && textoDe(saidas[k]).let { !it.startsWith("Error:") && !it.startsWith(Registro.NEGADO) }) editados += runCatching { Ferramentas.caminhos(c.nome, Ferramentas.valida(c.nome, c.bruto)) }.getOrDefault(emptyList()).map { projeto.arquivo(it).path } }
                 // Uma vez por passo, e não por edição: quando ele muda três arquivos de uma vez, o estado no meio não interessa.
                 val erros = if (fim == chamadas.size) dono.extras.conferente?.erros(editados, id).orEmpty() else ""
-                guarda(*grupo.mapIndexed { k, c ->
+                val respostas = grupo.mapIndexed { k, c ->
                     val dito = textoDe(saidas[k]); val falhou = dito.startsWith("Error:"); if (dito.startsWith(Registro.NEGADO)) vigia.negou = true
                     val aviso = vigia.registra(c.nome, c.bruto, if (falhou) emptyList() else runCatching { Ferramentas.caminhos(c.nome, Ferramentas.valida(c.nome, c.bruto)) }.getOrDefault(emptyList()), dito, falhou) + if (k == grupo.lastIndex && fim == chamadas.size && chamadas.none { it.nome == "update_plan" }) lembraLista() else ""
                     Item.saida(c, comMais(saidas[k], aviso + if (k == grupo.lastIndex && erros.isNotEmpty()) "\n\n$erros" else ""))
-                }.toTypedArray())
+                }
+                // Os Claude foram treinados para saber quanto espaço resta.
+                atual?.first?.takeIf { fim == chamadas.size && "claude-" in it.slug }?.let { m -> respostas.last().resta = maxOf(0L, Math.round((limite(m) - tamanho(m) - respostas.sumOf { estima(it, m.slug) }) / 1000)).toInt() }
+                guarda(*respostas.toTypedArray())
                 i = fim
             }
         } finally {
@@ -682,6 +726,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
                 "response.output_text.delta" -> dito.append(e.texto("delta"))
                 "response.failed" -> throw ChatGpt.erro(e.obj("response")?.obj("error") ?: JsonObject(emptyMap()))
                 "response.completed" -> usoDe(e.obj("response")?.obj("usage")).let { anotaGasto(it); usou(it) }
+                else -> if (e.texto("type").orEmpty().startsWith("response.")) (e.obj("response")?.get("usage") as? JsonObject)?.let { anotaGasto(usoDe(it)) } // parou no meio, mas foi cobrada
             } } }
         } finally { withContext(NonCancellable + Dispatchers.IO) { p.fecha() } }
         return dito.toString()
@@ -934,8 +979,9 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
 
     private fun lembraDe(agente: Agente, con: Convidado) {
         sabe = JsonObject(sabe + (agente.id to buildJsonObject { con.conversa?.let { put("conversa", it) }; put("ate", historico.tamanho) }))
-        runCatching { lembra?.apply { parentFile.mkdirs(); writeText(sabe.toString()) } }
+        gravaSabe()
     }
+    private fun gravaSabe() { runCatching { lembra?.apply { parentFile.mkdirs(); writeText(sabe.toString()) } } }
 
     /** Um pedido para um agente de fora. Ele tem o laço e as ferramentas dele; daqui saem a permissão, a tela, as fotos e o que fica no histórico, que os outros modelos leem depois. */
     suspend fun turnoDe(agente: Agente, pedido: JsonElement, modelo: Modelo, esforco: String? = null) = withContext(Dispatchers.Default) {
@@ -945,7 +991,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         inicioDoPedido = historico.tamanho to historico.geracao; pediu = true
         // O que outro modelo disse e fez desde a última vez dele. A conversa dele já guarda o resto.
         val desde = sabe.obj(agente.id)?.inteiro("ate")?.takeIf { it <= historico.tamanho } ?: 0
-        val contexto = if (historico.desde(desde).none { it.papel == "assistant" || it.ehChamada }) null else {
+        val contexto = if (desde >= 0 && historico.desde(desde).none { it.papel == "assistant" || it.ehChamada }) null else {
             projeto.saidas.mkdirs()
             historico.registro.ficha(projeto.saidas.resolve("$id.ate-${historico.tamanho}.md").apply { writeText(projeto.esconde(transcreve(historico.lista()))) }.path, historico.lista())
         }
@@ -1077,10 +1123,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
             val transcricao = projeto.saidas.resolve("$id.lider-de-${a.nome}.md").apply { writeText(projeto.esconde(transcreve(historico.lista()))) }
             val s = Sessao("$id.${a.nome}", projeto, null, dele, aparelho, null, skills, novo, mcp, catalogo, oficina, { emptyList() }, a, this, planejando, extras) { m -> ps.getOrPut(m.slug) { novo(m) } }
             if (a.copia) { // a conversa do líder enxuta: sem instruções, sem raciocínio e com as saídas longas cortadas
-                val prontas = historico.lista().filter { it.tipo.endsWith("_call_output") }.mapTo(HashSet()) { it.chamada }
-                s.prepara(modelo)
-                s.guarda(*historico.lista().filter { (it.tipo == "message" && it.papel != "developer") || (it.ehChamada && it.chamada in prontas) || it.tipo.endsWith("_call_output") }.map { i ->
-                    val t = if (i.tipo.endsWith("_call_output")) i.texto else ""; Item(JsonObject(i.json - "id" + if (t.length > 4000) mapOf("output" to JsonPrimitive(Registro.corta(t, 4000) + "\n[output cut in this copy, ${t.length} characters in all]")) else emptyMap())) }.toTypedArray())
+                s.prepara(modelo); s.guarda(*semOGrande(historico.lista()).filter { it.tipo != "compaction" }.toTypedArray())
             }
             s.prepara(modelo); s.guarda(Item.aviso(projeto.esconde(historico.registro.paraAgente(equipe!!.resumo(a), transcricao.path))))
             Filha(s, ps)

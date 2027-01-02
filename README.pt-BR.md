@@ -593,7 +593,8 @@ O `cli.mjs` da raiz é só a entrada e não pode sair dali: a atualização auto
 | **`acp/`** | **outros agentes**: `convidados.mjs` (quem são e o que pedem para fazer), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (como perguntam de volta), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **o que pensa e decide** |
 | `agente.mjs` | laço do agente, novas tentativas e conversa em disco |
-| `compacta.mjs`, `pecas.mjs` | ficha exata, transcrição e estimativa de tokens; as peças que você mantém no `/compact pick` |
+| `compacta.mjs`, `pecas.mjs` | ficha exata e transcrição; as peças que você mantém no `/compact pick` |
+| `estima.mjs` | tokens do que o servidor ainda não contou: texto, imagens, raciocínio e ferramentas (as medidas estão em `docs/contexto.md`) |
 | `orcamento.mjs`, `escolha.mjs` | limite de gasto por pedido; esforço e modelo automáticos |
 | `comentarios.mjs` | quantas das linhas novas são só comentário |
 | `revisao.mjs`, `origem.mjs` | os trechos do `/diff`, recusas e guia de leitura; `/why` |

@@ -205,6 +205,7 @@ export class ClaudeCode {
       }
       let [itens, recebido, volta_, aberta, pensou, texto, id] = [0, slug, undefined, false, 0, null, null];
       const uso = { entrada: 0, lido: 0, saida: 0, total: 0 };
+      let gerou = 0; // desta mensagem, até aqui
       const chamadas = [];
       const abertos = new Map(); // índice do bloco -> tool_use sendo escrito
       const usage = () => ({ input_tokens: uso.entrada, input_tokens_details: { cached_tokens: uso.lido }, output_tokens: uso.saida, total_tokens: uso.total });
@@ -250,10 +251,12 @@ export class ClaudeCode {
             const entrada = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
             Object.assign(uso, { entrada: uso.entrada + entrada, lido: uso.lido + (u.cache_read_input_tokens ?? 0), total: entrada });
             aberta = true;
+            gerou = 0;
           } else if (x.type === 'message_delta') {
-            const n = x.usage?.output_tokens ?? 0;
-            uso.saida += n;
-            uso.total += n;
+            const n = x.usage?.output_tokens ?? gerou; // o número é o total da mensagem, e pode vir mais de uma vez
+            uso.saida += n - gerou;
+            uso.total += n - gerou;
+            gerou = n;
           } else if (x.type === 'message_stop') aberta = false;
           else if (x.type === 'content_block_start') {
             const b = x.content_block ?? {};

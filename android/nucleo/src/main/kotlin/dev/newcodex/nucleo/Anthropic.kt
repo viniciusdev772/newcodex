@@ -70,7 +70,7 @@ class Anthropic(private val http: OkHttpClient = clienteHttp, private val api: S
                     i.ehChamada -> dele() += JsonObject(buildJsonObject { put("type", "tool_use"); put("id", idDe(i.chamada)); put("name", caixa.nomePlano(i))
                         val livre = if (i.tipo == "custom_tool_call") Dados.ferramentas[i.nome]?.livre else null
                         put("input", if (livre != null) buildJsonObject { put(livre, i.bruto) } else objeto(i.bruto)) } + extra)
-                    i.tipo.endsWith("_call_output") -> nossa().resultados += buildJsonObject { put("type", "tool_result"); put("tool_use_id", idDe(i.chamada)); put("content", JsonArray(partes(i.json["output"]))) }
+                    i.tipo.endsWith("_call_output") -> nossa().resultados += buildJsonObject { put("type", "tool_result"); put("tool_use_id", idDe(i.chamada)); put("content", JsonArray(partes(i.saida))) }
                 }
             }
             val system = ArrayList<JsonObject>(); val messages = ArrayList<JsonObject>(); var dito0 = emptyList<JsonObject>(); var sistema0 = emptyList<JsonObject>()
@@ -128,8 +128,11 @@ class Anthropic(private val http: OkHttpClient = clienteHttp, private val api: S
         val p = Dados.precosDaAnthropic[slug] ?: Triple(0.0, 0.0, 0.0); fun n(k: String) = (u[k] as? JsonPrimitive)?.intOrNull ?: 0
         val novo = n("input_tokens"); val lido = n("cache_read_input_tokens"); val guardado = n("cache_creation_input_tokens"); val saida = n("output_tokens"); val hora = (u["cache_creation"] as? JsonObject)?.inteiro("ephemeral_1h_input_tokens") ?: 0
         val buscas = (u["server_tool_use"] as? JsonObject)?.inteiro("web_search_requests") ?: 0; val entrada = novo + lido + guardado
+        // Com busca na web, os números de cima somam todas as passadas: servem para a conta, e não para o tamanho da conversa, que é o da última.
+        val ultima = (u["iterations"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.lastOrNull { it.texto("type") == "message" }
+        val total = ultima?.let { x -> listOf("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens").sumOf { x.inteiro(it) ?: 0 } } ?: (entrada + saida)
         // O cache guardado por 1 hora custa o dobro da entrada; por 5 minutos, 1,25.
-        return buildJsonObject { put("input_tokens", entrada); putJsonObject("input_tokens_details") { put("cached_tokens", lido) }; put("output_tokens", saida); put("total_tokens", entrada + saida)
+        return buildJsonObject { put("input_tokens", entrada); putJsonObject("input_tokens_details") { put("cached_tokens", lido) }; put("output_tokens", saida); put("total_tokens", total)
             put("cost", (novo * p.first + lido * p.third + hora * p.first * 2 + (guardado - hora) * p.first * 1.25 + saida * p.second) / 1e6 + buscas * BUSCA) }
     }
     /** Um bloco terminado vira o item do histórico. `de` marca o que só os Claude leem, e volta como veio. */
@@ -162,7 +165,8 @@ class Anthropic(private val http: OkHttpClient = clienteHttp, private val api: S
             }
             class Aberto(var b: JsonObject, val id: String) { val json = StringBuilder(); val texto = StringBuilder(); var assinatura = ""; val citacoes = ArrayList<JsonElement>() }
             val abertos = HashMap<Int, Aberto>(); var recebido = slug; val gasto = LinkedHashMap<String, JsonElement>(); var parou: String? = null; var acabou = false; var pensou = false
-            chama("/messages", corpo) { r -> leEventos(r) { e -> val i = e.inteiro("index") ?: -1
+            suspend fun cobra(tipo: String) { if (gasto.isNotEmpty()) evento(buildJsonObject { put("type", tipo); putJsonObject("response") { put("usage", uso(gasto, slug)) } }) }
+            try { chama("/messages", corpo) { r -> leEventos(r) { e -> val i = e.inteiro("index") ?: -1
                 when (e.texto("type")) {
                     "error" -> throw erro(e)
                     "message_start" -> { val m = e.obj("message"); recebido = m?.texto("model") ?: slug; m?.obj("usage")?.let { gasto += it } }
@@ -185,13 +189,14 @@ class Anthropic(private val http: OkHttpClient = clienteHttp, private val api: S
                         meus += Item(item); evento(buildJsonObject { put("type", "response.output_item.done"); put("item", item) }) }
                     "message_delta" -> { parou = e.obj("delta")?.texto("stop_reason")?.takeIf { it != "null" } ?: parou; e.obj("usage")?.forEach { (k, v) -> if (v !is JsonNull) gasto[k] = v } } // os números são o total até aqui
                     "message_stop" -> acabou = true
-                } } }
+                } } } } catch (e: Throwable) { cobra("response.cut"); throw e } // parou no meio, mas a entrada foi cobrada
+            if (!acabou) cobra("response.cut")
             if (!acabou) throw ErroApi(ErroApi.Tipo.OUTRO, "the connection closed before the answer ended", temporario = true)
             val u = uso(gasto, slug)
             when (parou) {
-                "pause_turn" -> if (pausas++ < PAUSAS) continue else throw ErroApi(ErroApi.Tipo.OUTRO, "the web search paused too many times")
-                "refusal" -> throw ErroApi(ErroApi.Tipo.BLOQUEADO, "an Anthropic safety filter stopped this answer")
-                "model_context_window_exceeded" -> throw ErroApi(ErroApi.Tipo.CONTEXTO, "the conversation did not fit in the model")
+                "pause_turn" -> { cobra("response.paused"); if (pausas++ < PAUSAS) continue else throw ErroApi(ErroApi.Tipo.OUTRO, "the web search paused too many times") }
+                "refusal" -> { cobra("response.refused"); throw ErroApi(ErroApi.Tipo.BLOQUEADO, "an Anthropic safety filter stopped this answer") }
+                "model_context_window_exceeded" -> { cobra("response.full"); throw ErroApi(ErroApi.Tipo.CONTEXTO, "the conversation did not fit in the model") }
                 "end_turn", "tool_use", "stop_sequence" -> evento(buildJsonObject { put("type", "response.completed"); putJsonObject("response") { put("model", recebido); put("usage", u) } })
                 else -> evento(buildJsonObject { put("type", "response.incomplete"); putJsonObject("response") { put("usage", u); putJsonObject("incomplete_details") { put("reason", limpa(parou.orEmpty())) } } })
             }

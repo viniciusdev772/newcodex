@@ -157,7 +157,7 @@ internal class ClienteMcp(s: ServidorMcp, val espaco: String, private val a: Amb
 
     private suspend fun escreve(m: JsonObject, extras: Map<String, String> = emptyMap()) {
         programa?.let { p -> withContext(Dispatchers.IO) { p.escreve(m) }; return }
-        val url = s.url ?: throw FalhaDita("${s.nome} closed", "fechou", s.nome); val id = m.inteiro("id").takeIf { "method" in m }; val metodo = m.texto("method")
+        val url = s.url ?: throw (fechouPor?.let { FalhaDita("${s.nome} closed ($it)", "fechou_motivo", s.nome, it) } ?: FalhaDita("${s.nome} closed", "fechou", s.nome)); val id = m.inteiro("id").takeIf { "method" in m }; val metodo = m.texto("method")
         val cab = LinkedHashMap<String, String>().apply { put("accept", "application/json, text/event-stream")
             if (envio != null) {} else if (nova) { put("mcp-protocol-version", NOVA); if (metodo != null) put("mcp-method", metodo); m.obj("params")?.let { it.texto("name") ?: it.texto("uri") }?.let { put("mcp-name", cabe(it)) }; putAll(extras) }
             else { if (metodo != "initialize") put("mcp-protocol-version", versao); sessao?.let { put("mcp-session-id", it) } } }
@@ -262,14 +262,17 @@ internal class ClienteMcp(s: ServidorMcp, val espaco: String, private val a: Amb
     private suspend fun aceita(r: JsonObject) { nova = false; versao = r.texto("protocolVersion") ?: ANTIGAS[0]; if (versao !in ANTIGAS) throw FalhaDita("the server speaks no known version ($versao)", "mcp_versao", versao.take(40))
         pode = r.obj("capabilities") ?: JsonObject(emptyMap()); instrucoes = limpa(r.texto("instructions").orEmpty()).take(2000); quem = nomeDe(r.obj("serverInfo")); escreve(buildJsonObject { put("jsonrpc", "2.0"); put("method", "notifications/initialized") }) }
 
+    /** Com que motivo o programa saiu: ele pode cair antes de a primeira mensagem ser escrita, e "fechou" sozinho não ajuda ninguém. */
+    @Volatile private var fechouPor: String? = null
     private suspend fun abrePrograma() = withContext(Dispatchers.IO) {
+        fechouPor = null
         val (prog, resto) = s.comando!!.let { troca(it[0]) to it.drop(1).map(::troca) }; val env = s.env.mapValues { (_, v) -> troca(v).also { segredos = segredos + it } }
         val instala = PACOTES[prog]?.let { "command -v $prog >/dev/null 2>&1 || { command -v apk >/dev/null 2>&1 && { echo 'installing $it' >&2; apk add --no-cache $it >&2; }; }; " }.orEmpty()
         var onde = pasta; s.pasta?.let { c -> onde = File(troca(c)).let { if (it.isAbsolute) it else pasta.resolve(it.path) }; if (!onde.isDirectory) throw FalhaDita("the folder $c does not exist", "mcp_pasta", c) }
         lateinit var este: Falante; var nasceu = false
         este = Falante(a.ambiente(), instala + env.entries.joinToString("") { (k, v) -> require(k.isNotEmpty() && k.all { it.isLetterOrDigit() || it == '_' }) { "invalid variable name: $k" }; "export $k=${entreAspas(v)}; " } + "exec ${(listOf(prog) + resto).joinToString(" ", transform = ::entreAspas)}", onde,
             { l -> val m = runCatching { Json.parseToJsonElement(l) as? JsonObject }.getOrNull(); if (m != null) recebe(m) else anota(l) }, { t -> t.lines().forEach(::anota) }) { motivo ->
-            val dito = esconde(motivo); esperas.values.forEach { it.completeExceptionally(FalhaDita("${s.nome} closed ($dito)", "fechou_motivo", s.nome, dito)) }
+            val dito = esconde(motivo); fechouPor = dito; esperas.values.forEach { it.completeExceptionally(FalhaDita("${s.nome} closed ($dito)", "fechou_motivo", s.nome, dito)) }
             if (nasceu && programa === este) { programa = null; if (estado == EstadoMcp.LIGADO) { estado = EstadoMcp.DORMINDO; anota("closed: $dito"); a.mudou() } } } // a próxima chamada o abre de novo
         programa = este; nasceu = true
     }

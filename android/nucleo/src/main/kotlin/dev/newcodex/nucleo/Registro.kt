@@ -49,7 +49,7 @@ class Registro {
     fun anota(i: Item) {
         // Do rótulo até a próxima mensagem que não é do agente, são trechos mantidos na compactação: já foram anotados quando aconteceram.
         if (i.tipo == "message" && i.papel != "assistant") citando = i.papel == "developer" && i.texto.startsWith(Pecas.ESCOLHIDAS)
-        if (citando || i.ehDeHook) return // o que um hook disse não é pedido de ninguém
+        if (i.visto || citando || i.ehDeHook) return // o que um hook disse não é pedido de ninguém
         when {
             i.tipo == "message" -> {
                 val t = i.texto.trim()

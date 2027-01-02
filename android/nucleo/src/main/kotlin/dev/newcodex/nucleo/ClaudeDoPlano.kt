@@ -116,7 +116,7 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
                     val blocos = blocosDe(novos + c.extra)
                     if (blocos.isNotEmpty()) { val u = UUID.randomUUID().toString(); recados += u; manda(blocos, u) }
                     val saidas = novos.filter { it.tipo.endsWith("_call_output") }
-                    for ((id, r) in pendentes) { val i = saidas.firstOrNull { it.chamada == id }; r.complete(paraMcp(i?.json?.get("output") ?: JsonPrimitive("No result was recorded.")).let { v -> if (i === saidas.lastOrNull() && c.resta != null) comResta(v, c.resta) else v }) }
+                    for ((id, r) in pendentes) { val i = saidas.firstOrNull { it.chamada == id }; r.complete(paraMcp(i?.saida ?: JsonPrimitive("No result was recorded."))) }
                     pendentes.clear()
                 } else {
                     val seguir = continua && pendentes.isEmpty() && novos.none { it.tipo.endsWith("_call_output") } // sem quem espere o resultado, só a transcrição o leva
@@ -127,7 +127,7 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
                 }
             }
             var itens = 0; var recebido = modelo; var volta: Long? = null; var limitou = false; var aberta = false; var pensou = 0; var texto: StringBuilder? = null; var id = ""
-            var entrada = 0; var lido = 0; var saida = 0; var total = 0; var soltou = false
+            var entrada = 0; var lido = 0; var saida = 0; var total = 0; var gerou = 0; var soltou = false
             var chamadas = 0; val abertos = HashMap<Int, Uso>()
             suspend fun item(i: JsonObject) { itens++; evento(buildJsonObject { put("type", "response.output_item.done"); put("item", i) }) }
             suspend fun acabou() {
@@ -160,9 +160,9 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
                                 // Um filtro de segurança pode passar o pedido a um Claude mais antigo: o próximo pedido reabre com o modelo escolhido.
                                 x.obj("message")?.texto("model")?.let { if (!it.startsWith(modelo.substringBefore('@'))) { recebido = it; marca = null } }
                                 val nesta = (u?.inteiro("input_tokens") ?: 0) + (u?.inteiro("cache_read_input_tokens") ?: 0) + (u?.inteiro("cache_creation_input_tokens") ?: 0)
-                                entrada += nesta; lido += u?.inteiro("cache_read_input_tokens") ?: 0; total = nesta; aberta = true
+                                entrada += nesta; lido += u?.inteiro("cache_read_input_tokens") ?: 0; total = nesta; gerou = 0; aberta = true
                             }
-                            "message_delta" -> { val n = x.obj("usage")?.inteiro("output_tokens") ?: 0; saida += n; total += n }
+                            "message_delta" -> { val n = x.obj("usage")?.inteiro("output_tokens") ?: gerou; saida += n - gerou; total += n - gerou; gerou = n } // o número é o total da mensagem, e pode vir mais de uma vez
                             "message_stop" -> aberta = false
                             "content_block_start" -> { val b = x.obj("content_block")
                                 when (b?.texto("type")) {

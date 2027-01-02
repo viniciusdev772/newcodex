@@ -35,8 +35,8 @@ data class Modelo(val slug: String, val contexto: Int, val esforcos: List<String
     }
 }
 
-/** O que muda entre uma chamada e outra. `extra`: itens só desta. `resta`: milhares de tokens até compactar, para quem sabe usar isso. `umaVez`: uma pergunta à parte, que não continua. */
-class Chamada(val modelo: Modelo, val esforco: String?, val cache: String, val historico: Historico, val extra: List<Item> = emptyList(), val web: Boolean = true, val semFerramentas: Boolean = false, val ferramentas: Caixa = Caixa(), val resta: Int? = null, val umaVez: Boolean = false,
+/** O que muda entre uma chamada e outra. `extra`: itens só desta. `umaVez`: uma pergunta à parte, que não continua. */
+class Chamada(val modelo: Modelo, val esforco: String?, val cache: String, val historico: Historico, val extra: List<Item> = emptyList(), val web: Boolean = true, val semFerramentas: Boolean = false, val ferramentas: Caixa = Caixa(), val umaVez: Boolean = false,
     /** Mais veloz, com mais gasto de cota. */ val rapido: Boolean = false)
 
 /** Fala com um provedor e entrega os eventos da Responses API, na ordem. */
@@ -149,7 +149,7 @@ class ChatGpt(private val http: OkHttpClient = clienteHttp, private val api: Str
 
     override suspend fun pede(c: Chamada, evento: suspend (JsonObject) -> Unit) = try {
         pedeLa(c) { e ->
-            if (medidor != null && e.texto("type") == "response.completed") e.obj("response")?.obj("usage")?.let { u -> medidor.anota(maxOf(0, (u.inteiro("input_tokens") ?: 0) - (u.obj("input_tokens_details")?.inteiro("cached_tokens") ?: 0)).toLong() + (u.inteiro("output_tokens") ?: 0)) }
+            if (medidor != null) e.obj("response")?.obj("usage")?.let { u -> medidor.anota(maxOf(0, (u.inteiro("input_tokens") ?: 0) - (u.obj("input_tokens_details")?.inteiro("cached_tokens") ?: 0)).toLong() + (u.inteiro("output_tokens") ?: 0)) }
             evento(e)
         }
     } catch (e: ErroApi) { if (e.tipo == ErroApi.Tipo.LIMITE) medidor?.acabou(e.volta); throw e }
@@ -278,11 +278,12 @@ internal class Tradutor(private val modelo: Modelo, private val caixa: Caixa = C
             put("arguments", if (i.tipo == "custom_tool_call") buildJsonObject { put(Dados.ferramentas[i.nome]?.livre ?: "patch", i.bruto) }.toString()
                 else i.bruto.ifEmpty { "{}" }.let { t -> if (runCatching { Json.parseToJsonElement(t) }.isSuccess) t else buildJsonObject { put("invalid_json", t) }.toString() })
         }
-        i.tipo.endsWith("_call_output") -> buildJsonObject { put("type", "function_call_output"); put("call_id", i.chamada); put("output", semImagem(i.json["output"])) }
+        i.tipo.endsWith("_call_output") -> buildJsonObject { put("type", "function_call_output"); put("call_id", i.chamada); put("output", semImagem(i.saida)) }
         else -> null
     }
 }
 
+private val CHEIO = Regex("context.{0,12}(length|window)|prompt is too long|too many (input )?tokens", RegexOption.IGNORE_CASE) // a mesma de openrouter.mjs
 class OpenRouter(private val http: OkHttpClient = clienteHttp, private val api: String = "https://openrouter.ai/api/v1", private val chave: () -> String?) : Provedor {
     private var tradutor: Triple<Modelo, Pair<Historico, Int>, Tradutor>? = null
 
@@ -307,7 +308,7 @@ class OpenRouter(private val http: OkHttpClient = clienteHttp, private val api: 
             if (!r.isSuccessful) throw erro(r)
             leEventos(r) { e ->
                 when (val tipo = e.texto("type").orEmpty()) {
-                    "response.failed" -> throw erro(e.obj("response")?.obj("error"))
+                    "response.failed" -> { evento(JsonObject(e + ("type" to JsonPrimitive("response.cut")))); throw erro(e.obj("response")?.obj("error"), qual = e.obj("response")?.texto("error_type")) }
                     "error" -> throw erro(e.obj("error") ?: e)
                     "response.reasoning_text.delta", "response.reasoning_summary_text.delta" -> { if (raciocinio == null) raciocinio = tipo; if (raciocinio == tipo) evento(JsonObject(e + ("type" to JsonPrimitive("response.reasoning_summary_text.delta")))) }
                     "response.output_item.added", "response.output_item.done" -> evento(JsonObject(e + ("item" to paraCa(e.obj("item")!!, c.modelo.slug, c.ferramentas))))
@@ -349,16 +350,16 @@ class OpenRouter(private val http: OkHttpClient = clienteHttp, private val api: 
     private fun erro(r: Response) = erro(r.json().obj("error"), r.code, r.header("retry-after")?.toLongOrNull()?.times(1000) ?: 0, r.header("x-should-retry") != "false")
 
     /** Na dúvida, o texto do provedor vai inteiro para a pessoa, sem a chave. */
-    private fun erro(e: JsonObject?, http: Int? = null, espera: Long = 0, insiste: Boolean = true): ErroApi {
+    private fun erro(e: JsonObject?, http: Int? = null, espera: Long = 0, insiste: Boolean = true, qual: String? = null): ErroApi {
         val meta = e?.obj("metadata")
         val status = http ?: e?.inteiro("code")
-        val codigo = meta?.texto("error_type")
+        val codigo = qual ?: meta?.texto("error_type")
         val texto = listOfNotNull(status?.let { "HTTP $it" }, e?.texto("message") ?: "unknown error", meta?.texto("provider_name")?.let { "[$it]" }, meta?.texto("raw")?.take(300)).joinToString(" ").let { t -> chave()?.let { t.replace(it, "***") } ?: t }.let(::limpa).take(600)
         val tipo = when {
             status == 401 || codigo == "authentication" -> ErroApi.Tipo.DESCONECTADO
             (status == 402 || codigo == "payment_required") && meta?.texto("limit_source") != "openrouter_in_flight_budget" -> ErroApi.Tipo.SEM_CREDITO
             status == 403 && meta?.get("limit_usd") != null -> ErroApi.Tipo.LIMITE
-            codigo == "context_length_exceeded" || listOf("context length", "context window", "prompt is too long").any { it in texto.lowercase() } -> ErroApi.Tipo.CONTEXTO
+            codigo == "context_length_exceeded" || CHEIO.containsMatchIn(texto) -> ErroApi.Tipo.CONTEXTO
             else -> ErroApi.Tipo.OUTRO
         }
         val passageiro = tipo == ErroApi.Tipo.OUTRO && insiste && (codigo in setOf("rate_limit_exceeded", "provider_overloaded", "provider_unavailable", "timeout", "server") || status in setOf(402, 408, 429) || (status ?: 0) >= 500 || (status == null && codigo == null && e?.texto("code") == "server_error"))

@@ -1750,7 +1750,7 @@ export class Tui {
 
   /** /compact pick: as peças da conversa, para marcar as que ficam palavra por palavra. */
   escolhePecas(usa) {
-    const itens = pecas(this.sessao.historico).map((p) => ({ rotulo: this.#nomeDaPeca(p), detalhe: `${tr`${mil(p.tokens)} tokens`}${p.nome ? ` · ${linhaDe(p.texto)}` : ''}`, valor: p }));
+    const itens = pecas(this.sessao.historico, this.modelo.slug).map((p) => ({ rotulo: this.#nomeDaPeca(p), detalhe: `${tr`${mil(p.tokens)} tokens`}${p.nome ? ` · ${linhaDe(p.texto)}` : ''}`, valor: p }));
     if (!itens.length) return this.poe('info', tr`Nada aqui para manter por inteiro. /compact sozinho compacta.`);
     const maximo = this.sessao.tetoDasPecas({ modelo: this.modelo, limite: this.limite, compactar: this.compactar });
     const marcados = new Set();
@@ -1908,7 +1908,7 @@ export class Tui {
         return this.poe('texto', [tr`**Modelo** ${this.modelo.slug}, esforço ${this.esforcoAgora ?? this.modelo.padrao}${this.rapido && this.modelo.rapido ? tr`, modo rápido` : ''}`,
           ...(this.especial ? [tr`**Modo** ${ESPECIAIS[this.especial].nome}, afinado para ${this.osDoModo}`] : []),
           ...(this.conselheiro ? [tr`**Conselheiro** ${nomeDoModelo(this.conselheiro)}`] : []),
-          tr`**Contexto** ${mil(this.sessao.contexto)} de ${mil(this.limite ?? maximo)} tokens. O modelo aguenta ${mil(maximo)}. Compactada ${this.sessao.registro.vezes} vez(es)`,
+          tr`**Contexto** ${mil(this.sessao.contexto)} tokens. Compacta com ${mil(this.sessao.limiteDe({ modelo: this.modelo, limite: this.limite, compactar: this.compactar }))}; o modelo aguenta ${mil(maximo)}. Compactada ${this.sessao.registro.vezes} vez(es)`,
           tr`**Consumo desde que abriu** ${g.pedidos} chamadas, ${mil(g.entrada)} tokens enviados (${g.entrada ? Math.round((g.cache / g.entrada) * 100) : 0}% do cache), ${mil(g.saida)} gerados`,
           ...(anthropic.chave() ? [tr`**Anthropic** ${anthropic.modelosDaAnthropic().map((m) => m.slug).join(', ')}, com a sua chave. Gasto em modelos pagos por uso desde que abriu: ${openrouter.dolar(g.dolares)}`] : []),
           ...(openrouter.chave() ? [tr`**OpenRouter** ${openrouter.dolar(g.dolares)} desde que abriu, com ${g.decisoes} decisões de shell. Julga os comandos: ${juizDe(this.decidir) ?? tr`ninguém`}`] : []),
@@ -2859,7 +2859,7 @@ export class Tui {
     const auto = !duplo && (this.escolher.modelo || this.escolher.esforco) ? [[' (auto)', COR.fraco]] : [];
     const rapido = this.rapido && modelo.rapido ? [[tr` rápido`, COR.aviso]] : [];
     const partes = [[[`${modelo.slug} ${esforco ?? modelo.padrao ?? ''}`.trim(), ''], ...auto, ...rapido], [[porUso(modelo.slug) ? `${daAnthropic(modelo.slug) ? 'Anthropic' : 'OpenRouter'} ${openrouter.dolar(this.sessao.gasto?.dolares ?? 0)}` : daAssinatura(modelo.slug) ? tr`assinatura do Claude` : doOpenCode(modelo.slug) ? tr`conta do OpenCode` : tr`plano ChatGPT`, COR.fraco], ...(contaEmUso().nome ? [[tr` conta ${contaEmUso().nome}`, COR.acento]] : [])]];
-    const limite = Math.min(this.limite ?? Infinity, this.modelo.contexto ?? Infinity);
+    const limite = Math.min(this.limite ?? Infinity, modelo.contexto ?? Infinity);
     const { contexto = 0, gasto } = this.sessao;
     if (contexto && Number.isFinite(limite)) {
       const f = Math.min(1, contexto / limite);

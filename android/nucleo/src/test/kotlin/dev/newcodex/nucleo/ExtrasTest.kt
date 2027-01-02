@@ -126,7 +126,7 @@ class ExtrasTest {
 
     @Test fun `compactar guarda por inteiro o que a pessoa escolheu`() {
         raiz.resolve("a.txt").writeText("conteudo importante\n".repeat(30)); raiz.resolve("b.txt").writeText("b"); val s = sessao(Extras()); poe(chama("1", "read_file", "path" to "a.txt"), chama("2", "read_file", "path" to "b.txt")); poe(fala("li")); s.roda("leia")
-        val p = s.pecas(); assertEquals(listOf("read_file", null, "read_file").sortedBy { it.toString() }, p.map { it.nome }.sortedBy { it.toString() }); assertEquals("a.txt", p[0].args.texto("path")); val peso = s.pesos(modelo); assertTrue(peso.ferramentas > 50 && peso.instrucoes > 500 && peso.limite in 80_000..100_000)
+        val p = s.pecas(); assertEquals(listOf("read_file", null, "read_file").sortedBy { it.toString() }, p.map { it.nome }.sortedBy { it.toString() }); assertEquals("a.txt", p[0].args.texto("path")); val peso = s.pesos(modelo); assertEquals(s.contexto, peso.total); assertEquals(peso.total, peso.instrucoes + peso.seus + peso.respostas + peso.ferramentas + peso.outros); assertTrue(peso.limite in 80_000..100_000)
         poe(fala("resumo do modelo")); runBlocking { s.compacta(modelo, foco = "o arquivo a", ficam = p.take(1), manual = true) }; val l = s.historico.lista(); assertTrue(l.any { it.texto.startsWith(Pecas.ESCOLHIDAS) }); assertTrue(l.any { it.tipo == "function_call_output" && "conteudo importante" in it.texto }); assertTrue(l.none { it.tipo == "function_call_output" && it.texto == "b" })
         repeat(2) { srv.takeRequest() }; assertTrue("keep every detail about: o arquivo a" in srv.takeRequest().body!!.utf8()); poe(fala("ok")); s.roda("e agora"); assertEquals(listOf("leia", "e agora"), s.historico.registro.todosOsPedidos)
     }
