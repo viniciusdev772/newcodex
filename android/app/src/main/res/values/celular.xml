@@ -62,4 +62,10 @@
     <string name="sp_traz">Trazer para a minha tela</string>
     <string name="sp_achei">Janela do código encontrada. Toque em Código de seis dígitos e digite.</string>
     <string name="sp_procura">Esperando a janela do código</string>
+    <string name="sp_testa">Testar</string>
+    <string name="sp_testa_d">Abre um app liberado na tela escondida e diz onde parou</string>
+    <string name="sp_testando">Testando. Pode levar meio minuto.</string>
+    <string name="sp_teste_app">Libere um app abaixo para testar com ele.</string>
+    <string name="sp_teste_bom">Funcionou: %1$s abriu na tela escondida, e o agente conseguiu ler.</string>
+    <string name="sp_teste_ruim">Não funcionou. Mande esta mensagem para quem cuida do app: %1$s</string>
 </resources>

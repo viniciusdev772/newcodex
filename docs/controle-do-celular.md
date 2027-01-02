@@ -39,6 +39,8 @@ A tela escondida é a técnica do [`--new-display`](https://github.com/Genymobil
 - **O celular precisa ficar ligado e desbloqueado**: não pedimos uma tela que funcione por trás do bloqueio.
 - **O poder da conexão é grande**, e o uso é um só. A chave do pareamento mora fora do que os comandos do agente enxergam, a conexão abre no primeiro uso e fecha no fim do pedido, e quem liga a Depuração por Wi-Fi é sempre a pessoa. O app não se dá `WRITE_SECURE_SETTINGS` para religá-la.
 - **O código do pareamento se digita na notificação**, como no Shizuku: a janela do Android fecha se a pessoa sair dela. O app procura a janela na rede por até cinco minutos e avisa ao achá-la. Na Xiaomi, responder ali pode exigir o estilo de notificação "Android".
+- **A porta** da Depuração por Wi-Fi muda a cada vez que ela liga, e o anúncio dela na rede falha em alguns fabricantes. O app tenta a última, depois o anúncio, e por fim procura dentro do próprio celular a que responde como o `adb` (`PortaDoAdb`).
+- **Testar**, na tela Controle do celular, faz o caminho inteiro com um app liberado e diz onde parou.
 - Ficou de fora a tela "simulada" das opções do desenvolvedor: a acessibilidade [só a lê do Android 16 em diante](https://github.com/DIYgod/pinky/blob/main/docs/notes/android-overlay-display.md), e exigiria mexer nas configurações do sistema.
 
 ## Como ele lê e toca

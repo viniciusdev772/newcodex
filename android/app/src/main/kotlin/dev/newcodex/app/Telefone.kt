@@ -136,6 +136,6 @@ class Telefone(private val app: App) {
 
     companion object { const val AJUDANTE = "dev.newcodex.maos"
         /** O `versionCode` do ajudante a partir do qual ele entende tudo o que se pede aqui. */
-        private const val PRECISA = 2
+        private const val PRECISA = 3
         private fun simples(t: String) = Normalizer.normalize(t, Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }.lowercase().trim() }
 }
