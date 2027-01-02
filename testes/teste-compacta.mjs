@@ -13,7 +13,8 @@ globalThis.WebSocket = undefined;
 
 const { PASTA, gravaJson } = await import('../src/provedores/auth.mjs');
 const { Sessao } = await import('../src/agente/agente.mjs');
-const { Registro, copiaDe, estima } = await import('../src/agente/compacta.mjs');
+const { Registro, copiaDe } = await import('../src/agente/compacta.mjs');
+const { estima } = await import('../src/agente/estima.mjs');
 const { conecta } = await import('../src/mcp/mcp.mjs');
 const { Tela } = await import('../src/tela/tela.mjs');
 const { Tui } = await import('../src/tela/tui.mjs');
@@ -139,12 +140,13 @@ test('compacta sozinho ao encher, no meio da tarefa, e o agente continua', async
 
 test('resumo da OpenAI falhou: compacta só com a ficha; contexto estourado compacta e tenta de novo', async () => {
   const erro = { erro: { code: 'context_length_exceeded', message: 'grande' } };
-  const pedidos = api(erro, erro, [fala('ok'), fim()]);
+  const pedidos = api(erro, erro, erro, [fala('ok'), fim()]);
   const s = new Sessao();
+  s.guarda({ type: 'message', role: 'user', content: 'antigo' }, { type: 'message', role: 'assistant', content: 'certo' });
   await s.turno('faça X', opcoes());
-  assert.equal(pedidos.length, 3);
-  assert.ok(!pedidos[2].input.some((i) => i.type === 'compaction'));
-  assert.match(textos(pedidos[2]), /1\. faça X/);
+  assert.equal(pedidos.length, 4, 'o pedido, o resumo, o resumo com as saídas cortadas e de novo o pedido');
+  assert.ok(!pedidos[3].input.some((i) => i.type === 'compaction'));
+  assert.match(textos(pedidos[3]), /2\. faça X/);
 });
 
 test('desfazer depois de compactar devolve a conversa inteira', async () => {
@@ -185,7 +187,7 @@ test('retomar conversa que usou a busca de ferramentas: conta e desenha sem cair
 });
 
 test('estimativa não conta imagem em base64 como texto', () => {
-  assert.ok(estima([{ type: 'message', content: [{ type: 'input_image', image_url: 'x'.repeat(1e6) }] }]) < 3000);
+  assert.ok(estima([{ type: 'message', content: [{ type: 'input_image', image_url: 'x'.repeat(1e6) }] }]) < 5100);
 });
 
 test('WebSocket: manda só o novo; se cai, reconecta com tudo; interromper não mistura respostas', async () => {
@@ -215,7 +217,7 @@ test('WebSocket: manda só o novo; se cai, reconecta com tudo; interromper não 
     assert.equal(enviados[3].previous_response_id, 'r2');
     assert.equal(enviados[4], 'liga');
     assert.equal(enviados[5].previous_response_id, undefined);
-    assert.deepEqual(enviados[5].input, s.historico.slice(0, -1).map(({ em, ...i }) => i)); // a hora fica só no arquivo
+    assert.deepEqual(enviados[5].input, s.historico.slice(0, -1).map(({ em, soma, ...i }) => i)); // a hora e o tamanho ficam só no arquivo
     const c = new AbortController();
     setTimeout(() => c.abort(), 30);
     await assert.rejects(s.turno('c', opcoes({ sinal: c.signal })));

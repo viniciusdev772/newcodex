@@ -27,6 +27,8 @@ class ContasDoOpenCode private constructor(private val aberto: OpenCodeAberto) :
     override fun close() = aberto.close()
     private suspend fun chama(metodo: String, caminho: String, corpo: JsonObject? = null) = aberto.chama(metodo, caminho, corpo)
 
+    /** Quanto cabe de conversa: vários modelos aceitam menos na entrada do que a janela inteira, que conta também a resposta. */
+    private fun janelaDe(l: JsonObject?) = minOf(l?.inteiro("context")?.takeIf { it > 0 } ?: 128_000, l?.inteiro("input")?.takeIf { it > 0 } ?: Int.MAX_VALUE)
     suspend fun provedores(): List<ProvedorDele> {
         val o = chama("GET", "/provider").jsonObject; val jeitos = chama("GET", "/provider/auth") as? JsonObject
         val ligados = (o["connected"] as? JsonArray).orEmpty().map(::textoDe).toSet()
@@ -36,7 +38,7 @@ class ContasDoOpenCode private constructor(private val aberto: OpenCodeAberto) :
                 .filter { "browser" !in it.nome.lowercase() || id !in setOf("openai") } // o do navegador espera a volta numa porta do computador; o outro é por código
                 .ifEmpty { listOf(JeitoDeEntrar(-1, "API key", true, emptyList())) }
             ProvedorDele(id, p.texto("name") ?: id, id in ligados, l, if (id !in ligados) emptyList() else p.obj("models").orEmpty().values.map { it.jsonObject }.filter { m -> m.obj("capabilities")?.sim("toolcall") != false && m.texto("status") != "deprecated" }.map { m ->
-                Modelo("@opencode/$id/${m.texto("id")}", m.obj("limit")?.inteiro("context")?.takeIf { it > 0 } ?: 128_000, m.obj("variants")?.filterValues { (it as? JsonObject)?.sim("disabled") != true }?.keys?.toList().orEmpty(), null, m.obj("capabilities")?.obj("input")?.sim("image") == true) }, id in ligados && p.obj("options")?.texto("apiKey") == "public")
+                Modelo("@opencode/$id/${m.texto("id")}", janelaDe(m.obj("limit")), m.obj("variants")?.filterValues { (it as? JsonObject)?.sim("disabled") != true }?.keys?.toList().orEmpty(), null, m.obj("capabilities")?.obj("input")?.sim("image") == true) }, id in ligados && p.obj("options")?.texto("apiKey") == "public")
         }
     }
     suspend fun guardaChave(id: String, chave: String, mais: Map<String, String> = emptyMap()) { chama("PUT", "/auth/$id", buildJsonObject { put("type", "api"); put("key", chave); if (mais.isNotEmpty()) putJsonObject("metadata") { mais.forEach { (k, v) -> put(k, v) } } }) }

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { setTimeout as dorme } from 'node:timers/promises';
 import { abrePorta } from '../acp/ponte.mjs';
 import { abre, acha } from '../acp/processo.mjs';
-import { estima } from '../agente/compacta.mjs';
+import { estima } from '../agente/estima.mjs';
 import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
@@ -92,12 +92,15 @@ const servidor = new Servidor();
 
 // ---------- modelos ----------
 
+/** Quanto cabe de conversa: vários modelos aceitam menos na entrada do que a janela inteira, que conta também a resposta. */
+const janelaDe = ({ context, input } = {}) => Math.min(context || 128_000, input || Infinity);
+
 /** O que /api/model diz, no nosso formato. Só os que aceitam ferramentas, de uma conta ligada ou grátis. */
 export function dosDele(modelos, credenciais) {
   const contas = new Set(credenciais.map((c) => c.integrationID));
   const gratis = (m) => Boolean(m.cost?.length) && m.cost.every((c) => !c.input && !c.output);
   return modelos.filter((m) => m.enabled && m.status !== 'deprecated' && m.capabilities?.tools && (m.type ?? 'chat') === 'chat' && (contas.has(m.providerID) || gratis(m))).map((m) => ({
-    slug: `${PREFIXO}${m.providerID}/${m.id}`, contexto: m.limit?.context || 128_000, esforcos: (m.variants ?? []).map((v) => v.id), ...(m.experimental?.defaultVariant && { padrao: m.experimental.defaultVariant }),
+    slug: `${PREFIXO}${m.providerID}/${m.id}`, contexto: janelaDe(m.limit), esforcos: (m.variants ?? []).map((v) => v.id), ...(m.experimental?.defaultVariant && { padrao: m.experimental.defaultVariant }),
     imagens: Boolean(m.capabilities.input?.includes('image')), descricao: limpa(String(m.name ?? '')).slice(0, 80), ...(gratis(m) && { gratis: true }) }));
 }
 
@@ -266,10 +269,10 @@ export class OpenCode {
         c.marca = marca;
         this.#c = c;
       }
-      let [itens, pensou, id, escrevendo, solto, estimado] = [0, 0, null, true, false, estima(novos ?? [])];
+      let [itens, pensou, id, escrevendo, solto, estimado] = [0, 0, null, true, false, estima(novos ?? [], modelo.slug)];
       const uso = { entrada: 0, lido: 0, saida: 0, custo: 0 };
       const chamadas = [];
-      const item = (i) => { itens++; estimado += estima([i]); return { type: 'response.output_item.done', item: i }; };
+      const item = (i) => { itens++; estimado += estima([i], modelo.slug); return { type: 'response.output_item.done', item: i }; };
       const acabou = () => {
         terminou = true;
         if (!extra.length && !umaVez) this.#sabe = { historico, ate: historico.length + itens };
@@ -332,7 +335,10 @@ export class OpenCode {
             const entrada = t.input + t.cache.read + t.cache.write;
             const saida = t.output + t.reasoning;
             uso.entrada += entrada; uso.lido += t.cache.read; uso.saida += saida; uso.custo += d.cost ?? 0;
-            if (entrada) { this.#total = entrada + saida; estimado = 0; }
+            if (entrada) {
+              this.#total = entrada + saida;
+              if (itens) estimado = 0; // antes do primeiro item, o passo é o que pediu as ferramentas: as respostas delas vieram depois e ele não as contou
+            }
             break;
           }
           case 'session.retry.scheduled': {

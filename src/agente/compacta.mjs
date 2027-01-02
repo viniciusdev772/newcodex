@@ -35,7 +35,7 @@ export class Registro {
   anota(i) {
     // Do rótulo até a próxima mensagem que não é do agente, são trechos mantidos: já foram anotados quando aconteceram.
     if (i.type === 'message' && i.role !== 'assistant') this.citando = i.role === 'developer' && textoDe(i.content).startsWith(ESCOLHIDAS);
-    if (this.citando || ehDeHook(i)) return; // o que um hook disse não é pedido de ninguém
+    if (i.visto || this.citando || ehDeHook(i)) return; // o que um hook disse não é pedido de ninguém
     if (i.type === 'message') {
       const t = textoDe(i.content).trim();
       // O fundo de um subagente e a ficha citam o que o usuário escreveu e o que foi lido: nada ali liga objetivo, tarefas ou skill.
@@ -168,7 +168,7 @@ Written by the harness from the raw history. Everything before your task, includ
 // Os argumentos das chamadas vão inteiros: um write_file ou patch grande viaja por completo.
 export function copiaDe(historico) {
   const prontas = new Set(historico.filter((i) => i.type?.endsWith('_call_output')).map((i) => i.call_id));
-  return historico.flatMap(({ id, ...i }) => {
+  return historico.flatMap(({ id, resta, soma, visto, ...i }) => {
     if (i.type === 'compaction' || (i.type === 'message' && i.role !== 'developer')) return [i];
     if (i.type === 'function_call' || i.type === 'custom_tool_call') return prontas.has(i.call_id) ? [i] : [];
     if (i.type !== 'function_call_output' && i.type !== 'custom_tool_call_output') return [];
@@ -197,17 +197,4 @@ export function ultimosPassos(historico, n, cada, total) {
   const itens = historico.slice(-n).map((i) => transcreve([i])).filter(Boolean).map((t) => (t.length <= cada ? t : `${t.slice(0, cada / 3)}\n[...]\n${t.slice((-cada * 2) / 3)}`));
   while (itens.length > 1 && itens.reduce((s, t) => s + t.length, 0) > total) itens.shift();
   return itens.join('\n\n');
-}
-
-/** Estimativa folgada de tokens de itens que o servidor ainda não contou. */
-export function estima(itens) {
-  let n = 0;
-  for (const i of itens) {
-    let c = i.content ?? i.output ?? i.arguments ?? i.input ?? i.tools ?? '';
-    // A busca de ferramentas guarda objetos, não texto: ao retomar uma conversa, isto derrubava o programa.
-    if (typeof c !== 'string' && (!Array.isArray(c) || c === i.tools)) c = JSON.stringify(c);
-    if (typeof c === 'string') n += c.length / 3.3 + 8;
-    else for (const p of c) n += p.type === 'input_image' ? 2500 : p.type === 'input_file' ? Math.min(150_000, (p.file_data?.length ?? 0) / 40) : (p.text ?? '').length / 3.3;
-  }
-  return Math.ceil(n);
 }

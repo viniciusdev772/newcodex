@@ -594,7 +594,8 @@ When a command would delete or overwrite files, the approval offers to **rehears
 | **`acp/`** | **other agents**: `convidados.mjs` (who they are and what they ask to do), `claude.mjs`, `cliente.mjs` (ACP), `ponte.mjs` (how they ask back), `debate.mjs` (`/discuss`), `servidor.mjs` (`newcodex acp`), `linhas.mjs`, `processo.mjs` |
 | **`agente/`** | **what thinks and decides** |
 | `agente.mjs` | the agent loop, retries and the conversation on disk |
-| `compacta.mjs`, `pecas.mjs` | exact record, transcript and token estimate; the pieces you keep in `/compact pick` |
+| `compacta.mjs`, `pecas.mjs` | exact record and transcript; the pieces you keep in `/compact pick` |
+| `estima.mjs` | tokens of what the server has not counted yet: text, images, reasoning and tools (measurements in `docs/contexto.md`) |
 | `orcamento.mjs`, `escolha.mjs` | spending limit per request; automatic effort and model |
 | `comentarios.mjs` | how many of the new lines are only comments |
 | `revisao.mjs`, `origem.mjs` | the pieces of `/diff`, rejections and reading guide; `/why` |

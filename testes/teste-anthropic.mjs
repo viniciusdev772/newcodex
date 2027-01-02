@@ -281,10 +281,12 @@ test('fim que não é resposta: recusa, corte, conversa cheia e conexão caída'
   assert.ok(r.s.gasto.dolares > 0);
   r = await roda(fluxo([{ type: 'text', text: 'meio' }], { stop: 'max_tokens' }));
   assert.match(r.e.message, /max_tokens/);
-  r = await roda(fluxo([], { stop: 'model_context_window_exceeded' }), fluxo([{ type: 'text', text: 'resumo' }]), fluxo([{ type: 'text', text: 'segui' }]));
-  assert.equal(r.e, undefined, r.e?.message);
-  assert.match(JSON.stringify(r.pedidos[2].corpo.system), /The summary you wrote right before this point\\nresumo/);
-  valida(r.pedidos[2].corpo);
+  const pedidos = api(fluxo([{ type: 'text', text: 'oi' }]), fluxo([], { stop: 'model_context_window_exceeded' }), fluxo([{ type: 'text', text: 'resumo' }]), fluxo([{ type: 'text', text: 'segui' }]));
+  const s = new Sessao();
+  await s.turno('x', opcoes()); await s.turno('e agora?', opcoes()); s.fecha();
+  assert.match(JSON.stringify(pedidos[3].corpo.system), /The summary you wrote right before this point\\nresumo/);
+  assert.match(JSON.stringify(pedidos[3].corpo.messages.at(-1)), /e agora\?/, 'o pedido que ele não tinha lido volta inteiro');
+  valida(pedidos[3].corpo);
 });
 
 test('erros: o que espera, o que tenta de novo e o que só você resolve', () => {

@@ -40,6 +40,10 @@ class Caixa(val so: Set<String>? = null, val extras: List<DeFora> = emptyList(),
         for (e in extras) uma(plano(e), e.descricao, e.esquema, false, !grandes)
     } }
 
+    /** O que pesa em toda chamada a este modelo. Para o ChatGPT, as que ficam atrás da busca só pesam quando são usadas. */
+    private val peso = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    fun peso(m: Modelo): Int = peso.getOrPut(Estima.contador(m.slug)) { Estima.ferramentas(if (m.doChatGpt) (Json.parseToJsonElement("[$chatGpt]") as JsonArray).map { e -> (e as? JsonObject)?.let { o -> (o["tools"] as? JsonArray)?.let { l -> JsonObject(o + ("tools" to JsonArray(l.filter { (it as? JsonObject)?.sim("defer_loading") != true }))) } } ?: e }.let(::JsonArray).toString() else if (m.doOpenRouter) openRouter else paraMcp.toString(), m.slug) }
+
     fun deFora(espaco: String?, nome: String) = extras.firstOrNull { it.espaco == espaco && it.nome == nome }
 
     /** Uma chamada que veio com o nome plano, como o laço a guarda. */

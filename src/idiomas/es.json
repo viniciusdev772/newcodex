@@ -660,7 +660,7 @@
  "Contexto antes de compactar": "Contexto antes de compactar",
  "**Modelo** {0}, esforço {1}{2}": "**Modelo** {0}, esfuerzo {1}{2}",
  ", modo rápido": ", modo rápido",
- "**Contexto** {0} de {1} tokens. O modelo aguenta {2}. Compactada {3} vez(es)": "**Contexto** {0} de {1} tokens. El modelo aguanta {2}. Compactada {3} vez/veces",
+  "**Contexto** {0} tokens. Compacta com {1}; o modelo aguenta {2}. Compactada {3} vez(es)": "**Contexto** {0} tokens. Compacta con {1}; el modelo soporta {2}. Compactada {3} vez/veces",
  "**Consumo desde que abriu** {0} chamadas, {1} tokens enviados ({2}% do cache), {3} gerados": "**Consumo desde que abriste** {0} llamadas, {1} tokens enviados ({2}% de la caché), {3} generados",
  "**OpenRouter** {0} desde que abriu, com {1} decisões de shell. Julga os comandos: {2}": "**OpenRouter** {0} desde que abriste, con {1} decisiones de shell. Juzga los comandos: {2}",
  "ninguém": "nadie",

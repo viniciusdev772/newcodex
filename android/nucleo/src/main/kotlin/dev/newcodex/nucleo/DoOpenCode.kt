@@ -199,13 +199,13 @@ class DoOpenCode(private val servidor: ServidorDoOpenCode, private val pasta: Fi
                 if (!esperava) { ouca(v); ofereca(v, ferramentas) }
                 if (!esperava || blocos.isNotEmpty()) manda(v, c, blocos)
                 val saidas = novos.filter { it.tipo.endsWith("_call_output") }
-                for ((id, r) in v.pendentes) { val i = saidas.firstOrNull { it.chamada == id }; r.complete(ClaudeDoPlano.paraMcp(visivel(i?.json?.get("output") ?: JsonPrimitive("No result was recorded."), c.modelo)).let { x -> if (i === saidas.lastOrNull() && c.resta != null) ClaudeDoPlano.comResta(x, c.resta) else x }) }
+                for ((id, r) in v.pendentes) { val i = saidas.firstOrNull { it.chamada == id }; r.complete(ClaudeDoPlano.paraMcp(visivel(i?.saida ?: JsonPrimitive("No result was recorded."), c.modelo))) }
                 v.pendentes.clear()
             }
             val eu = v
             var itens = 0; var chamadas = 0; var pensou = 0; var solto = false
-            var entrada = 0; var lido = 0; var saida = 0; var total = 0; var dolares = 0.0; var estimado = novos.sumOf(::estima)
-            suspend fun item(i: JsonObject) { itens++; estimado += estima(Item(i)); evento(buildJsonObject { put("type", "response.output_item.done"); put("item", i) }) }
+            var entrada = 0; var lido = 0; var saida = 0; var total = 0; var dolares = 0.0; var estimado = novos.sumOf { estima(it, c.modelo.slug) }
+            suspend fun item(i: JsonObject) { itens++; estimado += estima(Item(i), c.modelo.slug); evento(buildJsonObject { put("type", "response.output_item.done"); put("item", i) }) }
             suspend fun fechaTexto(p: Parte, inteiro: String? = null) {
                 if (p.fechada || p.tipo != "text") return
                 if (inteiro != null && inteiro.length > p.texto.length) { val r = inteiro.substring(p.texto.length); if (p.texto.isEmpty()) comeca(p, evento); p.texto.append(r); evento(delta(p, r)) }

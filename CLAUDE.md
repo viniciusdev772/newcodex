@@ -44,6 +44,8 @@ Lançar versão: escreva a entrada dela em `src/novidades.json`, nas três líng
 
 **O histórico só cresce.** Nunca reescreva mensagens anteriores: o cache do servidor depende disso. Trocar de modelo, de modo ou de regras acrescenta uma mensagem `developer` (`prepara`, `#situa`). A lista de ferramentas também é parte do cache: o que depende do ambiente é decidido uma vez por conversa (como `comLsp`). Só a compactação substitui o histórico. Cada conversa é um `.jsonl` em `~/.newcodex/sessoes`. Ao lado dele, o `Registro` (`compacta.mjs`) guarda os fatos exatos (pedidos, arquivos, comandos, negativas) sem modelo no meio, e deles dependem a compactação e as sugestões do próximo pedido.
 
+**A conta do contexto.** Um número só (`contexto`) decide a compactação, aparece na tela e vira o aviso de quanto resta: o que o servidor contou na última resposta mais a estimativa do que veio depois. Não faça outra soma em outro lugar. `estima.mjs` e `Estima.kt` têm de dar o mesmo número, e errar para menos é o erro grave. Campo nosso num item (`soma`, `resta`, `visto`, `em`) sai antes de ir ao modelo. O porquê de cada regra e as medidas estão em `docs/contexto.md`.
+
 **Ferramentas.** Todas acabam no objeto `FERRAMENTAS` (`src/ferramentas/ferramentas.mjs`); os outros módulos exportam `FERRAMENTAS_*`, juntadas em `agente.mjs`. Os campos de cada uma decidem como é tratada:
 - `le`: não muda nada, roda em paralelo e sem aprovação dentro do projeto.
 - `edita`: muda arquivos; é recusada no modo plano e pergunta sempre se for fora do projeto.

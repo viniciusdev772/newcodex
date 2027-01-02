@@ -185,7 +185,7 @@ export function paraLa(itens, modelo) {
   const semImagem = (c) => (Array.isArray(c) && modelo.imagens === false ? c.map((p) => (p.type === 'input_image' ? { type: 'input_text', text: '[image omitted: this model cannot see images]' } : p)) : c);
   // Só conta o pedido que vem depois das instruções: a cópia da conversa de um subagente começa por mensagens do usuário.
   let [instruido, comecou] = [false, false];
-  return itens.flatMap(({ de, em, claude, ...i }) => { // `em`: a hora, só para a pessoa
+  return itens.flatMap(({ de, em, claude, soma, visto, ...i }) => { // `em`: a hora, só para a pessoa
     if (de) return de === modelo.slug ? [i] : [];
     if (i.type === 'message') {
       if (i.role === 'assistant') { const content = textoDe(i.content); return content ? [{ type: 'message', role: 'assistant', content }] : []; }

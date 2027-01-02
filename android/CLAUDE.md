@@ -24,7 +24,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `programa`, `terminal`, `pty`, `emulador`, `codigo`, `lsp/`, `depura/`, `imagem` | muda no próximo build, código e tudo: é o da oficina |
 | descrição ou parâmetros de uma ferramenta de `NOMES` | muda no próximo build; a execução é em `Ferramentas.kt` |
 | `PERIGOS` | muda no próximo build |
-| `harness.mjs`, `claudecode.mjs`, `equipe.mjs`, `patch.mjs`, `openrouter.mjs`, `compacta.mjs`, `acp/`: a lógica | **não muda**: porte à mão |
+| `harness.mjs`, `claudecode.mjs`, `equipe.mjs`, `patch.mjs`, `openrouter.mjs`, `compacta.mjs`, `estima.mjs`, `acp/`: a lógica | **não muda**: porte à mão |
 
 - `troca()` adapta frases ao celular e **derruba o build** se a frase original sumir. Mudou a frase em `src/`? Mude a mesma em `exporta.mjs`.
 - Textos escritos direto em Kotlin: as cobranças (`Vigia.kt`), o lembrete do objetivo (`Objetivo`, no mesmo arquivo), a nota de conexão do Claude (`ClaudeDoPlano.kt`), a do Linux (`Linux.kt`), a dos agentes ACP (`apresenta`, em `Convidado.kt`) e o fundo de um subagente (`Registro.paraAgente`).
@@ -71,6 +71,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Escolha.kt` | `/effort auto` e `/model auto`; a instrução vem de `exporta.mjs` | `escolha.mjs` |
 | `Melhor.kt` | as tentativas do `/best` e a comparação delas; quem as roda é `Sessao.tentativas` | `melhor.mjs`, `tentativa.mjs` |
 | `Agenda.kt` | os pedidos do `/schedule`; quem acorda o app é `Despertador.kt`, em `app/` | `horario.mjs`, `agenda.mjs` |
+| `Estima.kt` | tokens do que o servidor ainda não contou; `IgualdadeTest` exige o mesmo número do JavaScript (`../docs/contexto.md`) | `estima.mjs` |
 | `Pecas.kt` | o que fica por inteiro ao compactar, os pesos do contexto e o limite de gasto | `pecas.mjs`, `orcamento.mjs` |
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
 | `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |

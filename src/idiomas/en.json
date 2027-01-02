@@ -660,7 +660,7 @@
  "Contexto antes de compactar": "Context before compacting",
  "**Modelo** {0}, esforço {1}{2}": "**Model** {0}, effort {1}{2}",
  ", modo rápido": ", fast mode",
- "**Contexto** {0} de {1} tokens. O modelo aguenta {2}. Compactada {3} vez(es)": "**Context** {0} of {1} tokens. The model takes {2}. Compacted {3} time(s)",
+  "**Contexto** {0} tokens. Compacta com {1}; o modelo aguenta {2}. Compactada {3} vez(es)": "**Context** {0} tokens. Compacts at {1}; the model holds {2}. Compacted {3} time(s)",
  "**Consumo desde que abriu** {0} chamadas, {1} tokens enviados ({2}% do cache), {3} gerados": "**Usage since opening** {0} calls, {1} tokens sent ({2}% from the cache), {3} generated",
  "**OpenRouter** {0} desde que abriu, com {1} decisões de shell. Julga os comandos: {2}": "**OpenRouter** {0} since opening, with {1} shell decisions. Judges commands: {2}",
  "ninguém": "nobody",
