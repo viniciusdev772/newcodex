@@ -72,7 +72,7 @@ import kotlinx.coroutines.withContext
     val muda = m.mudancas.isNotEmpty() && !m.trabalhando
     val convida = m.trabalhando && app.convidaFundo
     Abre(servidor != null || subindo || pagina || muda || rodando > 0 || convida) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
-        if (muda) Pastilha(Icones.lupa, pluralStringResource(R.plurals.revisar, m.mudancas.size, m.mudancas.size), cores.azul, revisa) { Text("+${m.mudancas.sumOf { it.mais }}", color = cores.bom, fontSize = 13.sp); Text("−${m.mudancas.sumOf { it.menos }}", color = cores.ruim, fontSize = 13.sp) }
+        if (muda) Pastilha(Icones.mudancas, pluralStringResource(R.plurals.revisar, m.mudancas.size, m.mudancas.size), cores.azul, revisa) { Text("+${m.mudancas.sumOf { it.mais }}", color = cores.bom, fontSize = 13.sp); Text("−${m.mudancas.sumOf { it.menos }}", color = cores.ruim, fontSize = 13.sp) }
         if (servidor != null) Pastilha(Icones.play, Ver.curto(servidor), cores.azul, { Ver.abre(c, m) }) else if (subindo) Pastilha(Icones.play, stringResource(R.string.b_subindo), cores.fraco, { Ver.abre(c, m) }) else if (pagina) Pastilha(Icones.play, stringResource(R.string.n_ver_pagina), cores.azul, { Ver.abre(c, m) })
         if (convida) Pastilha(Icones.celular, stringResource(R.string.f_convite), cores.azul, fundo)
         if (rodando > 0) Pastilha(Icones.terminal, pluralStringResource(R.plurals.n_rodando, rodando, rodando), cores.texto, terminal)

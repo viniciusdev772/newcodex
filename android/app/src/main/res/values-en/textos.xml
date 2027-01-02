@@ -177,7 +177,7 @@
     <string name="pedido_pr">Review pull request #%1$d of %2$s, already checked out on this branch. Read its description and diff on GitHub, check the surrounding code and point out only real problems. Do not change or comment anything.</string>
     <string name="saberes">Memory and skills</string>
     <string name="memoria">Memory</string>
-    <string name="memoria_vazia">Nothing yet. Ask it to \"remember that…\" and it keeps it for the next conversations.</string>
+    <string name="memoria_vazia">Ask it to \"remember that…\" and it keeps it for the next conversations.</string>
     <string name="todos_projetos">all projects</string>
     <string name="skills_dica">Ready-made instructions for a kind of task. Skills from the project show up on their own; install others from a GitHub repository you trust. To call one, write $name.</string>
     <string name="instalar_skills">Install skills</string>
@@ -654,6 +654,7 @@
     <string name="k_dual_off">A single model to plan and implement.</string>
     <string name="k_dual_agora">Plans: %1$s. Implements: %2$s.</string>
     <string name="k_dual_como">Use two values, plan and implement. E.g. /dual high low. This model accepts: %1$s</string>
+    <string name="v_jogo_d">Guidance and a guide for making games</string>
     <string name="k_game">Game Dev mode: guidance and a guide for making games</string>
     <string name="k_game_sim">Game Dev mode is on. /game turns it off.</string>
     <string name="k_game_nao">Game Dev mode is off.</string>

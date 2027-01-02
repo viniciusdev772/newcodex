@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
     val instalados = remember(vez) { app.agentes(vez) }; val livre = fazendo.isEmpty(); val quanto = if (app.linuxQuanto in 1..99) app.linuxQuanto / 100f else null
     Pagina("Linux", volta, !livre, quanto, pe = if (pronto) ({ Cheio(stringResource(R.string.d_abrir_terminal), modifier = Modifier.fillMaxWidth()) { terminal(null) } }) else if (l.servePara) ({ Cheio(stringResource(if (livre) R.string.linux_ligar else R.string.carregando), livre, Modifier.fillMaxWidth()) { app.ligaLinux() } }) else null) {
         item { if (pronto) Resumo(Icones.ok, "Alpine Linux ${Linux.VERSAO}", stringResource(R.string.d_linux_ligado, Formatter.formatShortFileSize(c, tamanho)), cores.bom)
-            else if (!l.servePara) Resumo(Icones.erro, "Linux", stringResource(R.string.linux_nao), cores.numero) else Resumo(Icones.chip, stringResource(R.string.d_linux_titulo), stringResource(R.string.linux_dica), quanto = if (livre) null else quanto ?: 0f) }
+            else if (!l.servePara) Resumo(Icones.erro, "Linux", stringResource(R.string.linux_nao), cores.numero) else Resumo(Icones.terminal, stringResource(R.string.d_linux_titulo), stringResource(R.string.linux_dica), quanto = if (livre) null else quanto ?: 0f) }
         if (app.linuxErro.isNotEmpty()) item { SelectionContainer { Caixa(app.linuxErro) } }
         if (!pronto && l.servePara) item { Cartao { for ((i, x) in listOf(Triple(Icones.terminal, R.string.d_linux_1, R.string.d_linux_1_d), Triple(Icones.computador, R.string.d_linux_2, R.string.d_linux_2_d), Triple(Icones.escudo, R.string.d_linux_3, R.string.d_linux_3_d)).withIndex()) { if (i > 0) Risca(); Linha({ Placa(x.first, cores.azul) }, stringResource(x.second), stringResource(x.third)) } } }
         if (pronto) {

@@ -72,8 +72,8 @@ import kotlinx.coroutines.delay
 /** A mesma cor sempre para o mesmo nome. Os que aparecem lado a lado e começam com a mesma letra têm a sua escolhida. */
 @Composable fun corDo(nome: String): Color { val c = cores; when (nome) { "Claude", "Claude Code", "Anthropic" -> return c.numero; "ChatGPT", "Codex" -> return c.bom; "Gemini CLI", "OpenRouter" -> return c.palavra; "GitHub" -> return c.azul }; return listOf(c.azul, c.palavra, c.bom, c.numero, c.classe)[Math.floorMod(nome.lowercase().hashCode(), 5)] }
 
-/** Um estado, em uma ou duas palavras. */
-@Composable fun Selo(texto: String, cor: Color = cores.azul) = Text(texto, Modifier.background(cor.copy(alpha = 0.14f), CircleShape).padding(10.dp, 4.dp), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = cor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+/** Um estado, em uma ou duas palavras. O fundo é bem claro porque a letra é pequena: mais forte que isto, o laranja e o roxo ficam abaixo de 4,5 de contraste sobre um cartão. */
+@Composable fun Selo(texto: String, cor: Color = cores.azul) = Text(texto, Modifier.background(cor.copy(alpha = 0.08f), CircleShape).padding(10.dp, 4.dp), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = cor, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** Algo que merece ser lido antes de seguir. */
 @Composable fun Alerta(texto: String, cor: Color = cores.ruim) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cor.copy(alpha = 0.10f)).padding(14.dp), Arrangement.spacedBy(12.dp)) { Icone(Icones.erro, cor, 20.dp); Text(texto, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 21.sp, color = cores.texto) }

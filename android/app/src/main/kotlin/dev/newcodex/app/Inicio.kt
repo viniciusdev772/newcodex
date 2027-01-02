@@ -61,19 +61,19 @@ private class Sugestao(val icone: ImageVector, val titulo: String, val faz: () -
     fun completa(t: String) { m.rascunho = t; m.foco++ }
     val ideias = if (f == null) emptyList() else if (!novo && f.temArquivos) listOfNotNull(
         if (f.roda) Sugestao(Icones.play, stringResource(R.string.b_rodar)) { Ver.abre(c, m) } else null,
-        if (f.mudados > 0) Sugestao(Icones.lupa, stringResource(R.string.n_revisar)) { roda("review") } else null,
+        if (f.mudados > 0) Sugestao(Icones.mudancas, stringResource(R.string.n_revisar)) { roda("review") } else null,
         Sugestao(Icones.livro, stringResource(R.string.n_entender)) { roda("explain") },
         stringResource(R.string.n_erro_t).let { t -> Sugestao(Icones.erro, stringResource(R.string.n_erro)) { completa(t) } },
         if (!f.temGuia) Sugestao(Icones.lapis, stringResource(R.string.n_ensinar)) { roda("init") } else null)
     else listOf(Triple(Icones.pagina, R.string.n_pagina, R.string.n_pagina_t), Triple(Icones.jogo, R.string.n_jogo, R.string.n_jogo_t), Triple(Icones.balao, R.string.n_duvida, R.string.n_duvida_t)).map { (i, t, x) -> val texto = stringResource(x); Sugestao(i, stringResource(t)) { completa(texto) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
-        Box(Modifier.padding(start = 4.dp).chega()) { Marca(40.dp) }
-        Text(stringResource(R.string.vazio_titulo), Modifier.padding(start = 4.dp, top = 8.dp, bottom = 10.dp).chega(vez = 1), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.padding(start = 4.dp)) { Marca(40.dp) }
+        Text(stringResource(R.string.vazio_titulo), Modifier.padding(start = 4.dp, top = 8.dp, bottom = 10.dp),fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
         val sobre = if (novo) stringResource(R.string.n_sem_projeto_c) else listOfNotNull(f?.ramo, f?.mudados?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_sem_commit, it, it) }).joinToString(" · ")
-        Box(Modifier.chega(vez = 2)) { Cartao { LinhaDoCartao(if (novo) Icones.balao else Icones.pasta, app.nomeDe(m.projeto), sobre, seta = Icones.baixo, forte = true) { escolhendo = true } } }
+        Cartao { LinhaDoCartao(if (novo) Icones.balao else Icones.pasta, app.nomeDe(m.projeto), sobre, seta = Icones.baixo, forte = true) { escolhendo = true } }
         if (f != null) {
-            Column(Modifier.chega(vez = 3), Arrangement.spacedBy(8.dp)) { Secao(R.string.n_comecar); for (par in ideias.chunked(2)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { for (x in par) Ideia(x, Modifier.weight(1f).fillMaxHeight()) } }
-            if (f.recentes.isNotEmpty()) Column(Modifier.chega(vez = 4), Arrangement.spacedBy(8.dp)) { Secao(R.string.n_continuar); Cartao { f.recentes.forEachIndexed { i, x -> if (i > 0) Risca(); LinhaDoCartao(Icones.balao, x.titulo, if (novo && !app.estante.ehSolta(x.projeto)) app.nomeDe(x.projeto) else "", haQuanto(app, x.quando), null) { app.abreConversa(x.projeto, x.id) } } } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Secao(R.string.n_comecar); for (par in ideias.chunked(2)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { for (x in par) Ideia(x, Modifier.weight(1f).fillMaxHeight()) } }
+            if (f.recentes.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Secao(R.string.n_continuar); Cartao { f.recentes.forEachIndexed { i, x -> if (i > 0) Risca(); LinhaDoCartao(Icones.balao, x.titulo, if (novo && !app.estante.ehSolta(x.projeto)) app.nomeDe(x.projeto) else "", haQuanto(app, x.quando), null) { app.abreConversa(x.projeto, x.id) } } } }
         }
     }
     if (escolhendo) Onde(m, clona) { escolhendo = false }

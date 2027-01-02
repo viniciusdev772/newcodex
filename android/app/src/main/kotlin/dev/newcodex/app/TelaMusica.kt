@@ -131,8 +131,8 @@ private object Capas { private val memoria = object : LruCache<String, Bitmap>(1
     suspend fun le(c: Context, u: String, px: Int): Bitmap? = withContext(Dispatchers.IO) { runCatching { val b = if (u.startsWith("content:")) c.contentResolver.openInputStream(Uri.parse(u))!!.use { it.readBytes() } else (c.app.tocador.fontes.capa(u) ?: return@runCatching null)
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(b, 0, b.size, o); var n = 1; while (minOf(o.outWidth, o.outHeight) / (n * 2) >= px) n *= 2
         BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = n })?.also { memoria.put("$px$u", it) } }.getOrNull() } }
-/** Sem capa, uma feita do nome: a mesma música tem sempre as mesmas cores. */
-@Composable fun Capa(u: String?, tamanho: Dp, radio: Boolean = false, semente: String = "") { val cor = if (semente.isEmpty()) cores.fraco else corDo(semente); val outra = if (semente.isEmpty()) cores.fraco else corDo(semente.reversed() + "a")
+/** Sem capa, uma feita do nome: a mesma música tem sempre a mesma cor. */
+@Composable fun Capa(u: String?, tamanho: Dp, radio: Boolean = false, semente: String = "") { val cor = if (semente.isEmpty()) cores.fraco else corDo(semente)
     val c = LocalContext.current; val px = with(androidx.compose.ui.platform.LocalDensity.current) { tamanho.roundToPx() }
     val b by produceState(u?.let { Capas.tem(it, px) }, u, px) { if (u == null) value = null else if (value == null || Capas.tem(u, px) !== value) value = Capas.le(c, u, px) }
-    Box(Modifier.size(tamanho).clip(RoundedCornerShape(tamanho / 7)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(cor.copy(alpha = 0.34f), outra.copy(alpha = 0.14f)))), Alignment.Center) { val x = b; if (x != null) Image(x.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icone(if (radio) Icones.onda else Icones.nota, cor, tamanho * 0.4f) } }
+    Box(Modifier.size(tamanho).clip(RoundedCornerShape(tamanho / 7)).background(cor.copy(alpha = 0.18f)), Alignment.Center) { val x = b; if (x != null) Image(x.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icone(if (radio) Icones.onda else Icones.nota, cor, tamanho * 0.4f) } }
