@@ -177,7 +177,7 @@
     <string name="pedido_pr">Revise o pull request #%1$d de %2$s, que já está neste ramo. Leia a descrição e o diff no GitHub, confira o código em volta e aponte só problemas de verdade. Não mude nem comente nada.</string>
     <string name="saberes">Memória e skills</string>
     <string name="memoria">Memória</string>
-    <string name="memoria_vazia">Nada ainda. Peça \"lembre que…\" e ele guarda para as próximas conversas.</string>
+    <string name="memoria_vazia">Peça \"lembre que…\" e ele guarda para as próximas conversas.</string>
     <string name="todos_projetos">todos os projetos</string>
     <string name="skills_dica">Instruções prontas para um tipo de tarefa. As do projeto aparecem sozinhas; instale outras de um repositório do GitHub em que você confie. Para chamar uma, escreva $nome.</string>
     <string name="instalar_skills">Instalar skills</string>
@@ -654,6 +654,7 @@
     <string name="k_dual_off">Um modelo só para planejar e implementar.</string>
     <string name="k_dual_agora">Planeja: %1$s. Implementa: %2$s.</string>
     <string name="k_dual_como">Use dois valores, planejar e implementar. Ex.: /dual high low. Este modelo aceita: %1$s</string>
+    <string name="v_jogo_d">Orientação e guia para fazer jogos</string>
     <string name="k_game">Modo Game Dev: orientação e guia para fazer jogos</string>
     <string name="k_game_sim">Modo Game Dev ligado. /game desliga.</string>
     <string name="k_game_nao">Modo Game Dev desligado.</string>

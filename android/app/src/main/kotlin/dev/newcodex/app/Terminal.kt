@@ -298,7 +298,7 @@ class Terminal(private val app: App, private val raiz: File) {
 /** Sem nenhuma aba: o que dá para abrir, e de onde continuar. */
 @Composable private fun ColumnScope.Comeco(t: Terminal, instalados: List<Agente>, temLinux: Boolean, linux: () -> Unit, agentes: () -> Unit) = Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp), Arrangement.spacedBy(10.dp)) {
     Cartao { Linha({ Placa(Icones.terminal, cores.azul) }, stringResource(R.string.t_abrir_shell), stringResource(if (temLinux) R.string.d_shell_linux else R.string.d_shell_android), aoTocar = { t.abre() }) { Icone(Icones.frente, cores.fraco, 18.dp) } }
-    if (!temLinux) { Cartao { Linha({ Placa(Icones.chip, cores.numero) }, stringResource(R.string.linux_ligar), stringResource(R.string.t_precisa), aoTocar = linux) { Icone(Icones.frente, cores.fraco, 18.dp) } }; return@Column }
+    if (!temLinux) { Cartao { Linha({ Placa(Icones.terminal, cores.numero) }, stringResource(R.string.linux_ligar), stringResource(R.string.t_precisa), aoTocar = linux) { Icone(Icones.frente, cores.fraco, 18.dp) } }; return@Column }
     Parte(stringResource(R.string.agentes)) { TextButton(agentes) { Text(stringResource(R.string.t_instalar), fontSize = 14.sp) } }
     for (a in instalados) Abridor(a.nome, if (a.id == "codex") stringResource(R.string.t_codex) else "", { t.abre(a.nome, a.retoma) }) { t.abre(a.nome, a.naTela) }
     val tem = remember { t.temNewCodex }; Abridor("NewCodex", if (tem) "" else stringResource(R.string.t_newcodex), if (tem) ({ t.abre("NewCodex", Agente.RETOMA_NEWCODEX) }) else null) { t.abre("NewCodex", Agente.NEWCODEX) }
