@@ -56,6 +56,26 @@ test('turno: ferramenta roda, resultado volta e a sessão reabre igual', async (
   assert.equal(Sessao.lista()[0].titulo, 'leia');
 });
 
+test('grupo com nome reservado pela OpenAI: vai com outro nome, volta com o nosso, e um nome novo na lista dela não para o pedido', async () => {
+  fs.writeFileSync('a.txt', 'conteúdo');
+  const grupos = (p) => p.corpo.tools.filter((t) => t.type === 'namespace').map((t) => t.name);
+  const daWeb = { ...chamada('1', 'web_fetch', { url: 'nada' }), namespace: 'newcodex_web' };
+  const busca = { type: 'tool_search_output', call_id: null, tools: [{ type: 'namespace', name: 'web', tools: [] }] };
+  const recusa = (n) => Response.json({ error: { message: `Invalid Value: 'tools'. Function '${n}.x' is not allowed in reserved namespace '${n}'.`, param: 'tools' } }, { status: 400 });
+  const pedidos = api(sse(feito(busca), feito(daWeb), completo), sse(feito(fala), completo), recusa('music'), sse(feito(fala), completo), recusa('music'));
+  const s = new Sessao();
+  await s.turno('leia', opcoes());
+  assert.ok(grupos(pedidos[0]).includes('newcodex_web') && !grupos(pedidos[0]).includes('web'));
+  assert.equal(s.historico.find((i) => i.type === 'function_call').namespace, 'web', 'aqui dentro, e numa conversa antiga, o nome é o nosso');
+  assert.equal(pedidos[1].corpo.input.find((i) => i.type === 'function_call').namespace, 'newcodex_web');
+  assert.equal(pedidos[1].corpo.input.find((i) => i.type === 'tool_search_output').tools[0].name, 'newcodex_web');
+  await s.turno('e agora?', opcoes());
+  assert.ok(grupos(pedidos[2]).includes('music'));
+  assert.ok(grupos(pedidos[3]).includes('newcodex_music') && !grupos(pedidos[3]).includes('music'));
+  await assert.rejects(s.turno('de novo', opcoes()), /reserved namespace 'music'/, 'trocado e recusado outra vez: mostra o erro, sem repetir para sempre');
+  assert.equal(pedidos.length, 5);
+});
+
 test('conexão que cai no meio é refeita sem sujar o histórico', async () => {
   api(sse(feito(fala)), sse(feito(fala), completo));
   const s = new Sessao();

@@ -21,7 +21,24 @@ const ESFORCO = { luna: 'high' };
 
 const erroApi = (msg, extra) => Object.assign(new Error(msg), extra);
 /** `de`: item que só um modelo do OpenRouter entende. `em`: a hora da mensagem, que é só para a pessoa. `resta`: só para os Claude. */
-const nossos = (itens) => itens.flatMap(({ de, em, claude, resta, soma, visto, ...i }) => (de ? [] : [i]));
+const nossos = (itens) => itens.flatMap(({ de, em, claude, resta, soma, visto, ...i }) => (de ? [] : [comNomeDeLa(i)]));
+
+/**
+ * Nomes de grupo que a OpenAI guarda para as ferramentas dela: com um deles, ela recusa o pedido inteiro. `web` passou a ser em janeiro de 2027.
+ * A troca é só na ida e na volta: o histórico e os hooks seguem com o nosso nome, e as conversas antigas continuam abrindo.
+ */
+const RESERVADOS = new Set(['web']);
+const NOSSO = 'newcodex_';
+const nomeDeLa = (n) => (RESERVADOS.has(n) ? NOSSO + n : n);
+function comNomeDeLa(x) {
+  if (x.type === 'namespace') return { ...x, name: nomeDeLa(x.name) };
+  if (x.type === 'tool_search_output' && Array.isArray(x.tools)) return { ...x, tools: x.tools.map(comNomeDeLa) };
+  return x.namespace ? { ...x, namespace: nomeDeLa(x.namespace) } : x;
+}
+function comNomeDaqui(e) {
+  const n = e.item?.namespace;
+  return n?.startsWith(NOSSO) && RESERVADOS.has(n.slice(NOSSO.length)) ? { ...e, item: { ...e.item, namespace: n.slice(NOSSO.length) } } : e;
+}
 
 /** Quando a cota volta, se o servidor disser. O formato não está documentado para esta rota: aceita os dois do Codex. */
 function quandoVolta({ resets_at: em, resets_in_seconds: daqui } = {}) {
@@ -149,6 +166,20 @@ export class Fio {
    * Depois do fim, quem chama acrescenta ao histórico exatamente os itens recebidos.
    */
   async* pede(corpo, historico, extra, sinal) {
+    for (;;) {
+      try {
+        const daqui = corpo.tools ? { ...corpo, tools: corpo.tools.map(comNomeDeLa) } : corpo;
+        for await (const e of this.#manda(daqui, historico, extra, sinal)) yield comNomeDaqui(e);
+        return;
+      } catch (e) { // ela reservou mais um nome: o pedido foi recusado antes de começar, e vai de novo com o nome trocado
+        const n = /reserved namespace '([^']+)'/.exec(e.message)?.[1];
+        if (!n || n.startsWith(NOSSO) || RESERVADOS.has(n) || !corpo.tools?.some((t) => t.type === 'namespace' && t.name === n)) throw e;
+        RESERVADOS.add(n);
+      }
+    }
+  }
+
+  async* #manda(corpo, historico, extra, sinal) {
     if (globalThis.WebSocket && this.#falhas < 2) {
       let ws;
       try {
