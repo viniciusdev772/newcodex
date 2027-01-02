@@ -16,9 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import dev.newcodex.nucleo.*
 import kotlinx.coroutines.*
-import java.net.InetSocketAddress
 import java.net.NetworkInterface
-import java.net.Socket
 
 /**
  * A tela em segundo plano, do lado do Android: achar as portas da Depuração por Wi-Fi na rede, receber o código do pareamento e dizer em que pé está. Quem fala com o `adb`
@@ -34,7 +32,14 @@ class SegundoPlanoDoApp(private val app: App) {
     fun prepara() { if (!app.linux.instalado) app.ligaLinux() else app.instalaNoLinux(Linux.ADB) }
     fun esquece() { app.escopo.launch { withContext(Dispatchers.IO) { adb.esquece() }; pareado = false; erro = "" } }
 
-    fun tela() = adb.tela({ acha(LIGA, 6000)?.takeIf(::atende) }, { val m = app.resources.displayMetrics; Triple(minOf(m.widthPixels, m.heightPixels), maxOf(m.widthPixels, m.heightPixels), m.densityDpi) }) { p -> app.packageManager.getLaunchIntentForPackage(p)?.component?.flattenToString() ?: throw IllegalArgumentException("$p has no screen to open") }
+    private val porta = PortaDoAdb(app.filesDir.resolve("porta-adb")) { acha(LIGA, 5000) }
+    fun tela() = adb.tela({ porta.acha() }, { val m = app.resources.displayMetrics; Triple(minOf(m.widthPixels, m.heightPixels), maxOf(m.widthPixels, m.heightPixels), m.densityDpi) }) { p -> app.packageManager.getLaunchIntentForPackage(p)?.component?.flattenToString() ?: throw IllegalArgumentException("$p has no screen to open") }
+
+    /** O caminho inteiro, como o agente o faz: achar a porta, conectar, criar a tela, abrir o app nela e ler. Para em quem falhar, e diz. */
+    var teste by mutableStateOf<Pair<Boolean, String>?>(null); private set
+    fun testa() { if (ocupado) return; val p = app.telefone.liberados.firstOrNull { app.packageManager.getLaunchIntentForPackage(it) != null } ?: run { teste = false to app.getString(R.string.sp_teste_app); return }; ocupado = true; teste = null
+        app.escopo.launch { val c = app.telefone.celular {}; try { c.comeca(); c.usa(kotlinx.serialization.json.buildJsonObject { put("action", kotlinx.serialization.json.JsonPrimitive("open")); put("where", kotlinx.serialization.json.JsonPrimitive("background")); put("app", kotlinx.serialization.json.JsonPrimitive(p)) }) { it }; teste = true to app.getString(R.string.sp_teste_bom, app.telefone.nomeDe(p)) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { teste = false to app.getString(R.string.sp_teste_ruim, e.message.orEmpty()) } finally { withContext(NonCancellable) { withTimeoutOrNull(5000) { c.termina() } }; ocupado = false } } }
 
     /** Sem `porta`, procura a da janela "Parear dispositivo com código", que precisa estar aberta. */
     fun pareia(codigo: String, porta: Int?, fim: () -> Unit = {}) { if (ocupado) return fim(); ocupado = true; erro = ""
@@ -70,8 +75,5 @@ class SegundoPlanoDoApp(private val app: App) {
         val ouve = object : NsdManager.DiscoveryListener { override fun onDiscoveryStarted(t: String) {}; override fun onDiscoveryStopped(t: String) {}; override fun onStopDiscoveryFailed(t: String, e: Int) {}; override fun onServiceLost(s: NsdServiceInfo) {}
             override fun onStartDiscoveryFailed(t: String, e: Int) { achou.cancel() }; override fun onServiceFound(s: NsdServiceInfo) { synchronized(fila) { fila += s }; proximo() } }
         return try { nsd.discoverServices(tipo, NsdManager.PROTOCOL_DNS_SD, ouve); withTimeoutOrNull(ms) { runCatching { achou.await() }.getOrNull() } } catch (_: IllegalArgumentException) { null } finally { runCatching { nsd.stopServiceDiscovery(ouve) } } }
-    /** O anúncio pode durar mais que a Depuração por Wi-Fi. */
-    private fun atende(p: Int) = runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", p), 1500) } }.isSuccess
-
     private companion object { const val LIGA = "_adb-tls-connect._tcp"; const val PAREIA = "_adb-tls-pairing._tcp" }
 }

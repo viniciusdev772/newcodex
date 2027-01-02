@@ -62,4 +62,10 @@
     <string name="sp_traz">Bring it to my screen</string>
     <string name="sp_achei">Code window found. Tap Six-digit code and type it.</string>
     <string name="sp_procura">Waiting for the code window</string>
+    <string name="sp_testa">Test</string>
+    <string name="sp_testa_d">Opens an allowed app on the hidden screen and says where it stopped</string>
+    <string name="sp_testando">Testing. It may take half a minute.</string>
+    <string name="sp_teste_app">Allow an app below to test with it.</string>
+    <string name="sp_teste_bom">It worked: %1$s opened on the hidden screen, and the agent could read it.</string>
+    <string name="sp_teste_ruim">It did not work. Send this message to the app\'s maintainer: %1$s</string>
 </resources>

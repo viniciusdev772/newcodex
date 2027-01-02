@@ -119,7 +119,7 @@ class Celular(private val ajudante: Toque, private val liberados: () -> Set<Stri
         fun dita(v: Vista, antes: String = "") = JsonPrimitive(antes + v.texto)
         return when (val acao = a.texto("action")) {
             "open" -> { val p = achaApp(a.texto("app") ?: throw IllegalArgumentException("app is required")); liberado(p); vista = null
-                if (a.texto("where") == "background") { val f = segunda ?: throw IllegalArgumentException("there is no background screen on this phone. Use side or here."); val d = f.abre(p); val t = Alvo(p, d); var la = false; for (i in 0 until 40) { delay(passo); if (pede("tela", t).first.texto("erro") == null) { la = true; break } }; require(la) { "${nomeDe(p)} did not show up on the background screen: some apps refuse it. Use side or here." }; alvo = t }
+                if (a.texto("where") == "background") { val f = segunda ?: throw IllegalArgumentException("there is no background screen on this phone. Use side or here."); val d = f.abre(p); val t = Alvo(p, d); var la = false; for (i in 0 until 40) { delay(passo); if (pede("tela", t).first.texto("erro") == null) { la = true; break } }; require(la) { "${nomeDe(p)} did not show up on the background screen. Some apps refuse it, and one already open on the main screen may stay there: the user can close it in recents. Otherwise use side or here." }; alvo = t }
                 else { alvo = Alvo(p, 0); traz(p, a.texto("where") == "side") }
                 sossega(alvo!!, null, 6000, 600); dita(le()) }
             "screen" -> { a.texto("app")?.ifBlank { null }?.let { val p = achaApp(it); liberado(p); alvo = Alvo(p, alvo?.takeIf { x -> x.pacote == p }?.display ?: 0) }; alvo?.let { sossega(it, null, 1500, 0) }; dita(le()) }

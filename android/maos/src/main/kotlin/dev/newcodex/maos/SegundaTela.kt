@@ -29,14 +29,19 @@ import org.json.JSONObject
     private class DoShell(c: Context) : ContextWrapper(c) { override fun getPackageName() = "com.android.shell"; override fun getOpPackageName() = "com.android.shell"; override fun getApplicationContext() = this
         @android.annotation.TargetApi(31) override fun getAttributionSource(): AttributionSource = AttributionSource.Builder(2000).setPackageName("com.android.shell").build() }
     private fun contexto(): Context { Looper.prepareMainLooper(); val t = Class.forName("android.app.ActivityThread"); val x = t.getDeclaredConstructor().apply { isAccessible = true }.newInstance(); t.getDeclaredField("sCurrentActivityThread").apply { isAccessible = true }.set(null, x); t.getDeclaredField("mSystemThread").apply { isAccessible = true }.setBoolean(x, true)
+        // Os mesmos remendos do scrcpy, sem os quais alguns fabricantes derrubam um processo que não nasceu como app. Cada um é tentado, e a falta dele não é erro.
+        if (Build.VERSION.SDK_INT >= 31) runCatching { val k = Class.forName("android.app.ConfigurationController").getDeclaredConstructor(Class.forName("android.app.ActivityThreadInternal")).apply { isAccessible = true }.newInstance(x); t.getDeclaredField("mConfigurationController").apply { isAccessible = true }.set(x, k) }
+        runCatching { val b = Class.forName("android.app.ActivityThread\$AppBindData"); val d = b.getDeclaredConstructor().apply { isAccessible = true }.newInstance(); b.getDeclaredField("appInfo").apply { isAccessible = true }.set(d, android.content.pm.ApplicationInfo().apply { packageName = "com.android.shell" }); t.getDeclaredField("mBoundApplication").apply { isAccessible = true }.set(x, d) }
         return DoShell(t.getDeclaredMethod("getSystemContext").apply { isAccessible = true }.invoke(x) as Context) }
     private fun cria(c: Context, l: Int, a: Int, dpi: Int, onde: Surface): VirtualDisplay { val dm = DisplayManager::class.java.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(c)
-        var s = PUBLICA or APRESENTA or SO_DELA or TOQUE or GIRA or LEVA_JUNTO; // sem a última, o app que estava nela pularia para a tela da pessoa
-        if (Build.VERSION.SDK_INT >= 33) s = s or CONFIAVEL or GRUPO or SEM_BOLINHAS; if (Build.VERSION.SDK_INT >= 34) s = s or FOCO or GRUPO_DO_APARELHO
-        return dm.createVirtualDisplay("newcodex", l, a, dpi, onde, s) ?: throw IllegalStateException("no display") }
+        val base = PUBLICA or APRESENTA or SO_DELA or TOQUE or GIRA or LEVA_JUNTO // sem a última, o app que estava nela pularia para a tela da pessoa
+        // Da mais completa para a mais simples: um fabricante pode negar ao shell uma das permissões que elas pedem.
+        val tentativas = listOfNotNull((base or CONFIAVEL or GRUPO or SEM_BOLINHAS or FOCO or GRUPO_DO_APARELHO).takeIf { Build.VERSION.SDK_INT >= 34 }, (base or CONFIAVEL or GRUPO or SEM_BOLINHAS).takeIf { Build.VERSION.SDK_INT >= 33 }, (base or CONFIAVEL).takeIf { Build.VERSION.SDK_INT >= 33 }, base)
+        var erro: Throwable? = null; for (s in tentativas) try { dm.createVirtualDisplay("newcodex", l, a, dpi, onde, s)?.let { return it } } catch (e: Exception) { if (erro == null) erro = e }
+        throw erro ?: IllegalStateException("no display") }
     private fun diz(o: JSONObject) { println(o.toString()); System.out.flush() }
     /** Só nomes de componente: nada do que chega vira outro comando. */
-    private fun roda(vararg p: String): String { val x = ProcessBuilder(*p).redirectErrorStream(true).start(); val t = x.inputStream.bufferedReader().readText().trim(); x.waitFor(); return t }
+    private fun roda(vararg p: String): String { val x = ProcessBuilder(*p).redirectErrorStream(true).apply { environment().remove("CLASSPATH") }.start(); val t = x.inputStream.bufferedReader().readText().trim(); x.waitFor(); return t }
 
     @JvmStatic fun main(a: Array<String>) { try {
         val (l, h, dpi) = a.take(3).map { it.toInt() }; val c = contexto(); val fio = HandlerThread("quadros").apply { start() }
@@ -44,7 +49,7 @@ import org.json.JSONObject
         val leitor = ImageReader.newInstance(l, h, PixelFormat.RGBA_8888, 2).apply { setOnImageAvailableListener({ r -> runCatching { r.acquireLatestImage()?.close() } }, Handler(fio.looper)) }
         val tela = cria(c, l, h, dpi, leitor.surface); val id = tela.display.displayId; diz(JSONObject().put("display", id))
         while (true) { val linha = readlnOrNull() ?: break; val o = runCatching { JSONObject(linha) }.getOrNull() ?: continue
-            when (o.optString("op")) { "abre" -> { val x = o.getString("componente"); if (!Regex("[\\w.]+/[\\w.$]+").matches(x)) { diz(JSONObject().put("erro", "bad component")); continue }; val t = roda("am", "start", "--display", "$id", "-n", x); diz(JSONObject().put("feito", "abre").apply { if ("Error" in t || "Exception" in t) put("erro", t.take(300)) }) }
+            when (o.optString("op")) { "abre" -> { val x = o.getString("componente"); if (!Regex("[\\w.]+/[\\w.$]+").matches(x)) { diz(JSONObject().put("erro", "bad component")); continue }; val t = roda("am", "start", "--display", "$id", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", x); diz(JSONObject().put("feito", "abre").apply { if ("Error" in t || "Exception" in t) put("erro", t.take(300)) }) }
                 "volta" -> diz(JSONObject().put("feito", "volta").put("erro", roda("input", "-d", "$id", "keyevent", "4").ifEmpty { null }))
                 "fecha" -> break } }
         tela.release() } catch (e: Throwable) { diz(JSONObject().put("erro", "${e.javaClass.simpleName}: ${e.message} ${e.cause?.message.orEmpty()}")) }

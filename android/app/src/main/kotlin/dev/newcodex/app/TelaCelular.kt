@@ -60,8 +60,9 @@ import kotlinx.coroutines.withContext
             item { Cartao {
                 chave(f.preparado, R.string.sp_prepara, if (app.linux.instalado) R.string.sp_prepara_adb else R.string.sp_prepara_linux, app.linuxFazendo.isEmpty() && app.linux.servePara, R.string.instalar) { if (!f.preparado) f.prepara() }; Risca()
                 chave(f.pareado, R.string.sp_pareia, if (f.pareado) R.string.sp_pareado else R.string.sp_pareia_d, f.preparado && !f.ocupado, R.string.sp_parear) { pareia = true }
-                if (f.pareado) { Risca(); LinhaDoCartao(Icones.x, stringResource(R.string.sp_esquece), stringResource(R.string.sp_esquece_d)) { f.esquece() } }
-            } } }
+                if (f.pareado) { Risca(); LinhaDoCartao(Icones.play, stringResource(R.string.sp_testa), stringResource(if (f.ocupado) R.string.sp_testando else R.string.sp_testa_d)) { f.testa() }; Risca(); LinhaDoCartao(Icones.x, stringResource(R.string.sp_esquece), stringResource(R.string.sp_esquece_d)) { f.esquece() } }
+            } }
+            f.teste?.let { (bom, dito) -> item { Alerta(dito, if (bom) cores.bom else cores.ruim) } } }
         if (e.meu) { val l = apps.orEmpty().filter { busca.isBlank() || it.nome.contains(busca.trim(), true) }.sortedBy { it.pacote !in t.liberados }
             item { Parte(stringResource(R.string.cel_apps)) }; item { Nota(stringResource(R.string.cel_apps_d)) }
             item { Procura(busca, stringResource(R.string.cel_procura)) { busca = it } }

@@ -62,4 +62,10 @@
     <string name="sp_traz">Traerla a mi pantalla</string>
     <string name="sp_achei">Ventana del código encontrada. Toca Código de seis dígitos y escríbelo.</string>
     <string name="sp_procura">Esperando la ventana del código</string>
+    <string name="sp_testa">Probar</string>
+    <string name="sp_testa_d">Abre una app permitida en la pantalla oculta y dice dónde se detuvo</string>
+    <string name="sp_testando">Probando. Puede tardar medio minuto.</string>
+    <string name="sp_teste_app">Permite una app abajo para probar con ella.</string>
+    <string name="sp_teste_bom">Funcionó: %1$s se abrió en la pantalla oculta y el agente pudo leerla.</string>
+    <string name="sp_teste_ruim">No funcionó. Envía este mensaje a quien mantiene la app: %1$s</string>
 </resources>
