@@ -40,13 +40,17 @@ class Mola(val amortece: Double, val rigidez: Double) {
     }
 }
 
-/** O que se move: onde está, com que velocidade e para onde vai. `folga`: a menor diferença que ainda se vê. */
-class Massa(var onde: Double, private val folga: Double) {
+/**
+ * O que se move: onde está, com que velocidade e para onde vai. `folga`: a menor diferença que ainda se vê. `piso`: uma parede, para o que não pode passar
+ * dali. Uma mola que não balança também passa do alvo quando é jogada com força na direção dele.
+ */
+class Massa(var onde: Double, private val folga: Double, private val piso: Double = Double.NEGATIVE_INFINITY) {
     var velocidade = 0.0
     var alvo = onde
     /** Anda e diz se ainda falta. Ao chegar, para exatamente no alvo. */
     fun anda(m: Mola, dt: Double): Boolean {
         m.anda(this, dt)
+        if (onde < piso) { onde = piso; velocidade = maxOf(0.0, velocidade) }
         if (abs(onde - alvo) < folga && abs(velocidade) < folga * m.ritmo) { onde = alvo; velocidade = 0.0; return false }
         return true
     }

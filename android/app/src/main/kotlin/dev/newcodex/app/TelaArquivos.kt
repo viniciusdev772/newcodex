@@ -65,7 +65,7 @@ private var prancheta by mutableStateOf<Prancheta?>(null)
     val c = LocalContext.current; val app = c.app; val escopo = rememberCoroutineScope(); val exp = app.explorador
     val projeto = remember(pasta) { pasta.canonicalFile }; val doLinux = remember { app.linux.takeIf { it.instalado }?.raiz?.canonicalFile }
     var topo by remember { mutableStateOf(projeto) }; var onde by remember { mutableStateOf(inicio?.parentFile ?: projeto) }; var aberto by remember { mutableStateOf(inicio) }
-    var vez by remember { mutableIntStateOf(0) }; val marcados = remember { mutableStateListOf<File>() }; var procura by remember { mutableStateOf<String?>(null) }; var noTexto by remember { mutableStateOf(false) }
+    var vez by remember { mutableIntStateOf(0) }; val marcados = remember { mutableStateListOf<File>() }; var procura by remember { mutableStateOf<String?>(null) }; var noTexto by remember { mutableStateOf(false) }; var soMudados by remember { mutableStateOf(false) }
     val gosto = remember { app.getSharedPreferences("arquivos", android.content.Context.MODE_PRIVATE) }
     var ordem by remember { mutableStateOf(Explorador.Ordem.entries.getOrElse(gosto.getInt("ordem", 0)) { Explorador.Ordem.NOME }) }; var contrario by remember { mutableStateOf(gosto.getBoolean("contrario", false)) }; var ocultos by remember { mutableStateOf(gosto.getBoolean("ocultos", true)) }; var grade by remember { mutableStateOf(gosto.getBoolean("grade", false)) }
     var pede by remember { mutableStateOf<Pede?>(null) }; var fazendo by remember { mutableStateOf(false) }; var apagados by remember { mutableStateOf<List<Explorador.Apagado>>(emptyList()) }; var guardaEm by remember { mutableStateOf<File?>(null) }
@@ -88,7 +88,8 @@ private var prancheta by mutableStateOf<Prancheta?>(null)
         var visto = -1L; dono.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (isActive) { val agora = withContext(Dispatchers.IO) { onde.lastModified() }; if (agora != visto) { visto = agora; value = withContext(Dispatchers.IO) { exp.lista(onde, ordem, ocultos, contrario) } }; delay(1500) } }
     }
     val mudados by produceState(emptySet<String>(), vez, topo) { value = if (topo != projeto || !projeto.resolve(".git").exists()) emptySet() else withContext(Dispatchers.IO) { runCatching { Repositorio(projeto) { null }.situacao().mudados.toSet() }.getOrDefault(emptySet()) } }
-    val busca = procura
+    val busca = procura; LaunchedEffect(mudados.isEmpty(), onde) { if (mudados.isEmpty() || onde != topo) soMudados = false }
+    val osMudados by produceState(emptyList<Explorador.Linha>(), mudados, soMudados) { value = if (!soMudados) emptyList() else withContext(Dispatchers.IO) { mudados.map { projeto.resolve(it) }.filter { it.isFile }.map { Explorador.Linha(it, false, false, it.length(), it.lastModified()) }.sortedByDescending { it.quando } } }
     val achados by produceState<List<Explorador.Linha>?>(null, busca, noTexto, onde, vez) { value = null; if (busca != null && busca.length > 1) { delay(250); value = withContext(Dispatchers.IO) {
         if (!noTexto) exp.procura(onde, busca, ocultos) { !isActive } else Busca.procura(onde, Busca.Pedido(busca.map { if (it in "\\^$.|?*+()[]{}") "\\$it" else "$it" }.joinToString(""), Arvore.arquivos(onde) { }, semCaixa = true)).lines().mapNotNull { l -> l.substringBefore(':').let { onde.resolve(it) }.takeIf { it.isFile } }.distinct().map { Explorador.Linha(it, false, false, it.length(), it.lastModified()) } } } }
 
@@ -115,13 +116,14 @@ private var prancheta by mutableStateOf<Prancheta?>(null)
             Row(Modifier.fillMaxWidth().horizontalScroll(rola).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 generateSequence(onde) { if (it == topo) null else it.parentFile }.toList().reversed().forEachIndexed { i, f -> if (i > 0) Text("/", color = cores.fraco, fontSize = 14.sp); Text(if (f == topo) (if (topo == projeto) pasta.name else "Linux") else f.name, Modifier.clip(RoundedCornerShape(6.dp)).clickable(f != onde) { onde = f }.padding(6.dp, 8.dp), fontSize = 14.sp, color = if (f == onde) cores.texto else cores.azul, maxLines = 1) }
             } }
-        if (fazendo) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
-        val l = if (busca != null) achados.orEmpty() else lista
+        if (busca == null && mudados.isNotEmpty() && onde == topo) Fichas { Ficha(stringResource(R.string.d_todos), !soMudados) { soMudados = false }; Ficha(pluralStringResource(R.plurals.mudados, mudados.size, mudados.size), soMudados, Icones.lapis) { soMudados = true } }
+        Andamento(fazendo, risca = true)
+        val l = if (busca != null) achados.orEmpty() else if (soMudados) osMudados else lista; val plana = busca != null || soMudados
         fun toca(x: Explorador.Linha) { if (marcados.isNotEmpty()) { if (!marcados.remove(x.f)) marcados += x.f } else if (x.pasta) { procura = null; onde = x.f } else aberto = x.f }
         fun marca(x: Explorador.Linha) { if (!marcados.remove(x.f)) marcados += x.f }
         fun mudou(f: File): String? = f.path.removePrefix(projeto.path + "/").let { r -> if (r in mudados) "M" else if (mudados.any { it.startsWith("$r/") }) "•" else null }
         Box(Modifier.weight(1f)) {
-            if (l != null && l.isEmpty() && (busca == null || busca.length > 1 && achados != null)) Text(stringResource(if (busca != null) R.string.arq_nada else R.string.pasta_vazia), Modifier.padding(20.dp), style = Corpo, color = cores.fraco)
+            if (l != null && l.isEmpty() && !soMudados && (busca == null || busca.length > 1 && achados != null)) Vazio(if (busca != null) Icones.lupa else Icones.pasta, stringResource(if (busca != null) R.string.arq_nada else R.string.pasta_vazia))
             if (grade && busca == null) LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { itensDaGrade(l.orEmpty(), key = { it.f.path }) { x ->
                 Column(Modifier.clip(RoundedCornerShape(12.dp)).background(if (x.f in marcados) cores.caixa else cores.fundo).combinedClickable(onLongClick = { marca(x) }) { toca(x) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Miniatura(x, 80.dp); Text(x.f.name, Modifier.padding(top = 6.dp), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (mudou(x.f) != null) cores.azul else cores.texto) }
@@ -130,7 +132,7 @@ private var prancheta by mutableStateOf<Prancheta?>(null)
                     if (sim) Box(Modifier.size(40.dp), Alignment.Center) { Icone(Icones.ok, cores.azul) } else Miniatura(x, 40.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Text(x.f.name + if (x.ligacao) " ↗" else "", fontSize = 16.sp, fontWeight = if (x.pasta) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                        Text(if (busca != null) x.f.parentFile!!.path.removePrefix(topo.path).trimStart('/').ifEmpty { "/" } else listOfNotNull(if (x.pasta) null else Formatter.formatShortFileSize(c, x.tamanho), DateUtils.getRelativeTimeSpanString(x.quando, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()).joinToString(" · "), fontSize = 13.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                        Text(if (plana) x.f.parentFile!!.path.removePrefix(topo.path).trimStart('/').ifEmpty { "/" } else listOfNotNull(if (x.pasta) null else Formatter.formatShortFileSize(c, x.tamanho), DateUtils.getRelativeTimeSpanString(x.quando, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()).joinToString(" · "), fontSize = 13.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                     }
                     mudou(x.f)?.let { Text(it, Modifier.padding(horizontal = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cores.azul) }
                     if (marcados.isEmpty()) Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha ->
@@ -186,9 +188,12 @@ private val miniaturas = object : android.util.LruCache<String, ImageBitmap>(12_
     val chave = "${x.f.path}:${x.quando}:${lado.value}"
     val foto by produceState(miniaturas.get(chave), chave) { if (value == null && !x.pasta && x.tamanho in 1..40_000_000 && x.f.extension.lowercase() in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "avif")) value = withContext(Dispatchers.IO) { runCatching {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true; BitmapFactory.decodeFile(x.f.path, this); inSampleSize = maxOf(1, Integer.highestOneBit(maxOf(1, minOf(outWidth, outHeight) / 200))); inJustDecodeBounds = false }; BitmapFactory.decodeFile(x.f.path, o)?.asImageBitmap()?.also { miniaturas.put(chave, it) } }.getOrNull() } }
-    Box(Modifier.size(lado).clip(RoundedCornerShape(10.dp)).background(cores.caixa), Alignment.Center) { val b = foto
-        if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else if (x.pasta) Icone(Icones.pasta, cores.azul, lado * 0.55f) else Text(x.f.extension.uppercase().take(4).ifEmpty { "·" }, fontSize = if (lado > 60.dp) 16.sp else 11.sp, fontWeight = FontWeight.SemiBold, color = cores.fraco, maxLines = 1) }
+    val cor = if (x.pasta) cores.azul else corDoTipo(x.f.extension)
+    Box(Modifier.size(lado).clip(RoundedCornerShape(lado * 0.28f)).background(cor.copy(alpha = 0.12f)), Alignment.Center) { val b = foto
+        if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else if (x.pasta) Icone(Icones.pasta, cores.azul, lado * 0.55f) else Text(x.f.extension.uppercase().take(4).ifEmpty { "·" }, fontSize = if (lado > 60.dp) 16.sp else 11.sp, fontWeight = FontWeight.SemiBold, color = cor, maxLines = 1) }
 }
+/** Código, página, dados, imagem e texto se distinguem de relance. */
+@Composable private fun corDoTipo(x: String) = when (x.lowercase()) { "js", "mjs", "ts", "tsx", "jsx", "kt", "java", "py", "go", "rs", "c", "cpp", "h", "php", "rb", "sh" -> cores.numero; "html", "css", "scss", "vue", "svelte" -> cores.palavra; "json", "yml", "yaml", "toml", "xml", "sql", "csv" -> cores.classe; "png", "jpg", "jpeg", "webp", "gif", "svg", "mp4", "mp3" -> cores.bom; "md", "txt", "pdf" -> cores.azul; else -> cores.fraco }
 
 /** Os caminhos entram no rascunho da mensagem. */
 private fun citaNaConversa(l: List<File>, projeto: File) { Principal.rascunho = l.joinToString(" ") { "`${it.path.removePrefix(projeto.path + "/")}`" } + " " }

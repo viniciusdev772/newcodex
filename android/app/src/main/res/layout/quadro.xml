@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/quadro" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/quadro_fundo" android:gravity="center_vertical" android:orientation="vertical" android:padding="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="NewCodex" android:textColor="@color/q_fraco" android:textSize="13sp" />
+            <TextView android:id="@+id/agora" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="1" android:text="@string/d_q_livre" android:textColor="@color/q_texto" android:textSize="16sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/nova" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/quadro_botao" android:contentDescription="@string/nova_conversa" android:scaleType="center" android:src="@drawable/quadro_mais" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/um" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="vertical">
+        <TextView android:id="@+id/um_nome" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/q_fraco" android:textSize="13sp" />
+        <ProgressBar android:id="@+id/um_barra" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="4dp" android:max="100" android:progressDrawable="@drawable/quadro_barra" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/dois" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="vertical">
+        <TextView android:id="@+id/dois_nome" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/q_fraco" android:textSize="13sp" />
+        <ProgressBar android:id="@+id/dois_barra" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="4dp" android:max="100" android:progressDrawable="@drawable/quadro_barra" />
+    </LinearLayout>
+    <TextView android:id="@+id/sem_uso" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="2" android:text="@string/d_q_sem_uso" android:textColor="@color/q_fraco" android:textSize="13sp" />
+</LinearLayout>

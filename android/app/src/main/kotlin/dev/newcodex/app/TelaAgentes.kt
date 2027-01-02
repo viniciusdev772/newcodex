@@ -35,29 +35,23 @@ import kotlinx.coroutines.withContext
     if (aberto == "opencode" && "opencode" in tem) { ContasOpenCode { aberto = null }; return }
     val fazendo = app.linuxFazendo; val temLinux = remember(vez) { app.linux.instalado }
     LaunchedEffect("codex" in tem) { if ("codex" in tem && app.codex == null) app.olhaCodex() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.agentes), volta); if (fazendo.isNotEmpty() || app.codexOcupado) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.a_dica), Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
-            if (!temLinux) { Cheio(stringResource(R.string.linux_ligar), modifier = Modifier.fillMaxWidth(), aoTocar = linux); return@Column }
-            if (app.linuxErro.isNotEmpty()) SelectionContainer { Text(app.linuxErro, style = Mono, color = cores.ruim) }
-            for (a in Agente.TODOS.filter { app.linux.aceita(it) }) { val instalado = a.id in tem
-                Cartao { Column(Modifier.padding(16.dp, 10.dp, 6.dp, 14.dp), Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(a.nome, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(when (a.id) { "claude" -> R.string.a_claude; "codex" -> R.string.a_codex; "opencode" -> R.string.a_opencode; else -> R.string.a_gemini }), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
-                        if (fazendo == a.id) Box(Modifier.padding(12.dp)) { Gira(20.dp) }
-                        else if (instalado) Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha -> Item(R.string.a_atualizar) { fecha(); app.instalaAgente(a) }; Item(R.string.a_tirar, ruim = true) { fecha(); tira = a } }
-                    }
-                    Column(Modifier.padding(end = 10.dp), Arrangement.spacedBy(10.dp)) {
-                        if (!instalado) { Text(stringResource(R.string.agente_ocupa, a.mb), fontSize = 13.sp, color = cores.fraco); Borda(stringResource(R.string.instalar), fazendo.isEmpty(), Modifier.fillMaxWidth()) { app.instalaAgente(a) } }
-                        else when (a.id) {
-                            "codex" -> ContaCodex()
-                            "opencode" -> { app.modelosDele["opencode"]?.size?.let { Text(pluralStringResource(R.plurals.a_modelos, it, it), fontSize = 14.sp, color = cores.fraco) }; Borda(stringResource(R.string.a_contas_dele), modifier = Modifier.fillMaxWidth()) { aberto = "opencode" } }
-                            else -> a.entra?.let { e -> Borda(stringResource(R.string.agente_entrar), modifier = Modifier.fillMaxWidth()) { terminal(e) } }
-                        }
-                    }
-                } }
-            }
-        }
+    Pagina(stringResource(R.string.agentes), volta, fazendo.isNotEmpty() || app.codexOcupado) {
+        if (!temLinux) { item { Vazio(Icones.computador, stringResource(R.string.d_agentes_linux), stringResource(R.string.a_dica)) { Spacer(Modifier.height(8.dp)); Cheio(stringResource(R.string.linux_ligar), modifier = Modifier.fillMaxWidth(), aoTocar = linux) } }; return@Pagina }
+        if (app.linuxErro.isNotEmpty()) item { SelectionContainer { Caixa(app.linuxErro) } }
+        // Os que já estão aqui primeiro: é com eles que se mexe.
+        items(Agente.TODOS.filter { app.linux.aceita(it) }.sortedBy { it.id !in tem }, key = { it.id }) { a -> val instalado = a.id in tem
+            Cartao { Column(Modifier.padding(bottom = 14.dp)) {
+                Linha({ Placa(a.nome, 48.dp, if (instalado) corDo(a.nome) else cores.fraco) }, a.nome, stringResource(when (a.id) { "claude" -> R.string.a_claude; "codex" -> R.string.a_codex; "opencode" -> R.string.a_opencode; else -> R.string.a_gemini }), linhas = 3) {
+                    if (fazendo == a.id) Box(Modifier.padding(12.dp)) { Gira(20.dp) }
+                    else if (instalado) Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha -> Item(R.string.a_atualizar) { fecha(); app.instalaAgente(a) }; Item(R.string.a_tirar, ruim = true) { fecha(); tira = a } } }
+                Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+                    if (!instalado) Borda(stringResource(R.string.instalar) + " · ${a.mb} MB", fazendo.isEmpty(), Modifier.fillMaxWidth()) { app.instalaAgente(a) }
+                    else when (a.id) {
+                        "codex" -> ContaCodex()
+                        "opencode" -> { app.modelosDele["opencode"]?.size?.let { Text(pluralStringResource(R.plurals.a_modelos, it, it), fontSize = 14.sp, color = cores.fraco) }; Cheio(stringResource(R.string.a_contas_dele), modifier = Modifier.fillMaxWidth()) { aberto = "opencode" } }
+                        else -> a.entra?.let { e -> Borda(stringResource(R.string.agente_entrar), modifier = Modifier.fillMaxWidth()) { terminal(e) } }
+                    } } } } }
+        item { Nota(stringResource(R.string.a_dica)) }
     }
     tira?.let { a -> Certeza(stringResource(R.string.a_tirar_certeza, a.nome), stringResource(R.string.a_tirar), { tira = null }) { tira = null; app.tiraAgente(a) } }
 }
@@ -95,8 +89,8 @@ import kotlinx.coroutines.withContext
         LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (erro.isNotEmpty()) item { Text(erro, fontSize = 14.sp, lineHeight = 20.sp, color = cores.ruim) }
             if (l == null) { if (ocupado) item { Text(stringResource(R.string.a_abrindo), fontSize = 15.sp, color = cores.fraco) }; return@LazyColumn }
-            item { OutlinedTextField(busca, { busca = it }, Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.a_busca, l.size)) }, singleLine = true) }
-            @Composable fun linha(p: ProvedorDele) = LinhaDoCartao(if (p.ligado && !p.gratis) Icones.ok else Icones.pessoa, p.nome, if (p.gratis) stringResource(R.string.a_gratis, p.modelos.size) else if (p.ligado) pluralStringResource(R.plurals.a_modelos, p.modelos.size, p.modelos.size) else SOBRE[p.id]?.let { stringResource(it) } ?: stringResource(if (p.jeitos.any { !it.porChave }) R.string.a_conta_ou_chave else R.string.a_chave), forte = p.ligado && !p.gratis) { entra = p }
+            item { Procura(busca, stringResource(R.string.a_busca, l.size)) { busca = it } }
+            @Composable fun linha(p: ProvedorDele) = Linha({ Placa(p.nome) }, p.nome, if (p.gratis) stringResource(R.string.a_gratis, p.modelos.size) else if (p.ligado) pluralStringResource(R.plurals.a_modelos, p.modelos.size, p.modelos.size) else SOBRE[p.id]?.let { stringResource(it) } ?: stringResource(if (p.jeitos.any { !it.porChave }) R.string.a_conta_ou_chave else R.string.a_chave), aoTocar = { entra = p }) { if (p.ligado && !p.gratis) Icone(Icones.ok, cores.bom, 20.dp) else Icone(Icones.frente, cores.fraco, 18.dp) }
             if (b.isNotEmpty()) { items(l.filter { b in it.nome.lowercase() || b in it.id }.take(40), key = { it.id }) { p -> Cartao { linha(p) } }; return@LazyColumn }
             val ligados = l.filter { it.ligado && !it.gratis }; if (ligados.isNotEmpty()) { item { Secao(R.string.a_ligadas) }; item { Cartao { ligados.forEachIndexed { i, p -> if (i > 0) Risca(); linha(p) } } } }
             val planos = ContasDoOpenCode.PLANOS.mapNotNull { id -> l.firstOrNull { it.id == id && (!it.ligado || it.gratis) } }

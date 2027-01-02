@@ -115,11 +115,26 @@ const nomeDoSaldo = (tipo) => ({ saldo: tr`saldo`, gasto_dia: tr`gasto hoje`, ga
 const quando = (t) => new Date(t).toLocaleString(local(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const barra = (p) => '█'.repeat(Math.round(p / 10)).padEnd(10, '░');
 
+const HORA = 3.6e6;
+const DURA = { five_hour: 5 * HORA, day: 24 * HORA, seven_day: 7 * 24 * HORA };
+/**
+ * Aonde se chega gastando no mesmo passo: { acaba } é a hora, { chega } é quanto terá ido quando voltar. undefined: não se sabe quanto dura a janela, ou
+ * ela mal começou e qualquer conta seria chute. O mesmo de `Janela.ritmo`, em `Cota.kt`.
+ */
+export function ritmo({ id, usado, volta }, agora = Date.now()) {
+  const dura = DURA[id];
+  const foi = agora - (volta - dura);
+  if (!dura || !volta || usado <= 0 || usado >= 100 || foi < dura / 10 || volta <= agora) return undefined;
+  const acaba = volta - dura + Math.trunc((foi * 100) / usado);
+  return acaba < volta ? { acaba } : { chega: (usado * dura) / foi };
+}
+const noRitmo = (r) => (!r ? '' : r.acaba ? tr`; neste ritmo, acaba em ${quando(r.acaba)}` : tr`; neste ritmo, chega a ${Math.round(r.chega)}%`);
+
 /** O que se sabe de uma conta, em Markdown. */
 export function mostra({ nome, plano, janelas = [], saldos = [], erro }) {
   return [`**${nome}**${plano ? ` (${limpa(String(plano))})` : ''}`,
     ...(erro ? [`- ${porque(erro)}`] : []),
-    ...janelas.map((j) => `- \`${barra(j.usado)}\` ${Math.round(j.usado)}% · ${nomeDaJanela(j.id)}${j.detalhe ? ` (${limpa(j.detalhe)})` : ''}${j.volta ? tr`, volta em ${quando(j.volta)}` : ''}`),
+    ...janelas.map((j) => `- \`${barra(j.usado)}\` ${Math.round(j.usado)}% · ${nomeDaJanela(j.id)}${j.detalhe ? ` (${limpa(j.detalhe)})` : ''}${j.volta ? tr`, volta em ${quando(j.volta)}` : ''}${noRitmo(ritmo(j))}`),
     ...saldos.map((s) => `- ${nomeDoSaldo(s.tipo)}: ${s.moeda === 'USD' ? openrouter.dolar(s.valor) : `${s.valor.toLocaleString(local())} ${limpa(s.moeda)}`.trim()}`)].join('\n');
 }
 

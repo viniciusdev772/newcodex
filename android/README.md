@@ -34,7 +34,7 @@ Ajustes, Aplicativo, Erros do app (`Falhas.kt`, `TelaErros.kt`) guarda o que deu
 - o que só o Android vê, lido na abertura seguinte: app travado (ANR) e queda em código nativo. Do Android 11 em diante;
 - todo erro que o app mostra (`conhecido`, em `Erros.kt`), separado entre o inesperado e o previsto (rede, limites, login).
 
-O que o código trata de propósito sem dizer a ninguém não entra. Fica só no aparelho, com os logins guardados no app escondidos, até a pessoa compartilhar o relatório. O R8 não troca os nomes nem junta as nossas classes (`regras.pro`), e a pilha diz em que função foi. Os números de linha só valem com o mapa daquele APK, que fica 90 dias nos artefatos do CI: o `r8-map-id` da pilha é o `pg_map_id` dele.
+O que o código trata de propósito sem dizer a ninguém não entra. Fica só no aparelho, com os logins guardados no app escondidos, até a pessoa compartilhar o relatório. Ela também pode copiá-lo ou levá-lo para a conversa aberta. O R8 não troca os nomes nem junta as nossas classes (`regras.pro`), e a pilha diz em que função foi. Os números de linha só valem com o mapa daquele APK, que fica 90 dias nos artefatos do CI: o `r8-map-id` da pilha é o `pg_map_id` dele.
 
 ## O texto da conversa
 
@@ -52,6 +52,8 @@ O motor de animação é nosso: a física em `Mola.kt` (núcleo, testada na JVM)
 - **De onde vêm os números**: as molas, dos tokens do [Material 3 Expressive](https://m3.material.io/styles/motion/overview/specs); o voltar, do [guia do Android](https://developer.android.com/design/ui/mobile/guides/patterns/predictive-back); a projeção e a resistência, de [Designing Fluid Interfaces](https://developer.apple.com/videos/play/wwdc2018/803) (WWDC 2018). Ler os valores só no desenho é a recomendação de [desempenho do Compose](https://developer.android.com/develop/ui/compose/performance/phases).
 - **Por que o pé da gaveta fica à vista**: esconder a navegação faz as pessoas a usarem menos ([NN/g](https://www.nngroup.com/articles/find-navigation-mobile-even-hamburger/)).
 
+**Telas de dentro** (`Moldes.kt`): todas começam pelo estado (quanto do plano já foi, o que falta ajustar, quantos servidores ligados) e deixam a ação principal embaixo, perto do polegar. A tela do GitHub faz commit e envia num toque, mostra o que nasceu, mudou ou sumiu, e os últimos commits.
+
 ## Projetos e conversas
 
 Escrever vem antes de escolher um projeto. Uma conversa sem projeto ganha uma pasta com o nome do pedido; se o agente criar arquivos ali, ela já é um projeto, e se foi só uma pergunta, continua como conversa. A pasta nunca muda de nome: renomear um projeto muda só o nome mostrado.
@@ -59,6 +61,12 @@ Escrever vem antes de escolher um projeto. Uma conversa sem projeto ganha uma pa
 Um projeto é uma pasta, e cada pedido diferente é uma conversa dele. Várias trabalham ao mesmo tempo, no mesmo projeto ou em outros. A gaveta mostra só conversas, agrupadas por projeto; no topo ficam as que esperam você, as que trabalham e as que terminaram sem você ver. Dá para buscar, renomear, fixar e apagar (`Estante.kt`). As ferramentas do projeto ficam no painel dele (`Painel.kt`), que abre ao tocar no nome da conversa; o que é do app fica no pé da gaveta e em Ajustes. Se outra conversa espera uma resposta, um aviso no topo leva a ela.
 
 Duas conversas no mesmo projeto mexem nos mesmos arquivos. O agente é avisado quando um arquivo mudou desde que ele o leu, e desfazer numa conversa não toca no que outra escreveu depois. Não há uma cópia do projeto por conversa: para separar de verdade, use um ramo e outro projeto.
+
+## Fora do app
+
+- **Compartilhar** (`Recebido`, em `Quadro.kt`): um texto, até 8 imagens ou um `.zip` de outro app. Texto e imagens caem no que está sendo escrito, e só a pessoa envia; o `.zip` vira um projeto. Só se aceita endereço `content:` de outro app: um `file:` ou um do próprio NewCodex faria o app entregar os arquivos dele.
+- **Quadro na tela inicial** (`Quadro.kt`): quantas conversas trabalham, qual espera você e os dois limites mais perto do fim. Só mostra o que o app já sabe, sem perguntar a ninguém. Muda quando o trabalho muda, e a cada 30 minutos.
+- **Atalhos do ícone** (`res/xml/atalhos.xml`): nova conversa, terminal, uso e música, com um toque longo.
 
 ## Hooks, regras e aprendizado
 
@@ -124,6 +132,7 @@ Nem tudo é método que falta. Fechar um `InflaterInputStream` no Android destr�
 ## Uso das assinaturas
 
 - **Claude** (`Cota.kt`): 5 horas, semana e semana por modelo, com a hora em que cada um volta. A tela pergunta ao Claude Code (`get_usage`), que não chama o modelo nem gasta cota; o login continua só dele. Esse pedido ainda é experimental no Claude Code. A cada resposta ele também conta sozinho (`rate_limit_event`), mas desde dezembro de 2026 as 5 horas às vezes não vêm ali. Aos 80% e aos 95%, a conversa avisa.
+- **Ritmo** (`Janela.ritmo`): gastando no mesmo passo, a hora em que acaba ou quanto terá ido quando voltar. Só nas janelas cuja duração se sabe (5 horas, dia e semana) e depois do primeiro décimo delas: antes disso seria chute. É a mesma conta do `/usage` do computador.
 - **ChatGPT** (`Medidor`): a OpenAI não informa a um app quanto do plano já foi ([openai/codex#54219](https://github.com/openai/codex/issues/54219)). A tela mostra o que este app usou nas últimas 5 horas e em 7 dias, diz quando o limite volta se a OpenAI disser, e abre o total no site.
 
 ## OpenCode

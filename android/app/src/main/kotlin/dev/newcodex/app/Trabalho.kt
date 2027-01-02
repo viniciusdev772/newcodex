@@ -92,11 +92,11 @@ class Trabalho : Service() {
                 .apply { if (em != null) addAction(0, app.getString(R.string.parar), manda(app, PARA)) }.build()
         }
 
-        fun liga(app: App) { runCatching { ContextCompat.startForegroundService(app, Intent(app, Trabalho::class.java)) } }
+        fun liga(app: App) { Quadro.atualiza(app); runCatching { ContextCompat.startForegroundService(app, Intent(app, Trabalho::class.java)) } }
 
         /** Mostra ou tira a pergunta da barra de notificações. O que é perigoso só se aprova com o app aberto, vendo o comando inteiro. */
         fun atualiza(app: App) {
-            instancia?.confere()
+            instancia?.confere(); Quadro.atualiza(app)
             val nm = canais(app)
             for (m in app.trabalhando) if (!m.esperaVoce || app.naFrente(m)) nm.cancel(m.chave, PERGUNTA) else pergunta(app, nm, m)
         }

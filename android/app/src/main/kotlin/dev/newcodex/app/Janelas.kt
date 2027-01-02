@@ -177,7 +177,7 @@ val LocalJanelas = staticCompositionLocalOf { Janelas() }
     fun poe(x: Float) = lugar.poe(x)
     fun fechaJa() { aberta = false; lugar.poe(0f) }
 }
-@Composable fun rememberGaveta(): Gavetona { val v = rememberVivo(0f, Molas.JANELA); return remember { Gavetona(v) } }
+@Composable fun rememberGaveta(): Gavetona { val v = rememberVivo(0f, Molas.JANELA, piso = 0f); return remember { Gavetona(v) } } // jogada para fechar, a tela encosta na borda e não passa dela
 
 @Composable fun GavetaViva(g: Gavetona, dentro: @Composable () -> Unit, conteudo: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(cores.caixa)) {
     val largura = minOf(maxWidth * 0.86f, 360.dp); val px = with(androidx.compose.ui.platform.LocalDensity.current) { largura.toPx() }; val toque = LocalHapticFeedback.current; val linha = cores.linha
@@ -189,7 +189,7 @@ val LocalJanelas = staticCompositionLocalOf { Janelas() }
         onDragStarted = { inicio = g.quanto; bruto = inicio }, onDragStopped = { v -> val abre = g.quanto + Gesto.projeta(v.toDouble()) / px > 0.5; if (abre != inicio > 0.5f) toque.performHapticFeedback(HapticFeedbackType.GestureEnd); g.vai(abre, v / px) })
     Box(Modifier.fillMaxSize().then(arrasta)) {
         Box(Modifier.width(largura).fillMaxHeight().graphicsLayer { val x = g.quanto; alpha = if (x <= 0f) 0f else entre(0.3f, 1f, x).coerceIn(0f, 1f); translationX = -(1 - x) * 48.dp.toPx(); val e = entre(0.95f, 1f, x); scaleX = e; scaleY = e; transformOrigin = TransformOrigin(0f, 0.5f) }.then(if (naTela) Modifier else Modifier.clearAndSetSemantics {})) { dentro() }
-        Box(Modifier.fillMaxSize().graphicsLayer { val x = g.quanto; if (x != 0f) { translationX = x * px; val e = entre(1f, 0.92f, x); scaleX = e; scaleY = e; transformOrigin = TransformOrigin(0f, 0.5f); shape = RoundedCornerShape(30.dp.toPx() * minOf(1f, x * 3)); clip = true; shadowElevation = 16.dp.toPx() * minOf(1f, x * 2) } }.drawWithContent { drawContent(); val x = g.quanto; if (x > 0f) drawRect(linha, alpha = (0.55f * x).coerceIn(0f, 1f)) }.background(cores.fundo).then(if (g.aberta) Modifier.clearAndSetSemantics {} else Modifier)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { val x = g.quanto; if (x > 0f) { translationX = x * px; val e = entre(1f, 0.92f, x); scaleX = e; scaleY = e; transformOrigin = TransformOrigin(0f, 0.5f); shape = RoundedCornerShape(30.dp.toPx() * minOf(1f, x * 3)); clip = true; shadowElevation = 16.dp.toPx() * minOf(1f, x * 2) } }.drawWithContent { drawContent(); val x = g.quanto; if (x > 0f) drawRect(linha, alpha = (0.55f * x).coerceIn(0f, 1f)) }.background(cores.fundo).then(if (g.aberta) Modifier.clearAndSetSemantics {} else Modifier)) {
             conteudo()
             if (naTela) Box(Modifier.matchParentSize().pointerInput(g) { detectTapGestures { g.vai(false) } })
         }

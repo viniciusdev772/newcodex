@@ -2433,5 +2433,7 @@
   "fechou este agente": "cerró este agente",
   "interrompeu este agente": "interrumpió este agente",
   "Interrompido por {0}.": "Interrumpido por {0}.",
-  "Trabalhando fora da lista: {0}": "Trabajando fuera de la lista: {0}"
+  "Trabalhando fora da lista: {0}": "Trabajando fuera de la lista: {0}",
+  "; neste ritmo, acaba em {0}": "; a este ritmo, se acaba el {0}",
+  "; neste ritmo, chega a {0}%": "; a este ritmo, llega al {0}%"
 }

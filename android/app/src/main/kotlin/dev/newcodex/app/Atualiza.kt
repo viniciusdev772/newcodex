@@ -125,18 +125,14 @@ class Chegada : BroadcastReceiver() {
 @Composable fun TelaAtualiza(volta: () -> Unit) {
     val c = LocalContext.current; val app = c.app; val a = app.atualizacoes; val v = a.nova
     LaunchedEffect(a.arquivo) { if (a.arquivo != null) a.depois() } // já está vendo: o convite não repete
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.at_titulo), volta); HorizontalDivider()
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Cartao { Chave(R.string.at_sozinha, R.string.at_sozinha_d, a.sozinha) { a.liga(it) } }
-            Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.at_instalada, a.nome), fontSize = 16.sp)
-                val dito = when (a.fase) { Atualizacoes.Fase.PROCURANDO -> stringResource(R.string.at_procurando); Atualizacoes.Fase.BAIXANDO -> stringResource(R.string.at_baixando, a.quanto); Atualizacoes.Fase.INSTALANDO -> stringResource(R.string.at_instalando); Atualizacoes.Fase.PARADA -> if (a.arquivo != null && v != null) stringResource(R.string.at_nova, v.nome) else if (a.emDia) stringResource(R.string.at_em_dia) else null }
-                if (dito != null) Text(dito, fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
-                a.erro?.let { Text(app.diz(it), fontSize = 15.sp, lineHeight = 22.sp, color = cores.ruim) }
-                if (a.arquivo != null) { if (app.trabalhando.isNotEmpty() || app.temLigado) Text(stringResource(R.string.at_encerra), fontSize = 14.sp, lineHeight = 20.sp, color = cores.ruim); Cheio(stringResource(R.string.at_instalar), a.fase == Atualizacoes.Fase.PARADA, Modifier.fillMaxWidth()) { a.instala(c) } }
-                else Borda(stringResource(R.string.at_procurar), a.fase == Atualizacoes.Fase.PARADA, Modifier.fillMaxWidth()) { a.procura() }
-            } }
-            if (v != null) { Secao(R.string.at_mudou); Cartao { Column(Modifier.padding(16.dp)) { OQueMudou(v, a.codigo) } } }
-        }
+    val parada = a.fase == Atualizacoes.Fase.PARADA; val pronta = a.arquivo != null && v != null
+    val dito = when (a.fase) { Atualizacoes.Fase.PROCURANDO -> stringResource(R.string.at_procurando); Atualizacoes.Fase.BAIXANDO -> stringResource(R.string.at_baixando, a.quanto); Atualizacoes.Fase.INSTALANDO -> stringResource(R.string.at_instalando); Atualizacoes.Fase.PARADA -> if (pronta) stringResource(R.string.at_nova, v!!.nome) else if (a.emDia) stringResource(R.string.at_em_dia) else null }
+    Pagina(stringResource(R.string.at_titulo), volta, a.fase == Atualizacoes.Fase.PROCURANDO || a.fase == Atualizacoes.Fase.INSTALANDO, pe = {
+        if (pronta) { if (app.trabalhando.isNotEmpty() || app.temLigado) Text(stringResource(R.string.at_encerra), Modifier.padding(horizontal = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.ruim); Cheio(stringResource(R.string.at_instalar), parada, Modifier.fillMaxWidth()) { a.instala(c) } }
+        else Borda(stringResource(R.string.at_procurar), parada, Modifier.fillMaxWidth()) { a.procura() } }) {
+        item { Resumo(if (pronta) Icones.desce else if (a.emDia) Icones.ok else Icones.recarrega, dito ?: "NewCodex ${a.nome}", stringResource(R.string.at_instalada, a.nome), if (a.emDia && !pronta) cores.bom else cores.azul, if (a.fase == Atualizacoes.Fase.BAIXANDO) a.quanto / 100f else null) }
+        a.erro?.let { e -> item { Alerta(app.diz(e)) } }
+        if (v != null) { item { Parte(stringResource(R.string.at_mudou)) }; item { Cartao { Column(Modifier.padding(16.dp)) { OQueMudou(v, a.codigo) } } } }
+        item { Cartao { Chave(R.string.at_sozinha, R.string.at_sozinha_d, a.sozinha) { a.liga(it) } } }
     }
 }

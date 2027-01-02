@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="u_ritmo_acaba">A este ritmo, se acaba %1$s, antes de volver.</string>
+    <string name="u_ritmo_chega">A este ritmo, llega al %1$s cuando vuelva.</string>
+    <string name="d_sem_contas">Ninguna cuenta conectada</string>
+    <string name="d_contas_d">Los accesos quedan solo en este teléfono, cifrados.</string>
+    <string name="d_modelos">Modelos</string>
+    <string name="d_codigo">Código</string>
+    <string name="d_em_uso">En uso</string>
+    <string name="d_conectar">Conectar</string>
+    <string name="d_github_d">Descargar, enviar y publicar proyectos</string>
+    <string name="d_fundo_bom">Listo para la pantalla apagada</string>
+    <string name="d_na_conversa">Llevar a la conversación</string>
+    <string name="d_assuntos">Empieza por un tema</string>
+    <string name="d_hooks_nenhum">Ningún hook activado</string>
+    <string name="d_regras_nenhuma">Ninguna regla todavía</string>
+    <string name="d_regra_1">Nunca ejecutes git push</string>
+    <string name="d_regra_2">No edites la carpeta migrations</string>
+    <string name="d_regra_3">npm test debe pasar antes de terminar</string>
+    <string name="d_mcp_nenhum">Ningún servidor todavía</string>
+    <string name="d_sem_git">Sin historial todavía</string>
+    <string name="d_em_dia">Al día</string>
+    <string name="d_revisar">Revisar</string>
+    <string name="d_commit_envia">Commit y enviar</string>
+    <string name="d_commits">Últimos commits</string>
+    <string name="d_so_aqui">Solo aquí</string>
+    <string name="d_seus">Tus repositorios</string>
+    <string name="d_aprendido">Aprendido</string>
+    <string name="d_skills">Skills</string>
+    <string name="d_memoria_vazia">Nada en la memoria</string>
+    <string name="d_aprendido_vazio">Nada aprendido todavía</string>
+    <string name="d_skills_vazio">Ninguna skill</string>
+    <string name="d_de_um_repo">Instalar desde un repositorio</string>
+    <string name="d_colecoes">Instaladas por ti</string>
+    <string name="d_abrir_terminal">Abrir la terminal</string>
+    <string name="d_linux_ligado">Activado, ocupa %1$s. El agente y la terminal ya funcionan en él.</string>
+    <string name="d_linux_titulo">Un Linux en tu teléfono</string>
+    <string name="d_linux_1">Programas de verdad</string>
+    <string name="d_linux_1_d">Node, Python, Git, compiladores y servidores</string>
+    <string name="d_linux_2">Otros agentes</string>
+    <string name="d_linux_2_d">Claude Code, Codex, Gemini y OpenCode, con tu cuenta</string>
+    <string name="d_linux_3">Sin root</string>
+    <string name="d_linux_3_d">Vive dentro de la app. Al borrarlo recuperas el espacio.</string>
+    <string name="d_agentes_nenhum">Ninguno instalado</string>
+    <string name="d_agentes_linux">Primero, el Linux</string>
+    <string name="d_instalado">Instalado</string>
+    <string name="d_todos">Todos</string>
+    <string name="d_shell_linux">En el Linux de la app, en la carpeta del proyecto</string>
+    <string name="d_shell_android">La de Android, con pocos comandos</string>
+    <string name="d_recebi_nada">NewCodex no abre este tipo de archivo.</string>
+    <string name="d_q_livre">Nada en marcha</string>
+    <string name="d_q_espera">Te necesita: %1$s</string>
+    <string name="d_q_sem_uso">El uso de tus suscripciones aparece aquí.</string>
+    <string name="d_q_d">Qué hacen los agentes y cuánto llevas de tus suscripciones</string>
+    <plurals name="d_contas"><item quantity="one">%d cuenta conectada</item><item quantity="many">%d cuentas conectadas</item><item quantity="other">%d cuentas conectadas</item></plurals>
+    <plurals name="d_fundo_falta"><item quantity="one">Falta %d ajuste</item><item quantity="many">Faltan %d ajustes</item><item quantity="other">Faltan %d ajustes</item></plurals>
+    <plurals name="d_erros"><item quantity="one">%d error guardado</item><item quantity="many">%d errores guardados</item><item quantity="other">%d errores guardados</item></plurals>
+    <plurals name="d_hooks_espera"><item quantity="one">%d hook espera que lo leas</item><item quantity="many">%d hooks esperan que los leas</item><item quantity="other">%d hooks esperan que los leas</item></plurals>
+    <plurals name="d_regras"><item quantity="one">%d regla en vigor</item><item quantity="many">%d reglas en vigor</item><item quantity="other">%d reglas en vigor</item></plurals>
+    <plurals name="d_mcp_pedem"><item quantity="one">%d servidor te necesita</item><item quantity="many">%d servidores te necesitan</item><item quantity="other">%d servidores te necesitan</item></plurals>
+    <plurals name="d_q_trabalha"><item quantity="one">%d conversación trabajando</item><item quantity="many">%d conversaciones trabajando</item><item quantity="other">%d conversaciones trabajando</item></plurals>
+    <string name="d_mcp_parados">Ninguno conectado ahora</string>
+</resources>

@@ -11,6 +11,13 @@ class GitTest {
     @get:Rule val pasta = TemporaryFolder()
     private fun a(vararg p: Pair<String, String>, paths: List<String>? = null) = JsonObject(p.associate { (k, v) -> k to JsonPrimitive(v) } + if (paths == null) emptyMap() else mapOf("paths" to JsonArray(paths.map(::JsonPrimitive))))
 
+    @Test fun `a tela sabe o que nasceu, o que sumiu e os ultimos commits`() {
+        val raiz = pasta.newFolder("q"); val r = Repositorio(raiz) { null }; r.muda(a("action" to "init")); assertTrue(r.historia().isEmpty())
+        raiz.resolve("a.js").writeText("a"); raiz.resolve("b.js").writeText("b"); r.muda(a("action" to "commit", "message" to "um")); raiz.resolve("a.js").writeText("aa"); r.muda(a("action" to "commit", "message" to "dois\n\ncorpo"))
+        raiz.resolve("a.js").writeText("aaa"); raiz.resolve("b.js").delete(); raiz.resolve("c.js").writeText("c")
+        val s = r.situacao(); assertEquals(listOf("a.js", "b.js", "c.js"), s.mudados); assertEquals(setOf("c.js"), s.novos); assertEquals(setOf("b.js"), s.sumidos)
+        val l = r.historia(); assertEquals(listOf("dois", "um"), l.map { it.titulo }); assertEquals(40, l[0].id.length); assertTrue(System.currentTimeMillis() - l[0].quando in 0..60_000); assertEquals(1, r.historia(1).size)
+    }
     @Test fun `do primeiro commit ao envio, sem levar segredo`() {
         val raiz = pasta.newFolder("p"); val r = Repositorio(raiz) { GitHub("ana", 7, "t") }
         assertTrue("not a Git" in assertThrows(IllegalArgumentException::class.java) { r.le(a("what" to "status")) }.message!!)

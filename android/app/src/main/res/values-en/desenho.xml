@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="u_ritmo_acaba">At this pace, it runs out %1$s, before it resets.</string>
+    <string name="u_ritmo_chega">At this pace, it reaches %1$s by the reset.</string>
+    <string name="d_sem_contas">No account connected</string>
+    <string name="d_contas_d">Your logins stay only on this phone, encrypted.</string>
+    <string name="d_modelos">Models</string>
+    <string name="d_codigo">Code</string>
+    <string name="d_em_uso">In use</string>
+    <string name="d_conectar">Connect</string>
+    <string name="d_github_d">Download, push and publish projects</string>
+    <string name="d_fundo_bom">Ready for the screen off</string>
+    <string name="d_na_conversa">Bring into the conversation</string>
+    <string name="d_assuntos">Start with a topic</string>
+    <string name="d_hooks_nenhum">No hooks on</string>
+    <string name="d_regras_nenhuma">No rules yet</string>
+    <string name="d_regra_1">Never run git push</string>
+    <string name="d_regra_2">Do not edit the migrations folder</string>
+    <string name="d_regra_3">npm test must pass before finishing</string>
+    <string name="d_mcp_nenhum">No servers yet</string>
+    <string name="d_sem_git">No history yet</string>
+    <string name="d_em_dia">Up to date</string>
+    <string name="d_revisar">Review</string>
+    <string name="d_commit_envia">Commit and push</string>
+    <string name="d_commits">Latest commits</string>
+    <string name="d_so_aqui">Only here</string>
+    <string name="d_seus">Your repositories</string>
+    <string name="d_aprendido">Learned</string>
+    <string name="d_skills">Skills</string>
+    <string name="d_memoria_vazia">Nothing in memory</string>
+    <string name="d_aprendido_vazio">Nothing learned yet</string>
+    <string name="d_skills_vazio">No skills</string>
+    <string name="d_de_um_repo">Install from a repository</string>
+    <string name="d_colecoes">Installed by you</string>
+    <string name="d_abrir_terminal">Open the terminal</string>
+    <string name="d_linux_ligado">On, using %1$s. The agent and the terminal already run in it.</string>
+    <string name="d_linux_titulo">A Linux on your phone</string>
+    <string name="d_linux_1">Real programs</string>
+    <string name="d_linux_1_d">Node, Python, Git, compilers and servers</string>
+    <string name="d_linux_2">Other agents</string>
+    <string name="d_linux_2_d">Claude Code, Codex, Gemini and OpenCode, with your account</string>
+    <string name="d_linux_3">No root</string>
+    <string name="d_linux_3_d">It lives inside the app. Deleting it frees the space.</string>
+    <string name="d_agentes_nenhum">None installed</string>
+    <string name="d_agentes_linux">Linux comes first</string>
+    <string name="d_instalado">Installed</string>
+    <string name="d_todos">All</string>
+    <string name="d_shell_linux">In the app\'s Linux, in the project folder</string>
+    <string name="d_shell_android">The Android one, with few commands</string>
+    <string name="d_recebi_nada">NewCodex cannot open this kind of file.</string>
+    <string name="d_q_livre">Nothing running</string>
+    <string name="d_q_espera">Needs you: %1$s</string>
+    <string name="d_q_sem_uso">Your subscription usage shows up here.</string>
+    <string name="d_q_d">What the agents are doing and how much of your plans is used</string>
+    <plurals name="d_contas"><item quantity="one">%d account connected</item><item quantity="other">%d accounts connected</item></plurals>
+    <plurals name="d_fundo_falta"><item quantity="one">%d setting missing</item><item quantity="other">%d settings missing</item></plurals>
+    <plurals name="d_erros"><item quantity="one">%d saved error</item><item quantity="other">%d saved errors</item></plurals>
+    <plurals name="d_hooks_espera"><item quantity="one">%d hook waits for you to read it</item><item quantity="other">%d hooks wait for you to read them</item></plurals>
+    <plurals name="d_regras"><item quantity="one">%d rule in force</item><item quantity="other">%d rules in force</item></plurals>
+    <plurals name="d_mcp_pedem"><item quantity="one">%d server needs you</item><item quantity="other">%d servers need you</item></plurals>
+    <plurals name="d_q_trabalha"><item quantity="one">%d conversation working</item><item quantity="other">%d conversations working</item></plurals>
+    <string name="d_mcp_parados">None connected right now</string>
+</resources>

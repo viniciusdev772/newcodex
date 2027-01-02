@@ -76,8 +76,8 @@ object Molas {
 }
 
 /** Um número que se move. Lê-se em `valor`. */
-@Stable class Vivo(inicial: Float, private val relogio: Relogio, var mola: Mola = Molas.PADRAO, folga: Float = 0.001f) {
-    private val massa = Massa(inicial.toDouble(), folga.toDouble()); private val visto = mutableFloatStateOf(inicial); private var espera = 0.0; private var aoChegar: (() -> Unit)? = null
+@Stable class Vivo(inicial: Float, private val relogio: Relogio, var mola: Mola = Molas.PADRAO, folga: Float = 0.001f, piso: Float = Float.NEGATIVE_INFINITY) {
+    private val massa = Massa(inicial.toDouble(), folga.toDouble(), piso.toDouble()); private val visto = mutableFloatStateOf(inicial); private var espera = 0.0; private var aoChegar: (() -> Unit)? = null
     val valor: Float get() = visto.floatValue
     val alvo: Float get() = massa.alvo.toFloat()
     /** Por segundo. */
@@ -94,7 +94,7 @@ object Molas {
         return massa.onde != massa.alvo || espera > 0 // ao chegar, alguém pode ter mandado para outro lugar
     }
 }
-@Composable fun rememberVivo(inicial: Float, mola: Mola = Molas.PADRAO, folga: Float = 0.001f): Vivo { val r = LocalRelogio.current; return remember { Vivo(inicial, r, mola, folga) } }
+@Composable fun rememberVivo(inicial: Float, mola: Mola = Molas.PADRAO, folga: Float = 0.001f, piso: Float = Float.NEGATIVE_INFINITY): Vivo { val r = LocalRelogio.current; return remember { Vivo(inicial, r, mola, folga, piso) } }
 /** Um `Vivo` que persegue `alvo` toda vez que ele muda. */
 @Composable fun segue(alvo: Float, mola: Mola = Molas.PADRAO, inicial: Float = alvo, folga: Float = 0.001f): Vivo { val v = rememberVivo(inicial, mola, folga); LaunchedEffect(alvo) { if (v.alvo != alvo || v.valor != alvo) v.vai(alvo, mola = mola) }; return v }
 fun entre(de: Float, ate: Float, t: Float) = de + (ate - de) * t

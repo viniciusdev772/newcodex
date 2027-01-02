@@ -18,6 +18,13 @@ class CotaTest {
     private fun j(t: String) = Json.parseToJsonElement(t).jsonObject
     private val resposta = """{"session":{},"subscription_type":"max","rate_limits_available":true,"behaviors":null,"rate_limits":{"five_hour":{"utilization":24,"utilization_precise":24.3,"resets_at":"2026-12-31T21:00:00.123456+00:00"},"seven_day":{"utilization":13,"resets_at":"2027-01-04T10:00:00Z"},"seven_day_opus":null,"model_scoped":[{"display_name":"Fable","utilization":61,"resets_at":null},{"display_name":"X","utilization":null,"resets_at":null}],"extra_usage":null}}"""
 
+    /** Os mesmos casos de teste-uso.mjs. */
+    @Test fun `o ritmo diz quando acaba ou a quanto chega, e cala quando seria chute`() { val h = 3_600_000L; val agora = 1_000 * h
+        fun r(id: String, usado: Double, falta: Long) = Janela(id, usado, agora + falta).ritmo(agora)
+        assertEquals(agora + h / 2, r("five_hour", 80.0, 3 * h)!!.acaba); assertNull(r("five_hour", 80.0, 3 * h)!!.chega)
+        assertEquals(50.0, r("five_hour", 20.0, 3 * h)!!.chega!!, 1e-9); assertEquals(70.0, r("seven_day", 10.0, 6 * 24 * h)!!.chega!!, 1e-9)
+        for (x in listOf(r("five_hour", 5.0, 5 * h - 60_000), r("five_hour", 0.0, 2 * h), r("five_hour", 100.0, 2 * h), r("month", 50.0, 9 * h), r("Opus", 50.0, 9 * h), r("five_hour", 50.0, -1), Janela("five_hour", 50.0, null).ritmo(agora))) assertNull(x)
+    }
     @Test fun `le o get_usage e o que cada resposta conta`() {
         val c = Cota.doPedido(j(resposta), 1000)!!; assertEquals("max", c.plano); assertEquals(listOf("five_hour", "seven_day", "Fable"), c.janelas.map { it.id }); assertEquals(24.3, c.janelas[0].usado, 0.001)
         assertEquals(java.time.Instant.parse("2027-01-04T10:00:00Z").toEpochMilli(), c.janelas[1].volta); assertEquals(java.time.Instant.parse("2026-12-31T21:00:00.123Z").toEpochMilli(), c.janelas[0].volta); assertEquals("Fable", c.maior(0)!!.id); assertEquals(c, Cota.le(c.texto()))

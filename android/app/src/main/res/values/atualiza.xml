@@ -32,8 +32,6 @@
     <string name="er_travou">O app parou de responder</string>
     <string name="er_apareceu">Erros inesperados</string>
     <string name="er_previsto">Previstos: rede, limites, login</string>
-    <string name="er_copiar">Copiar relatório</string>
-    <string name="er_enviar_todos">Compartilhar todos</string>
     <string name="er_apagar_todos">Apagar todos</string>
     <string name="er_resolvido">Resolvido: tirar da lista</string>
     <string name="er_apagar_certeza">Apagar todos os erros guardados?</string>

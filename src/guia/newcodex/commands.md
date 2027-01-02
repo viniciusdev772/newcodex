@@ -39,7 +39,7 @@ The user types these. They are in English in every screen language. `<x>` is a v
 - `/dual <plan> <implement>`, such as `/dual high low` or `/dual <model:effort> <model:effort>`. `/dual off`.
 - `/budget 200k`, `/budget $2` (dollars: pay-per-use models only), `/budget off`: a limit for each request.
 - `/context <thousands|max>` sets how much context is used before compacting. `/compact [focus]` compacts now, `/compact pick` chooses what stays whole.
-- `/status` shows model, context, cache, usage, servers and where the conversation is stored. `/usage` asks each account how much of its plan is used and when it comes back: Claude, ChatGPT (through the installed Codex), OpenRouter and OpenCode's accounts. It spends no quota.
+- `/status` shows model, context, cache, usage, servers and where the conversation is stored. `/usage` asks each account how much of its plan is used, its pace and when it comes back: Claude, ChatGPT (through the installed Codex), OpenRouter and OpenCode's accounts. It spends no quota.
 - `/agent add claude` connects Claude Code; `@claude <message>`; `/discuss a,b <subject>`. See `extend.md`.
 - `/anthropic` connects Claude Opus 5.6 and Sonnet 5.6 with the user's own API key, billed per use.
 - `/opencode` adds the models of the user's OpenCode 2 accounts to `/model`; they sign in with `opencode auth login`.

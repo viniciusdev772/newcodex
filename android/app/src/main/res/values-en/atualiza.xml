@@ -32,8 +32,6 @@
     <string name="er_travou">The app stopped responding</string>
     <string name="er_apareceu">Unexpected errors</string>
     <string name="er_previsto">Expected: network, limits, sign-in</string>
-    <string name="er_copiar">Copy report</string>
-    <string name="er_enviar_todos">Share all</string>
     <string name="er_apagar_todos">Delete all</string>
     <string name="er_resolvido">Solved: remove from the list</string>
     <string name="er_apagar_certeza">Delete all saved errors?</string>

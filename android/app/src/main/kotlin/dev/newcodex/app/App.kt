@@ -118,12 +118,12 @@ class App : Application() {
     /** O que se sabe do plano do Claude, e do ChatGPT pelo Codex. null: ainda nada, ou a conta não tem limites de plano. */
     var cota by mutableStateOf<Cota?>(null); private set
     var cotaChatGpt by mutableStateOf<Cota?>(null); private set
-    private fun sabeChatGpt(c: Cota?) { cotaChatGpt = c; escritor.execute { val f = filesDir.resolve("cota-chatgpt.json"); if (c == null) f.delete() else f.writeText(c.texto()) } }
+    private fun sabeChatGpt(c: Cota?) { cotaChatGpt = c; escritor.execute { val f = filesDir.resolve("cota-chatgpt.json"); if (c == null) f.delete() else f.writeText(c.texto()) }; Quadro.atualiza(this) }
     fun mediuChatGpt(c: Cota, deQuem: Motor) = naTela { sabeChatGpt(c); avisaDaCota(c.janelas, "ChatGPT", deQuem) }
     var cotaErro by mutableStateOf<Exception?>(null); private set
     var medindo by mutableStateOf(false); private set
     private var avisadas = emptySet<String>()
-    private fun sabe(c: Cota?) { cota = c; escritor.execute { val f = filesDir.resolve("cota.json"); if (c == null) f.delete() else f.writeText(c.texto()) } }
+    private fun sabe(c: Cota?) { cota = c; escritor.execute { val f = filesDir.resolve("cota.json"); if (c == null) f.delete() else f.writeText(c.texto()) }; Quadro.atualiza(this) }
     /** Uma conversa contou quanto já foi. Perto do fim, a pessoa é avisada uma vez por janela. */
     fun mediu(novas: List<Janela>, deQuem: Motor) = naTela {
         sabe((cota ?: Cota(null, emptyList(), 0, parcial = true)).com(novas, System.currentTimeMillis()))
