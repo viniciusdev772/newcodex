@@ -57,12 +57,19 @@ class Principal : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); pegaErros(intent) }
     /** Uma notificação diz de que conversa fala. */
     private fun pegaErros(i: Intent) {
-        i.getStringExtra(Trabalho.TERMINAL)?.let { p -> i.removeExtra(Trabalho.TERMINAL); if (app.pastaDe(p).isDirectory) { app.abre(p); noTerminal = true; chamada++ } }
-        i.getStringExtra(Trabalho.CONVERSA)?.let { k -> i.removeExtra(Trabalho.CONVERSA); val p = k.substringBefore('/'); if (app.pastaDe(p).isDirectory && p in app.projetos()) { app.abreConversa(p, k.substringAfter('/')); chamada++ } } }
+        i.getStringExtra(Trabalho.TERMINAL)?.let { p -> i.removeExtra(Trabalho.TERMINAL); if (app.pastaDe(p).isDirectory) { app.abre(p); rota = Rota.TERMINAL; chamada++ } }
+        i.getStringExtra(Trabalho.CONVERSA)?.let { k -> i.removeExtra(Trabalho.CONVERSA); val p = k.substringBefore('/'); if (app.pastaDe(p).isDirectory && p in app.projetos()) { app.abreConversa(p, k.substringAfter('/')); chamada++ } }
+        // Os atalhos do ícone e o quadro da tela inicial.
+        i.getStringExtra(IR)?.let { para -> i.removeExtra(IR); if (app.etapa >= 0) return@let; when (para) { "nova" -> app.abreConversa(app.projeto?.takeIf { !app.estante.ehSolta(it) } ?: NOVO); "terminal" -> rota = Rota.TERMINAL; "uso" -> rota = Rota.USO; "musica" -> rota = Rota.MUSICA }; chamada++ }
+        Recebido.de(this, i)?.let { r -> i.action = null; if (r.nada) { Toast.makeText(this, R.string.d_recebi_nada, Toast.LENGTH_LONG).show(); return@let }; recebe(r) } }
+    /** Entra no que está sendo escrito na conversa aberta; um .zip vira um projeto. */
+    private fun recebe(r: Recebido) { val m = app.atual; if (r.texto != null) rascunho = r.texto; chamada++
+        if (m != null && r.imagens.isNotEmpty()) app.escopo.launch { for (u in r.imagens) runCatching { withContext(Dispatchers.IO) { reduz(app, u) } }.onSuccess { m.imagens += it }.onFailure { Toast.makeText(app, app.diz(it), Toast.LENGTH_LONG).show() } }
+        if (r.zip != null) app.escopo.launch { importa(app, r.zip)?.let { Toast.makeText(app, app.getString(R.string.importou_ruim, it), Toast.LENGTH_LONG).show() } } }
     override fun onStart() { super.onStart(); app.aVista = true; app.viu(); Trabalho.atualiza(app); app.atualizacoes.aoVoltar() }
     override fun onStop() { super.onStop(); app.aVista = false; app.guardaRascunhos(); Trabalho.atualiza(app) }
 
-    companion object { /** A notificação chamou para o terminal, e não para a conversa. */ var noTerminal = false; var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
+    companion object { /** Para que tela quem abriu o app quer ir, quando não é a conversa. */ var rota: Rota? = null; const val IR = "ir"; var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
 }
 
 /** As telas inteiras. Folhas e caixas não entram aqui: vivem por cima de uma delas (`Janelas.kt`). */
@@ -72,7 +79,7 @@ enum class Rota { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SA
     val c = LocalContext.current; val app = c.app
     if (!app.pronto) { Box(Modifier.fillMaxSize().background(cores.fundo)); return }
     val pilha = remember { Pilha(Rota.CONVERSA) }; val gaveta = rememberGaveta(); var arquivo by remember { mutableStateOf<File?>(null) }
-    LaunchedEffect(Principal.chamada) { if (Principal.chamada > 0) { pilha.raiz(); if (Principal.noTerminal) pilha.abre(Rota.TERMINAL); Principal.noTerminal = false; gaveta.fechaJa() } }
+    LaunchedEffect(Principal.chamada) { if (Principal.chamada > 0) { pilha.raiz(); Principal.rota?.let { pilha.abre(it) }; Principal.rota = null; gaveta.fechaJa() } }
     LaunchedEffect(app.etapa >= 0) { if (app.etapa >= 0) { pilha.raiz(); gaveta.fechaJa() } } // pediram para rever a apresentação
     val volta: () -> Unit = { pilha.volta() }; val vai: (Rota) -> Unit = { pilha.abre(it) }
     Palco(pilha) { tela -> val nome = app.projeto
@@ -93,7 +100,7 @@ enum class Rota { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SA
             Rota.TRAVAS -> if (nome != null) TelaTravas(app.motor(nome), volta)
             Rota.FUNDO -> TelaFundo(volta)
             Rota.MUSICA -> TelaMusica(volta)
-            Rota.ERROS -> TelaErros(volta)
+            Rota.ERROS -> TelaErros({ pilha.raiz(); gaveta.fechaJa() }, volta)
             Rota.ATUALIZA -> TelaAtualiza(volta)
             Rota.USO -> TelaUso({ vai(Rota.AGENTES) }, volta)
             Rota.AGENTES -> TelaAgentes({ if (nome != null) { app.motor(nome).terminal.abre(comando = it); vai(Rota.TERMINAL) } }, { vai(Rota.LINUX) }, volta)
@@ -228,13 +235,17 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
 
 // ---------- contas ----------
 
-@Composable fun TelaContas(linux: () -> Unit, volta: (() -> Unit)?) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = if (volta == null) Arrangement.Center else Arrangement.Top) {
-        if (volta == null) {
-            Text(stringResource(R.string.boas_titulo), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp)); Text(stringResource(R.string.boas_texto), style = Corpo, color = cores.fraco); Spacer(Modifier.height(32.dp))
-        } else { Row(Modifier.height(64.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) { IconButton(volta) { Icone(Icones.volta, dito = stringResource(R.string.voltar)) }; Text(stringResource(R.string.contas), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) } }
-        Contas(volta != null, linux)
+@Composable fun TelaContas(linux: () -> Unit, volta: (() -> Unit)?) { val app = LocalContext.current.app
+    if (volta == null) { Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp, 32.dp), Arrangement.Center) {
+        Marca(56.dp); Spacer(Modifier.height(24.dp)); Text(stringResource(R.string.boas_titulo), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(12.dp)); Text(stringResource(R.string.boas_texto), style = Corpo, color = cores.fraco); Spacer(Modifier.height(28.dp))
+        Contas(false, linux)
+    }; return }
+    @Suppress("UNUSED_EXPRESSION") app.contas
+    val n = app.contasChatGpt.count { app.chatGptDe(it).email != null } + listOf(app.anthropic.chave, app.openRouter.chave, app.gitHub).count { it != null }
+    Pagina(stringResource(R.string.contas), volta) {
+        item { Resumo(Icones.pessoa, if (n == 0) stringResource(R.string.d_sem_contas) else androidx.compose.ui.res.pluralStringResource(R.plurals.d_contas, n, n), stringResource(R.string.d_contas_d), if (n == 0) cores.numero else cores.azul) }
+        item { Column(Modifier.fillMaxWidth()) { Contas(true, linux) } }
     }
 }
 /** As contas, para entrar e sair. `todas`: também as que não dão modelo, como o GitHub. */
@@ -256,49 +267,44 @@ fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMill
             finally { esperando = null; Trabalho.acabouLogin(app) }
         }
     }
-    val email = app.chatGpt.email; val livre = esperando == null
-    if (email == null) { Cheio(stringResource(R.string.com_chatgpt), livre, Modifier.fillMaxWidth()) { entra { abre -> app.chatGpt.entra(pagina, abre); if (app.modelo == null) runCatching { dev.newcodex.nucleo.ChatGpt { app.chatGpt.token(it) }.modelos().firstOrNull() }.getOrNull()?.let { m -> withContext(Dispatchers.Main) { app.escolhe(m) } } } }; Nota(R.string.com_chatgpt_d) }
-    else {
-        for (id in app.contasChatGpt) { val quem = app.chatGptDe(id).email ?: continue
-            Conectada("ChatGPT", if (id == app.contaPadrao && app.contasChatGpt.size > 1) stringResource(R.string.k_conta_em_uso, quem) else quem) { app.escopo.launch { app.saiDaConta(id) } }
-            if (id != app.contaPadrao) Leve(stringResource(R.string.k_conta_usar)) { app.usaConta(id) } }
-        // No navegador, a pessoa escolhe com que conta entra; a de antes continua aqui.
-        Leve(stringResource(R.string.k_conta_outra)) { if (livre) entra { abre -> val nova = app.novaConta(); nova.entra(pagina, abre); withContext(Dispatchers.Main) { app.entrou(nova) } } }
-    }
-    Spacer(Modifier.height(20.dp))
-    var deles by remember { mutableStateOf<String?>(null) }; val ka = deles
-    if (app.anthropic.chave != null) Conectada("Anthropic", stringResource(R.string.conectado)) { app.anthropic.sai(); app.contas++ } else {
-        Borda(stringResource(R.string.k_anthropic_entrar), livre, Modifier.fillMaxWidth()) { deles = ""; abreNoNavegador(c, dev.newcodex.nucleo.Anthropic.CHAVES) }; Nota(R.string.k_anthropic_d)
-        if (ka != null) { OutlinedTextField(ka, { deles = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("sk-ant-api…") })
-            Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { withContext(Dispatchers.IO) { app.conectaAnthropic(ka) }; deles = null } catch (e: CancellationException) { throw e } catch (_: IllegalArgumentException) { erro = app.getString(R.string.chave_ruim) } catch (e: Exception) { erro = if (e is dev.newcodex.nucleo.ErroApi && e.tipo == dev.newcodex.nucleo.ErroApi.Tipo.DESCONECTADO) app.getString(R.string.chave_ruim) else app.diz(e) } } } }
-    }
-    Spacer(Modifier.height(20.dp))
-    if (app.openRouter.chave == null) {
-        Borda(stringResource(R.string.com_openrouter), livre, Modifier.fillMaxWidth()) { entra { abre -> app.openRouter.entra(pagina, abre) } }; Nota(R.string.com_openrouter_d)
+    val email = app.chatGpt.email; val livre = esperando == null; val teclas = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        // Em cima, a espera e o erro: quem volta do navegador olha para cá primeiro.
+        if (!livre) Cartao { Row(Modifier.padding(16.dp, 8.dp, 8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { Gira(20.dp); Text(stringResource(R.string.esperando), Modifier.weight(1f).padding(horizontal = 14.dp), fontSize = 15.sp, lineHeight = 21.sp); Leve(stringResource(R.string.cancelar)) { esperando?.cancel() } } }
+        if (erro.isNotEmpty()) Alerta(erro)
+        if (todas) Parte(stringResource(R.string.d_modelos))
+        if (email == null) Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Placa("ChatGPT"); Column(Modifier.weight(1f).padding(start = 14.dp)) { Text("ChatGPT", fontSize = 16.sp, fontWeight = FontWeight.Medium); Text(stringResource(R.string.com_chatgpt_d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco) } }
+            Cheio(stringResource(R.string.com_chatgpt), livre, Modifier.fillMaxWidth()) { entra { abre -> app.chatGpt.entra(pagina, abre); if (app.modelo == null) runCatching { dev.newcodex.nucleo.ChatGpt { app.chatGpt.token(it) }.modelos().firstOrNull() }.getOrNull()?.let { m -> withContext(Dispatchers.Main) { app.escolhe(m) } } } } } }
+        else Cartao { var primeira = true
+            for (id in app.contasChatGpt) { val quem = app.chatGptDe(id).email ?: continue; if (!primeira) Risca(); primeira = false; val emUso = id == app.contaPadrao
+                Linha({ Placa("ChatGPT") }, "ChatGPT", quem) { if (app.contasChatGpt.size > 1 && emUso) Selo(stringResource(R.string.d_em_uso), cores.bom); Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { some -> if (!emUso) Item(R.string.k_conta_usar) { some(); app.usaConta(id) }; Item(R.string.sair, ruim = true) { some(); app.escopo.launch { app.saiDaConta(id) } } } } }
+            // No navegador, a pessoa escolhe com que conta entra; a de antes continua aqui.
+            Risca(); LinhaDoCartao(Icones.mais, stringResource(R.string.k_conta_outra), seta = null) { if (livre) entra { abre -> val nova = app.novaConta(); nova.entra(pagina, abre); withContext(Dispatchers.Main) { app.entrou(nova) } } }
+        }
+        var deles by remember { mutableStateOf<String?>(null) }; val ka = deles
+        Conta("Claude Code", R.string.com_agente_d, null, livre, linux)
+        Conta("Anthropic", R.string.k_anthropic_d, if (app.anthropic.chave != null) stringResource(R.string.conectado) else null, livre, { deles = ""; abreNoNavegador(c, dev.newcodex.nucleo.Anthropic.CHAVES) }, { app.anthropic.sai(); app.contas++ }, ka != null) {
+            Campo(ka.orEmpty(), { deles = it }, "sk-ant-api…", segredo = true, teclas = teclas)
+            Cheio(stringResource(R.string.concluir), !ka.isNullOrBlank(), Modifier.fillMaxWidth()) { erro = ""; app.escopo.launch { try { withContext(Dispatchers.IO) { app.conectaAnthropic(ka.orEmpty()) }; deles = null } catch (e: CancellationException) { throw e } catch (_: IllegalArgumentException) { erro = app.getString(R.string.chave_ruim) } catch (e: Exception) { erro = if (e is dev.newcodex.nucleo.ErroApi && e.tipo == dev.newcodex.nucleo.ErroApi.Tipo.DESCONECTADO) app.getString(R.string.chave_ruim) else app.diz(e) } } }
+        }
         val k = chave
-        if (k == null) Leve(stringResource(R.string.colar_chave)) { chave = "" } else {
-            OutlinedTextField(k, { chave = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("sk-or-…") })
-            Leve(stringResource(R.string.concluir)) { try { app.openRouter.usa(k); chave = null; app.contas++ } catch (_: IllegalArgumentException) { erro = app.getString(R.string.chave_ruim) } }
+        Conta("OpenRouter", R.string.com_openrouter_d, if (app.openRouter.chave != null) stringResource(R.string.conectado) else null, livre, { entra { abre -> app.openRouter.entra(pagina, abre) } }, { app.openRouter.sai(); app.contas++ }, k != null, { if (k == null) Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { some -> Item(R.string.colar_chave) { some(); chave = "" } } }) {
+            Campo(k.orEmpty(), { chave = it }, "sk-or-…", segredo = true, teclas = teclas)
+            Cheio(stringResource(R.string.concluir), !k.isNullOrBlank(), Modifier.fillMaxWidth()) { try { app.openRouter.usa(k.orEmpty()); chave = null; erro = ""; app.contas++ } catch (_: IllegalArgumentException) { erro = app.getString(R.string.chave_ruim) } }
         }
-    } else Conectada("OpenRouter", stringResource(R.string.conectado)) { app.openRouter.sai(); app.contas++ }
-    if (todas) {
-        Spacer(Modifier.height(20.dp))
-        val gh = app.gitHub; var token by remember { mutableStateOf<String?>(null) }; val t = token
-        if (gh != null) Conectada("GitHub", gh.login + if (gh.vence.isEmpty()) "" else " · " + stringResource(R.string.vence, gh.vence)) { app.gitHub = null; app.contas++ } else {
-            Borda(stringResource(R.string.com_github), livre, Modifier.fillMaxWidth()) { token = ""; abreNoNavegador(c, dev.newcodex.nucleo.GitHubApi.CRIA_TOKEN) }; Nota(R.string.com_github_d)
-            if (t != null) { OutlinedTextField(t, { token = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("github_pat_…") })
+        if (todas) { val gh = app.gitHub; var token by remember { mutableStateOf<String?>(null) }; val t = token
+            Parte(stringResource(R.string.d_codigo))
+            Conta("GitHub", R.string.d_github_d, gh?.let { it.login + if (it.vence.isEmpty()) "" else " · " + stringResource(R.string.vence, it.vence) }, livre, { token = ""; abreNoNavegador(c, dev.newcodex.nucleo.GitHubApi.CRIA_TOKEN) }, { app.gitHub = null; app.contas++ }, t != null) {
+                Text(stringResource(R.string.com_github_d), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco); Campo(t.orEmpty(), { token = it }, "github_pat_…", segredo = true, teclas = teclas)
+                Cheio(stringResource(R.string.concluir), !t.isNullOrBlank(), Modifier.fillMaxWidth()) { erro = ""; app.escopo.launch { try { val g = app.gitHubApi.entra(t.orEmpty()); app.gitHub = g; token = null; app.contas++ } catch (e: Exception) { erro = if (e is IllegalArgumentException || e is dev.newcodex.nucleo.ErroApi) app.getString(R.string.chave_ruim_gh) else app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message) } } }
                 Leve(stringResource(R.string.token_classico)) { abreNoNavegador(c, dev.newcodex.nucleo.GitHubApi.CRIA_CLASSICO) }
-                Leve(stringResource(R.string.concluir)) { erro = ""; app.escopo.launch { try { val g = app.gitHubApi.entra(t); app.gitHub = g; token = null; app.contas++ } catch (e: Exception) { erro = if (e is IllegalArgumentException || e is dev.newcodex.nucleo.ErroApi) app.getString(R.string.chave_ruim_gh) else app.conhecido(e) ?: app.getString(R.string.erro_rede, e.message) } } } }
-        }
+            } }
     }
-    Spacer(Modifier.height(20.dp)); Borda(stringResource(R.string.com_agente), livre, Modifier.fillMaxWidth(), linux); Nota(R.string.com_agente_d)
-    if (!livre) { Spacer(Modifier.height(20.dp)); Text(stringResource(R.string.esperando), style = Corpo); Leve(stringResource(R.string.cancelar)) { esperando?.cancel() } }
-    if (erro.isNotEmpty()) { Spacer(Modifier.height(16.dp)); Text(erro, style = Corpo, color = cores.ruim) }
 }
-@Composable private fun Nota(t: Int) = Text(stringResource(t), Modifier.padding(start = 4.dp, top = 6.dp), fontSize = 14.sp, color = cores.fraco)
-@Composable private fun Conectada(nome: String, quem: String, sai: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) { Text(nome, fontSize = 17.sp, fontWeight = FontWeight.Medium); Text(quem, fontSize = 14.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    Leve(stringResource(R.string.sair), sai)
+/** Uma conta: `quem` é com que nome está ligada, ou null. O que falta para ligar abre dentro do próprio cartão. */
+@Composable private fun Conta(nome: String, d: Int, quem: String?, livre: Boolean, liga: () -> Unit, sai: () -> Unit = {}, aberta: Boolean = false, mais: @Composable () -> Unit = {}, dentro: @Composable ColumnScope.() -> Unit = {}) = Cartao {
+    Linha({ Placa(nome) }, nome, quem ?: stringResource(d), linhas = 6, aoTocar = if (quem == null && livre && !aberta) liga else null) { if (quem != null) { Icone(Icones.ok, cores.bom, 20.dp); Leve(stringResource(R.string.sair), sai) } else { mais(); if (!aberta) Selo(stringResource(R.string.d_conectar), if (livre) cores.azul else cores.fraco) } }
+    Abre(aberta && quem == null) { Column(Modifier.padding(16.dp, 2.dp, 16.dp, 16.dp), Arrangement.spacedBy(10.dp), content = dentro) }
 }
 
 // ---------- .zip ----------

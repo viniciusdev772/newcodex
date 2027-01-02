@@ -81,7 +81,6 @@
     <string name="boas_texto">Ask in your own words, see it working and adjust. Your files stay on your device.</string>
     <string name="com_chatgpt">Continue with ChatGPT</string>
     <string name="com_chatgpt_d">Uses your plan\'s quota</string>
-    <string name="com_openrouter">Connect OpenRouter</string>
     <string name="com_openrouter_d">Pay per use, with models from many authors</string>
     <string name="esperando">Finish in the browser and come back here.</string>
     <string name="sair">Sign out</string>
@@ -155,8 +154,6 @@
     <string name="abrir_site">Open on the web</string>
     <string name="sem_git">This project does not use Git yet. With it you keep every step and can go back.</string>
     <string name="criar_git">Use Git here</string>
-    <string name="a_enviar">%1$d to push</string>
-    <string name="a_receber">%1$d to pull</string>
     <string name="trocar_ramo">Switch branch</string>
     <string name="ramo_nome">Search or create</string>
     <string name="criar_ramo">Create \"%1$s\"</string>
@@ -203,7 +200,6 @@
     <string name="linux_nao">The Linux environment does not work on this device\'s processor.</string>
     <string name="linux_dica">A real Linux inside the app, with no root and no rented server: you and the agent can run Node, Python, Git, compilers and servers right here on the phone. The first download is 4 MB, plus about 30 MB of tools.</string>
     <string name="linux_ligar">Turn on Linux</string>
-    <string name="linux_ligado">Alpine Linux %1$s is on, using %2$s. The agent\'s and the terminal\'s commands already run in it.</string>
     <string name="linux_instalar">One-tap install</string>
     <string name="instalar">Install</string>
     <string name="linux_mais">Something missing? Ask the agent or use the terminal: apk add package-name. There are thousands of packages.</string>
@@ -230,17 +226,13 @@
     <string name="falta_permissao">The token cannot create repositories. Create another under Accounts, with \"All repositories\" selected.</string>
     <string name="token_classico">Use a classic token (organizations and other people\'s repositories)</string>
     <string name="agentes">Agents</string>
-    <string name="agentes_dica">They run here on the phone, in the open project, with your account for each. After installing, tap Sign in and follow the address shown in the terminal. Claude works with the NewCodex tools; the others, with their own. NewCodex does not see or keep that sign-in.</string>
-    <string name="agente_pronto">Installed. Pick it in the model list.</string>
-    <string name="agente_ocupa">Takes about %1$d MB</string>
     <string name="agente_entrar">Sign in</string>
     <string name="agente_nao_abre">%1$s was installed but did not open on this device. What it said:</string>
     <string name="agente_falta">%1$s is not installed. Install it under Linux, in the menu, or pick another model.</string>
     <string name="agente_login">%1$s does not have your account yet. In the menu, open Linux, tap Sign in next to it and follow the address that appears.</string>
     <string name="agente_compacta">%1$s manages the size of its own conversation.</string>
     <string name="agente_local">Agent on this phone\'s Linux</string>
-    <string name="com_agente">Use Claude Code or another agent</string>
-    <string name="com_agente_d">Installs on your phone and uses your account there</string>
+    <string name="com_agente_d">Or Codex, Gemini and OpenCode: installs on the phone and uses your account</string>
     <string name="usou">Used</string>
     <string name="q_acao">Allow this action?</string>
     <string name="agente_parou">%1$s stopped: %2$s</string>
@@ -504,7 +496,6 @@
     <string name="x_teto">Limit per request</string>
     <string name="x_teto_d">When it is reached, I ask whether to continue</string>
     <string name="x_sem_limite">none</string>
-    <string name="x_aprendidas">Learned on its own</string>
     <string name="x_aprendidas_d">What the agent kept from what worked. It needs proof: a command that passed or your own words.</string>
     <string name="x_prova">proof: %1$s</string>
     <string name="x_versao_antes">Go back to the previous version</string>
@@ -756,12 +747,10 @@
     <string name="bi_falhou">It failed. We will get there.</string>
     <string name="k_anthropic">Claude Opus 5.6 and Sonnet 5.6 with your API key, paid per use</string>
     <string name="k_anthropic_modelo">Anthropic, paid per use</string>
-    <string name="k_anthropic_entrar">Connect Anthropic with a key</string>
     <string name="k_anthropic_d">Claude paid per use. Create the key on the site that opens and paste it here. To use the subscription, connect Claude Code.</string>
     <string name="e_anthropic_assinatura">This is the Claude subscription sign-in, and Anthropic does not allow other programs to use it. Create an API key on the site.</string>
     <string name="e_anthropic_sem_modelo">The key works, but gives no access to Claude Opus 5.6 or Sonnet 5.6.</string>
     <string name="k_opencode">The models of your OpenCode accounts</string>
-    <string name="k_conta_em_uso">%1$s · in use</string>
     <string name="k_conta_usar">Use this one in new conversations</string>
     <string name="k_conta_outra">Add another ChatGPT account</string>
     <string name="k_conta_nao_ha">There is no account %1$s. Use its number on the Accounts screen, or the email.</string>

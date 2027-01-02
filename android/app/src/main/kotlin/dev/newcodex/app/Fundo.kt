@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,19 +90,20 @@ object Fundo {
     var e by remember { mutableStateOf(Fundo.le(c)) }; val f = remember { Fundo.doAparelho() }
     LaunchedEffect(Unit) { app.viuFundo(); dono.repeatOnLifecycle(Lifecycle.State.RESUMED) { e = Fundo.le(c) } } // relê ao voltar das configurações do celular
     val pede = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { e = Fundo.le(c); if (!it) Fundo.abre(c, listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName))) }
-    @Composable fun linha(ok: Boolean, t: Int, d: Int, faz: () -> Unit) = LinhaDoCartao(if (ok) Icones.ok else Icones.erro, stringResource(t), stringResource(if (ok) R.string.f_certo else d), seta = if (ok) null else Icones.frente) { if (!ok) faz() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.f_titulo), volta); HorizontalDivider()
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.f_dica), Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
-            Secao(R.string.f_do_android); Cartao {
-                linha(e.livre, R.string.f_bateria, R.string.f_bateria_d) { Fundo.pedeBateria(c) }; Risca()
-                linha(e.avisa, R.string.f_avisos, R.string.f_avisos_d) { if (Build.VERSION.SDK_INT >= 33) pede.launch(Manifest.permission.POST_NOTIFICATIONS) else Fundo.abre(c, listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName))) }
-                if (e.barrado) { Risca(); linha(false, R.string.f_barrado, R.string.f_barrado_d) { Fundo.abre(c, emptyList()) } }
-                if (e.semDados) { Risca(); linha(false, R.string.f_dados, R.string.f_dados_d) { Fundo.abre(c, listOf(Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.parse("package:${c.packageName}")))) } }
-                if (e.economia) { Risca(); linha(false, R.string.f_economia, R.string.f_economia_d) { Fundo.abre(c, listOf(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) } }
-            }
-            if (f != null) { Text(stringResource(R.string.f_do_fabricante, f.nome), Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), fontSize = 14.sp, color = cores.fraco); Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) { Text(stringResource(f.passos), fontSize = 15.sp, lineHeight = 22.sp); Borda(stringResource(R.string.f_abrir), modifier = Modifier.fillMaxWidth()) { Fundo.abre(c, f.telas) }; Text(stringResource(R.string.f_nao_sei), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) } } }
-            app.morte?.let { Secao(R.string.f_ultima); Cartao { Text(android.text.format.DateUtils.formatDateTime(c, it.quando, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME) + " · " + stringResource(it.porque), Modifier.padding(16.dp), fontSize = 15.sp, lineHeight = 22.sp) } }
-        }
+    @Composable fun linha(ok: Boolean, t: Int, d: Int, faz: () -> Unit) = Linha({ Placa(if (ok) Icones.ok else Icones.erro, if (ok) cores.bom else cores.numero) }, stringResource(t), stringResource(if (ok) R.string.f_certo else d), aoTocar = if (ok) null else faz) { if (!ok) Icone(Icones.frente, cores.fraco, 18.dp) }
+    val falta = listOf(!e.livre, !e.avisa, e.barrado, e.semDados, e.economia).count { it }; val bom = falta == 0
+    Pagina(stringResource(R.string.f_titulo), volta) {
+        item { Resumo(if (bom) Icones.ok else Icones.erro, if (bom) stringResource(R.string.d_fundo_bom) else pluralStringResource(R.plurals.d_fundo_falta, falta, falta), stringResource(R.string.f_dica), if (bom) cores.bom else cores.numero) }
+        item { Parte(stringResource(R.string.f_do_android)) }
+        item { Cartao {
+            linha(e.livre, R.string.f_bateria, R.string.f_bateria_d) { Fundo.pedeBateria(c) }; Risca()
+            linha(e.avisa, R.string.f_avisos, R.string.f_avisos_d) { if (Build.VERSION.SDK_INT >= 33) pede.launch(Manifest.permission.POST_NOTIFICATIONS) else Fundo.abre(c, listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName))) }
+            if (e.barrado) { Risca(); linha(false, R.string.f_barrado, R.string.f_barrado_d) { Fundo.abre(c, emptyList()) } }
+            if (e.semDados) { Risca(); linha(false, R.string.f_dados, R.string.f_dados_d) { Fundo.abre(c, listOf(Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.parse("package:${c.packageName}")))) } }
+            if (e.economia) { Risca(); linha(false, R.string.f_economia, R.string.f_economia_d) { Fundo.abre(c, listOf(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) } }
+        } }
+        if (f != null) { item { Parte(stringResource(R.string.f_do_fabricante, f.nome)) }
+            item { Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) { Row { Placa(Icones.celular, cores.azul); Text(stringResource(f.passos), Modifier.weight(1f).padding(start = 14.dp), fontSize = 15.sp, lineHeight = 22.sp) }; Borda(stringResource(R.string.f_abrir), modifier = Modifier.fillMaxWidth()) { Fundo.abre(c, f.telas) }; Text(stringResource(R.string.f_nao_sei), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) } } } }
+        app.morte?.let { m -> item { Parte(stringResource(R.string.f_ultima)) }; item { Cartao { Linha({ Placa(Icones.alvo, cores.fraco) }, stringResource(m.porque), android.text.format.DateUtils.formatDateTime(c, m.quando, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME)) } } }
     }
 }

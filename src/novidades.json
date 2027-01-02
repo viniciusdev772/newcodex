@@ -1,4 +1,9 @@
 {
+  "0.39.0": {
+    "pt": "**Novo**\n- `/usage` diz se, no ritmo de agora, o limite acaba antes de voltar, e a que horas.",
+    "en": "**New**\n- `/usage` tells whether, at the current pace, the limit runs out before it resets, and when.",
+    "es": "**Nuevo**\n- `/usage` dice si, al ritmo actual, el límite se acaba antes de volver, y a qué hora."
+  },
   "0.38.2": {
     "pt": "**Corrigido**\n- **Claude pela assinatura**: o NewCodex guarda quanto cabe na conversa, como o Claude Code informou. Quem tem menos de 1 milhão de tokens vê o limite certo e a conversa é compactada a tempo, desde o primeiro pedido.\n- Se o Claude recusar a conversa por tamanho, o NewCodex aprende o limite na hora.",
     "en": "**Fixed**\n- **Claude on your subscription**: NewCodex remembers how much fits in the conversation, as Claude Code reported it. If you have less than 1 million tokens, you see the right limit and the conversation is compacted in time, from the first request.\n- If Claude refuses the conversation for its size, NewCodex learns the limit right away.",

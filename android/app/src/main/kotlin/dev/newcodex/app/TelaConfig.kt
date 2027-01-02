@@ -30,9 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Um campo de procurar: a lupa, o que se escreve e como limpar. */
-@Composable fun Procura(texto: String, dica: String, modifier: Modifier = Modifier, fundo: Color = cores.caixa, muda: (String) -> Unit) = Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fundo).heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable fun Procura(texto: String, dica: String, modifier: Modifier = Modifier, fundo: Color = cores.caixa, busca: (() -> Unit)? = null, muda: (String) -> Unit) = Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fundo).heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
     Icone(Icones.lupa, cores.fraco, 20.dp)
-    BasicTextField(texto, muda, Modifier.weight(1f).padding(horizontal = 12.dp), textStyle = Corpo.copy(color = cores.texto), singleLine = true, cursorBrush = SolidColor(cores.azul), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), decorationBox = { x -> Box(contentAlignment = Alignment.CenterStart) { if (texto.isEmpty()) Text(dica, style = Corpo, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis); x() } })
+    BasicTextField(texto, muda, Modifier.weight(1f).padding(horizontal = 12.dp), textStyle = Corpo.copy(color = cores.texto), singleLine = true, cursorBrush = SolidColor(cores.azul), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = androidx.compose.foundation.text.KeyboardActions { busca?.invoke(); defaultKeyboardAction(ImeAction.Done) }, decorationBox = { x -> Box(contentAlignment = Alignment.CenterStart) { if (texto.isEmpty()) Text(dica, style = Corpo, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis); x() } })
     if (texto.isNotEmpty()) IconButton({ muda("") }) { Icone(Icones.x, cores.fraco, 18.dp, stringResource(R.string.cancelar)) }
 }
 

@@ -120,7 +120,7 @@ Digite `/` para ver a lista. Os nomes são em inglês em qualquer idioma.
 | `/auto`, `/bypass` | pergunta menos, ou [não pergunta nada](#segurança) |
 | `/copy`, `/export` | copia a última resposta; salva a conversa em Markdown |
 | `/status` | contexto, cache, consumo e servidores |
-| `/usage` | quanto de cada assinatura já foi, quando volta e os saldos: Claude, ChatGPT (pelo Codex instalado), OpenRouter e as contas do OpenCode. Pergunta a cada programa, com o login dele, e não gasta cota |
+| `/usage` | quanto de cada assinatura já foi, quando volta, se acaba antes disso no ritmo de agora e os saldos: Claude, ChatGPT (pelo Codex instalado), OpenRouter e as contas do OpenCode. Pergunta a cada programa, com o login dele, e não gasta cota |
 | `/account` | [várias contas](#várias-contas), como pessoal e trabalho |
 | `/language`, `/theme`, `/panel`, `/suggestions`, `/timestamps`, `/buddy` | a tela; o `/buddy` é um companheiro opcional ao lado da caixa, que reage a testes e perguntas, sem modelo no meio |
 | `/help`, `/exit` | todas as teclas; fecha |

@@ -59,36 +59,30 @@ fun App.anotaSaidas() {
 private fun App.aparelho() = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.SUPPORTED_ABIS.firstOrNull()}, app ${atualizacoes.nome}"
 private val TITULOS = mapOf(Falhas.Tipo.FECHOU to R.string.er_fechou, Falhas.Tipo.TRAVOU to R.string.er_travou, Falhas.Tipo.APARECEU to R.string.er_apareceu, Falhas.Tipo.PREVISTO to R.string.er_previsto)
 
-/** Os erros guardados para corrigir depois. Nada é enviado sozinho. */
-@Composable fun TelaErros(volta: () -> Unit) {
+/** Os erros guardados para corrigir depois. Nada é enviado sozinho. `conversa`: volta para ela, com o relato no que está sendo escrito. */
+@Composable fun TelaErros(conversa: () -> Unit, volta: () -> Unit) {
     val c = LocalContext.current; val app = c.app; val escopo = rememberCoroutineScope()
     val l by produceState<List<Falha>?>(null, app.errosVez) { value = withContext(Dispatchers.IO) { app.falhas.lista() } }
     var aberta by remember { mutableStateOf<String?>(null) }; var apagar by remember { mutableStateOf<List<String>?>(null) }
     val uma = l?.firstOrNull { it.id == aberta }
     BackHandler(uma != null) { aberta = null }
     fun manda(quais: List<Falha>) { escopo.launch { withContext(Dispatchers.IO) { val f = app.cacheDir.resolve("relatorio").apply { mkdirs() }.resolve("newcodex-android-errors.md"); f.writeText(Falhas.relatorio(quais, app.aparelho())); envia(app, listOf(f)) }?.let { c.startActivity(it) } } }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Cabeca(stringResource(if (uma == null) R.string.er_titulo else TITULOS.getValue(uma.tipo)), { if (uma != null) aberta = null else volta() }) {
-            val quais = if (uma != null) listOf(uma) else l.orEmpty()
-            if (quais.isNotEmpty()) Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { some ->
-                if (uma != null) Item(R.string.er_copiar) { some(); c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", Falhas.relatorio(quais, app.aparelho()))); Toast.makeText(c, R.string.md_copiado, Toast.LENGTH_SHORT).show() }
-                Item(if (uma == null) R.string.er_enviar_todos else R.string.arq_compartilhar) { some(); manda(quais) }
-                Item(if (uma == null) R.string.er_apagar_todos else R.string.er_resolvido, ruim = uma == null) { some(); apagar = quais.map { it.id } }
-            }
-        }; HorizontalDivider()
-        if (uma != null) Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Text(pluralStringResource(R.plurals.er_vezes, uma.vezes, uma.vezes) + "  ·  " + quandoVolta(c, uma.ultima) + "  ·  " + uma.versao, fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco)
-            SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { if (uma.mensagem.isNotEmpty()) Text(uma.mensagem, style = Corpo); Caixa(uma.pilha.ifEmpty { uma.erro }) } }
-        } else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Cartao { Chave(R.string.er_detectar, R.string.er_detectar_d, app.detecta) { app.detecta(it) } } }
-            item { Text(stringResource(R.string.er_privado), Modifier.padding(4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
-            if (l?.isEmpty() == true) item { Text(stringResource(R.string.er_nenhum), Modifier.padding(4.dp, 12.dp), style = Corpo, color = cores.fraco) }
-            for ((tipo, desse) in l.orEmpty().groupBy { it.tipo }) {
-                item(key = tipo.name) { Secao(TITULOS.getValue(tipo)) }
-                items(desse, key = { it.id }) { f -> Cartao { LinhaDoCartao(if (tipo == Falhas.Tipo.PREVISTO) Icones.balao else Icones.erro, f.mensagem.ifEmpty { f.erro }.lineSequence().first(), f.erro.substringAfterLast('.') + "  ·  " + haQuanto(app, f.ultima), if (f.vezes > 1) "${f.vezes}×" else "") { aberta = f.id } } }
-            }
-        }
+    fun copia(quais: List<Falha>) { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", Falhas.relatorio(quais, app.aparelho()))); Toast.makeText(c, R.string.md_copiado, Toast.LENGTH_SHORT).show() }
+    val pe: (@Composable ColumnScope.(List<Falha>) -> Unit) = { quais -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Borda(stringResource(R.string.arq_copiar), true, Modifier.weight(1f)) { copia(quais) }; Cheio(stringResource(R.string.arq_compartilhar), true, Modifier.weight(1f)) { manda(quais) } } }
+    Troca(uma, { if (it == null) 0 else 1 }) { f ->
+        if (f != null) Pagina(stringResource(TITULOS.getValue(f.tipo)), { aberta = null }, acoes = { Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { some -> Item(R.string.d_na_conversa) { some(); Principal.rascunho = Falhas.relatorio(listOf(f), app.aparelho()); conversa() }; Item(R.string.er_resolvido) { some(); apagar = listOf(f.id) } } }, pe = { pe(listOf(f)) }) {
+            item { Resumo(iconeDe(f.tipo), f.erro.substringAfterLast('.'), pluralStringResource(R.plurals.er_vezes, f.vezes, f.vezes) + "  ·  " + quandoVolta(c, f.ultima) + "  ·  " + f.versao, if (f.tipo == Falhas.Tipo.PREVISTO) cores.azul else cores.ruim) }
+            item { SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { if (f.mensagem.isNotEmpty()) Text(f.mensagem, Modifier.padding(horizontal = 4.dp), style = Corpo); Caixa(f.pilha.ifEmpty { f.erro }) } } }
+        } else { val todos = l.orEmpty(); val graves = todos.count { it.tipo == Falhas.Tipo.FECHOU || it.tipo == Falhas.Tipo.TRAVOU }
+            Pagina(stringResource(R.string.er_titulo), volta, acoes = { if (todos.isNotEmpty()) Cardapio(Icones.pontos, stringResource(R.string.arq_mais)) { some -> Item(R.string.er_apagar_todos, ruim = true) { some(); apagar = todos.map { it.id } } } }, pe = if (todos.isEmpty()) null else ({ pe(todos) })) {
+                if (l?.isEmpty() == true) item { Resumo(Icones.ok, stringResource(R.string.er_nenhum), stringResource(R.string.er_privado), cores.bom) }
+                else if (todos.isNotEmpty()) item { Resumo(Icones.erro, pluralStringResource(R.plurals.d_erros, todos.size, todos.size), stringResource(R.string.er_privado), if (graves > 0) cores.ruim else cores.azul) }
+                for ((tipo, desse) in todos.groupBy { it.tipo }) { item(key = tipo.name) { Parte(stringResource(TITULOS.getValue(tipo))) }
+                    item(key = "l${tipo.name}") { Cartao { desse.forEachIndexed { i, x -> if (i > 0) Risca(); Linha({ Placa(iconeDe(x.tipo), if (tipo == Falhas.Tipo.PREVISTO) cores.azul else cores.ruim) }, x.mensagem.ifEmpty { x.erro }.lineSequence().first(), x.erro.substringAfterLast('.') + "  ·  " + haQuanto(app, x.ultima), aoTocar = { aberta = x.id }) { if (x.vezes > 1) Selo("${x.vezes}×", cores.fraco); Icone(Icones.frente, cores.fraco, 18.dp) } } } } }
+                item { Cartao { Chave(R.string.er_detectar, R.string.er_detectar_d, app.detecta) { app.detecta(it) } } }
+            } }
     }
     apagar?.let { ids -> fun tira() { apagar = null; aberta = null; app.escopo.launch { withContext(Dispatchers.IO) { app.falhas.apaga(ids) }; app.errosVez++ } }
         if (uma != null) LaunchedEffect(ids) { tira() } else Certeza(stringResource(R.string.er_apagar_certeza), stringResource(R.string.apagar), { apagar = null }) { tira() } }
 }
+private fun iconeDe(t: Falhas.Tipo) = when (t) { Falhas.Tipo.PREVISTO -> Icones.balao; Falhas.Tipo.TRAVOU -> Icones.pausa; else -> Icones.erro }

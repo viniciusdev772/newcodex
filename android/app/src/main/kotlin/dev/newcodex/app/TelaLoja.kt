@@ -11,7 +11,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,28 +37,25 @@ import kotlinx.coroutines.withContext
     fun procura(t: String) { q = t; if (t.isNotBlank()) faz { lista = app.loja.busca(t) } }
     val b = aberta
     BackHandler(b != null) { aberta = null }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Cabeca(b?.nome ?: stringResource(R.string.achar_skills), { if (b != null) aberta = null else volta() })
-        if (ocupado) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (erro.isNotEmpty()) Text(erro, Modifier.padding(20.dp, 8.dp), color = cores.ruim, fontSize = 15.sp)
-        if (b != null) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp, 8.dp), Arrangement.spacedBy(12.dp)) {
-                Text("${b.repo} · ${b.commit.take(7)}", fontSize = 14.sp, color = cores.fraco)
-                Text(stringResource(R.string.loja_leia), style = Corpo)
-                if (b.scripts.isNotEmpty()) Text(stringResource(R.string.loja_scripts, b.scripts.joinToString(", ")), style = Corpo, color = cores.ruim)
-                if (b.escondidos.isNotEmpty()) Text(stringResource(R.string.loja_escondido, b.escondidos.take(8).joinToString("\n")), style = Corpo, color = cores.ruim)
-                val t = b.texto.take(60_000); Text(colorido(t) { dev.newcodex.nucleo.Realce.faixas(t, "md") }, style = Mono)
-            }
-            Cheio(stringResource(R.string.instalar), !ocupado, Modifier.fillMaxWidth().padding(20.dp, 12.dp)) { faz { withContext(Dispatchers.IO) { app.loja.instala(b, app.pastaDeSkills) }; volta() } }
-        } else {
-            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), singleLine = true, placeholder = { Text(stringResource(R.string.loja_busca)) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { procura(q) }))
+    Troca(b, { if (it == null) 0 else 1 }) { x ->
+        if (x != null) Pagina(x.nome, { aberta = null }, ocupado, pe = { Cheio(stringResource(R.string.instalar), !ocupado, Modifier.fillMaxWidth()) { faz { withContext(Dispatchers.IO) { app.loja.instala(x, app.pastaDeSkills) }; volta() } } }) {
+            item { Resumo(Icones.estrela, x.nome, "${x.repo} · ${x.commit.take(7)}", corDo(x.nome)) }
+            if (erro.isNotEmpty()) item { Alerta(erro) }
+            item { Alerta(stringResource(R.string.loja_leia), cores.numero) }
+            if (x.scripts.isNotEmpty()) item { Alerta(stringResource(R.string.loja_scripts, x.scripts.joinToString(", "))) }
+            if (x.escondidos.isNotEmpty()) item { Alerta(stringResource(R.string.loja_escondido, x.escondidos.take(8).joinToString("\n"))) }
+            item { val t = x.texto.take(60_000); Cartao { Text(colorido(t) { dev.newcodex.nucleo.Realce.faixas(t, "md") }, Modifier.padding(16.dp), style = Mono) } }
+        } else Pagina(stringResource(R.string.achar_skills), volta, ocupado, topo = { Procura(q, stringResource(R.string.loja_busca), Modifier.padding(16.dp, 0.dp, 16.dp, 6.dp), busca = { procura(q) }) { q = it; if (it.isBlank()) lista = null } }) {
+            if (erro.isNotEmpty()) item { Alerta(erro) }
             val l = lista
-            if (l == null) FlowRow(Modifier.padding(20.dp, 12.dp), Arrangement.spacedBy(8.dp)) { for (x in listOf("frontend design", "react", "python", "game", "writing", "code review", "marketing", "pdf")) SuggestionChip({ procura(x) }, { Text(x) }) }
-            else if (l.isEmpty() && !ocupado) Text(stringResource(R.string.loja_nada), Modifier.padding(20.dp), style = Corpo, color = cores.fraco)
-            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) { items(l.orEmpty(), key = { it.repo + it.id }) { a -> Column(Modifier.fillMaxWidth().clickable(!ocupado) { faz { aberta = app.loja.baixa(a) } }.padding(20.dp, 12.dp)) {
-                Text(a.nome, fontSize = 16.sp, fontWeight = FontWeight.Medium); Text("${a.repo} · ${stringResource(R.string.instalacoes, java.text.NumberFormat.getIntegerInstance().format(a.instalacoes))}", fontSize = 13.sp, color = cores.fraco)
-                if (a.descricao.isNotEmpty()) Text(a.descricao, Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (l == null) { item { Parte(stringResource(R.string.d_assuntos)) }
+                items(ASSUNTOS_DA_LOJA.chunked(2)) { par -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { for ((nome, icone) in par) Column(Modifier.weight(1f).aperta().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(cores.caixa).clickable(!ocupado) { procura(nome) }.padding(16.dp), Arrangement.spacedBy(12.dp)) { Placa(icone, corDo(nome), 40.dp); Text(nome.replaceFirstChar(Char::uppercase), fontSize = 16.sp, fontWeight = FontWeight.Medium) } } } }
+            else if (l.isEmpty() && !ocupado) item { Vazio(Icones.lupa, stringResource(R.string.loja_nada)) }
+            items(l.orEmpty(), key = { it.repo + it.id }) { a -> Cartao { Column(Modifier.fillMaxWidth().clickable(!ocupado) { faz { aberta = app.loja.baixa(a) } }.padding(16.dp, 14.dp), Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Placa(a.nome, 40.dp); Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(a.nome, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${a.repo} · ${stringResource(R.string.instalacoes, java.text.NumberFormat.getIntegerInstance().format(a.instalacoes))}", fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+                if (a.descricao.isNotEmpty()) Text(a.descricao, fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco, maxLines = 3, overflow = TextOverflow.Ellipsis)
             } } }
         }
     }
 }
+private val ASSUNTOS_DA_LOJA = listOf("frontend design" to Icones.camera, "react" to Icones.painel, "python" to Icones.terminal, "game" to Icones.jogo, "writing" to Icones.lapis, "code review" to Icones.lupa, "marketing" to Icones.alvo, "pdf" to Icones.livro)

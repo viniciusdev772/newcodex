@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- As cores do quadro da tela inicial: as de Tema.kt, que um RemoteViews não alcança. -->
+<resources>
+    <color name="q_fundo">#111317</color>
+    <color name="q_texto">#E8EAEF</color>
+    <color name="q_fraco">#A0A7B5</color>
+    <color name="q_linha">#2A2E37</color>
+    <color name="q_azul">#8DB1FF</color>
+    <color name="q_no_azul">#0C1A3A</color>
+</resources>

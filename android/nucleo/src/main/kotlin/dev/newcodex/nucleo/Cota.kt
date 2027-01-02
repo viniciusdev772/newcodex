@@ -6,7 +6,18 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
 /** Um limite do plano: quanto já foi, de 0 a 100, e quando volta. `id`: "five_hour", "seven_day", "month"… ou, na semana de um modelo só, o nome dele. `detalhe`: "120 / 300", quando se sabe. */
-data class Janela(val id: String, val usado: Double, val volta: Long?, val detalhe: String? = null)
+data class Janela(val id: String, val usado: Double, val volta: Long?, val detalhe: String? = null) {
+    /** Aonde se chega gastando no mesmo passo: a hora em que acaba, ou quanto terá ido quando voltar. Um dos dois é nulo. */
+    class Ritmo(val acaba: Long?, val chega: Double?)
+    /** null: não se sabe quanto dura esta janela, ou ela mal começou e qualquer conta seria chute. O mesmo de `ritmo`, em `uso.mjs`. */
+    fun ritmo(agora: Long = System.currentTimeMillis()): Ritmo? {
+        val dura = DURA[id] ?: return null; val fim = volta ?: return null; val foi = agora - (fim - dura)
+        if (usado <= 0 || usado >= 100 || foi < dura / 10 || fim <= agora) return null
+        val acaba = fim - dura + (foi * 100 / usado).toLong()
+        return if (acaba < fim) Ritmo(acaba, null) else Ritmo(null, usado * dura / foi)
+    }
+    private companion object { const val HORA = 3_600_000L; val DURA = mapOf("five_hour" to 5 * HORA, "day" to 24 * HORA, "seven_day" to 7 * 24 * HORA) }
+}
 
 /**
  * Quanto da assinatura do Claude já foi. Quem pergunta à Anthropic é o Claude Code, com o login dele: o app só lê a resposta. `get_usage` não

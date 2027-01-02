@@ -2433,5 +2433,7 @@
   "fechou este agente": "closed this agent",
   "interrompeu este agente": "interrupted this agent",
   "Interrompido por {0}.": "Interrupted by {0}.",
-  "Trabalhando fora da lista: {0}": "Working outside the list: {0}"
+  "Trabalhando fora da lista: {0}": "Working outside the list: {0}",
+  "; neste ritmo, acaba em {0}": "; at this pace, it runs out on {0}",
+  "; neste ritmo, chega a {0}%": "; at this pace, it reaches {0}%"
 }

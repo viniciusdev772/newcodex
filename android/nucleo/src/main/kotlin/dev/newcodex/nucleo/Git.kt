@@ -78,12 +78,15 @@ class Repositorio(private val raiz: File, private val conta: () -> GitHub?) {
     fun noGitHub(): String? = runCatching { git { g -> url(g.repository)?.takeIf(::ehGitHub)?.let { URIish(it).path.trim('/').removeSuffix(".git") } } }.getOrNull()
     private val raso get() = raiz.resolve(".git/shallow").isFile
 
-    class Situacao(val ramo: String, val frente: Int, val tras: Int, val mudados: List<String>, val ramos: List<String>, val temCommit: Boolean)
+    class Situacao(val ramo: String, val frente: Int, val tras: Int, val mudados: List<String>, val ramos: List<String>, val temCommit: Boolean, /** Os que nasceram e os que sumiram; o resto de `mudados` mudou por dentro. */ val novos: Set<String> = emptySet(), val sumidos: Set<String> = emptySet())
     fun situacao(): Situacao = git { g ->
         val r = g.repository; val s = g.status().call(); val t = BranchTrackingStatus.of(r, r.branch.orEmpty())
         val longe = g.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.ALL).call().map { it.name }.filter { !it.endsWith("/HEAD") }.map { it.removePrefix("refs/heads/").removePrefix("refs/remotes/origin/") }
-        Situacao(r.branch.orEmpty(), t?.aheadCount ?: 0, t?.behindCount ?: 0, (s.added + s.changed + s.modified + s.removed + s.missing + s.untracked + s.conflicting).distinct().sorted(), longe.distinct().sorted(), r.resolve("HEAD") != null)
+        Situacao(r.branch.orEmpty(), t?.aheadCount ?: 0, t?.behindCount ?: 0, (s.added + s.changed + s.modified + s.removed + s.missing + s.untracked + s.conflicting).distinct().sorted(), longe.distinct().sorted(), r.resolve("HEAD") != null, s.added + s.untracked, s.removed + s.missing)
     }
+    class Commit(val id: String, val titulo: String, val autor: String, val quando: Long)
+    /** Os últimos commits do ramo, do mais novo para o mais antigo. */
+    fun historia(quantos: Int = 8): List<Commit> = git { g -> if (g.repository.resolve("HEAD") == null) emptyList() else g.log().setMaxCount(quantos).call().map { Commit(it.name, it.shortMessage, it.authorIdent.name, it.commitTime * 1000L) } }
     /** O começo da conversa: onde se está, para o modelo não gastar uma chamada perguntando. */
     fun resumo(): String? = runCatching { le(kotlinx.serialization.json.buildJsonObject { put("what", kotlinx.serialization.json.JsonPrimitive("status")) }).lines().let { l -> (l.take(30) + if (l.size > 30) listOf("[${l.size - 30} more]") else emptyList()).joinToString("\n") } }.getOrNull()
         ?.let { "Git status when the session started (changes here belong to the user):\n$it" + (noGitHub()?.let { r -> "\nGitHub repository: $r" } ?: "") + if (raso) "\nOnly the latest commits were downloaded." else "" }

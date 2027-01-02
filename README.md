@@ -121,7 +121,7 @@ Type `/` for the list. The names are in English in every language.
 | `/auto`, `/bypass` | asks less, or [asks nothing](#security) |
 | `/copy`, `/export` | copies the last answer; saves the conversation as Markdown |
 | `/status` | context, cache, usage and servers |
-| `/usage` | how much of each subscription is used, when it comes back, and balances: Claude, ChatGPT (through the installed Codex), OpenRouter and the accounts of OpenCode. It asks each program with its own sign-in and spends no quota |
+| `/usage` | how much of each subscription is used, when it comes back, whether it runs out first at the current pace, and balances: Claude, ChatGPT (through the installed Codex), OpenRouter and the accounts of OpenCode. It asks each program with its own sign-in and spends no quota |
 | `/account` | [several accounts](#several-accounts), such as personal and work |
 | `/language`, `/theme`, `/panel`, `/suggestions`, `/timestamps`, `/buddy` | the screen; `/buddy` is an optional companion beside the box that reacts to tests and questions, with no model involved |
 | `/help`, `/exit` | every key; quits |

@@ -10,7 +10,7 @@ process.env.USERPROFILE = process.env.HOME = raiz;
 process.env.XDG_DATA_HOME = path.join(raiz, 'dados');
 after(() => fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }));
 await import('../src/agente/agente.mjs');
-const { anota, doClaude, doCodex, enxuga, gastou, mostra, pertoDoLimite, usoDeTudo } = await import('../src/provedores/uso.mjs');
+const { anota, doClaude, doCodex, enxuga, gastou, mostra, pertoDoLimite, ritmo, usoDeTudo } = await import('../src/provedores/uso.mjs');
 const { doOpenCode } = await import('../src/provedores/limites.mjs');
 
 test('Claude: 5 horas, semana e a semana de um modelo; sem plano, nada', () => {
@@ -88,4 +88,16 @@ test('as contas do OpenCode: pergunta só a quem emitiu o login, e a chave nunca
     assert.match(t, /\*\*deepseek, no OpenCode\*\*\n- saldo: US\$ 110,00/);
     assert.match(t, /O que este NewCodex usou[\s\S]*- Claude: em 5 horas, 150 tokens em 1 resposta\(s\); em 7 dias, 160 tokens em 2 resposta\(s\)/);
   } finally { globalThis.fetch = fetch; process.env[caminho] = antes; }
+});
+
+// Os mesmos casos de CotaTest.kt.
+test('o ritmo diz quando acaba ou a quanto chega, e cala quando seria chute', () => {
+  const h = 3.6e6; const agora = 1000 * h;
+  const r = (id, usado, falta) => ritmo({ id, usado, volta: agora + falta }, agora);
+  assert.deepEqual(r('five_hour', 80, 3 * h), { acaba: agora + h / 2 });
+  assert.deepEqual([r('five_hour', 20, 3 * h), r('seven_day', 10, 6 * 24 * h)], [{ chega: 50 }, { chega: 70 }]);
+  for (const x of [r('five_hour', 5, 5 * h - 60_000), r('five_hour', 0, 2 * h), r('five_hour', 100, 2 * h), r('month', 50, 9 * h), r('five_hour', 50, -1), ritmo({ id: 'five_hour', usado: 50 }, agora)]) assert.equal(x, undefined);
+  const volta = Date.now() + 3 * h;
+  assert.match(mostra({ nome: 'Claude', janelas: [{ id: 'five_hour', usado: 80, volta }] }), /volta em .+; neste ritmo, acaba em /);
+  assert.match(mostra({ nome: 'Claude', janelas: [{ id: 'five_hour', usado: 20, volta }] }), /; neste ritmo, chega a 50%/);
 });

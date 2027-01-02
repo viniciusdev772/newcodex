@@ -28,6 +28,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Compartilhar de outro app: um erro, uma captura de tela, um projeto em .zip. Cai no que está sendo escrito, e nada é enviado sozinho. -->
+            <intent-filter android:label="NewCodex">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" /><data android:mimeType="image/*" /><data android:mimeType="application/zip" /><data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+            <intent-filter android:label="NewCodex">
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atalhos" />
             <!-- O link "voltar ao app" da página de login. Não carrega dado nenhum. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -42,6 +54,7 @@
         </service>
         <!-- Só o próprio app e o sistema falam com ele. -->
         <service android:name=".MusicaServico" android:exported="false" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter></service>
+        <receiver android:name=".Quadro" android:exported="false" android:label="NewCodex"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/quadro" /></receiver>
         <receiver android:name=".Chegada" android:exported="false"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter></receiver>
         <receiver android:name=".Despertador" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /><action android:name="android.intent.action.TIMEZONE_CHANGED" /></intent-filter></receiver>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="dev.newcodex.app.arquivos" android:exported="false" android:grantUriPermissions="true">

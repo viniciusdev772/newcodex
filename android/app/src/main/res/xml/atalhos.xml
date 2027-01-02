@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="nova" android:enabled="true" android:icon="@drawable/atalho_nova" android:shortcutShortLabel="@string/nova_conversa">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.newcodex.app" android:targetClass="dev.newcodex.app.Principal"><extra android:name="ir" android:value="nova" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="terminal" android:enabled="true" android:icon="@drawable/atalho_terminal" android:shortcutShortLabel="@string/terminal">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.newcodex.app" android:targetClass="dev.newcodex.app.Principal"><extra android:name="ir" android:value="terminal" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="uso" android:enabled="true" android:icon="@drawable/atalho_uso" android:shortcutShortLabel="@string/v_uso">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.newcodex.app" android:targetClass="dev.newcodex.app.Principal"><extra android:name="ir" android:value="uso" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="musica" android:enabled="true" android:icon="@drawable/atalho_musica" android:shortcutShortLabel="@string/mu_titulo">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.newcodex.app" android:targetClass="dev.newcodex.app.Principal"><extra android:name="ir" android:value="musica" /></intent>
+    </shortcut>
+</shortcuts>

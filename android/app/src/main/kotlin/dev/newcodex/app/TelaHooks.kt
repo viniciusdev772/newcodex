@@ -2,7 +2,10 @@ package dev.newcodex.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,6 +38,9 @@ private val PRONTOS = listOf(
     Pronto(R.string.h_p_main, "PreToolUse", "Edit|Write", "case \"$(sed 's/.*refs.heads.//' .git/HEAD 2>/dev/null)\" in main|master) echo 'Create a branch before changing files on the main one.' >&2; exit 2;; esac"),
     Pronto(R.string.h_p_lembra, "UserPromptSubmit", "", "[ -f LEMBRETE.md ] && cat LEMBRETE.md || true"))
 
+@Composable private fun Ideias(escolhe: (Pronto) -> Unit) { val app = LocalContext.current.app
+    PRONTOS.forEachIndexed { i, p -> if (i > 0) Risca(); LinhaDoCartao(Icones.barra, stringResource(p.nome), stringResource(QUANDO.getValue(p.evento)), seta = Icones.mais) { escolhe(Pronto(p.nome, p.evento, p.filtro, p.comando.replace("LEMBRETE.md", app.getString(R.string.e_arquivo_lembrete)))) } } }
+
 /** Comandos da pessoa em pontos fixos do trabalho. Os que não são dela só rodam depois do sim, dado vendo o comando inteiro. */
 @Composable fun TelaHooks(m: Motor, volta: () -> Unit) {
     val escopo = rememberCoroutineScope(); val app = LocalContext.current.app; val hs = m.hooks; var vez by remember { mutableIntStateOf(0) }; var novo by remember { mutableStateOf<Pronto?>(null) }; var visto by remember { mutableStateOf<Hooks.Corrida?>(null) }; var testando by remember { mutableStateOf("") }
@@ -42,22 +48,23 @@ private val PRONTOS = listOf(
     val l = remember(vez) { hs.lista }; val avisos = remember(vez) { hs.avisos }; val corridas = remember(vez) { hs.corridas.toList().reversed().take(30) }
     fun faz(t: () -> Unit) { escopo.launch { withContext(Dispatchers.IO) { t() }; vez++ } }
     fun porque(c: Hooks.Corrida) = c.dito?.let { app.emFrase(it.chave, it.args) } ?: c.motivo
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca("Hooks", volta) { Cardapio(Icones.mais, stringResource(R.string.h_novo)) { fecha -> for (p in PRONTOS) Item(p.nome) { fecha(); novo = Pronto(p.nome, p.evento, p.filtro, p.comando.replace("LEMBRETE.md", app.getString(R.string.e_arquivo_lembrete))) }; HorizontalDivider(); Item(R.string.h_do_zero) { fecha(); novo = Pronto(R.string.h_do_zero, "PreToolUse", "", "") } } }; HorizontalDivider()
-        LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text(stringResource(R.string.h_dica), Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco) }
-            items(avisos) { Text(stringResource(R.string.h_arquivo_ruim, it), fontSize = 14.sp, color = cores.ruim) }
-            if (l.isEmpty()) item { Spacer(Modifier.height(8.dp)); Secao(R.string.h_ideias); Cartao { PRONTOS.forEachIndexed { i, p -> if (i > 0) Risca(); LinhaDoCartao(Icones.barra, stringResource(p.nome), stringResource(QUANDO.getValue(p.evento)), seta = Icones.mais) { novo = p } } } }
-            items(l, key = { "${it.chave}${it.linha}" }) { h -> Cartao { Column(Modifier.padding(16.dp, 10.dp, 6.dp, 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(QUANDO[h.evento]?.let { stringResource(it) } ?: h.evento, fontSize = 16.sp, fontWeight = FontWeight.Medium); Text(listOfNotNull(h.evento + (h.filtro?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""), stringResource(when (h.dono) { Hook.Dono.PESSOA -> R.string.h_seu; Hook.Dono.PROJETO -> R.string.h_do_projeto; else -> R.string.h_importado }, if (h.origem == "codex") "Codex" else "Claude Code")).joinToString(" · "), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }
-                    if (h.estado != Hook.Estado.INVALIDO) Switch(h.estado == Hook.Estado.LIGADO, { sim -> faz { hs.decide(listOf(h), sim) } })
-                    Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha -> if (h.estado == Hook.Estado.LIGADO) Item(R.string.h_testar) { fecha(); testando = h.chave; escopo.launch { visto = hs.testa(h, app.pastaDe(m.projeto).canonicalFile); testando = ""; vez++ } }; if (h.dono == Hook.Dono.PESSOA) Item(R.string.apagar, ruim = true) { fecha(); faz { hs.tira(h) } } } }
-                Box(Modifier.padding(top = 8.dp, end = 10.dp)) { Caixa(h.linha) }
-                if (h.problema.isNotEmpty()) Text(app.emFrase(h.chaveDoProblema, emptyList()) ?: h.problema, Modifier.padding(top = 8.dp), fontSize = 14.sp, color = cores.ruim) else if (h.estado == Hook.Estado.PENDENTE || h.estado == Hook.Estado.OFERTA) Text(stringResource(R.string.h_leia), Modifier.padding(top = 8.dp, end = 10.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.azul)
-                if (testando == h.chave) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp, end = 10.dp))
-            } } }
-            if (corridas.isNotEmpty()) item { Secao(R.string.h_ultimas); Cartao { corridas.forEachIndexed { i, c -> if (i > 0) Risca(); LinhaDoCartao(if (c.estado == "ok") Icones.ok else if (c.estado == "barrou") Icones.escudo else Icones.erro, "${c.hook.evento} · ${c.alvo}", porque(c).ifEmpty { c.hook.linha }, "${c.ms} ms", null) { visto = c } } } }
-        }
+    val espera = l.filter { it.estado == Hook.Estado.PENDENTE || it.estado == Hook.Estado.OFERTA }; val ligados = l.count { it.estado == Hook.Estado.LIGADO }; var ideias by remember { mutableStateOf(false) }
+    Pagina("Hooks", volta, pe = { Cheio(stringResource(R.string.h_novo), modifier = Modifier.fillMaxWidth()) { ideias = true } }) {
+        item { if (espera.isNotEmpty()) Resumo(Icones.erro, pluralStringResource(R.plurals.d_hooks_espera, espera.size, espera.size), stringResource(R.string.h_leia), cores.numero) else Resumo(Icones.barra, if (ligados > 0) pluralStringResource(R.plurals.v_ligados, ligados, ligados) else stringResource(R.string.d_hooks_nenhum), stringResource(R.string.h_dica)) }
+        items(avisos) { Alerta(stringResource(R.string.h_arquivo_ruim, it)) }
+        if (l.isEmpty()) { item { Parte(stringResource(R.string.h_ideias)) }; item { Cartao { Ideias { novo = it } } } }
+        items(espera + (l - espera.toSet()), key = { "${it.chave}${it.linha}" }) { h -> Cartao { Column(Modifier.padding(bottom = 14.dp)) { val pende = h in espera
+            Linha({ Placa(Icones.barra, if (pende) cores.numero else if (h.estado == Hook.Estado.LIGADO) cores.azul else cores.fraco) }, QUANDO[h.evento]?.let { stringResource(it) } ?: h.evento, listOfNotNull(h.evento + (h.filtro?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""), stringResource(when (h.dono) { Hook.Dono.PESSOA -> R.string.h_seu; Hook.Dono.PROJETO -> R.string.h_do_projeto; else -> R.string.h_importado }, if (h.origem == "codex") "Codex" else "Claude Code")).joinToString(" · ")) {
+                if (h.estado != Hook.Estado.INVALIDO) Switch(h.estado == Hook.Estado.LIGADO, { sim -> faz { hs.decide(listOf(h), sim) } })
+                Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha -> if (h.estado == Hook.Estado.LIGADO) Item(R.string.h_testar) { fecha(); testando = h.chave; escopo.launch { visto = hs.testa(h, app.pastaDe(m.projeto).canonicalFile); testando = ""; vez++ } }; if (h.dono == Hook.Dono.PESSOA) Item(R.string.apagar, ruim = true) { fecha(); faz { hs.tira(h) } } } }
+            Box(Modifier.padding(horizontal = 14.dp).clip(RoundedCornerShape(12.dp)).background(cores.fundo)) { Text(h.linha, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(14.dp, 12.dp), style = Mono, softWrap = false) }
+            if (h.problema.isNotEmpty()) Text(app.emFrase(h.chaveDoProblema, emptyList()) ?: h.problema, Modifier.padding(14.dp, 8.dp, 14.dp, 0.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.ruim)
+            if (testando == h.chave) LinearProgressIndicator(Modifier.fillMaxWidth().padding(14.dp, 10.dp, 14.dp, 0.dp))
+        } } }
+        if (corridas.isNotEmpty()) { item { Parte(stringResource(R.string.h_ultimas)) }; item { Cartao { corridas.forEachIndexed { i, c -> if (i > 0) Risca(); LinhaDoCartao(if (c.estado == "ok") Icones.ok else if (c.estado == "barrou") Icones.escudo else Icones.erro, "${c.hook.evento} · ${c.alvo}", porque(c).ifEmpty { c.hook.linha }, "${c.ms} ms", null) { visto = c } } } } }
     }
+    if (ideias) FolhaViva({ ideias = false }) { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 0.dp, 16.dp, 24.dp), Arrangement.spacedBy(12.dp)) { Text(stringResource(R.string.h_novo), Modifier.padding(horizontal = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Cartao { Ideias { ideias = false; novo = it }; Risca(); LinhaDoCartao(Icones.lapis, stringResource(R.string.h_do_zero)) { ideias = false; novo = Pronto(R.string.h_do_zero, "PreToolUse", "", "") } } } }
     novo?.let { p -> Novo(p, { novo = null }) { ev, filtro, cmd, barra -> novo = null; faz { hs.acrescenta(ev, filtro.ifBlank { null }, cmd, barra) } } }
     visto?.let { c -> Caixinha({ visto = null }, { TextButton({ visto = null }) { Text(stringResource(R.string.fechar)) } }, title = { Text(stringResource(when (c.estado) { "ok" -> R.string.h_r_ok; "barrou" -> R.string.h_r_barrou; else -> R.string.h_r_falhou }), fontSize = 19.sp) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { Text("${c.codigo?.let { "exit code $it · " }.orEmpty()}${c.ms} ms", fontSize = 14.sp, color = cores.fraco); if (c.motivo.isNotEmpty()) Text(porque(c), fontSize = 15.sp); if (c.saida.isNotEmpty()) Caixa(c.saida) } }) }
 }
@@ -86,24 +93,28 @@ private val PRONTOS = listOf(
     LaunchedEffect(Unit) { try { withContext(Dispatchers.IO) { r.recarrega() } } catch (e: java.io.IOException) { erro = app.diz(e) }; vez++ }
     fun faz(t: () -> Unit) { escopo.launch { withContext(Dispatchers.IO) { runCatching(t) }.onFailure { erro = app.diz(it) }; vez++ } }
     val regras = remember(vez) { r.todas.filter { it.onde == "all" || it.onde == m.projeto } }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) { Cabeca(stringResource(R.string.x_regras), volta); HorizontalDivider()
-        LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Text(stringResource(R.string.r_dica), Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco) }
-            item { OutlinedTextField(texto, { texto = it; proposta = null }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.r_escreva)) }, placeholder = { Text(stringResource(R.string.r_exemplo)) }, minLines = 2) }
+    val podeCriar = texto.isNotBlank() && !pensando && app.modelo?.agente == null && app.modelo != null; val valendo = regras.count { it.ligada }
+    Pagina(stringResource(R.string.x_regras), volta, pensando) {
+        item { Resumo(Icones.escudo, if (valendo == 0) stringResource(R.string.d_regras_nenhuma) else pluralStringResource(R.plurals.d_regras, valendo, valendo), stringResource(R.string.r_dica), if (valendo == 0) cores.azul else cores.bom) }
+        item { Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+            Campo(texto, { texto = it; proposta = null }, stringResource(R.string.r_escreva), exemplo = stringResource(R.string.r_exemplo), linhas = 2)
             val p = proposta
-            if (p == null) item { Cheio(stringResource(if (pensando) R.string.r_pensando else R.string.r_criar), texto.isNotBlank() && !pensando && app.modelo?.agente == null && app.modelo != null, Modifier.fillMaxWidth()) { pensando = true; erro = ""; escopo.launch { try { proposta = m.propoeRegra(texto) } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.getString(R.string.r_nao_deu, if (e is kotlinx.serialization.SerializationException) app.getString(R.string.e_resposta_formato) else app.diz(e)) } finally { pensando = false } } } }
-            else item { Cartao { Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(if (p.travas.isEmpty()) R.string.r_nao_trava else R.string.r_vai_valer), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium); for (t in p.travas) Text("• " + emPalavras(t), fontSize = 15.sp, lineHeight = 21.sp); if (p.pergunta && p.travas.isNotEmpty()) Text(stringResource(R.string.r_pergunta), fontSize = 14.sp, color = cores.fraco); if (p.fora.isNotEmpty()) Text(p.fora, fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco)
-                if (p.travas.isNotEmpty()) { Row(Modifier.fillMaxWidth().clickable { emTodos = !emTodos }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.r_em_todos), Modifier.weight(1f), fontSize = 15.sp); Switch(emTodos, { emTodos = it }) }; Cheio(stringResource(R.string.r_ligar), true, Modifier.fillMaxWidth()) { val t = texto; faz { r.guarda(t, emTodos, p) }; texto = ""; proposta = null } }
-                else Cheio(stringResource(R.string.r_instrucoes), true, Modifier.fillMaxWidth()) { val t = texto; faz { r.poeNasInstrucoes(t) }; texto = ""; proposta = null }
+            if (p == null) {
+                if (texto.isBlank()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (x in listOf<Int>(R.string.d_regra_1, R.string.d_regra_2, R.string.d_regra_3)) { val dito = stringResource(x); Text(dito, Modifier.aperta(0.95f).clip(RoundedCornerShape(50)).background(cores.fundo).clickable { texto = dito }.padding(14.dp, 11.dp), fontSize = 14.sp, maxLines = 1) } }
+                Cheio(stringResource(if (pensando) R.string.r_pensando else R.string.r_criar), podeCriar, Modifier.fillMaxWidth()) { pensando = true; erro = ""; escopo.launch { try { proposta = m.propoeRegra(texto) } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.getString(R.string.r_nao_deu, if (e is kotlinx.serialization.SerializationException) app.getString(R.string.e_resposta_formato) else app.diz(e)) } finally { pensando = false } } }
+            } else {
+                Text(stringResource(if (p.travas.isEmpty()) R.string.r_nao_trava else R.string.r_vai_valer), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium); for (x in p.travas) DaRegra(emPalavras(x), true); if (p.pergunta && p.travas.isNotEmpty()) Text(stringResource(R.string.r_pergunta), fontSize = 14.sp, color = cores.fraco); if (p.fora.isNotEmpty()) Text(p.fora, fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco)
+                if (p.travas.isNotEmpty()) { Row(Modifier.fillMaxWidth().clickable { emTodos = !emTodos }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.r_em_todos), Modifier.weight(1f), fontSize = 15.sp); Switch(emTodos, { emTodos = it }) }; Cheio(stringResource(R.string.r_ligar), true, Modifier.fillMaxWidth()) { val x = texto; faz { r.guarda(x, emTodos, p) }; texto = ""; proposta = null } }
+                else Cheio(stringResource(R.string.r_instrucoes), true, Modifier.fillMaxWidth()) { val x = texto; faz { r.poeNasInstrucoes(x) }; texto = ""; proposta = null }
                 Leve(stringResource(R.string.cancelar)) { proposta = null }
-            } } }
-            if (erro.isNotEmpty()) item { Text(erro, fontSize = 14.sp, color = cores.ruim) }
-            items(regras, key = { it.id }) { x -> Cartao { Column(Modifier.padding(16.dp, 10.dp, 6.dp, 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Text(x.texto, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium); Switch(x.ligada, { sim -> faz { r.liga(x.id, sim) } }); Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha -> Item(R.string.apagar, ruim = true) { fecha(); faz { r.apaga(x.id) } } } }
-                for (t in x.travas) Text("• " + emPalavras(t), Modifier.padding(end = 10.dp, top = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco)
-                Text(listOfNotNull(stringResource(if (x.onde == "all") R.string.todos_projetos else R.string.r_neste), if (x.pergunta) stringResource(R.string.r_pergunta) else null, if (x.vezes > 0) pluralStringResource(R.plurals.r_vezes, x.vezes, x.vezes) else null).joinToString(" · "), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = cores.fraco)
-            } } }
-        }
+            }
+        } } }
+        if (erro.isNotEmpty()) item { Alerta(erro) }
+        items(regras, key = { it.id }) { x -> Cartao { Column(Modifier.padding(16.dp, 12.dp, 6.dp, 14.dp), Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(x.texto, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium); Switch(x.ligada, { sim -> faz { r.liga(x.id, sim) } }); Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha -> Item(R.string.apagar, ruim = true) { fecha(); faz { r.apaga(x.id) } } } }
+            for (y in x.travas) DaRegra(emPalavras(y), x.ligada)
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp)) { Selo(stringResource(if (x.onde == "all") R.string.todos_projetos else R.string.r_neste), cores.fraco); if (x.pergunta) Selo(stringResource(R.string.r_pergunta), cores.azul); if (x.vezes > 0) Selo(pluralStringResource(R.plurals.r_vezes, x.vezes, x.vezes), cores.bom) }
+        } } }
     }
 }
+@Composable private fun DaRegra(texto: String, vale: Boolean) = Row(Modifier.padding(end = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icone(Icones.escudo, if (vale) cores.bom else cores.fraco, 16.dp); Text(texto, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 21.sp, color = if (vale) cores.texto else cores.fraco) }
