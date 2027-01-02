@@ -58,7 +58,7 @@ private sealed interface Achou { class Musicas(val l: List<Faixa>) : Achou; clas
     LaunchedEffect(aba, pedido, genero, podeLer, vez) { achou = null; erro = null; ocupado = true
         try { achou = withContext(Dispatchers.Default) { when (aba) { DeMusica.MUSICAS -> Achou.Musicas(if (pedido.isBlank()) t.fontes.emAlta(genero) else t.fontes.musicas(pedido)); DeMusica.RADIOS -> Achou.Musicas((genero ?: pedido).let { if (it.isBlank()) t.fontes.radiosDe(t.pais()) else t.fontes.radios(it) }); DeMusica.ALBUNS -> Achou.Albuns(if (pedido.isBlank()) emptyList() else t.fontes.albuns(pedido)); DeMusica.CELULAR -> Achou.Musicas(if (podeLer) t.doCelular(pedido) else emptyList()) } } } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = e }; ocupado = false }
     val a = album; if (a != null) { Aberto(a) { album = null }; return }
-    BackHandler { if (pedido.isNotEmpty() || q.isNotEmpty()) { q = ""; pedido = "" } else volta() }
+    BackHandler(pedido.isNotEmpty() || q.isNotEmpty()) { q = ""; pedido = "" }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.mu_titulo), volta); if (ocupado) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         OutlinedTextField(q, { q = it; if (it.isBlank()) pedido = "" }, Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 4.dp), singleLine = true, placeholder = { Text(stringResource(R.string.mu_busca)) }, leadingIcon = { Icone(Icones.lupa, cores.fraco, 20.dp) }, trailingIcon = if (q.isNotEmpty()) ({ IconButton({ q = ""; pedido = "" }) { Icone(Icones.x, cores.fraco, 20.dp, stringResource(R.string.cancelar)) } }) else null, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { genero = null; pedido = q.trim(); defaultKeyboardAction(ImeAction.Done) })
         Fichas { for (x in DeMusica.entries) FilterChip(aba == x, { if (aba != x) { aba = x; genero = null } }, { Text(stringResource(x.t)) }) }
@@ -98,7 +98,8 @@ private fun LazyListScope.faixas(k: String, l: List<Faixa>, todas: List<Faixa>, 
 // ---------- o que toca agora ----------
 
 /** Uma linha, só quando há o que tocar. A mesma na conversa e na tela de música. */
-@Composable fun Barrinha(t: Tocador, abre: () -> Unit) { val f = t.atual ?: return; val app = LocalContext.current.app; val e = t.erro
+@Composable fun Barrinha(t: Tocador, abre: () -> Unit) { var vista by remember { mutableStateOf(t.atual) }; t.atual?.let { vista = it }; Abre(t.atual != null) { vista?.let { Tocando(it, t, abre) } } }
+@Composable private fun Tocando(f: Faixa, t: Tocador, abre: () -> Unit) { val app = LocalContext.current.app; val e = t.erro
     Row(Modifier.fillMaxWidth().padding(12.dp, 4.dp).clip(RoundedCornerShape(16.dp)).background(cores.caixa).clickable(onClick = abre).padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) { Capa(f.capa, 40.dp, f.radio)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(f.titulo, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); val sub = if (e != null) app.diz(e) else t.noAr.ifEmpty { f.artista }; if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = if (e != null) cores.ruim else cores.fraco, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         BotaoTocar(t, 22.dp, Modifier.size(44.dp), cores.texto); if (t.fila.size > 1) IconButton({ t.proxima() }, Modifier.size(44.dp)) { Icone(Icones.proxima, cores.texto, 22.dp, stringResource(R.string.mu_proxima)) }; IconButton({ t.para() }, Modifier.size(44.dp)) { Icone(Icones.x, cores.fraco, 20.dp, stringResource(R.string.mu_parar)) } } }
@@ -106,7 +107,7 @@ private fun LazyListScope.faixas(k: String, l: List<Faixa>, todas: List<Faixa>, 
 
 @OptIn(ExperimentalMaterial3Api::class) @Composable fun Inteiro(t: Tocador, fecha: () -> Unit) { val f = t.atual ?: return; val c = LocalContext.current; var pos by remember { mutableLongStateOf(t.posicao) }; var arrasta by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(f, t.tocando) { while (true) { pos = t.posicao; delay(500) } }
-    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    FolhaViva(fecha) { LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 28.dp)) {
         item { Column(Modifier.fillMaxWidth().padding(24.dp, 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { Capa(f.capa, 232.dp, f.radio); Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(f.titulo, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(t.noAr.ifEmpty { f.artista }, fontSize = 15.sp, lineHeight = 21.sp, color = cores.fraco, maxLines = 2, overflow = TextOverflow.Ellipsis) }; IconButton({ t.favorita(f) }) { Icone(Icones.coracao, if (f in t.favoritas) cores.ruim else cores.fraco, dito = stringResource(if (f in t.favoritas) R.string.mu_desfavoritar else R.string.mu_favoritar)) } }
             t.erro?.let { Text(c.app.diz(it), fontSize = 14.sp, color = cores.ruim) }

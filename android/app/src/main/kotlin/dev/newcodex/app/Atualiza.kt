@@ -118,13 +118,13 @@ class Chegada : BroadcastReceiver() {
 /** O convite, quando a atualização já está baixada. Não aparece no meio de um trabalho. */
 @Composable fun ConviteParaAtualizar() { val c = LocalContext.current; val a = c.app.atualizacoes; val v = a.nova
     if (!a.convida || v == null || a.arquivo == null || c.app.trabalhando.isNotEmpty()) return
-    AlertDialog({ a.depois() }, { TextButton({ a.instala(c) }) { Text(stringResource(R.string.at_instalar)) } }, dismissButton = { TextButton({ a.depois() }) { Text(stringResource(R.string.at_depois)) } },
+    Caixinha({ a.depois() }, { TextButton({ a.instala(c) }) { Text(stringResource(R.string.at_instalar)) } }, dismissButton = { TextButton({ a.depois() }) { Text(stringResource(R.string.at_depois)) } },
         title = { Text(stringResource(R.string.at_nova, v.nome), fontSize = 20.sp) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) { OQueMudou(v, a.codigo); if (c.app.temLigado) Text(stringResource(R.string.at_encerra), fontSize = 14.sp, lineHeight = 20.sp, color = cores.ruim) } })
 }
 
 @Composable fun TelaAtualiza(volta: () -> Unit) {
     val c = LocalContext.current; val app = c.app; val a = app.atualizacoes; val v = a.nova
-    BackHandler { volta() }; LaunchedEffect(a.arquivo) { if (a.arquivo != null) a.depois() } // já está vendo: o convite não repete
+    LaunchedEffect(a.arquivo) { if (a.arquivo != null) a.depois() } // já está vendo: o convite não repete
     Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.at_titulo), volta); HorizontalDivider()
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
             Cartao { Chave(R.string.at_sozinha, R.string.at_sozinha_d, a.sozinha) { a.liga(it) } }

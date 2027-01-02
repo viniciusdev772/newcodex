@@ -75,11 +75,15 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
 | `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |
 | `Realce.kt` | cores do código, com a biblioteca SyntaxMP: linguagem nova entra em `IRMAS` ou numa versão nova dela, nunca com leitor próprio | só daqui |
+| `Mola.kt` | a física do motor de animação: molas, projeção e resistência de um gesto; quem a liga à tela é `Movimento.kt`, em `app/` | só daqui |
+| `Atividade.kt` | ações seguidas num bloco só, e a busca da lista de comandos | só daqui |
 | `Git.kt`, `Antigo.kt` | JGit, e o que ele chama e o Android 8 não tem | só daqui |
 
-Desenho das telas: o tema é o do sistema, e nenhuma tela força claro ou escuro. Só aparece o que serve agora. A conversa em branco (`Inicio.kt`) sugere pelos fatos do projeto; a `Bandeja` (`Escrita.kt`) mostra revisar, ver a página e o que está rodando só quando há; o que decide o envio (modelo, permissão) fica no cartão de escrever. Listas usam `Secao`, `Cartao`, `LinhaDoCartao` e `Pastilha`: não crie outra peça para o mesmo papel.
+Desenho das telas: o tema é o do sistema, e nenhuma tela força claro ou escuro. Só aparece o que serve agora. A conversa em branco (`Inicio.kt`) sugere pelos fatos do projeto; a `Bandeja` (`Escrita.kt`) mostra revisar, ver a página e o que está rodando só quando há; o que decide o envio (modelo, permissão) fica no cartão de escrever. Listas usam `Secao`, `Cartao`, `LinhaDoCartao` e `Pastilha`; buscar, `Procura`; esperar, `Gira`; uma parte de um todo, `Aro` ou `Medida`: não crie outra peça para o mesmo papel. Ferramenta do projeto entra no painel dele (`Painel.kt`); ajuste do app, num `Grupo` de `TelaConfig.kt`, que já o põe na busca; comando, também em `ASSUNTOS`, em `TelaConversa.kt`.
 
-Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por projeto; terminal e MCP são do projeto, em `App.Lugar`), `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Fundo.kt` diz o que falta liberar para isso em cada celular, `Principal.kt` cuida da navegação e `Frases.kt` põe cada ação em palavras.
+**Movimento** (`Movimento.kt`, `Janelas.kt`): só pelo nosso motor. Folha é `FolhaViva` e caixa é `Caixinha`, nunca `ModalBottomSheet` nem `AlertDialog`; tela inteira é uma `Rota`, aberta com `pilha.abre`. Leia `Vivo.valor` dentro de `graphicsLayer`, `drawBehind` ou `layout`, nunca solto na composição, que a refaria a cada quadro. Numa tela do `Palco`, `BackHandler` só enquanto há algo dela para fechar: um sempre ligado esconde a prévia do gesto de voltar. O que entra numa lista se anuncia (`chega`) só quando acabou de nascer.
+
+Nas telas, `Motor.kt` é uma conversa como a tela a vê (várias abertas por projeto; terminal e MCP são do projeto, em `App.Lugar`), `App.kt` guarda contas, projetos e Linux, `Trabalho.kt` é o serviço que mantém tudo vivo em segundo plano, `Fundo.kt` diz o que falta liberar para isso em cada celular, `Principal.kt` cuida da navegação e da gaveta, `Conversa.kt` desenha a conversa, `TelaConversa.kt` a junta com os comandos e as perguntas, `Modelos.kt` escolhe modelo e permissão e `Frases.kt` põe cada ação em palavras.
 
 ## Invariantes
 

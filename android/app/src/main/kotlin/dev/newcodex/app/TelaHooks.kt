@@ -42,7 +42,6 @@ private val PRONTOS = listOf(
     val l = remember(vez) { hs.lista }; val avisos = remember(vez) { hs.avisos }; val corridas = remember(vez) { hs.corridas.toList().reversed().take(30) }
     fun faz(t: () -> Unit) { escopo.launch { withContext(Dispatchers.IO) { t() }; vez++ } }
     fun porque(c: Hooks.Corrida) = c.dito?.let { app.emFrase(it.chave, it.args) } ?: c.motivo
-    BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca("Hooks", volta) { Cardapio(Icones.mais, stringResource(R.string.h_novo)) { fecha -> for (p in PRONTOS) Item(p.nome) { fecha(); novo = Pronto(p.nome, p.evento, p.filtro, p.comando.replace("LEMBRETE.md", app.getString(R.string.e_arquivo_lembrete))) }; HorizontalDivider(); Item(R.string.h_do_zero) { fecha(); novo = Pronto(R.string.h_do_zero, "PreToolUse", "", "") } } }; HorizontalDivider()
         LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(stringResource(R.string.h_dica), Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco) }
@@ -60,13 +59,13 @@ private val PRONTOS = listOf(
         }
     }
     novo?.let { p -> Novo(p, { novo = null }) { ev, filtro, cmd, barra -> novo = null; faz { hs.acrescenta(ev, filtro.ifBlank { null }, cmd, barra) } } }
-    visto?.let { c -> AlertDialog({ visto = null }, { TextButton({ visto = null }) { Text(stringResource(R.string.fechar)) } }, title = { Text(stringResource(when (c.estado) { "ok" -> R.string.h_r_ok; "barrou" -> R.string.h_r_barrou; else -> R.string.h_r_falhou }), fontSize = 19.sp) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { Text("${c.codigo?.let { "exit code $it · " }.orEmpty()}${c.ms} ms", fontSize = 14.sp, color = cores.fraco); if (c.motivo.isNotEmpty()) Text(porque(c), fontSize = 15.sp); if (c.saida.isNotEmpty()) Caixa(c.saida) } }) }
+    visto?.let { c -> Caixinha({ visto = null }, { TextButton({ visto = null }) { Text(stringResource(R.string.fechar)) } }, title = { Text(stringResource(when (c.estado) { "ok" -> R.string.h_r_ok; "barrou" -> R.string.h_r_barrou; else -> R.string.h_r_falhou }), fontSize = 19.sp) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { Text("${c.codigo?.let { "exit code $it · " }.orEmpty()}${c.ms} ms", fontSize = 14.sp, color = cores.fraco); if (c.motivo.isNotEmpty()) Text(porque(c), fontSize = 15.sp); if (c.saida.isNotEmpty()) Caixa(c.saida) } }) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class) @Composable private fun Novo(p: Pronto, fecha: () -> Unit, pronto: (String, String, String, Boolean) -> Unit) {
     var evento by remember { mutableStateOf(p.evento) }; var filtro by remember { mutableStateOf(p.filtro) }; var comando by remember { mutableStateOf(p.comando) }; var barra by remember { mutableStateOf(true) }; var lista by remember { mutableStateOf(false) }
     val vale = comando.isNotBlank() && runCatching { Hooks.casa(filtro, listOf("")) }.isSuccess; val deFerramenta = evento.endsWith("ToolUse")
-    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 20.dp), Arrangement.spacedBy(12.dp)) {
+    FolhaViva(fecha) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 20.dp), Arrangement.spacedBy(12.dp)) {
         Text(stringResource(p.nome), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         Box { Cartao { LinhaDoCartao(Icones.barra, stringResource(QUANDO.getValue(evento)), evento, seta = Icones.baixo) { lista = true } }; DropdownMenu(lista, { lista = false }, containerColor = cores.caixa) { for ((e, t) in QUANDO) Item(t, evento == e) { evento = e; lista = false } } }
         if (deFerramenta) OutlinedTextField(filtro, { filtro = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.h_filtro)) }, placeholder = { Text("Bash|Edit|Write") }, singleLine = true, supportingText = { Text(stringResource(R.string.h_filtro_d)) })
@@ -87,7 +86,6 @@ private val PRONTOS = listOf(
     LaunchedEffect(Unit) { try { withContext(Dispatchers.IO) { r.recarrega() } } catch (e: java.io.IOException) { erro = app.diz(e) }; vez++ }
     fun faz(t: () -> Unit) { escopo.launch { withContext(Dispatchers.IO) { runCatching(t) }.onFailure { erro = app.diz(it) }; vez++ } }
     val regras = remember(vez) { r.todas.filter { it.onde == "all" || it.onde == m.projeto } }
-    BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) { Cabeca(stringResource(R.string.x_regras), volta); HorizontalDivider()
         LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text(stringResource(R.string.r_dica), Modifier.padding(horizontal = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco) }

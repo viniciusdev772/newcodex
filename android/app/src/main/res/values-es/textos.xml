@@ -391,9 +391,6 @@
     <string name="n_sem_projeto">Sin proyecto</string>
     <string name="n_sem_projeto_d">Pregunta o crea algo nuevo. Será un proyecto si tiene archivos.</string>
     <string name="n_ver_pagina">Ver página</string>
-    <string name="n_conta">Acceso</string>
-    <string name="n_agente">Agente</string>
-    <string name="n_ambiente">Entorno</string>
     <string name="n_revisar">Revisar lo que cambió</string>
     <string name="n_entender">Entender este proyecto</string>
     <string name="n_erro">Corregir un error</string>
@@ -428,7 +425,6 @@
     <string name="n_plano">Plan</string>
     <string name="peca">Escribe tu solicitud</string>
     <string name="n_ensinar">Crear AGENTS.md</string>
-    <string name="b_abrir">Abrir en el navegador</string>
     <string name="b_rodar">Ejecutar el proyecto</string>
     <string name="b_subindo">Iniciando el servidor…</string>
     <string name="b_parou">El servidor se detuvo</string>

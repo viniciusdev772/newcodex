@@ -31,7 +31,7 @@ fun alvo(nome: String, a: Args): String = when (nome) {
     else -> a.texto("path").orEmpty().ifEmpty { "." }
 }.let(::limpa).replace('\n', ' ')
 
-private fun contagem(nome: String, a: Args): Pair<Int, Int>? = when (nome) {
+fun contagem(nome: String, a: Args): Pair<Int, Int>? = when (nome) {
     "edit_file" -> Diferenca.conta(Diferenca.linhas(a.texto("old_text").orEmpty(), a.texto("new_text").orEmpty()))
     "write_file" -> (a.texto("content").orEmpty().trimEnd('\n').count { it == '\n' } + 1) to 0
     "apply_patch" -> runCatching { Patch.le(a.texto("patch").orEmpty()) }.getOrNull()?.let { ops -> ops.sumOf { o -> o.conteudo.size + o.partes.sumOf { p -> p.linhas.count { it.first == '+' } } } to ops.sumOf { o -> o.partes.sumOf { p -> p.linhas.count { it.first == '-' } } } }

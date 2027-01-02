@@ -33,7 +33,6 @@ fun abreNoNavegador(c: Context, url: String) { runCatching { c.startActivity(Int
     val meus by produceState<List<GitHubApi.Repo>?>(null) { value = if (conta == null) emptyList() else try { app.gitHubApi.meus() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.diz(e); emptyList() } }
     // Só procura depois de meio segundo sem digitar: cada letra seria um pedido.
     val achados by produceState(emptyList<GitHubApi.Repo>(), procura) { value = emptyList(); if (procura.trim().length >= 3 && ':' !in procura) { delay(500); value = try { app.gitHubApi.procura(procura.trim()) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } } }
-    BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Cabeca(stringResource(R.string.clonar), volta)
         val b = app.baixando
@@ -80,7 +79,6 @@ private class NoAr(val repo: String?, val detalhe: GitHubApi.Detalhe?, val abert
     fun faz(vararg p: Pair<String, JsonElement>, depois: () -> Unit = {}) { fazendo = true; escopo.launch { try { dito = withContext(Dispatchers.IO) { val linhas = ArrayList<String>(); val feito = r.muda(JsonObject(p.toMap())) { chave, args -> c.emFrase(chave, args)?.let { linhas += it } }; linhas.joinToString("\n").ifEmpty { feito } }; ruim = false; depois() } catch (e: CancellationException) { throw e } catch (e: Exception) { dito = c.diz(e); ruim = true } finally { fazendo = false; vez++; m.mudouRamo() } } }
     fun acao(a: String, vararg p: Pair<String, String>, depois: () -> Unit = {}) = faz("action" to JsonPrimitive(a), *p.map { it.first to JsonPrimitive(it.second) }.toTypedArray(), depois = depois)
     val livre = !fazendo && !m.trabalhando
-    BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Cabeca(ar?.repo ?: m.projeto, volta) { ar?.repo?.let { repo -> TextButton({ abreNoNavegador(c, "https://github.com/$repo") }) { Text(stringResource(R.string.abrir_site), fontSize = 15.sp) } } }
         if (fazendo) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
@@ -147,7 +145,7 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
 
 @Composable private fun Ramos(s: Repositorio.Situacao, fecha: () -> Unit, vai: (String, Boolean) -> Unit) {
     var q by remember { mutableStateOf("") }
-    AlertDialog(fecha, { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.trocar_ramo), fontSize = 20.sp) }, text = { Column {
+    Caixinha(fecha, { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.trocar_ramo), fontSize = 20.sp) }, text = { Column {
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.ramo_nome)) })
         val nome = q.trim()
         if (nome.isNotEmpty() && nome !in s.ramos) TextButton({ vai(nome, true) }) { Text(stringResource(R.string.criar_ramo, nome)) }
@@ -156,12 +154,12 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
 }
 @Composable private fun Publica(sugere: String, fecha: () -> Unit, cria: (String, Boolean) -> Unit) {
     var nome by remember { mutableStateOf(sugere.map { if (it.isLetterOrDigit() && it.code < 128 || it in "-_.") it else '-' }.joinToString("").trim('-')) }; var privado by remember { mutableStateOf(true) }
-    AlertDialog(fecha, { TextButton({ cria(nome.trim(), privado) }, enabled = nome.isNotBlank()) { Text(stringResource(R.string.criar)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.publicar), fontSize = 20.sp) },
+    Caixinha(fecha, { TextButton({ cria(nome.trim(), privado) }, enabled = nome.isNotBlank()) { Text(stringResource(R.string.criar)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.publicar), fontSize = 20.sp) },
         text = { Column { OutlinedTextField(nome, { nome = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.nome)) }); Row(Modifier.fillMaxWidth().clickable { privado = !privado }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(if (privado) R.string.repo_privado else R.string.repo_publico), Modifier.weight(1f), style = Corpo); Switch(privado, { privado = it }) } } })
 }
 @Composable private fun NovoPr(fecha: () -> Unit, cria: (String, String) -> Unit) {
     var titulo by remember { mutableStateOf("") }; var texto by remember { mutableStateOf("") }
-    AlertDialog(fecha, { TextButton({ cria(titulo.trim(), texto.trim()) }, enabled = titulo.isNotBlank()) { Text(stringResource(R.string.criar)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.abrir_pr), fontSize = 20.sp) },
+    Caixinha(fecha, { TextButton({ cria(titulo.trim(), texto.trim()) }, enabled = titulo.isNotBlank()) { Text(stringResource(R.string.criar)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(stringResource(R.string.abrir_pr), fontSize = 20.sp) },
         text = { Column { OutlinedTextField(titulo, { titulo = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.titulo)) }); OutlinedTextField(texto, { texto = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(stringResource(R.string.descricao)) }, minLines = 3) } })
 }
 
@@ -172,7 +170,6 @@ private suspend fun noAr(app: App, repo: String, ramo: String): NoAr = coroutine
     abre?.let { f -> TelaTexto(f, f.name) { abre = null; vez++ }; return }
     val tudo by produceState(emptyList<Memoria.Lembranca>() to emptyList<Skills.Skill>(), vez) { value = withContext(Dispatchers.IO) { app.memoriaDe(m.projeto).lista() to Skills(app.pastaDe(m.projeto), app.pastaDeSkills).lista } }
     val aprendidas by produceState(emptyList<Aprendidas.Aprendida>(), vez) { value = withContext(Dispatchers.IO) { app.aprendidasDe(m.projeto).lista() } }
-    BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Cabeca(stringResource(R.string.saberes), volta)
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {

@@ -80,7 +80,7 @@ private var prancheta by mutableStateOf<Prancheta?>(null)
 
     aberto?.let { f -> Visor(f, projeto) { aberto = null; vez++; if (f == inicio) volta() }; return }
     val sobe = { if (marcados.isNotEmpty()) marcados.clear() else if (procura != null) procura = null else if (onde == topo) volta() else onde = onde.parentFile!! }
-    BackHandler { sobe() }
+    BackHandler(marcados.isNotEmpty() || procura != null || onde != topo) { sobe() }
     LaunchedEffect(onde) { marcados.clear() }
     val dono = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val lista by produceState<List<Explorador.Linha>?>(null, onde, vez, ordem, contrario, ocultos) {
@@ -169,7 +169,7 @@ private sealed interface Pede { class Novo(val pasta: Boolean) : Pede; class Ren
 @Composable fun Item(t: Int, sim: Boolean = false, fim: String = "", ruim: Boolean = false, faz: () -> Unit) = DropdownMenuItem({ Text(stringResource(t), fontSize = 16.sp, color = if (ruim) cores.ruim else cores.texto) }, faz, trailingIcon = if (fim.isNotEmpty()) ({ Text(fim, color = cores.azul) }) else if (sim) ({ Icone(Icones.ok, cores.azul, 18.dp) }) else null)
 
 @Composable fun Nomeia(titulo: String, de: String, fecha: () -> Unit, pronto: (String) -> Unit) { var n by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(de, androidx.compose.ui.text.TextRange(0, de.substringBeforeLast('.', de).length))) }
-    AlertDialog(fecha, { TextButton({ pronto(n.text) }, enabled = n.text.isNotBlank()) { Text(stringResource(R.string.concluir)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(titulo, fontSize = 19.sp) }, text = { OutlinedTextField(n, { n = it }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false)) }) }
+    Caixinha(fecha, { TextButton({ pronto(n.text) }, enabled = n.text.isNotBlank()) { Text(stringResource(R.string.concluir)) } }, dismissButton = { TextButton(fecha) { Text(stringResource(R.string.cancelar)) } }, title = { Text(titulo, fontSize = 19.sp) }, text = { OutlinedTextField(n, { n = it }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false)) }) }
 
 @Composable private fun Propriedades(f: File, projeto: File, fecha: () -> Unit) {
     val c = LocalContext.current
@@ -178,7 +178,7 @@ private sealed interface Pede { class Novo(val pasta: Boolean) : Pede; class Ren
         listOfNotNull(R.string.arq_onde to f.path.removePrefix(projeto.path).ifEmpty { "/" }, R.string.arq_tipo to if (f.isDirectory) c.getString(R.string.arq_pasta) else Tipo.de(f).mime, R.string.arq_tamanho to "${Formatter.formatFileSize(c, b)} (${java.text.NumberFormat.getInstance().format(b)} B)",
             if (f.isDirectory) R.string.arq_dentro_dela to "$a + $p ${c.getString(R.string.arq_pastas)}" else null, foto?.let { R.string.arq_medidas to "${it.outWidth} × ${it.outHeight}" }, R.string.arq_quando to java.text.DateFormat.getDateTimeInstance().format(java.util.Date(f.lastModified())),
             R.string.arq_permissoes to (if (f.canRead()) "r" else "-") + (if (f.canWrite()) "w" else "-") + if (f.canExecute()) "x" else "-", if (f.isFile && b < 100_000_000) 0 to java.security.MessageDigest.getInstance("SHA-256").let { d -> f.inputStream().use { e -> val x = ByteArray(65536); while (true) { val n = e.read(x); if (n < 0) break; d.update(x, 0, n) } }; d.digest().joinToString("") { "%02x".format(it) } } else null) }.getOrDefault(emptyList()) } }
-    AlertDialog(fecha, { TextButton(fecha) { Text(stringResource(R.string.fechar)) } }, title = { Text(f.name, fontSize = 19.sp) }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { if (l == null) CircularProgressIndicator(Modifier.size(24.dp)); for ((n, v) in l.orEmpty()) Column { Text(if (n == 0) "SHA-256" else stringResource(n), fontSize = 13.sp, color = cores.fraco); Text(v, fontSize = 15.sp, lineHeight = 20.sp, color = cores.texto) } } } })
+    Caixinha(fecha, { TextButton(fecha) { Text(stringResource(R.string.fechar)) } }, title = { Text(f.name, fontSize = 19.sp) }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { if (l == null) Gira(24.dp); for ((n, v) in l.orEmpty()) Column { Text(if (n == 0) "SHA-256" else stringResource(n), fontSize = 13.sp, color = cores.fraco); Text(v, fontSize = 15.sp, lineHeight = 20.sp, color = cores.texto) } } } })
 }
 
 private val miniaturas = object : android.util.LruCache<String, ImageBitmap>(12_000_000) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
@@ -203,7 +203,7 @@ fun envia(app: App, l: List<File>): Intent? = runCatching { val u = ArrayList(l.
 
 @Composable fun Cabeca(titulo: String, volta: () -> Unit, fim: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(volta) { Icone(Icones.volta, dito = stringResource(R.string.voltar)) }
-    Text(titulo, Modifier.weight(1f).padding(start = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+    Text(titulo, Modifier.weight(1f).padding(start = 4.dp), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
     fim()
 }
 

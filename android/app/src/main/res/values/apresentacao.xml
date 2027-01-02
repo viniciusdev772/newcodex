@@ -1,5 +1,4 @@
 <resources>
-    <string name="ap_geral">Geral</string>
     <string name="ap_idioma">Idioma</string>
     <string name="ap_do_celular">O mesmo do celular</string>
     <string name="ap_rever">Rever a apresentação</string>
@@ -15,7 +14,7 @@
     <string name="ap_licenca">Quanto ele pode fazer sozinho?</string>
     <string name="ap_licenca_d">Dá para mudar a qualquer hora, embaixo de onde você escreve. O botão Desfazer tudo volta os arquivos do último pedido.</string>
     <string name="ap_celular">Prepare o celular</string>
-    <string name="ap_celular_d">Tudo aqui é opcional e fica também nas Configurações.</string>
+    <string name="ap_celular_d">Tudo aqui é opcional e fica também em Ajustes.</string>
     <string name="ap_avisos_d">Para saber quando ele termina ou precisa de você</string>
     <string name="ap_bateria_d">Para continuar com a tela apagada</string>
     <string name="ap_linux_d">Node, Python e Git no celular. Baixa uns 35 MB</string>

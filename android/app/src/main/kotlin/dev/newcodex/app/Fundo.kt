@@ -89,7 +89,6 @@ object Fundo {
     var e by remember { mutableStateOf(Fundo.le(c)) }; val f = remember { Fundo.doAparelho() }
     LaunchedEffect(Unit) { app.viuFundo(); dono.repeatOnLifecycle(Lifecycle.State.RESUMED) { e = Fundo.le(c) } } // relê ao voltar das configurações do celular
     val pede = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { e = Fundo.le(c); if (!it) Fundo.abre(c, listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName))) }
-    BackHandler { volta() }
     @Composable fun linha(ok: Boolean, t: Int, d: Int, faz: () -> Unit) = LinhaDoCartao(if (ok) Icones.ok else Icones.erro, stringResource(t), stringResource(if (ok) R.string.f_certo else d), seta = if (ok) null else Icones.frente) { if (!ok) faz() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.f_titulo), volta); HorizontalDivider()
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {

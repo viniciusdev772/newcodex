@@ -47,13 +47,13 @@ private sealed interface Onde { data object Lista : Onde; data object Catalogo :
 @Composable fun TelaMcp(m: Motor, volta: () -> Unit) {
     val app = LocalContext.current.app; var onde by remember { mutableStateOf<Onde>(Onde.Lista) }
     fun sobe() { onde = when (val o = onde) { is Onde.Anuncio -> Onde.Catalogo; is Onde.Editar -> Onde.Um(o.nome); Onde.Lista -> { volta(); return }; else -> Onde.Lista } }
-    BackHandler { sobe() }
+    BackHandler(onde != Onde.Lista) { sobe() }
     LaunchedEffect(app.mcpVez) { m.olhaMcp() }
     val pagina = "${stringResource(R.string.login_pronto)}<p><a href=\"newcodex://volta\">${stringResource(R.string.login_abrir)}</a>"
     fun entra(nome: String) { ServidorMcp.le(app.mcpTexto).plus(app.aprovadosMcp(m.projeto).map { ServidorMcp(it.nome, it.config) }).firstOrNull { it.nome == nome }?.let { s -> app.entraMcp(s, pagina) { m.religaMcp(nome) } } }
     /** Guarda com um nome livre e mostra o servidor; se ele pede login, já abre o navegador. */
     fun poe(nome: String, c: JsonObject, login: Boolean = false) { val n = app.nomeLivreMcp(nome); app.mudaMcp(n) { c }; onde = Onde.Um(n); if (login) entra(n) }
-    when (val o = onde) {
+    Troca(onde, { o -> when (o) { Onde.Lista -> 0; is Onde.Anuncio, is Onde.Editar -> 2; else -> 1 } }) { o -> when (o) {
         Onde.Lista -> Lista(m, ::sobe) { onde = it }
         Onde.Catalogo -> Catalogo(::sobe, { f -> if (f.id == "github") { if (app.gitHub != null) poe(f.id, buildJsonObject { put("url", f.url); putJsonObject("headers") { put("Authorization", "Bearer \${$GITHUB_DAQUI}") } }) else poe(f.id, buildJsonObject { put("url", f.url) }) } else poe(f.id, buildJsonObject { put("url", f.url) }, f.entra) }) { onde = Onde.Anuncio(it) }
         is Onde.Anuncio -> Anuncio(o.a, ::sobe) { c -> poe(ConfigMcp.nomeBom(o.a.id.substringAfterLast('/').removePrefix("mcp-").removeSuffix("-mcp").removeSuffix("-mcp-server")), c) }
@@ -62,7 +62,7 @@ private sealed interface Onde { data object Lista : Onde; data object Catalogo :
         Onde.Valores -> Valores(::sobe)
         is Onde.Um -> Um(o.nome, m, ::sobe, { entra(o.nome) }, { onde = Onde.Editar(o.nome) }, { onde = Onde.Lista }, volta)
         is Onde.Editar -> Editar(o.nome, ::sobe) { onde = Onde.Um(o.nome) }
-    }
+    } }
 }
 
 @Composable private fun corDe(e: EstadoMcp?) = when (e) { EstadoMcp.LIGADO, EstadoMcp.DORMINDO -> cores.bom; EstadoMcp.LOGIN -> cores.numero; EstadoMcp.FALHOU -> cores.ruim; else -> cores.fraco }
@@ -90,7 +90,7 @@ private fun nomeDo(e: EstadoMcp?) = when (e) { EstadoMcp.LIGADO -> R.string.m_li
             item { Cheio(stringResource(R.string.m_acrescentar), modifier = Modifier.fillMaxWidth()) { novo = true } }
         }
     }
-    if (novo) ModalBottomSheet({ novo = false }, containerColor = cores.fundo) { Column(Modifier.padding(16.dp, 0.dp, 16.dp, 28.dp), Arrangement.spacedBy(10.dp)) { Text(stringResource(R.string.m_acrescentar), Modifier.padding(horizontal = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    if (novo) FolhaViva({ novo = false }) { Column(Modifier.padding(16.dp, 0.dp, 16.dp, 28.dp), Arrangement.spacedBy(10.dp)) { Text(stringResource(R.string.m_acrescentar), Modifier.padding(horizontal = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         Cartao { LinhaDoCartao(Icones.lupa, stringResource(R.string.m_catalogo), stringResource(R.string.m_catalogo_d)) { novo = false; vai(Onde.Catalogo) }; Risca(); LinhaDoCartao(Icones.lapis, stringResource(R.string.m_colar), stringResource(R.string.m_colar_d)) { novo = false; vai(Onde.Colar) }; Risca(); LinhaDoCartao(Icones.computador, stringResource(R.string.m_importar), stringResource(R.string.m_importar_d)) { novo = false; vai(Onde.Importar) } } } }
 }
 
@@ -158,7 +158,7 @@ private fun liga(app: App, o: JsonObject, t: String): JsonObject { val x = app.l
 /** O que a ferramenta faz e pede, e um jeito de a pessoa experimentar sem gastar modelo. */
 @OptIn(ExperimentalMaterial3Api::class) @Composable private fun Ferramenta(servidor: String, t: FerramentaMcp, desligada: Boolean, m: Motor, fecha: () -> Unit) { val app = LocalContext.current.app; val escopo = rememberCoroutineScope(); val campos = remember { CampoMcp.de(t.esquema) }; val dito = remember { mutableStateMapOf<String, String>().apply { campos.forEach { if (it.padrao.isNotEmpty()) put(it.chave, it.padrao) } } }
     var ocupado by remember { mutableStateOf(false) }; var saida by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }; var imagem by remember { mutableStateOf<String?>(null) }; var tentando by remember { mutableStateOf(false) }
-    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 28.dp).imePadding(), Arrangement.spacedBy(12.dp)) {
+    FolhaViva(fecha) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 28.dp).imePadding(), Arrangement.spacedBy(12.dp)) {
         Text(t.titulo.ifEmpty { t.nome }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold); if (t.titulo.isNotEmpty()) Text(t.nome, style = Mono, color = cores.fraco)
         if (t.descricao.isNotEmpty()) { var inteira by remember { mutableStateOf(false) }; Text(t.descricao, Modifier.clickable { inteira = !inteira }, fontSize = 15.sp, lineHeight = 22.sp, maxLines = if (inteira) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis) }
         if (t.le || t.apaga) Text(stringResource(if (t.apaga) R.string.m_diz_apaga else R.string.m_diz_le), fontSize = 14.sp, lineHeight = 20.sp, color = if (t.apaga) cores.ruim else cores.fraco)
@@ -180,12 +180,12 @@ private fun liga(app: App, o: JsonObject, t: String): JsonObject { val x = app.l
         if (x.descricao.isNotEmpty()) Text(x.descricao, fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) } } }
 
 @OptIn(ExperimentalMaterial3Api::class) @Composable fun FolhaDeCampos(titulo: String, dica: String, campos: List<CampoMcp>, botao: String, fecha: () -> Unit, pronto: (JsonObject) -> Unit) { val app = LocalContext.current.app; val dito = remember { mutableStateMapOf<String, String>().apply { campos.forEach { if (it.padrao.isNotEmpty()) put(it.chave, it.padrao) } } }; var erro by remember { mutableStateOf("") }
-    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 28.dp).imePadding(), Arrangement.spacedBy(14.dp)) { Text(titulo, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold); if (dica.isNotEmpty()) Text(dica, fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
+    FolhaViva(fecha) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 28.dp).imePadding(), Arrangement.spacedBy(14.dp)) { Text(titulo, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold); if (dica.isNotEmpty()) Text(dica, fontSize = 15.sp, lineHeight = 22.sp, color = cores.fraco)
         Campos(campos, dito); if (erro.isNotEmpty()) Text(erro, fontSize = 14.sp, color = cores.ruim); Cheio(botao, modifier = Modifier.fillMaxWidth()) { try { pronto(CampoMcp.junta(campos, dito)) } catch (e: IllegalArgumentException) { erro = app.diz(e) } } } } }
 
 /** Um servidor pergunta algo no meio do trabalho. Quem pergunta fica à vista: ele pode estar pedindo mais do que devia. */
 @OptIn(ExperimentalMaterial3Api::class) @Composable fun FolhaDoPedido(p: PedidoMcp, responde: (RespostaMcp) -> Unit) { val c = LocalContext.current; val app = c.app; val dito = remember { mutableStateMapOf<String, String>().apply { p.campos.forEach { if (it.padrao.isNotEmpty()) put(it.chave, it.padrao) } } }; var erro by remember { mutableStateOf("") }
-    ModalBottomSheet({}, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden }), containerColor = cores.fundo, dragHandle = null, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 24.dp, 20.dp, 20.dp).imePadding(), Arrangement.spacedBy(14.dp)) {
+    FolhaViva({}, presa = true) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 24.dp, 20.dp, 20.dp).imePadding(), Arrangement.spacedBy(14.dp)) {
         Text(stringResource(R.string.m_quer_saber, p.servidor), fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold); Text(p.mensagem, style = Corpo)
         val u = p.url; if (u != null) SelectionContainer { Text(u, style = Mono, color = cores.azul) } else Campos(p.campos, dito); Text(stringResource(if (u != null) R.string.m_url_cuidado else R.string.m_dados_cuidado), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco); if (erro.isNotEmpty()) Text(erro, fontSize = 14.sp, color = cores.ruim)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Borda(stringResource(R.string.recusar), true, Modifier.weight(1f)) { responde(RespostaMcp.RECUSA) }; Cheio(stringResource(if (u != null) R.string.a_abre else R.string.enviar), true, Modifier.weight(1f)) { if (u != null) { abreNoNavegador(c, u); responde(RespostaMcp("accept")) } else try { responde(RespostaMcp("accept", CampoMcp.junta(p.campos, dito))) } catch (e: IllegalArgumentException) { erro = app.diz(e) } } }

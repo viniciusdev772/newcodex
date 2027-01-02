@@ -228,7 +228,7 @@ private fun Aba.resolve(t: String): String? { val x = t.trim(); val origem = if 
     val app = LocalContext.current.app; val j = s.jeito; val parou = a.caiu || s.fim != null
     Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(12.dp)) {
         if (s.rodando && j != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text(stringResource(R.string.b_subindo), Modifier.padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Gira(18.dp); Text(stringResource(R.string.b_subindo), Modifier.padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
             Text(j.nome, style = Mono, color = cores.fraco); Registro(s.saida, Modifier.weight(1f)); Borda(stringResource(R.string.b_parar), true, Modifier.fillMaxWidth()) { s.para() }; return@Column
         }
         Text(stringResource(if (parou) R.string.b_parou else R.string.b_rodar), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)

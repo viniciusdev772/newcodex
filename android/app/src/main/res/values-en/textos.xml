@@ -391,9 +391,6 @@
     <string name="n_sem_projeto">No project</string>
     <string name="n_sem_projeto_d">Ask or create something new. It becomes a project once it has files.</string>
     <string name="n_ver_pagina">View page</string>
-    <string name="n_conta">Access</string>
-    <string name="n_agente">Agent</string>
-    <string name="n_ambiente">Environment</string>
     <string name="n_revisar">Review what changed</string>
     <string name="n_entender">Understand this project</string>
     <string name="n_erro">Fix a bug</string>
@@ -428,7 +425,6 @@
     <string name="n_plano">Plan</string>
     <string name="peca">Write your request</string>
     <string name="n_ensinar">Create AGENTS.md</string>
-    <string name="b_abrir">Open in browser</string>
     <string name="b_rodar">Run the project</string>
     <string name="b_subindo">Starting the server…</string>
     <string name="b_parou">The server stopped</string>

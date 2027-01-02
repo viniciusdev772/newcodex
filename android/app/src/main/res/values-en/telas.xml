@@ -1,0 +1,38 @@
+<resources>
+    <string name="v_uso">Usage</string>
+    <string name="v_ajustes">Settings</string>
+    <string name="v_busca">Search settings</string>
+    <string name="v_sozinho">How much it does on its own</string>
+    <string name="v_agente">Agent</string>
+    <string name="v_liga">Programs and connections</string>
+    <string name="v_app">App</string>
+    <string name="v_orienta">What it follows</string>
+    <string name="v_programas">Programs</string>
+    <string name="v_celular">Phone</string>
+    <string name="v_aparencia">Look and sound</string>
+    <string name="v_jogo">Game Dev mode</string>
+    <string name="v_horas">Message times</string>
+    <string name="v_bichinho">Buddy</string>
+    <string name="v_painel">Project panel</string>
+    <string name="v_ver">See it running</string>
+    <string name="v_ver_d">Opens in the app browser</string>
+    <string name="v_mudancas">Changes</string>
+    <string name="v_arquivos_d">Open, edit and search</string>
+    <string name="v_sem_git">No repository</string>
+    <string name="v_terminal_d">No open tabs</string>
+    <string name="v_mcp_d">Connect tools</string>
+    <string name="v_esta">This conversation</string>
+    <string name="v_projeto">Project</string>
+    <string name="v_outra">Another conversation needs you</string>
+    <string name="v_ir">Go</string>
+    <string name="v_fim">Jump to the end</string>
+    <string name="v_ver_acoes">See each action</string>
+    <string name="v_segure">Hold to allow</string>
+    <string name="v_todos">All</string>
+    <string name="v_usados">Recently used</string>
+    <string name="v_c_trabalho">Work</string>
+    <string name="v_c_confere">Check</string>
+    <string name="v_c_modelo">Model, account and permission</string>
+    <plurals name="v_falharam"><item quantity="one">%1$d failed</item><item quantity="other">%1$d failed</item></plurals>
+    <plurals name="v_ligados"><item quantity="one">%1$d connected</item><item quantity="other">%1$d connected</item></plurals>
+</resources>

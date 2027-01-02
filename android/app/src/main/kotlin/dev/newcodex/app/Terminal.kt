@@ -245,7 +245,7 @@ class Terminal(private val app: App, private val raiz: File) {
     val app = LocalContext.current.app; val t = m.terminal; val vez = app.linuxVez; val temLinux = remember(vez) { app.linux.instalado }; val instalados = remember(vez) { app.agentes(vez) }
     val escolhe = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) t.anexa(u) }
     val anexa = { escolhe.launch(arrayOf("*/*")) }
-    BackHandler { volta() }; AbrePedidos(app, temLinux && t.abas.isNotEmpty())
+    AbrePedidos(app, temLinux && t.abas.isNotEmpty())
     val dono = LocalLifecycleOwner.current; LaunchedEffect(t, dono) { dono.repeatOnLifecycle(Lifecycle.State.STARTED) { Trabalho.tira(app, Trabalho.TERMINAL + m.projeto); t.atual?.chamou = false } }
     // O tamanho final do teclado, e não o de cada quadro da animação: cada mudança faz o programa redesenhar a tela inteira.
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.imeAnimationTarget))) {
