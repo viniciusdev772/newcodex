@@ -30,10 +30,10 @@ import kotlinx.coroutines.withContext
 // ---------- as peças das telas ----------
 
 @Composable fun Secao(t: Int) = Text(stringResource(t), Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = cores.fraco)
-@Composable fun Cartao(conteudo: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cores.caixa), content = conteudo)
+@Composable fun Cartao(conteudo: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cores.caixa), content = conteudo)
 @Composable fun Risca() = HorizontalDivider(Modifier.padding(start = 54.dp), color = cores.linha)
 @Composable fun LinhaDoCartao(icone: ImageVector, titulo: String, dito: String = "", fim: String = "", seta: ImageVector? = Icones.frente, forte: Boolean = false, aoTocar: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable(onClick = aoTocar).heightIn(min = if (dito.isEmpty()) 52.dp else 64.dp).padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = aoTocar).aperta(0.985f).heightIn(min = if (dito.isEmpty()) 52.dp else 64.dp).padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icone(icone, if (forte) cores.azul else cores.fraco, 22.dp)
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) { Text(titulo, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = if (forte) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis); if (dito.isNotEmpty()) Text(dito, fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         if (fim.isNotEmpty()) Text(fim, fontSize = 13.sp, color = cores.fraco); if (seta != null) Icone(seta, cores.fraco, 18.dp)
@@ -67,16 +67,19 @@ private class Sugestao(val icone: ImageVector, val titulo: String, val faz: () -
         if (!f.temGuia) Sugestao(Icones.lapis, stringResource(R.string.n_ensinar)) { roda("init") } else null)
     else listOf(Triple(Icones.pagina, R.string.n_pagina, R.string.n_pagina_t), Triple(Icones.jogo, R.string.n_jogo, R.string.n_jogo_t), Triple(Icones.balao, R.string.n_duvida, R.string.n_duvida_t)).map { (i, t, x) -> val texto = stringResource(x); Sugestao(i, stringResource(t)) { completa(texto) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
-        Text(stringResource(R.string.vazio_titulo), Modifier.padding(start = 4.dp, bottom = 8.dp), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.padding(start = 4.dp).chega()) { Marca(40.dp) }
+        Text(stringResource(R.string.vazio_titulo), Modifier.padding(start = 4.dp, top = 8.dp, bottom = 10.dp).chega(vez = 1), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
         val sobre = if (novo) stringResource(R.string.n_sem_projeto_c) else listOfNotNull(f?.ramo, f?.mudados?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_sem_commit, it, it) }).joinToString(" · ")
-        Cartao { LinhaDoCartao(if (novo) Icones.balao else Icones.pasta, app.nomeDe(m.projeto), sobre, seta = Icones.baixo, forte = true) { escolhendo = true } }
+        Box(Modifier.chega(vez = 2)) { Cartao { LinhaDoCartao(if (novo) Icones.balao else Icones.pasta, app.nomeDe(m.projeto), sobre, seta = Icones.baixo, forte = true) { escolhendo = true } } }
         if (f != null) {
-            if (f.recentes.isNotEmpty()) { Secao(R.string.n_continuar); Cartao { f.recentes.forEachIndexed { i, x -> if (i > 0) Risca(); LinhaDoCartao(Icones.balao, x.titulo, if (novo && !app.estante.ehSolta(x.projeto)) app.nomeDe(x.projeto) else "", haQuanto(app, x.quando), null) { app.abreConversa(x.projeto, x.id) } } } }
-            Secao(R.string.n_comecar); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (x in ideias) Pastilha(x.icone, x.titulo, cores.texto, x.faz) }
+            Column(Modifier.chega(vez = 3), Arrangement.spacedBy(8.dp)) { Secao(R.string.n_comecar); for (par in ideias.chunked(2)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { for (x in par) Ideia(x, Modifier.weight(1f).fillMaxHeight()) } }
+            if (f.recentes.isNotEmpty()) Column(Modifier.chega(vez = 4), Arrangement.spacedBy(8.dp)) { Secao(R.string.n_continuar); Cartao { f.recentes.forEachIndexed { i, x -> if (i > 0) Risca(); LinhaDoCartao(Icones.balao, x.titulo, if (novo && !app.estante.ehSolta(x.projeto)) app.nomeDe(x.projeto) else "", haQuanto(app, x.quando), null) { app.abreConversa(x.projeto, x.id) } } } }
         }
     }
     if (escolhendo) Onde(m, clona) { escolhendo = false }
 }
+
+@Composable private fun Ideia(x: Sugestao, modifier: Modifier) = Row(modifier.aperta().clip(RoundedCornerShape(18.dp)).background(cores.caixa).clickable(onClick = x.faz).heightIn(min = 60.dp).padding(14.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icone(x.icone, cores.azul, 20.dp); Text(x.titulo, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 
 /** Onde trabalhar: sem projeto, num que já existe, ou num que se traz de fora. */
 @OptIn(ExperimentalMaterial3Api::class) @Composable private fun Onde(m: Motor, clona: () -> Unit, fecha: () -> Unit) {
@@ -84,7 +87,7 @@ private class Sugestao(val icone: ImageVector, val titulo: String, val faz: () -
     val l by produceState(emptyList<Estante.Grupo>()) { value = withContext(Dispatchers.IO) { app.estante.le(app.projetos().associateWith { app.pastaDe(it).lastModified() }).filter { !it.solta } } }
     /** O que a pessoa já escreveu vai junto: trocar o lugar não é começar de novo. */
     fun vai(p: String) { if (p != m.projeto) { val t = m.rascunho; val i = m.imagens.toList(); m.rascunho = ""; m.imagens.clear(); app.abreConversa(p); app.motor(p).let { n -> if (n.rascunho.isBlank()) n.rascunho = t; n.imagens += i } }; fecha() }
-    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) {
+    FolhaViva(fecha) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(stringResource(R.string.n_onde), Modifier.padding(4.dp, 0.dp, 4.dp, 8.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
             item { Cartao { LinhaDoCartao(Icones.balao, stringResource(R.string.n_sem_projeto), stringResource(R.string.n_sem_projeto_d), seta = if (m.projeto == NOVO) Icones.ok else null) { vai(NOVO) } } }

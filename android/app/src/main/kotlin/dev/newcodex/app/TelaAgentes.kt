@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 /** Os agentes instalados no Linux: a conta de cada um, o que ela alcança, e o programa. O login fica sempre com ele. */
 @Composable fun TelaAgentes(terminal: (String) -> Unit, linux: () -> Unit, volta: () -> Unit) {
     val app = LocalContext.current.app; val vez = app.linuxVez; val tem = remember(vez) { app.agentes(vez).map { it.id }.toSet() }; var aberto by remember { mutableStateOf<String?>(null) }; var tira by remember { mutableStateOf<Agente?>(null) }
-    BackHandler { if (aberto != null) aberto = null else volta() }
+    BackHandler(aberto != null) { aberto = null }
     if (aberto == "opencode" && "opencode" in tem) { ContasOpenCode { aberto = null }; return }
     val fazendo = app.linuxFazendo; val temLinux = remember(vez) { app.linux.instalado }
     LaunchedEffect("codex" in tem) { if ("codex" in tem && app.codex == null) app.olhaCodex() }
@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
                 Cartao { Column(Modifier.padding(16.dp, 10.dp, 6.dp, 14.dp), Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text(a.nome, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(when (a.id) { "claude" -> R.string.a_claude; "codex" -> R.string.a_codex; "opencode" -> R.string.a_opencode; else -> R.string.a_gemini }), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
-                        if (fazendo == a.id) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
+                        if (fazendo == a.id) Box(Modifier.padding(12.dp)) { Gira(20.dp) }
                         else if (instalado) Cardapio(Icones.pontos, stringResource(R.string.arq_acoes)) { fecha -> Item(R.string.a_atualizar) { fecha(); app.instalaAgente(a) }; Item(R.string.a_tirar, ruim = true) { fecha(); tira = a } }
                     }
                     Column(Modifier.padding(end = 10.dp), Arrangement.spacedBy(10.dp)) {
@@ -67,7 +67,7 @@ import kotlinx.coroutines.withContext
     fun abre() { if (codigo != null) c.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", codigo)); abreNoNavegador(c, url) }
     if (codigo != null) { Text(stringResource(R.string.a_codigo), fontSize = 15.sp, lineHeight = 22.sp); SelectionContainer { Text(codigo, style = Mono.copy(fontSize = 28.sp, lineHeight = 36.sp), fontWeight = FontWeight.SemiBold) } } else if (dito.isNotBlank()) Text(dito, fontSize = 15.sp, lineHeight = 22.sp)
     Cheio(stringResource(if (codigo != null) R.string.a_copia_abre else R.string.a_abre), modifier = Modifier.fillMaxWidth()) { abre() }
-    Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text(stringResource(R.string.esperando), Modifier.weight(1f).padding(start = 10.dp), fontSize = 14.sp, color = cores.fraco); Leve(stringResource(R.string.cancelar), desiste) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Gira(16.dp); Text(stringResource(R.string.esperando), Modifier.weight(1f).padding(start = 10.dp), fontSize = 14.sp, color = cores.fraco); Leve(stringResource(R.string.cancelar), desiste) }
 }
 
 @Composable private fun ContaCodex() { val app = LocalContext.current.app; val r = app.codex; val codigo = app.codexCodigo; val erro = app.codexErro
@@ -112,7 +112,7 @@ private val SOBRE = mapOf("openai" to R.string.a_s_openai, "opencode-go" to R.st
 @OptIn(ExperimentalMaterial3Api::class) @Composable private fun Entrar(p: ProvedorDele, c: ContasDoOpenCode, fecha: () -> Unit, sai: () -> Unit, pronto: () -> Unit) {
     val ctx = LocalContext.current; val app = ctx.app; val escopo = rememberCoroutineScope(); var jeito by remember { mutableStateOf(p.jeitos.singleOrNull()) }; val campos = remember { mutableStateMapOf<String, String>() }; var chave by remember { mutableStateOf("") }; var onde by remember { mutableStateOf<Autoriza?>(null) }; var codigo by remember { mutableStateOf("") }; var erro by remember { mutableStateOf("") }; var ocupado by remember { mutableStateOf(false) }; var tarefa by remember { mutableStateOf<Job?>(null) }
     fun tenta(faz: suspend () -> Unit) { erro = ""; ocupado = true; Trabalho.entrando = true; Trabalho.liga(app); tarefa = escopo.launch { try { faz(); pronto() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.diz(e); onde = null } finally { ocupado = false; Trabalho.acabouLogin(app) } } }
-    ModalBottomSheet({ tarefa?.cancel(); fecha() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 24.dp).imePadding(), Arrangement.spacedBy(14.dp)) {
+    FolhaViva({ tarefa?.cancel(); fecha() }) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 24.dp).imePadding(), Arrangement.spacedBy(14.dp)) {
         Text(p.nome, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         val j = jeito; val o = onde
         if (o != null) {

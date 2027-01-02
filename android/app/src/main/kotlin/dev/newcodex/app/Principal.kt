@@ -65,48 +65,49 @@ class Principal : ComponentActivity() {
     companion object { /** A notificação chamou para o terminal, e não para a conversa. */ var noTerminal = false; var rascunho by mutableStateOf<String?>(null); /** Muda quando uma notificação chama uma conversa. */ var chamada by mutableIntStateOf(0) }
 }
 
-private enum class Tela { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, HOOKS, TRAVAS, FUNDO, USO, AGENTES, MUSICA, ERROS, ATUALIZA }
+/** As telas inteiras. Folhas e caixas não entram aqui: vivem por cima de uma delas (`Janelas.kt`). */
+enum class Rota { CONVERSA, REVISAR, CONTAS, ARQUIVOS, REGRAS, REPOS, GITHUB, SABERES, LOJA, LINUX, TERMINAL, MCP, CONFIG, CONFIG_AGENTE, CONFIG_LIGA, CONFIG_APP, HOOKS, TRAVAS, FUNDO, USO, AGENTES, MUSICA, ERROS, ATUALIZA }
 
 @Composable private fun Raiz() {
     val c = LocalContext.current; val app = c.app
-    if (!app.pronto) { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(cores.fundo)); return }
-    var tela by remember { mutableStateOf(Tela.CONVERSA) }; var arquivo by remember { mutableStateOf<File?>(null) }
-    if (app.etapa >= 0 && tela != Tela.LINUX && tela != Tela.TERMINAL) { Apresentacao { tela = Tela.LINUX }; return }
-    if (!app.conectado && tela != Tela.LINUX && tela != Tela.TERMINAL) { TelaContas({ tela = Tela.LINUX }, null); return }
-    val nome = app.projeto
-    val gaveta = rememberDrawerState(DrawerValue.Closed)
-    val escopo = rememberCoroutineScope()
-    val fecha: () -> Unit = { escopo.launch { gaveta.close() } }
-    // De onde a tela foi aberta: das Configurações volta-se para elas.
-    var base by remember { mutableStateOf(Tela.CONVERSA) }; val volta = { tela = base; base = Tela.CONVERSA }
-    LaunchedEffect(Principal.chamada) { if (Principal.chamada > 0) { base = Tela.CONVERSA; tela = if (Principal.noTerminal) Tela.TERMINAL else Tela.CONVERSA; Principal.noTerminal = false; gaveta.snapTo(DrawerValue.Closed) } }
-    when (tela) {
-        Tela.CONFIG -> TelaConfig({ base = Tela.CONFIG; tela = it }) { tela = Tela.CONVERSA }
-        Tela.CONTAS -> TelaContas({ tela = Tela.LINUX }) { volta() }
-        Tela.REVISAR -> if (nome != null) TelaRevisar(app.motor(nome)) { tela = Tela.CONVERSA }
-        Tela.ARQUIVOS -> if (nome != null) TelaArquivos(app.pastaDe(nome), arquivo) { tela = Tela.CONVERSA }
-        Tela.REPOS -> { val antes = remember { app.projeto }; LaunchedEffect(app.projeto) { if (app.projeto != antes) tela = Tela.CONVERSA }; TelaRepos({ tela = Tela.CONTAS }) { tela = Tela.CONVERSA } }
-        Tela.GITHUB -> if (nome != null) TelaGitHub(app.motor(nome), { tela = Tela.REVISAR }) { tela = Tela.CONVERSA }
-        Tela.SABERES -> if (nome != null) TelaSaberes(app.motor(nome), { tela = Tela.LOJA }) { volta() }
-        Tela.LOJA -> TelaLoja { tela = Tela.SABERES }
-        Tela.LINUX -> TelaLinux({ tela = Tela.AGENTES }, { comando -> if (nome != null) { if (comando != null) app.motor(nome).terminal.abre(comando = comando); tela = Tela.TERMINAL } }) { volta() }
-        Tela.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { tela = Tela.LINUX }, { tela = Tela.AGENTES }) { volta() }
-        Tela.MCP -> if (nome != null) TelaMcp(app.motor(nome)) { volta() }
-        Tela.HOOKS -> if (nome != null) TelaHooks(app.motor(nome)) { volta() }
-        Tela.TRAVAS -> if (nome != null) TelaTravas(app.motor(nome)) { volta() }
-        Tela.FUNDO -> TelaFundo { volta() }
-        Tela.MUSICA -> TelaMusica { volta() }
-        Tela.ERROS -> TelaErros { volta() }
-        Tela.ATUALIZA -> TelaAtualiza { volta() }
-        Tela.USO -> TelaUso({ tela = Tela.AGENTES }) { volta() }
-        Tela.AGENTES -> TelaAgentes({ if (nome != null) { app.motor(nome).terminal.abre(comando = it); tela = Tela.TERMINAL } }, { tela = Tela.LINUX }) { volta() }
-        Tela.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica)) { volta() }
-        Tela.CONVERSA -> ModalNavigationDrawer({ ModalDrawerSheet(drawerContainerColor = cores.fundo, modifier = Modifier.widthIn(max = 340.dp)) { Gaveta(gaveta.isOpen || gaveta.targetValue == DrawerValue.Open, fecha) { fecha(); arquivo = null; tela = it } } }, drawerState = gaveta) {
-            BackHandler(gaveta.isOpen) { fecha() }; ConviteParaAtualizar()
-            if (nome != null) { val m = app.motor(nome); LaunchedEffect(m, m.trabalhando) { if (app.aVista) app.viu() }
-                key(m) { TelaConversa(m, { escopo.launch { gaveta.open() } }, { if (m.mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else tela = Tela.REVISAR }, { arquivo = it; tela = Tela.ARQUIVOS }, { tela = Tela.GITHUB }, { tela = Tela.SABERES }, { tela = Tela.TERMINAL }, { tela = Tela.MCP }, { tela = Tela.REPOS }, { tela = when (it) { "hooks" -> Tela.HOOKS; "background" -> Tela.FUNDO; "usage" -> Tela.USO; "music" -> Tela.MUSICA; "agents" -> Tela.AGENTES; "account" -> Tela.CONTAS; "theme", "language" -> Tela.CONFIG; "errors" -> Tela.ERROS; "news" -> Tela.ATUALIZA; else -> Tela.TRAVAS } }) { tela = Tela.LINUX } } }
+    if (!app.pronto) { Box(Modifier.fillMaxSize().background(cores.fundo)); return }
+    val pilha = remember { Pilha(Rota.CONVERSA) }; val gaveta = rememberGaveta(); var arquivo by remember { mutableStateOf<File?>(null) }
+    LaunchedEffect(Principal.chamada) { if (Principal.chamada > 0) { pilha.raiz(); if (Principal.noTerminal) pilha.abre(Rota.TERMINAL); Principal.noTerminal = false; gaveta.fechaJa() } }
+    LaunchedEffect(app.etapa >= 0) { if (app.etapa >= 0) { pilha.raiz(); gaveta.fechaJa() } } // pediram para rever a apresentação
+    val volta: () -> Unit = { pilha.volta() }; val vai: (Rota) -> Unit = { pilha.abre(it) }
+    Palco(pilha) { tela -> val nome = app.projeto
+        when (tela) {
+            Rota.CONVERSA -> Troca(if (app.etapa >= 0) 0 else if (!app.conectado) 1 else 2, { it }) { o -> when (o) { 0 -> Apresentacao { vai(Rota.LINUX) }; 1 -> TelaContas({ vai(Rota.LINUX) }, null); else -> Conversas(gaveta, vai) { arquivo = it; vai(Rota.ARQUIVOS) } } }
+            Rota.CONFIG, Rota.CONFIG_AGENTE, Rota.CONFIG_LIGA, Rota.CONFIG_APP -> TelaConfig(tela, vai, volta)
+            Rota.CONTAS -> TelaContas({ vai(Rota.LINUX) }, volta)
+            Rota.REVISAR -> if (nome != null) TelaRevisar(app.motor(nome), volta)
+            Rota.ARQUIVOS -> if (nome != null) TelaArquivos(app.pastaDe(nome), arquivo, volta)
+            Rota.REPOS -> { val antes = remember { app.projeto }; LaunchedEffect(app.projeto) { if (app.projeto != antes) { pilha.raiz(); gaveta.fechaJa() } }; TelaRepos({ vai(Rota.CONTAS) }, volta) }
+            Rota.GITHUB -> if (nome != null) TelaGitHub(app.motor(nome), { vai(Rota.REVISAR) }, volta)
+            Rota.SABERES -> if (nome != null) TelaSaberes(app.motor(nome), { vai(Rota.LOJA) }, volta)
+            Rota.LOJA -> TelaLoja(volta)
+            Rota.LINUX -> TelaLinux({ vai(Rota.AGENTES) }, { comando -> if (nome != null) { if (comando != null) app.motor(nome).terminal.abre(comando = comando); vai(Rota.TERMINAL) } }, volta)
+            Rota.TERMINAL -> if (nome != null) TelaTerminal(app.motor(nome), { vai(Rota.LINUX) }, { vai(Rota.AGENTES) }, volta)
+            Rota.MCP -> if (nome != null) TelaMcp(app.motor(nome), volta)
+            Rota.HOOKS -> if (nome != null) TelaHooks(app.motor(nome), volta)
+            Rota.TRAVAS -> if (nome != null) TelaTravas(app.motor(nome), volta)
+            Rota.FUNDO -> TelaFundo(volta)
+            Rota.MUSICA -> TelaMusica(volta)
+            Rota.ERROS -> TelaErros(volta)
+            Rota.ATUALIZA -> TelaAtualiza(volta)
+            Rota.USO -> TelaUso({ vai(Rota.AGENTES) }, volta)
+            Rota.AGENTES -> TelaAgentes({ if (nome != null) { app.motor(nome).terminal.abre(comando = it); vai(Rota.TERMINAL) } }, { vai(Rota.LINUX) }, volta)
+            Rota.REGRAS -> TelaTexto(app.suasRegras, stringResource(R.string.instrucoes), stringResource(R.string.instrucoes_dica), volta)
         }
     }
+}
+
+/** A conversa à frente e, atrás dela, a gaveta com as outras. */
+@Composable private fun Conversas(gaveta: Gavetona, vai: (Rota) -> Unit, arquivo: (File?) -> Unit) { val c = LocalContext.current; val app = c.app; val nome = app.projeto; var antes by remember { mutableStateOf<Motor?>(null) }
+    ConviteParaAtualizar()
+    GavetaViva(gaveta, { Gaveta(gaveta.aberta, { gaveta.vai(false) }, vai) }) { if (nome != null) { val m = app.motor(nome); LaunchedEffect(m, m.trabalhando) { if (app.aVista) app.viu() }
+        val trocou = remember(m) { antes != null && antes !== m }; SideEffect { antes = m }
+        key(m) { Box(Modifier.fillMaxSize().chega(trocou, sobe = 28.dp)) { TelaConversa(m, { gaveta.vai(true) }, { if (it == Rota.REVISAR && m.mudancas.isEmpty()) Toast.makeText(c, R.string.sem_mudancas, Toast.LENGTH_SHORT).show() else vai(it) }, arquivo) } } } }
 }
 
 /** Os jeitos de ter um projeto: vazio, do GitHub ou de um .zip. O mesmo menu na gaveta e numa conversa nova. */
@@ -124,35 +125,33 @@ private sealed interface NaGaveta { class Nome(val c: Estante.Conversa) : NaGave
  * Só conversas, agrupadas pelo projeto delas: é para isso que se abre a gaveta. As ferramentas do projeto ficam no menu da conversa, e o que é
  * do app, em Configurações.
  */
-@Composable private fun Gaveta(aberta: Boolean, fecha: () -> Unit, vai: (Tela) -> Unit) {
+@Composable private fun Gaveta(aberta: Boolean, fecha: () -> Unit, vai: (Rota) -> Unit) {
     val c = LocalContext.current; val app = c.app
     val atual = app.projeto; val m = app.atual
-    var busca by remember { mutableStateOf<String?>(null) }; var pede by remember { mutableStateOf<NaGaveta?>(null) }
+    var busca by remember { mutableStateOf("") }; var pede by remember { mutableStateOf<NaGaveta?>(null) }
     val virados = remember { mutableStateMapOf<String, Boolean>() }; val inteiros = remember { mutableStateListOf<String>() }
     val traz = trazZip(fecha)
-    LaunchedEffect(aberta) { if (!aberta) busca = null }
+    LaunchedEffect(aberta) { if (!aberta) busca = "" }
     val grupos by produceState(emptyList<Estante.Grupo>(), aberta, atual, m, app.listaVez, app.trabalhando.size) { value = withContext(Dispatchers.IO) { app.estante.le(app.projetos().associateWith { app.pastaDe(it).lastModified() }) } }
     val b = busca
-    val achados by produceState<List<Estante.Achado>?>(null, b, grupos) { if (b.isNullOrBlank()) { value = null; return@produceState }; delay(200); value = withContext(Dispatchers.IO) { app.estante.procura(grupos, b) { !isActive } } }
+    val achados by produceState<List<Estante.Achado>?>(null, b, grupos) { if (b.isBlank()) { value = null; return@produceState }; delay(200); value = withContext(Dispatchers.IO) { app.estante.procura(grupos, b) { !isActive } } }
     fun abre(x: Estante.Conversa) { app.abreConversa(x.projeto, x.id); fecha() }
-    BackHandler(aberta && b != null) { busca = null }
-    Column(Modifier.fillMaxHeight()) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (b == null) { Text("NewCodex", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold); IconButton({ vai(Tela.MUSICA) }) { Icone(Icones.nota, if (app.tocador.tocando) cores.azul else cores.fraco, dito = stringResource(R.string.mu_titulo)) }; IconButton({ busca = "" }) { Icone(Icones.lupa, cores.fraco, dito = stringResource(R.string.g_buscar)) }; IconButton({ vai(Tela.CONFIG) }) { Icone(Icones.ajustes, cores.fraco, dito = stringResource(R.string.g_config)) } }
-            else { val foco = remember { FocusRequester() }; LaunchedEffect(Unit) { foco.requestFocus() }
-                BasicTextField(b, { busca = it }, Modifier.weight(1f).focusRequester(foco), textStyle = Corpo.copy(color = cores.texto), singleLine = true, cursorBrush = SolidColor(cores.azul), decorationBox = { x -> if (b.isEmpty()) Text(stringResource(R.string.g_buscar), style = Corpo, color = cores.fraco); x() })
-                IconButton({ busca = null }) { Icone(Icones.x, cores.fraco, dito = stringResource(R.string.fechar)) } }
-        }
+    BackHandler(aberta && b.isNotEmpty()) { busca = "" }
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) { Marca(24.dp); Text("NewCodex", Modifier.weight(1f).padding(start = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
+        Procura(busca, stringResource(R.string.g_buscar), Modifier.padding(horizontal = 12.dp), cores.fundo) { busca = it }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
-            if (!b.isNullOrBlank()) {
+            if (b.isNotBlank()) {
                 val l = achados; if (l != null && l.isEmpty()) item { Text(stringResource(R.string.arq_nada), Modifier.padding(20.dp), style = Corpo, color = cores.fraco) }
                 items(l.orEmpty(), key = { it.conversa.chave }) { x -> LinhaDaConversa(x.conversa, x.conversa.chave == m?.chave, x.trecho.ifEmpty { app.nomeDe(x.conversa.projeto) }, { abre(x.conversa) }) { pede = it } }
                 return@LazyColumn
             }
-            item(key = "/nova") { Row(Modifier.fillMaxWidth().padding(16.dp, 4.dp, 16.dp, 12.dp).clip(RoundedCornerShape(14.dp)).background(cores.caixa).clickable { app.abreConversa(atual?.takeIf { !app.estante.ehSolta(it) } ?: NOVO); fecha() }.heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Icone(Icones.mais, cores.azul, 22.dp); Text(stringResource(R.string.nova_conversa), Modifier.padding(start = 12.dp), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = cores.azul) } }
+            item(key = "/nova") { Row(Modifier.fillMaxWidth().padding(12.dp, 10.dp, 12.dp, 10.dp).aperta().clip(RoundedCornerShape(16.dp)).background(cores.azul).clickable { app.abreConversa(atual?.takeIf { !app.estante.ehSolta(it) } ?: NOVO); fecha() }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Icone(Icones.mais, cores.noAzul, 22.dp); Text(stringResource(R.string.nova_conversa), Modifier.padding(start = 12.dp), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = cores.noAzul) } }
             // O que pede atenção em qualquer projeto, sem procurar: esperando você, trabalhando, ou pronto e ainda não visto.
             val vivas = grupos.flatMap { it.conversas }.filter { x -> x.chave != m?.chave && (x.chave in app.novas || app.motorDe(x.chave)?.let { it.trabalhando || it.esperaVoce } == true) }.sortedByDescending { app.motorDe(it.chave)?.esperaVoce == true }
             if (vivas.isNotEmpty()) { item(key = "/agora") { Text(stringResource(R.string.g_agora), Modifier.padding(20.dp, 8.dp, 20.dp, 4.dp), fontSize = 13.sp, color = cores.fraco) }; items(vivas, key = { "/v/${it.chave}" }) { x -> LinhaDaConversa(x, false, app.nomeDe(x.projeto).takeIf { !app.estante.ehSolta(x.projeto) }, { abre(x) }) { pede = it } } }
+            item(key = "/projetos") { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.n_projetos), Modifier.weight(1f), fontSize = 13.sp, color = cores.fraco)
+                Cardapio(Icones.mais, stringResource(R.string.g_adicionar)) { some -> MenuDeProjeto(some, { pede = NaGaveta.Novo }, { vai(Rota.REPOS) }, traz) } } }
             for (g in grupos.filter { !it.solta }) {
                 val abertoG = virados[g.projeto] ?: (g.projeto == atual || g.fixo)
                 item(key = "/p/${g.projeto}") { Row(Modifier.fillMaxWidth().clickable { virados[g.projeto] = !abertoG }.heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -173,9 +172,13 @@ private sealed interface NaGaveta { class Nome(val c: Estante.Conversa) : NaGave
                 item(key = "/soltas") { Text(stringResource(R.string.n_sem_projeto), Modifier.padding(20.dp, 16.dp, 20.dp, 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 items(quais, key = { it.chave }) { x -> LinhaDaConversa(x, x.chave == m?.chave, null, { abre(x) }) { pede = it } }
                 if (todas || quais.size < soltas.size) item(key = "/t") { Text(if (todas) stringResource(R.string.ver_menos) else stringResource(R.string.g_ver_mais, soltas.size - quais.size), Modifier.fillMaxWidth().clickable { if (todas) inteiros -= "" else inteiros += "" }.padding(40.dp, 12.dp), fontSize = 14.sp, color = cores.azul) } }
-            item(key = "/projeto") { Box(Modifier.padding(top = 8.dp)) { var menu by remember { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().clickable { menu = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Icone(Icones.pasta, cores.fraco, 18.dp); Text(stringResource(R.string.g_adicionar), Modifier.padding(start = 8.dp), fontSize = 15.sp, color = cores.fraco) }
-                DropdownMenu(menu, { menu = false }, containerColor = cores.caixa) { MenuDeProjeto({ menu = false }, { pede = NaGaveta.Novo }, { vai(Tela.REPOS) }, traz) } } }
+        }
+        // O que é do app, sempre à vista e perto do polegar: escondido num menu, metade das pessoas não acha.
+        Row(Modifier.fillMaxWidth().padding(12.dp, 6.dp, 12.dp, 10.dp).clip(RoundedCornerShape(20.dp)).background(cores.fundo).padding(4.dp)) {
+            val cota = app.cota?.maior(); Destino(stringResource(R.string.v_uso), { vai(Rota.USO) }) { if (cota != null) Aro((cota.usado / 100).toFloat(), if (cota.usado >= 80) cores.numero else cores.azul, 20.dp, 3.dp) else Icone(Icones.alvo, cores.fraco, 22.dp) }
+            Destino(stringResource(R.string.agentes), { vai(Rota.AGENTES) }) { Icone(Icones.computador, cores.fraco, 22.dp) }
+            Destino(stringResource(R.string.mu_titulo), { vai(Rota.MUSICA) }) { Icone(Icones.nota, if (app.tocador.tocando) cores.azul else cores.fraco, 22.dp) }
+            Destino(stringResource(R.string.v_ajustes), { vai(Rota.CONFIG) }) { Box { Icone(Icones.ajustes, cores.fraco, 22.dp); if (app.atualizacoes.nova != null) Box(Modifier.align(Alignment.TopEnd)) { Bolinha(cores.azul, stringResource(R.string.at_titulo)) } } }
         }
     }
     when (val q = pede) {
@@ -187,13 +190,14 @@ private sealed interface NaGaveta { class Nome(val c: Estante.Conversa) : NaGave
         is NaGaveta.ApagaProjeto -> Certeza(stringResource(R.string.apagar_certeza, app.nomeDe(q.p)), stringResource(R.string.apagar), { pede = null }) { pede = null; app.apaga(q.p) }
     }
 }
+@Composable private fun RowScope.Destino(nome: String, vai: () -> Unit, icone: @Composable () -> Unit) = Column(Modifier.weight(1f).aperta(0.92f).clip(RoundedCornerShape(16.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = vai).heightIn(min = 56.dp).padding(2.dp, 8.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Box(Modifier.size(24.dp), Alignment.Center) { icone() }; Text(nome, fontSize = 12.sp, lineHeight = 15.sp, color = cores.texto, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 private const val POUCAS = 5
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class) @Composable private fun LinhaDaConversa(x: Estante.Conversa, esta: Boolean, embaixo: String?, abre: () -> Unit, pede: (NaGaveta) -> Unit) {
     val app = LocalContext.current.app; val m = app.motorDe(x.chave); var menu by remember { mutableStateOf(false) }
-    Box { Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).background(if (esta) cores.caixa else cores.fundo).combinedClickable(onLongClick = { menu = true }, onClick = abre).heightIn(min = 46.dp).padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box { Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).background(if (esta) cores.fundo else cores.caixa).combinedClickable(onLongClick = { menu = true }, onClick = abre).heightIn(min = 46.dp).padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(22.dp), Alignment.CenterStart) { when {
-            m?.esperaVoce == true -> Bolinha(cores.ruim, stringResource(R.string.g_espera)); m?.trabalhando == true -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            m?.esperaVoce == true -> Bolinha(cores.ruim, stringResource(R.string.g_espera)); m?.trabalhando == true -> Gira(15.dp)
             x.chave in app.novas -> Bolinha(cores.azul, stringResource(R.string.g_pronta)); x.fixa -> Icone(Icones.alfinete, cores.fraco, 14.dp, stringResource(R.string.g_fixado))
         } }
         Column(Modifier.weight(1f)) { Text(x.titulo, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (esta) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -211,45 +215,20 @@ private const val POUCAS = 5
 fun haQuanto(app: App, quando: Long): String { val min = (System.currentTimeMillis() - quando) / 60_000
     return if (min < 1) app.getString(R.string.g_agora_mesmo) else if (min < 60) "$min min" else if (min < 24 * 60) "${min / 60} h" else if (min < 7 * 24 * 60) "${min / (24 * 60)} d" else android.text.format.DateUtils.formatDateTime(app, quando, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_ALL or android.text.format.DateUtils.FORMAT_NUMERIC_DATE) }
 
-/** O que é do app, e não de uma conversa. */
-@Composable private fun TelaConfig(vai: (Tela) -> Unit, volta: () -> Unit) {
-    BackHandler { volta() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.g_config), volta); HorizontalDivider()
-        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            val idiomas = Idioma.TODOS.toMap(); var fala by remember { mutableStateOf(false) }; val tela = LocalContext.current
-            Secao(R.string.ap_geral); Cartao { Box { LinhaDoCartao(Icones.balao, stringResource(R.string.ap_idioma), if (Idioma.escolhido(tela) == null) stringResource(R.string.ap_do_celular) else "", idiomas[Idioma.atual(tela)].orEmpty(), Icones.baixo) { fala = true }; MenuDeIdioma(fala) { fala = false } }; Risca()
-                LinhaDoCartao(Icones.estrela, stringResource(R.string.ap_rever), stringResource(R.string.ap_rever_d)) { tela.app.etapa = 0 } }
-            Secao(R.string.n_conta); Cartao { LinhaDoCartao(Icones.pessoa, stringResource(R.string.contas), stringResource(R.string.g_contas_d)) { vai(Tela.CONTAS) }; Risca(); LinhaDoCartao(Icones.alvo, stringResource(R.string.u_titulo), stringResource(R.string.u_titulo_d)) { vai(Tela.USO) } }
-            Secao(R.string.n_agente); Cartao { LinhaDoCartao(Icones.computador, stringResource(R.string.agentes), stringResource(R.string.a_titulo_d)) { vai(Tela.AGENTES) }; Risca(); LinhaDoCartao(Icones.lapis, stringResource(R.string.instrucoes), stringResource(R.string.g_instrucoes_d)) { vai(Tela.REGRAS) }; Risca(); LinhaDoCartao(Icones.estrela, stringResource(R.string.saberes), stringResource(R.string.g_saberes_d)) { vai(Tela.SABERES) }; Risca()
-                LinhaDoCartao(Icones.escudo, stringResource(R.string.x_regras), stringResource(R.string.x_regras_d)) { vai(Tela.TRAVAS) }; Risca(); LinhaDoCartao(Icones.barra, "Hooks", stringResource(R.string.x_hooks_d)) { vai(Tela.HOOKS) } }
-            val app = LocalContext.current.app; var limite by remember { mutableStateOf(false) }; var pinta by remember { mutableStateOf(false) }
-            Secao(R.string.x_trabalho); Cartao { Chave(R.string.x_sugerir, R.string.x_sugerir_d, app.sugerir) { app.gosta(sugere = it) }; Risca(); Chave(R.string.x_aprender, R.string.x_aprender_d, app.aprender) { app.gosta(aprende = it) }; Risca()
-                LinhaDoCartao(Icones.alvo, stringResource(R.string.x_teto), stringResource(R.string.x_teto_d), app.teto?.toString() ?: stringResource(R.string.x_sem_limite)) { limite = true }; Risca()
-                LinhaDoCartao(Icones.estrela, stringResource(R.string.i_titulo), remember(app.imagensPor, app.codex, app.contas) { app.quemDesenha() }) { pinta = true } }; if (pinta) QuemDesenha { pinta = false }
-            if (limite) Nomeia(stringResource(R.string.x_teto_como), app.teto?.toString() ?: "200k", { limite = false }) { t -> val v = dev.newcodex.nucleo.Teto.le(t); if (v != null || t.trim() == "off" || t.trim() == "0") { app.limita(gasto = v); limite = false } }
-            Secao(R.string.mu_titulo); Cartao { LinhaDoCartao(Icones.nota, stringResource(R.string.mu_titulo), stringResource(R.string.mu_d)) { vai(Tela.MUSICA) } }
-            Secao(R.string.n_ambiente); Cartao { LinhaDoCartao(Icones.celular, stringResource(R.string.f_titulo), stringResource(R.string.f_titulo_d)) { vai(Tela.FUNDO) }; Risca(); LinhaDoCartao(Icones.chip, stringResource(R.string.g_linux), stringResource(R.string.g_linux_d)) { vai(Tela.LINUX) }; Risca(); LinhaDoCartao(Icones.ramo, stringResource(R.string.mcp), stringResource(R.string.g_mcp_d)) { vai(Tela.MCP) } }
-            val erros by produceState(0, app.errosVez) { value = withContext(Dispatchers.IO) { app.falhas.lista().size } }
-            Secao(R.string.at_app); Cartao { LinhaDoCartao(Icones.recarrega, stringResource(R.string.at_titulo), app.atualizacoes.let { a -> a.nova?.let { stringResource(R.string.at_nova, it.nome) } ?: a.nome }, forte = app.atualizacoes.nova != null) { vai(Tela.ATUALIZA) }; Risca(); LinhaDoCartao(Icones.erro, stringResource(R.string.er_titulo), stringResource(R.string.er_titulo_d), if (erros > 0) "$erros" else "") { vai(Tela.ERROS) } }
-        }
-    }
-}
-
 @Composable fun Chave(t: Int, d: Int, sim: Boolean, muda: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { muda(!sim) }.heightIn(min = 64.dp).padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(stringResource(t), fontSize = 16.sp, lineHeight = 22.sp); Text(stringResource(d), fontSize = 14.sp, lineHeight = 19.sp, color = cores.fraco) }; Switch(sim, muda) }
 
-@Composable fun Certeza(texto: String, sim: String, nao: () -> Unit, faz: () -> Unit) = AlertDialog(nao, { TextButton(faz) { Text(sim, color = cores.ruim) } }, dismissButton = { TextButton(nao) { Text(stringResource(R.string.cancelar)) } }, text = { Text(texto, style = Corpo, color = cores.texto) })
+@Composable fun Certeza(texto: String, sim: String, nao: () -> Unit, faz: () -> Unit) = Caixinha(nao, { TextButton(faz) { Text(sim, color = cores.ruim) } }, dismissButton = { TextButton(nao) { Text(stringResource(R.string.cancelar)) } }, text = { Text(texto, style = Corpo, color = cores.texto) })
 
 // ---------- botões ----------
 
 @Composable fun Cheio(texto: String, vale: Boolean = true, modifier: Modifier = Modifier, cor: androidx.compose.ui.graphics.Color = cores.azul, sobre: androidx.compose.ui.graphics.Color = cores.noAzul, aoTocar: () -> Unit) =
-    Button(aoTocar, modifier.heightIn(min = 52.dp), vale, colors = ButtonDefaults.buttonColors(containerColor = cor, contentColor = sobre)) { Text(texto, fontSize = 16.sp) }
-@Composable fun Borda(texto: String, vale: Boolean = true, modifier: Modifier = Modifier, aoTocar: () -> Unit) = OutlinedButton(aoTocar, modifier.heightIn(min = 52.dp), vale, colors = ButtonDefaults.outlinedButtonColors(contentColor = cores.texto)) { Text(texto, fontSize = 16.sp) }
+    Button(aoTocar, modifier.aperta().heightIn(min = 52.dp), vale, colors = ButtonDefaults.buttonColors(containerColor = cor, contentColor = sobre)) { Text(texto, fontSize = 16.sp) }
+@Composable fun Borda(texto: String, vale: Boolean = true, modifier: Modifier = Modifier, aoTocar: () -> Unit) = OutlinedButton(aoTocar, modifier.aperta().heightIn(min = 52.dp), vale, colors = ButtonDefaults.outlinedButtonColors(contentColor = cores.texto)) { Text(texto, fontSize = 16.sp) }
 @Composable fun Leve(texto: String, aoTocar: () -> Unit) = TextButton(aoTocar, Modifier.heightIn(min = 48.dp)) { Text(texto, fontSize = 15.sp) }
 
 // ---------- contas ----------
 
-@Composable private fun TelaContas(linux: () -> Unit, volta: (() -> Unit)?) {
-    if (volta != null) BackHandler { volta() }
+@Composable fun TelaContas(linux: () -> Unit, volta: (() -> Unit)?) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = if (volta == null) Arrangement.Center else Arrangement.Top) {
         if (volta == null) {
             Text(stringResource(R.string.boas_titulo), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)

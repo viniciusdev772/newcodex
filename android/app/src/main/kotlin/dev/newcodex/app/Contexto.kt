@@ -53,14 +53,14 @@ fun leva(c: Context, m: Motor) { val app = c.app; if (m.blocos.isEmpty()) return
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun FolhaDoContexto(m: Motor, fecha: () -> Unit) {
     val app = LocalContext.current.app; val janela = app.modelo?.contexto ?: 0
     val dados by produceState<Triple<Peso, List<Peca>, Int>?>(null, m.trabalhando, app.limiteDeContexto) { value = withContext(Dispatchers.Default) { m.pesos()?.let { Triple(it, m.pecas().take(200), m.cabemPecas()) } } }
-    m.memoriaDele?.let { (usados, cabe) -> ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { Column(Modifier.padding(20.dp, 0.dp, 20.dp, 24.dp), Arrangement.spacedBy(12.dp)) {
+    m.memoriaDele?.let { (usados, cabe) -> FolhaViva(fecha) { Column(Modifier.padding(20.dp, 0.dp, 20.dp, 24.dp), Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.x_contexto), fontSize = 20.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.x_em_uso, mil(usados), mil(cabe)), fontSize = 14.sp, color = cores.fraco)
         Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(cores.caixa)) { Box(Modifier.fillMaxHeight().fillMaxWidth((usados.toFloat() / cabe).coerceIn(0f, 1f)).background(cores.azul)) }
         Text(stringResource(R.string.a_contexto, app.modelo?.agente?.nome.orEmpty()), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco)
         if (m.comandosDele.any { it.nome == "compact" }) Cheio(stringResource(R.string.x_resumir), !m.trabalhando, Modifier.fillMaxWidth()) { m.compacta(); fecha() }
     } }; return }
     val marcadas = remember { mutableStateListOf<Peca>() }; var foco by remember { mutableStateOf("") }; val soma = marcadas.sumOf { it.tokens }
-    ModalBottomSheet(fecha, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cores.fundo) { val (p, pecas, cabe) = dados ?: run { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { if (app.modelo != null) CircularProgressIndicator() }; return@ModalBottomSheet }
+    FolhaViva(fecha) { val (p, pecas, cabe) = dados ?: run { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { if (app.modelo != null) Gira(32.dp) }; return@FolhaViva }
         val partes = listOf(Triple(R.string.x_p_ferramentas, p.ferramentas, cores.azul), Triple(R.string.x_p_respostas, p.respostas, cores.bom), Triple(R.string.x_p_seus, p.seus, cores.palavra), Triple(R.string.x_p_instrucoes, p.instrucoes, cores.numero), Triple(R.string.x_p_outros, p.outros, cores.classe)).filter { it.second > 0 }; val total = partes.sumOf { it.second }
         LazyColumn(Modifier.weight(1f, false), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(stringResource(R.string.x_contexto), Modifier.padding(4.dp, 0.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.x_em_uso, mil(total), mil(p.limite)), Modifier.padding(4.dp, 4.dp), fontSize = 14.sp, color = cores.fraco) }

@@ -28,7 +28,6 @@ import kotlinx.coroutines.withContext
     val vez = app.linuxVez; val fazendo = app.linuxFazendo
     val pronto = remember(vez) { l.instalado }
     val tamanho by produceState(0L, vez, pronto) { if (pronto) value = withContext(Dispatchers.IO) { l.tamanho() } }
-    BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Cabeca("Linux", volta) { if (pronto) TextButton({ terminal(null) }) { Text(stringResource(R.string.terminal), fontSize = 15.sp) } }
         if (fazendo.isNotEmpty()) { if (app.linuxQuanto in 1..99) LinearProgressIndicator({ app.linuxQuanto / 100f }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -43,7 +42,7 @@ import kotlinx.coroutines.withContext
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text(a.nome, fontSize = 16.sp); Text(if (tem) stringResource(R.string.agente_pronto) else stringResource(R.string.agente_ocupa, a.mb), fontSize = 13.sp, lineHeight = 18.sp, color = cores.fraco) }
                         val entra = a.entra
-                        if (fazendo == a.id) CircularProgressIndicator(Modifier.padding(end = 12.dp).size(20.dp), strokeWidth = 2.dp) else if (!tem) TextButton({ app.instalaAgente(a) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.instalar), fontSize = 15.sp) }
+                        if (fazendo == a.id) Box(Modifier.padding(end = 12.dp)) { Gira(20.dp) } else if (!tem) TextButton({ app.instalaAgente(a) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.instalar), fontSize = 15.sp) }
                         else if (a.temContas) TextButton(contas, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.contas), fontSize = 15.sp) }
                         else if (entra != null) TextButton({ terminal(entra) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.agente_entrar), fontSize = 15.sp) } else { Icone(Icones.ok, cores.bom, 20.dp); Spacer(Modifier.width(12.dp)) }
                     } }
@@ -51,7 +50,7 @@ import kotlinx.coroutines.withContext
                 items(Linux.PACOTES, key = { it.id }) { p -> val tem = remember(vez) { l.tem(p) }
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(p.nome, Modifier.weight(1f), fontSize = 16.sp)
-                        if (fazendo == p.id) CircularProgressIndicator(Modifier.padding(end = 12.dp).size(20.dp), strokeWidth = 2.dp) else if (tem) Icone(Icones.ok, cores.bom, 20.dp).also { Spacer(Modifier.width(12.dp)) } else TextButton({ app.instalaNoLinux(p) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.instalar), fontSize = 15.sp) }
+                        if (fazendo == p.id) Box(Modifier.padding(end = 12.dp)) { Gira(20.dp) } else if (tem) Icone(Icones.ok, cores.bom, 20.dp).also { Spacer(Modifier.width(12.dp)) } else TextButton({ app.instalaNoLinux(p) }, enabled = fazendo.isEmpty()) { Text(stringResource(R.string.instalar), fontSize = 15.sp) }
                     } }
                 item { Text(stringResource(R.string.linux_mais), Modifier.padding(20.dp, 12.dp), fontSize = 14.sp, lineHeight = 20.sp, color = cores.fraco) }
                 // Acima de 32 processos o Android 12 em diante mata os comandos do app.

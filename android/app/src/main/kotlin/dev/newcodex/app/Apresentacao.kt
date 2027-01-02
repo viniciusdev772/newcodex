@@ -56,12 +56,12 @@ private const val PASSOS = 3
     val app = LocalContext.current.app; val etapa = app.etapa
     BackHandler(etapa > 0 || app.conectado) { if (etapa > 0) app.etapa-- else app.apresentou() }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-        when (etapa) {
+        Troca(etapa, { it }, Modifier.fillMaxSize()) { e -> Column(Modifier.fillMaxSize()) { when (e) {
             0 -> Abertura()
             1 -> Passo(1, R.string.ap_conta, R.string.ap_conta_d, app.conectado, if (app.conectado) null else R.string.ap_conta_falta) { Contas(false, linux) }
             2 -> Passo(2, R.string.ap_licenca, R.string.ap_licenca_d) { Licencas() }
             else -> Passo(3, R.string.ap_celular, R.string.ap_celular_d, sim = R.string.ap_usar) { Celular() }
-        }
+        } } }
     } }
 }
 
@@ -84,7 +84,7 @@ private const val PASSOS = 3
 }
 
 /** O mesmo losango do ícone. */
-@Composable private fun Marca(lado: Dp) { val a = cores.azul; val b = cores.noAzul
+@Composable fun Marca(lado: Dp) { val a = cores.azul; val b = cores.noAzul
     Canvas(Modifier.size(lado)) { val w = size.width; fun p(x: Float, y: Float) = Offset(w * x, w * y)
         drawPath(Path().apply { moveTo(w / 2, 0f); lineTo(w, w / 2); lineTo(w / 2, w); lineTo(0f, w / 2); close() }, a)
         drawPath(Path().apply { p(.39f, .34f).let { moveTo(it.x, it.y) }; p(.55f, .5f).let { lineTo(it.x, it.y) }; p(.39f, .66f).let { lineTo(it.x, it.y) } }, b, style = Stroke(w * .09f, cap = StrokeCap.Round, join = StrokeJoin.Round)) } }
@@ -148,12 +148,7 @@ private fun Modifier.alphaDe(a: Float) = graphicsLayer { alpha = a; translationY
 }
 
 /** Quanto o agente pode fazer sem perguntar: a escolha que mais muda o dia a dia, e muda-se a qualquer hora embaixo de onde se escreve. */
-@Composable private fun Licencas() { val app = LocalContext.current.app
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { for ((p, d) in listOf(Permissao.PERGUNTA to R.string.p_pergunta_d, Permissao.AUTOMATICO to R.string.p_auto_d, Permissao.SEM_PERGUNTAS to R.string.p_livre_d)) { val sim = app.permissao == p
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cores.caixa).border(if (sim) 2.dp else 0.dp, if (sim) cores.azul else cores.caixa, RoundedCornerShape(18.dp)).selectable(sim, role = Role.RadioButton) { app.permite(p) }.padding(18.dp, 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(stringResource(nomeDa(p)), fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium); Text(stringResource(d), Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 20.sp, color = if (p == Permissao.SEM_PERGUNTAS) cores.ruim else cores.fraco) }
-            if (sim) Icone(Icones.ok, cores.azul, 22.dp)
-        } } } }
+@Composable private fun Licencas() = CartoesDeLicenca()
 
 @Composable private fun Celular() {
     val c = LocalContext.current; val app = c.app; val dono = LocalLifecycleOwner.current; var e by remember { mutableStateOf(Fundo.le(c)) }; val vez = app.linuxVez; val linux = remember(vez) { app.linux.instalado }

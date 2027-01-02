@@ -210,6 +210,7 @@ class App : Application() {
             // Na 0.5.0, "@claude" era o Claude Code com as ferramentas dele.
             modelo = if (s.startsWith("@claude")) ClaudeDoPlano.TODOS[if ("sonnet" in s) 1 else 0] else Modelo(s, p.getInt("contexto", 128_000), p.getString("esforcos", "")!!.split(',').filter { it.isNotEmpty() }, p.getString("padrao", null), p.getBoolean("imagens", true), p.getString("verbosidade", null), p.getBoolean("temRapido", false))
         }
+        recentes = p.getString("recentes", "")!!.lines().filter { it.isNotEmpty() }.ifEmpty { listOfNotNull(modelo?.slug) }
         autoEsforco = p.getBoolean("autoEsforco", false); autoModelo = p.getBoolean("autoModelo", false)
         horas = p.getBoolean("horas", false); bichinho = p.getBoolean("bichinho", false); nomeDoBichinho = p.getString("nomeDoBichinho", "")!!
         olhaPacotes = p.getBoolean("olhaPacotes", true); juiz = p.getString("juiz", Conferente.JUIZ)!!
@@ -279,7 +280,10 @@ class App : Application() {
 
     val conectado get() = contas >= 0 && (chatGpt.email != null || openRouter.chave != null || anthropic.chave != null || agentes(linuxVez).isNotEmpty())
 
+    /** Os modelos usados por último, o mais novo primeiro: trocar entre dois não pede a lista inteira. */
+    var recentes by mutableStateOf(emptyList<String>()); private set
     fun escolhe(m: Modelo) {
+        recentes = (listOf(m.slug) + recentes.filter { it != m.slug }).take(5); prefs.edit { putString("recentes", recentes.joinToString("\n")) }
         modelo = m; esforco = m.padrao; if (autoModelo) escolheSozinho(modelo = false)
         prefs.edit { putString("modelo", m.slug); putInt("contexto", m.contexto); putString("esforcos", m.esforcos.joinToString(",")); putString("padrao", m.padrao); putBoolean("imagens", m.imagens); putString("verbosidade", m.verbosidade); putString("esforco", m.padrao); putBoolean("temRapido", m.rapido) }
     }

@@ -1,0 +1,38 @@
+<resources>
+    <string name="v_uso">Uso</string>
+    <string name="v_ajustes">Ajustes</string>
+    <string name="v_busca">Buscar um ajuste</string>
+    <string name="v_sozinho">Quanto ele faz sozinho</string>
+    <string name="v_agente">Agente</string>
+    <string name="v_liga">Programas e conexões</string>
+    <string name="v_app">Aplicativo</string>
+    <string name="v_orienta">O que ele segue</string>
+    <string name="v_programas">Programas</string>
+    <string name="v_celular">Celular</string>
+    <string name="v_aparencia">Aparência e som</string>
+    <string name="v_jogo">Modo Game Dev</string>
+    <string name="v_horas">Hora das mensagens</string>
+    <string name="v_bichinho">Bichinho</string>
+    <string name="v_painel">Painel do projeto</string>
+    <string name="v_ver">Ver funcionando</string>
+    <string name="v_ver_d">Abre no navegador do app</string>
+    <string name="v_mudancas">Mudanças</string>
+    <string name="v_arquivos_d">Abrir, editar e buscar</string>
+    <string name="v_sem_git">Sem repositório</string>
+    <string name="v_terminal_d">Nenhuma aba aberta</string>
+    <string name="v_mcp_d">Ligar ferramentas</string>
+    <string name="v_esta">Esta conversa</string>
+    <string name="v_projeto">Projeto</string>
+    <string name="v_outra">Outra conversa espera você</string>
+    <string name="v_ir">Ir</string>
+    <string name="v_fim">Ir para o fim</string>
+    <string name="v_ver_acoes">Ver cada ação</string>
+    <string name="v_segure">Segure para permitir</string>
+    <string name="v_todos">Todos</string>
+    <string name="v_usados">Usados por último</string>
+    <string name="v_c_trabalho">Trabalhar</string>
+    <string name="v_c_confere">Conferir</string>
+    <string name="v_c_modelo">Modelo, conta e permissão</string>
+    <plurals name="v_falharam"><item quantity="one">%1$d falhou</item><item quantity="many">%1$d falharam</item><item quantity="other">%1$d falharam</item></plurals>
+    <plurals name="v_ligados"><item quantity="one">%1$d ligado</item><item quantity="many">%1$d ligados</item><item quantity="other">%1$d ligados</item></plurals>
+</resources>

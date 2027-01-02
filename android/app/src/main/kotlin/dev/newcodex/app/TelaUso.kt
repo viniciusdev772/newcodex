@@ -31,7 +31,7 @@ fun quandoVolta(c: Context, t: Long): String = DateUtils.formatDateTime(c, t, Da
 @Composable fun Barra(j: Janela) { val c = LocalContext.current; val cor = if (j.usado >= 95) cores.ruim else if (j.usado >= 80) cores.numero else cores.azul
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Bottom) { Text(nomeDaJanela(c, j.id), Modifier.weight(1f), fontSize = 16.sp); Text(por(j.usado), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (j.usado >= 95) cores.ruim else cores.texto) }
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(cores.linha)) { Box(Modifier.fillMaxHeight().fillMaxWidth((j.usado / 100).toFloat().coerceIn(0f, 1f)).clip(CircleShape).background(cor)) }
+        Medida((j.usado / 100).toFloat(), cor)
         listOfNotNull(j.detalhe, j.volta?.let { stringResource(R.string.u_volta, quandoVolta(c, it)) }).joinToString("  ·  ").let { if (it.isNotEmpty()) Text(it, fontSize = 14.sp, color = cores.fraco) }
     }
 }
@@ -42,7 +42,6 @@ fun quandoVolta(c: Context, t: Long): String = DateUtils.formatDateTime(c, t, Da
     val temCodex = remember(vez) { app.agentes(vez).any { it.id == "codex" } }
     LaunchedEffect(vez) { app.mede(); if (temCodex && app.cotaChatGpt?.let { System.currentTimeMillis() - it.quando < 120_000 } != true) app.olhaCodex(); if (app.contasDele.isEmpty()) app.olhaOpenCode() else app.olhaLimites() }
     val temOpenCode = remember(vez) { app.agentes(vez).any { it.id == "opencode" } }
-    BackHandler { volta() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) { Cabeca(stringResource(R.string.u_titulo), volta) { if (app.temClaude || temCodex || temOpenCode) TextButton({ app.mede(true); if (temCodex) app.olhaCodex(); app.olhaLimites(forca = true) }, enabled = !app.medindo && !app.codexOcupado && !app.limitesOcupado) { Text(stringResource(R.string.u_atualiza), fontSize = 15.sp) } }; if (app.medindo || app.codexOcupado || app.limitesOcupado) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
             val q = app.cota; val erro = app.cotaErro

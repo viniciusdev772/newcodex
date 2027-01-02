@@ -1,0 +1,38 @@
+<resources>
+    <string name="v_uso">Uso</string>
+    <string name="v_ajustes">Ajustes</string>
+    <string name="v_busca">Buscar un ajuste</string>
+    <string name="v_sozinho">Cuánto hace por su cuenta</string>
+    <string name="v_agente">Agente</string>
+    <string name="v_liga">Programas y conexiones</string>
+    <string name="v_app">Aplicación</string>
+    <string name="v_orienta">Lo que sigue</string>
+    <string name="v_programas">Programas</string>
+    <string name="v_celular">Teléfono</string>
+    <string name="v_aparencia">Apariencia y sonido</string>
+    <string name="v_jogo">Modo Game Dev</string>
+    <string name="v_horas">Hora de los mensajes</string>
+    <string name="v_bichinho">Mascota</string>
+    <string name="v_painel">Panel del proyecto</string>
+    <string name="v_ver">Verlo funcionando</string>
+    <string name="v_ver_d">Se abre en el navegador de la app</string>
+    <string name="v_mudancas">Cambios</string>
+    <string name="v_arquivos_d">Abrir, editar y buscar</string>
+    <string name="v_sem_git">Sin repositorio</string>
+    <string name="v_terminal_d">Ninguna pestaña abierta</string>
+    <string name="v_mcp_d">Conectar herramientas</string>
+    <string name="v_esta">Esta conversación</string>
+    <string name="v_projeto">Proyecto</string>
+    <string name="v_outra">Otra conversación te espera</string>
+    <string name="v_ir">Ir</string>
+    <string name="v_fim">Ir al final</string>
+    <string name="v_ver_acoes">Ver cada acción</string>
+    <string name="v_segure">Mantén para permitir</string>
+    <string name="v_todos">Todos</string>
+    <string name="v_usados">Usados hace poco</string>
+    <string name="v_c_trabalho">Trabajar</string>
+    <string name="v_c_confere">Comprobar</string>
+    <string name="v_c_modelo">Modelo, cuenta y permiso</string>
+    <plurals name="v_falharam"><item quantity="one">%1$d falló</item><item quantity="many">%1$d fallaron</item><item quantity="other">%1$d fallaron</item></plurals>
+    <plurals name="v_ligados"><item quantity="one">%1$d conectado</item><item quantity="many">%1$d conectados</item><item quantity="other">%1$d conectados</item></plurals>
+</resources>

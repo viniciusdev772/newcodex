@@ -65,7 +65,7 @@ private val TITULOS = mapOf(Falhas.Tipo.FECHOU to R.string.er_fechou, Falhas.Tip
     val l by produceState<List<Falha>?>(null, app.errosVez) { value = withContext(Dispatchers.IO) { app.falhas.lista() } }
     var aberta by remember { mutableStateOf<String?>(null) }; var apagar by remember { mutableStateOf<List<String>?>(null) }
     val uma = l?.firstOrNull { it.id == aberta }
-    BackHandler { if (uma != null) aberta = null else volta() }
+    BackHandler(uma != null) { aberta = null }
     fun manda(quais: List<Falha>) { escopo.launch { withContext(Dispatchers.IO) { val f = app.cacheDir.resolve("relatorio").apply { mkdirs() }.resolve("newcodex-android-errors.md"); f.writeText(Falhas.relatorio(quais, app.aparelho())); envia(app, listOf(f)) }?.let { c.startActivity(it) } } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Cabeca(stringResource(if (uma == null) R.string.er_titulo else TITULOS.getValue(uma.tipo)), { if (uma != null) aberta = null else volta() }) {

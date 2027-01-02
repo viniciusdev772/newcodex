@@ -22,13 +22,13 @@ O APK feito à mão sai com a chave de debug da máquina, e não instala por cim
 
 A cada mudança na `main` que chega ao app, o GitHub Actions (`android.yml`) testa, compila e publica o APK na release [`android`](https://github.com/viniciusdev772/newcodex/releases/tag/android), sempre a mesma. O `versionCode` é o número de commits da `main`. Se o APK sai igual ao publicado, nada é publicado.
 
-- **No app** (`Atualiza.kt`, `Atualizador.kt`): ao abrir, no máximo a cada 6 horas, ele lê o `atualizacao.json` da release, baixa o APK, confere a soma e mostra o que mudou desde a versão instalada, mesmo pulando versões. Instalar espera o toque da pessoa, porque fecha o app e o que estiver rodando. Do Android 12 em diante não há outra pergunta; antes, o sistema mostra a dele. Desliga-se em Configurações, Atualizações.
+- **No app** (`Atualiza.kt`, `Atualizador.kt`): ao abrir, no máximo a cada 6 horas, ele lê o `atualizacao.json` da release, baixa o APK, confere a soma e mostra o que mudou desde a versão instalada, mesmo pulando versões. Instalar espera o toque da pessoa, porque fecha o app e o que estiver rodando. Do Android 12 em diante não há outra pergunta; antes, o sistema mostra a dele. Desliga-se em Ajustes, Aplicativo, Atualizações.
 - **Resumo** (`novidades.mjs`): feito por IA. Quem muda o app escreve `resumos/<versionName>.json`, nas três línguas, no mesmo pull request. Sem ele, e com o segredo `OPENROUTER_API_KEY` no repositório, um modelo o faz pelo diff (a variável `MODELO_DO_RESUMO` troca qual). Sem nenhum dos dois, vão os títulos dos commits, e o app diz que não é resumo.
 - **Assinatura:** a chave fica nos segredos `ANDROID_CHAVE` e `ANDROID_SENHA` do repositório, e só o CI da `main` assina com ela. O certificado tem SHA-256 `bd1ac531eddb47c7ef6010bbaa022326f3b18487804b20ca688112a1eb08b323`. Até a 0.21.1 a chave era outra, que ficou pública no histórico do Git: quem tem uma dessas versões precisa desinstalar o app, o que apaga os dados dele, e instalar a nova.
 
 ## Erros do app
 
-Configurações, Erros do app (`Falhas.kt`, `TelaErros.kt`) guarda o que deu errado durante o uso, com a pilha, a versão e quantas vezes aconteceu:
+Ajustes, Aplicativo, Erros do app (`Falhas.kt`, `TelaErros.kt`) guarda o que deu errado durante o uso, com a pilha, a versão e quantas vezes aconteceu:
 
 - o que fechou o app, anotado antes de ele cair;
 - o que só o Android vê, lido na abertura seguinte: app travado (ANR) e queda em código nativo. Do Android 11 em diante;
@@ -40,11 +40,23 @@ O que o código trata de propósito sem dizer a ninguém não entra. Fica só no
 
 `Marcacao.kt` é o leitor de Markdown do app, sem biblioteca: o do GitHub (tabelas, listas aninhadas, tarefas, citações e alertas, notas, `<details>`, links soltos) com a tolerância que o texto de um modelo pede. Enquanto a resposta chega, só o último bloco é relido e redesenhado, e uma marca que ainda não fechou não aparece crua. As cores do código vêm da [SyntaxMP](https://github.com/GallatinApps/SyntaxMP) (Apache 2.0, 39 linguagens, Kotlin puro); `Realce.kt` só escolhe a linguagem e lê os dois lados de um diff. Valem na conversa, nas ações, no visualizador, na revisão e no editor até 60 mil letras. `Markdown.kt`, em `app/`, desenha: a tabela se ajusta à tela e só rola se nem a maior palavra de cada coluna couber, um caminho do projeto abre o arquivo, e imagem da internet é só um link.
 
+Ações seguidas do agente viram um bloco só (`Atividade.kt`): o resumo, o que ele faz agora e, tocando, cada uma. Enquanto o texto chega, a tela anda até o fim em vez de saltar; quem subiu para ler fica onde está e tem um botão para voltar.
+
+## Movimento
+
+O motor de animação é nosso: a física em `Mola.kt` (núcleo, testada na JVM) e a tela em `Movimento.kt`. Tudo o que se move é uma mola, sem duração fixa: mudar o destino no meio continua da posição e da velocidade de agora, e um quadro atrasado chega ao mesmo lugar. Um relógio só anda tudo e dorme quando nada se move.
+
+- **`Janelas.kt`**: folhas e caixas (`FolhaViva`, `Caixinha`), a pilha de telas (`Palco`) e a gaveta (`GavetaViva`). O dedo leva, e soltar decide por onde a coisa *chegaria* com aquela velocidade, não por onde estava.
+- **Voltar**: o gesto encolhe a tela de cima até 90%, a 8 dp da borda, e mostra a de baixo. Desistir devolve.
+- **Animações desligadas no celular**: tudo vai direto ao fim.
+- **De onde vêm os números**: as molas, dos tokens do [Material 3 Expressive](https://m3.material.io/styles/motion/overview/specs); o voltar, do [guia do Android](https://developer.android.com/design/ui/mobile/guides/patterns/predictive-back); a projeção e a resistência, de [Designing Fluid Interfaces](https://developer.apple.com/videos/play/wwdc2018/803) (WWDC 2018). Ler os valores só no desenho é a recomendação de [desempenho do Compose](https://developer.android.com/develop/ui/compose/performance/phases).
+- **Por que o pé da gaveta fica à vista**: esconder a navegação faz as pessoas a usarem menos ([NN/g](https://www.nngroup.com/articles/find-navigation-mobile-even-hamburger/)).
+
 ## Projetos e conversas
 
 Escrever vem antes de escolher um projeto. Uma conversa sem projeto ganha uma pasta com o nome do pedido; se o agente criar arquivos ali, ela já é um projeto, e se foi só uma pergunta, continua como conversa. A pasta nunca muda de nome: renomear um projeto muda só o nome mostrado.
 
-Um projeto é uma pasta, e cada pedido diferente é uma conversa dele. Várias trabalham ao mesmo tempo, no mesmo projeto ou em outros. A gaveta mostra só conversas, agrupadas por projeto; no topo ficam as que esperam você, as que trabalham e as que terminaram sem você ver. Dá para buscar, renomear, fixar e apagar (`Estante.kt`). As ferramentas do projeto ficam no menu da conversa, e o que é do app, em Configurações.
+Um projeto é uma pasta, e cada pedido diferente é uma conversa dele. Várias trabalham ao mesmo tempo, no mesmo projeto ou em outros. A gaveta mostra só conversas, agrupadas por projeto; no topo ficam as que esperam você, as que trabalham e as que terminaram sem você ver. Dá para buscar, renomear, fixar e apagar (`Estante.kt`). As ferramentas do projeto ficam no painel dele (`Painel.kt`), que abre ao tocar no nome da conversa; o que é do app fica no pé da gaveta e em Ajustes. Se outra conversa espera uma resposta, um aviso no topo leva a ela.
 
 Duas conversas no mesmo projeto mexem nos mesmos arquivos. O agente é avisado quando um arquivo mudou desde que ele o leu, e desfazer numa conversa não toca no que outra escreveu depois. Não há uma cópia do projeto por conversa: para separar de verdade, use um ramo e outro projeto.
 
@@ -105,8 +117,8 @@ Nem tudo é método que falta. Fechar um `InflaterInputStream` no Android destr�
 
 ## Primeira vez e idioma
 
-- `Apresentacao.kt` mostra o que o app faz e cuida do que ele precisa: conta, quanto o agente faz sozinho, notificações, bateria e Linux. Só aparece para quem ainda não tem conta; dá para rever em Configurações ou com `/setup`.
-- `Idioma.kt`: português, inglês e espanhol. Vale o do celular ou o que a pessoa escolher, na apresentação ou em Configurações. Num celular em outra língua, começa em inglês. Do Android 13 em diante, a escolha também aparece nas configurações do sistema.
+- `Apresentacao.kt` mostra o que o app faz e cuida do que ele precisa: conta, quanto o agente faz sozinho, notificações, bateria e Linux. Só aparece para quem ainda não tem conta; dá para rever em Ajustes ou com `/setup`.
+- `Idioma.kt`: português, inglês e espanhol. Vale o do celular ou o que a pessoa escolher, na apresentação ou em Ajustes. Num celular em outra língua, começa em inglês. Do Android 13 em diante, a escolha também aparece nas configurações do sistema.
 - `Erros.kt`: o núcleo lança erros em inglês, porque o modelo os lê; os que a pessoa vê têm uma chave (`ErroDito`), e o app os diz na língua dela.
 
 ## Uso das assinaturas
@@ -143,7 +155,7 @@ O OpenCode não informa os limites das contas dele. Quem pergunta é `limites.mj
 
 ## Imagens
 
-`generate_image` é nossa e vale para todo modelo que usa as nossas ferramentas, os do OpenCode incluídos. Quem gera se escolhe em Configurações:
+`generate_image` é nossa e vale para todo modelo que usa as nossas ferramentas, os do OpenCode incluídos. Quem gera se escolhe em Ajustes:
 
 - **Codex**, com o plano do ChatGPT: `codex exec`, com a ferramenta `image_gen` dele (`../src/ferramentas/imagem.mjs`). Medido com o 0.180.0 real no Linux do app, contra um servidor de mentira: ele pede a imagem a `codex/images/generations` e a guarda em `~/.codex/generated_images`, de onde a nossa ferramenta a copia.
 - **OpenRouter**, com a chave da pessoa, pago por imagem (`Desenhista`, em `Limites.kt`). Funciona sem o Linux.

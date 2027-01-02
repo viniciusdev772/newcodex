@@ -1,5 +1,4 @@
 <resources>
-    <string name="ap_geral">General</string>
     <string name="ap_idioma">Language</string>
     <string name="ap_do_celular">Same as the phone</string>
     <string name="ap_rever">See the introduction again</string>

@@ -366,7 +366,7 @@
     <plurals name="arq_apagados"><item quantity="one">%d apagado</item><item quantity="many">%d apagados</item><item quantity="other">%d apagados</item></plurals>
     <plurals name="arq_apagar_varios"><item quantity="one">Apagar %d item?</item><item quantity="many">Apagar %d itens?</item><item quantity="other">Apagar %d itens?</item></plurals>
     <string name="g_buscar">Buscar nas conversas</string>
-    <string name="g_config">Configurações</string>
+    <string name="g_config">Ajustes</string>
     <string name="g_agora">Agora</string>
     <string name="g_fixado">Fixado</string>
     <string name="g_fixar">Fixar no topo</string>
@@ -391,9 +391,6 @@
     <string name="n_sem_projeto">Sem projeto</string>
     <string name="n_sem_projeto_d">Pergunte ou crie algo novo. Vira projeto se houver arquivos.</string>
     <string name="n_ver_pagina">Ver página</string>
-    <string name="n_conta">Acesso</string>
-    <string name="n_agente">Agente</string>
-    <string name="n_ambiente">Ambiente</string>
     <string name="n_revisar">Revisar o que mudou</string>
     <string name="n_entender">Entender este projeto</string>
     <string name="n_erro">Corrigir um erro</string>
@@ -428,7 +425,6 @@
     <string name="n_plano">Plano</string>
     <string name="peca">Escreva seu pedido</string>
     <string name="n_ensinar">Criar AGENTS.md</string>
-    <string name="b_abrir">Abrir no navegador</string>
     <string name="b_rodar">Rodar o projeto</string>
     <string name="b_subindo">Subindo o servidor…</string>
     <string name="b_parou">O servidor parou</string>
@@ -451,7 +447,7 @@
     <string name="b_sem_servidor">Abrir sem servidor</string>
     <string name="b_sem_servidor_d">Só o HTML do projeto, direto dos arquivos</string>
     <string name="b_instala">Instala as dependências antes</string>
-    <string name="b_linux">Isto precisa do Linux do app. Ligue em Configurações.</string>
+    <string name="b_linux">Isto precisa do Linux do app. Ligue em Ajustes.</string>
     <string name="b_nenhum">Não achei um comando conhecido para rodar este projeto.</string>
     <string name="b_pedir">Pedir ao agente que corrija</string>
     <string name="b_pedir_rodar">Pedir ao agente que rode</string>

@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
     fun faz(oque: suspend () -> Unit) { ocupado = true; erro = ""; escopo.launch { try { oque() } catch (e: CancellationException) { throw e } catch (e: Exception) { erro = app.diz(e) } finally { ocupado = false } } }
     fun procura(t: String) { q = t; if (t.isNotBlank()) faz { lista = app.loja.busca(t) } }
     val b = aberta
-    BackHandler { if (b != null) aberta = null else volta() }
+    BackHandler(b != null) { aberta = null }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Cabeca(b?.nome ?: stringResource(R.string.achar_skills), { if (b != null) aberta = null else volta() })
         if (ocupado) LinearProgressIndicator(Modifier.fillMaxWidth())
