@@ -73,7 +73,8 @@ Duas conversas no mesmo projeto mexem nos mesmos arquivos. O agente é avisado q
 O agente usa os outros apps (`use_phone` e `use_app`, só do líder). O porquê de cada caminho e as barreiras estão em [`docs/controle-do-celular.md`](../docs/controle-do-celular.md).
 
 - **Sem instalar nada** (`Telefone.kt`): abre um app ou link, e começa mensagem (WhatsApp, Telegram, SMS), ligação, e-mail, alarme, timer, evento ou mapa. O último toque é da pessoa. Um nome vira número pelos contatos, se ela deixar.
-- **Com o NewCodex Mãos** (`maos/`): lê a tela, toca, escreve e rola, e lê e responde notificações, só nos apps liberados um por um.
+- **Com o NewCodex Mãos** (`maos/`): lê a tela, toca, escreve e rola, e lê e responde notificações, só nos apps liberados um por um. A pergunta de aprovação aparece por cima do app em uso.
+- **Onde:** na tela inteira, ao lado da conversa (tela dividida) ou numa **tela escondida**, com uma miniatura na conversa (`AoVivo.kt`). A escondida pede Android 11, o Linux do app e a Depuração por Wi-Fi pareada uma vez (`TelaEscondida.kt`, `SegundoPlanoDoApp.kt`). Ainda não foi testada em aparelho.
 
 ## Hooks, regras e aprendizado
 

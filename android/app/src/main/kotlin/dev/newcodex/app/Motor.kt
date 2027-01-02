@@ -471,7 +471,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
                 blocos += DeAviso(fim, erro = true, refaz = e !is AgenteParou && e !is PedeLogin && e !is HookRecusou, entra = e is PedeLogin && app.modelo?.let { Agente.motorDe(it) }?.temContas == true)
             } finally {
                 withContext(NonCancellable) {
-                    drena()
+                    drena(); withTimeoutOrNull(5000) { maosDele.termina() }
                     (blocos.lastOrNull { it is DoAgente } as DoAgente?)?.pronto = true
                     blocos.filterIsInstance<DaAcao>().filter { it.estado == Estado.RODANDO }.forEach { it.estado = Estado.FALHOU }
                     pergunta = null; consulta = null; planoPronto = null; senha = null; agora = ""
@@ -605,12 +605,14 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
             val p = Pergunta(a)
             pergunta = p
             Trabalho.atualiza(app)
-            try { p.resposta.await() } finally { if (pergunta === p) { pergunta = null; Trabalho.atualiza(app) } }
+            // Ele está usando outro app, na frente da pessoa: a pergunta aparece por cima dele também, e vale a primeira resposta.
+            val porCima = if (a.nome == "use_app" && !app.aVista && a.de == null) app.escopo.launch { app.telefone.perguntaPorCima(a.id, titulo(app, a), frase(app, a.nome, a.args))?.let { sim -> withContext(Dispatchers.Main) { p.resposta.complete(if (sim) Resposta.Sim else Resposta.Nao()) } } } else null
+            try { p.resposta.await() } finally { porCima?.cancel(); if (pergunta === p) { pergunta = null; Trabalho.atualiza(app) } }
         }
     }
 
     /** A faixa do ajudante tem um Parar: é o mesmo do cartão de escrever. */
-    private val maosDele by lazy { app.telefone.celular { app.naTela { para() } } }
+    val maosDele by lazy { app.telefone.celular { app.naTela { para() } } }
     private inner class Maos : Aparelho {
         override val ambiente get() = app.ambiente
         override suspend fun pagina(raiz: File, a: Args) = app.navegador.abre(raiz, a)
@@ -619,7 +621,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         override val github get() = app.gitHub
         override val musica: (suspend (Args) -> String) = { a -> app.tocador.pede(a) }
         override val telefone: (suspend (Args) -> String) = { a -> app.telefone.faz(a, maosDele) }
-        override val celular get() = maosDele.takeIf { app.telefone.estado.tela }
+        override val celular get() = maosDele.takeIf { app.telefone.estado.let { it.tela && !it.velho } }
         override fun achaApp(nome: String) = app.telefone.acha(nome)
         override val desenhista get() = app.desenhista
         override suspend fun emPng(imagem: ByteArray): ByteArray = withContext(Dispatchers.Default) { val b = android.graphics.BitmapFactory.decodeByteArray(imagem, 0, imagem.size) ?: throw IllegalArgumentException("the image came in a format this phone cannot read")

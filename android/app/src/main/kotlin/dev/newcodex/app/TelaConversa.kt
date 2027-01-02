@@ -128,6 +128,7 @@ import kotlinx.coroutines.withContext
         Bandeja(m, revisa, terminal) { vai("background") }
         Abre(texto.isEmpty() && !m.trabalhando && m.sugestoes.isNotEmpty()) { Sugestoes(m) }
         Barrinha(c.app.tocador) { vai("music") }
+        AoVivo(m)
         Bichinho(m)
         Citaveis(m, texto) { texto = it; m.foco++ }
         Escrita(m, texto, { texto = it }, imagens, { ajustes = it }, { arquivos(null) }) { manda(texto.trim(), imagens.toList()) }

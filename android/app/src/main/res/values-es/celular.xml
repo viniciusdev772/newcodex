@@ -31,4 +31,35 @@
     <string name="d_ligado">Activado</string>
     <string name="d_ligar">Activar</string>
     <plurals name="cel_usa"><item quantity="one">%d app permitida</item><item quantity="many">%d apps permitidas</item><item quantity="other">%d apps permitidas</item></plurals>
+    <string name="cel_sim">Permitir</string>
+    <string name="cel_nao">No</string>
+    <string name="cel_velho">Hay una versión nueva. Sin ella, no puede usar la pantalla.</string>
+    <string name="cel_atualiza">Actualizar</string>
+    <string name="sp_titulo">Segundo plano</string>
+    <string name="sp_d">El agente usa una app en una pantalla oculta y tú sigues con el teléfono. Una miniatura en la conversación muestra lo que hace. Sin esto, pídele que abra la app al lado: la pantalla se divide.</string>
+    <string name="sp_prepara">Preparar</string>
+    <string name="sp_prepara_linux">Instala el Linux de la app. Después vuelve aquí para el adb.</string>
+    <string name="sp_prepara_adb">Instala adb en el Linux de la app</string>
+    <string name="sp_pareia">Vincular con este teléfono</string>
+    <string name="sp_pareia_d">Una sola vez, con un código que muestra Android</string>
+    <string name="sp_pareado">Vinculado. Deja activada la Depuración inalámbrica cuando quieras usarlo.</string>
+    <string name="sp_parear">Vincular</string>
+    <string name="sp_poder">La Depuración inalámbrica le da a NewCodex el poder que tendría una computadora conectada al teléfono. Solo la usa para abrir la pantalla oculta, y la conexión se cierra al terminar el pedido. Las apps de bancos pueden negarse a abrir con ella activada.</string>
+    <string name="sp_passos">1. Conéctate a tu propio Wi-Fi.\n2. En Opciones para desarrolladores, activa la Depuración inalámbrica y abre esa fila. Si no existen, toca siete veces Número de compilación en Acerca del teléfono.\n3. Toca Vincular dispositivo con código.\n4. Sin salir de ahí, baja las notificaciones y escribe el código en la de NewCodex, que avisa cuando encuentra la ventana.\n\nEn Xiaomi, si no puedes responder ahí, cambia el estilo de las notificaciones a Android, en los ajustes de Notificaciones.</string>
+    <string name="sp_comeca">Abrir las opciones</string>
+    <string name="sp_mao">¿No funcionó? Con la pantalla dividida, escribe aquí el código y el puerto que muestra Android: los números después de los dos puntos.</string>
+    <string name="sp_codigo">Código de seis dígitos</string>
+    <string name="sp_porta">Puerto (si no lo encuentra solo)</string>
+    <string name="sp_digite">Escribe aquí el código que muestra Android en Vincular dispositivo con código.</string>
+    <string name="sp_seis">El código tiene seis números.</string>
+    <string name="sp_sem_janela">No encontré la ventana del código. Déjala abierta, en el mismo Wi-Fi, e inténtalo de nuevo; o escribe el puerto a mano, en la app.</string>
+    <string name="sp_falhou">La vinculación no funcionó: %1$s</string>
+    <string name="sp_pronto">Vinculado. El segundo plano está listo.</string>
+    <string name="sp_esquece">Olvidar la vinculación</string>
+    <string name="sp_esquece_d">Borra la clave de aquí. La lista de Android se limpia en Depuración inalámbrica.</string>
+    <string name="sp_ver">Ver la pantalla oculta</string>
+    <string name="sp_vivo">En una pantalla oculta. Toca para verla o traerla aquí.</string>
+    <string name="sp_traz">Traerla a mi pantalla</string>
+    <string name="sp_achei">Ventana del código encontrada. Toca Código de seis dígitos y escríbelo.</string>
+    <string name="sp_procura">Esperando la ventana del código</string>
 </resources>

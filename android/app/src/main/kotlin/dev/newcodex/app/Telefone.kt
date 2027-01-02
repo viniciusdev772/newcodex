@@ -38,19 +38,28 @@ class Telefone(private val app: App) {
     // ---------- o ajudante ----------
 
     /** `meu`: assinado com a mesma chave. Um app com o mesmo nome e outra assinatura não é o ajudante, e nada é pedido a ele. */
-    class Estado(val instalado: Boolean, val meu: Boolean, val tela: Boolean, val avisos: Boolean)
+    class Estado(val instalado: Boolean, val meu: Boolean, val tela: Boolean, val avisos: Boolean, /** O instalado é de antes do que este app sabe pedir. */ val velho: Boolean = false)
     var estado by mutableStateOf(Estado(false, false, false, false)); private set
     fun olha(): Estado { val versao = runCatching { pm.getPackageInfo(AJUDANTE, 0) }.getOrNull(); val meu = versao != null && pm.checkSignatures(app.packageName, AJUDANTE) == PackageManager.SIGNATURE_MATCH
         // As chaves do Android, e não o processo dele: ele pode estar dormindo.
         fun ligado(chave: String, classe: String) = meu && Settings.Secure.getString(app.contentResolver, chave).orEmpty().split(':').any { ComponentName.unflattenFromString(it) == ComponentName(AJUDANTE, classe) }
-        return Estado(versao != null, meu, ligado(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "$AJUDANTE.Maos"), ligado("enabled_notification_listeners", "$AJUDANTE.Ouvidos")) }
+        val velho = meu && PackageInfoCompat.getLongVersionCode(versao!!) < PRECISA
+        return Estado(versao != null, meu, ligado(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "$AJUDANTE.Maos"), ligado("enabled_notification_listeners", "$AJUDANTE.Ouvidos"), velho) }
     fun rele() { app.escopo.launch { estado = withContext(Dispatchers.IO) { olha() } } }
 
     private suspend fun pede(o: JsonObject): Pair<JsonObject, ByteArray?> = withContext(Dispatchers.IO) { if (!olha().meu) return@withContext JsonObject(mapOf("erro" to JsonPrimitive("desligado"))) to null
         val b = try { app.contentResolver.call(Uri.parse("content://$AJUDANTE.porta"), "pede", o.toString(), null) } catch (e: RuntimeException) { throw IllegalArgumentException("the NewCodex helper did not answer: ${e.message}") } ?: throw IllegalArgumentException("the NewCodex helper did not answer")
         Json.parseToJsonElement(b.getString("r")!!).jsonObject to b.getByteArray("foto") }
     /** Uma vista da tela por conversa: duas ao mesmo tempo não se confundem. */
-    fun celular(para: () -> Unit) = Celular(::pede, { liberados }, ::nomeDe, app.packageName, para)
+    fun celular(para: () -> Unit) = Celular(::pede, { liberados }, ::nomeDe, app.packageName, para, if (Build.VERSION.SDK_INT >= 30) fundo.tela() else null)
+    /** A tela escondida, e o pareamento dela. */
+    val fundo by lazy { SegundoPlanoDoApp(app) }
+
+    /** A pergunta por cima do app em uso, para a pessoa aprovar vendo o que aprova. Devolve null se ela não respondeu por ali. */
+    suspend fun perguntaPorCima(id: String, titulo: String, texto: String): Boolean? { if (!olha().let { it.tela && !it.velho }) return null; fun o(op: String, vararg p: Pair<String, String>) = JsonObject((listOf("op" to op, "id" to id) + p).associate { (k, v) -> k to JsonPrimitive(v) })
+        try { if (pede(o("pergunta", "titulo" to titulo, "texto" to texto, "sim" to app.getString(R.string.cel_sim), "nao" to app.getString(R.string.cel_nao))).first.texto("erro") != null) return null
+            while (true) when (pede(o("resposta")).first.texto("dita")) { "" -> Unit; "sim" -> return true; "nao" -> return false; else -> return null }
+        } catch (_: IllegalArgumentException) { return null } finally { withContext(NonCancellable) { runCatching { pede(JsonObject(o("resposta") + ("cancela" to JsonPrimitive(true)))) } } } }
     fun desliga() { app.escopo.launch { runCatching { pede(JsonObject(mapOf("op" to JsonPrimitive("desliga")))) }; delay(600); rele() } }
 
     private val daqui = Atualizador(app.filesDir.resolve("ajudante"), indice = "maos.json")
@@ -126,5 +135,7 @@ class Telefone(private val app: App) {
         else -> throw IllegalArgumentException("unknown action: $acao") } }
 
     companion object { const val AJUDANTE = "dev.newcodex.maos"
+        /** O `versionCode` do ajudante a partir do qual ele entende tudo o que se pede aqui. */
+        private const val PRECISA = 2
         private fun simples(t: String) = Normalizer.normalize(t, Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }.lowercase().trim() }
 }

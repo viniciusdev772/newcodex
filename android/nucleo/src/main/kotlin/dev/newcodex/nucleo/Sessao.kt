@@ -477,14 +477,14 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     private fun analisa(id: String, nome: String, bruto: String, dele: Boolean = false): Analise {
         require(dele || nome in nomes) { "unknown tool: $nome" }
         // O nome do que vai ser tocado entra na pergunta: "elemento 7" não diz nada a ninguém.
-        val args = Ferramentas.valida(nome, bruto).let { a -> if (nome == "use_app") JsonObject(a + listOfNotNull(aparelho.celular?.alvo(a)?.let { "element_name" to JsonPrimitive(it) })) else a }
+        val args = Ferramentas.valida(nome, bruto).let { a -> if (nome == "use_app") JsonObject(a + listOfNotNull(aparelho.celular?.alvo(a)?.let { "element_name" to JsonPrimitive(it) }, aparelho.celular?.emUso?.takeIf { a.texto("app") == null }?.let { "in_app" to JsonPrimitive(it) })) else a }
         val f = Dados.ferramentas.getValue(nome)
         val fora = Ferramentas.caminhos(nome, args).filter { !projeto.dentro(it) && !(f.le && projeto.nossa(it)) }
         val roda = comandoDe(nome, args)
         val perigo = (roda != null && Dados.perigoso(roda)) || (nome == "terminal" && fora.isNotEmpty()) || (nome == "render_image" && args.texto("output")?.let { it in fora } == true) || (f.edita && fora.isNotEmpty()) ||
             (nome == "git_write" && args.texto("action") == "discard") || (nome == "github_api" && args.texto("method") == "DELETE") ||
             (nome == "use_phone" && args.texto("action") == "reply") || (nome == "use_app" && aparelho.celular?.perigo(args) == true)
-        val soLe = f.le || (nome == "use_phone" && args.texto("action") == "list_apps") || (nome == "use_app" && args.texto("action") in setOf("screen", "screenshot", "wait")) || nome in conversas || nome == "background_command" || (nome == "github_api" && args.texto("method") == "GET") ||
+        val soLe = f.le || (nome == "use_phone" && args.texto("action") == "list_apps") || (nome == "use_app" && args.texto("action") in setOf("screen", "screenshot", "wait", "tree", "windows", "find", "close")) || nome in conversas || nome == "background_command" || (nome == "github_api" && args.texto("method") == "GET") ||
             nome in setOf("run_program", "report_findings", "talk_to_agent") || (nome in setOf("terminal", "debug_control") && roda == null) // o que eles fazem pergunta por si, ação por ação
         if (planejando) require(!f.edita) { "plan mode is on: nothing changes until the user approves a plan. " + if (dele) "Answer with the plan." else "Use present_plan." }
         if (planejando && nome == "spawn_agents") require((args["agents"] as JsonArray).all { (it as? JsonObject)?.texto("role") == "explore" }) { "plan mode is on: only explore agents are allowed until the user approves a plan." }
