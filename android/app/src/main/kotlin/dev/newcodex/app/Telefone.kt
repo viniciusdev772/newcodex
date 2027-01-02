@@ -38,16 +38,27 @@ class Telefone(private val app: App) {
     // ---------- o ajudante ----------
 
     /** `meu`: assinado com a mesma chave. Um app com o mesmo nome e outra assinatura não é o ajudante, e nada é pedido a ele. */
-    class Estado(val instalado: Boolean, val meu: Boolean, val tela: Boolean, val avisos: Boolean, /** O instalado é de antes do que este app sabe pedir. */ val velho: Boolean = false)
+    class Estado(val instalado: Boolean, val meu: Boolean, val tela: Boolean, val avisos: Boolean, /** O instalado é de antes do que este app sabe pedir. */ val velho: Boolean = false, /** A chave está ligada, mas o Android não deixou o serviço rodando. */ val parado: Boolean = false)
     var estado by mutableStateOf(Estado(false, false, false, false)); private set
     fun olha(): Estado { val versao = runCatching { pm.getPackageInfo(AJUDANTE, 0) }.getOrNull(); val meu = versao != null && pm.checkSignatures(app.packageName, AJUDANTE) == PackageManager.SIGNATURE_MATCH
         // As chaves do Android, e não o processo dele: ele pode estar dormindo.
         fun ligado(chave: String, classe: String) = meu && Settings.Secure.getString(app.contentResolver, chave).orEmpty().split(':').any { ComponentName.unflattenFromString(it) == ComponentName(AJUDANTE, classe) }
         val velho = meu && PackageInfoCompat.getLongVersionCode(versao!!) < PRECISA
         return Estado(versao != null, meu, ligado(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "$AJUDANTE.Maos"), ligado("enabled_notification_listeners", "$AJUDANTE.Ouvidos"), velho) }
-    fun rele() { app.escopo.launch { estado = withContext(Dispatchers.IO) { olha() } } }
+    private var relendo: Job? = null
+    fun rele() { relendo?.cancel(); relendo = app.escopo.launch { val e = withContext(Dispatchers.IO) { olha() }; val parado = e.tela && !e.velho && estado.parado; estado = Estado(e.instalado, e.meu, e.tela, e.avisos, e.velho, parado)
+        if (e.tela && !e.velho) { val p = !acordado(); estado = Estado(e.instalado, e.meu, e.tela, e.avisos, e.velho, p) } } }
+    /**
+     * O serviço do ajudante está mesmo de pé? A HyperOS, sobretudo depois de atualizar um app, deixa a chave ligada e o serviço por abrir. Perguntar já acorda o processo dele, e o
+     * Android pode terminar de ligá-lo em seguida: por isso a espera. Se não ligar, só a pessoa resolve, abrindo o ajudante uma vez.
+     */
+    suspend fun acordado(): Boolean { repeat(12) { if (it > 0) delay(500); if (runCatching { (chama(JsonObject(mapOf("op" to JsonPrimitive("estado")))).first["maos"] as? JsonPrimitive)?.booleanOrNull == true }.getOrDefault(false)) return true }; return false }
+    fun religa(c: Context) { Fundo.abre(c, listOfNotNull(pm.getLaunchIntentForPackage(AJUDANTE))) }
 
-    private suspend fun pede(o: JsonObject): Pair<JsonObject, ByteArray?> = withContext(Dispatchers.IO) { if (!olha().meu) return@withContext JsonObject(mapOf("erro" to JsonPrimitive("desligado"))) to null
+    private suspend fun pede(o: JsonObject): Pair<JsonObject, ByteArray?> { val r = chama(o); if (r.first.texto("erro") != "desligado" || o.texto("op") in setOf("desliga", "larga", "resposta", "recados", "responde", "tira")) return r
+        if (!withContext(Dispatchers.IO) { olha() }.tela) return r
+        return if (acordado()) chama(o) else { rele(); JsonObject(mapOf("erro" to JsonPrimitive("parado_so"))) to null } }
+    private suspend fun chama(o: JsonObject): Pair<JsonObject, ByteArray?> = withContext(Dispatchers.IO) { if (!olha().meu) return@withContext JsonObject(mapOf("erro" to JsonPrimitive("desligado"))) to null
         val b = try { app.contentResolver.call(Uri.parse("content://$AJUDANTE.porta"), "pede", o.toString(), null) } catch (e: RuntimeException) { throw IllegalArgumentException("the NewCodex helper did not answer: ${e.message}") } ?: throw IllegalArgumentException("the NewCodex helper did not answer")
         Json.parseToJsonElement(b.getString("r")!!).jsonObject to b.getByteArray("foto") }
     /** Uma vista da tela por conversa: duas ao mesmo tempo não se confundem. */

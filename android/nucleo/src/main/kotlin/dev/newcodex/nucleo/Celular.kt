@@ -95,6 +95,7 @@ class Celular(private val ajudante: Toque, private val liberados: () -> Set<Stri
         when (val e = r.texto("erro")) { null, "outro_app", "mudou", "sem_foto" -> return r to foto
             "parado" -> { parou(); throw IllegalArgumentException("The user pressed Stop on the phone. Do nothing else on it and answer them.") }
             "desligado" -> throw IllegalArgumentException("the NewCodex helper is off. The user turns it on in Settings, Phone control.")
+            "parado_so" -> throw IllegalArgumentException("the NewCodex helper is turned on, but Android is not running it. The user opens Settings, Phone control in NewCodex and taps Restart the helper. Do not retry until they say it is done.")
             "fechado" -> throw IllegalArgumentException("this is a screen of the system (settings, permissions, installs) or of NewCodex itself, where only the user acts. Ask them to do it.")
             "senha" -> throw IllegalArgumentException("that is a password field. Only the user types there: ask them to.")
             else -> throw IllegalArgumentException(e.take(300)) } }
