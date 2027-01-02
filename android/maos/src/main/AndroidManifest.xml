@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Sem INTERNET, de propósito: o que ele vê só sai daqui para o NewCodex, neste celular. -->
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <package android:name="dev.newcodex.app" />
+    </queries>
+    <application android:label="@string/nome" android:icon="@mipmap/icone" android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" tools:ignore="GoogleAppIndexingWarning">
+        <activity android:name=".Inicio" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+        <!-- Aberto a outros apps, mas só responde a quem tem a mesma assinatura (Porta.confere). Uma permissão no manifesto não valeria se o NewCodex fosse instalado antes. -->
+        <provider android:name=".Porta" android:authorities="dev.newcodex.maos.porta" android:exported="true" tools:ignore="ExportedContentProvider" />
+        <service android:name=".Maos" android:exported="true" android:label="@string/nome" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/maos" />
+        </service>
+        <service android:name=".Ouvidos" android:exported="true" android:label="@string/nome" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+    </application>
+</manifest>

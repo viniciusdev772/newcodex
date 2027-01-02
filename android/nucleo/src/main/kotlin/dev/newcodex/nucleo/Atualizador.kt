@@ -30,13 +30,13 @@ class Versao(val codigo: Int, val nome: String, val apk: String, val soma: Strin
  * A atualização do app, da release `android` do repositório. É um endereço fixo, sem a API do GitHub, que limita os pedidos por hora de quem
  * não tem conta. A soma só diz que o arquivo chegou inteiro: quem garante de quem ele é, é o Android, que recusa um APK com outra assinatura.
  */
-class Atualizador(private val pasta: File, http: OkHttpClient = clienteHttp, private val base: String = "https://github.com/viniciusdev772/newcodex/releases/download/android") {
+class Atualizador(private val pasta: File, http: OkHttpClient = clienteHttp, private val base: String = "https://github.com/viniciusdev772/newcodex/releases/download/android", /** O que diz qual é a última: o do app, ou o do ajudante. */ private val indice: String = "atualizacao.json") {
     // O GitHub manda o arquivo de outro endereço. Nenhum login vai nestes pedidos, e de https não se passa a http.
     private val http = http.newBuilder().followRedirects(true).followSslRedirects(false).build()
     private fun pedido(arquivo: String) = Request.Builder().url(base.toHttpUrl().newBuilder().addPathSegment(arquivo).build()).header("user-agent", AGENTE).build()
 
     /** A versão publicada, se for mais nova que a instalada. null: já é a última. */
-    suspend fun procura(instalada: Int): Versao? = http.usa(pedido("atualizacao.json")) { r ->
+    suspend fun procura(instalada: Int): Versao? = http.usa(pedido(indice)) { r ->
         if (r.code == 404) throw FalhaDita("no update has been published yet", "at_sem")
         if (!r.isSuccessful) throw FalhaDita("HTTP ${r.code}", "http", r.code)
         if (r.body.source().request(MAXIMO + 1)) throw FalhaDita("the answer is too large", "resposta_grande")

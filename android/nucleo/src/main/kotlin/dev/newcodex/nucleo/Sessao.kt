@@ -91,6 +91,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         if (ajudante != null) { addAll(setOf("present_plan", "remember", "forget", "talk_to_agent")); addAll(DO_LIDER) } else { add("ask_lead"); if (novoProvedor == null) addAll(DO_LIDER) }
         if (ajudante?.revisa == null) add("report_findings")
         if (ajudante != null || aparelho.musica == null) add("music")
+        if (ajudante != null || aparelho.telefone == null) add("use_phone"); if (ajudante != null || aparelho.celular == null) add("use_app") // um só par de mãos, e é o do líder
         if (oficina == null || aparelho.ambiente.oficina() == null) addAll(if (aparelho.desenhista == null) Oficina.FERRAMENTAS else Oficina.FERRAMENTAS - "generate_image")
         if (dono.arquivo == null) add("search_sessions")
         if (conselheiro == null || novoProvedor == null) add("ask_advisor")
@@ -475,13 +476,15 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     }
     private fun analisa(id: String, nome: String, bruto: String, dele: Boolean = false): Analise {
         require(dele || nome in nomes) { "unknown tool: $nome" }
-        val args = Ferramentas.valida(nome, bruto)
+        // O nome do que vai ser tocado entra na pergunta: "elemento 7" não diz nada a ninguém.
+        val args = Ferramentas.valida(nome, bruto).let { a -> if (nome == "use_app") JsonObject(a + listOfNotNull(aparelho.celular?.alvo(a)?.let { "element_name" to JsonPrimitive(it) })) else a }
         val f = Dados.ferramentas.getValue(nome)
         val fora = Ferramentas.caminhos(nome, args).filter { !projeto.dentro(it) && !(f.le && projeto.nossa(it)) }
         val roda = comandoDe(nome, args)
         val perigo = (roda != null && Dados.perigoso(roda)) || (nome == "terminal" && fora.isNotEmpty()) || (nome == "render_image" && args.texto("output")?.let { it in fora } == true) || (f.edita && fora.isNotEmpty()) ||
-            (nome == "git_write" && args.texto("action") == "discard") || (nome == "github_api" && args.texto("method") == "DELETE")
-        val soLe = f.le || nome in conversas || nome == "background_command" || (nome == "github_api" && args.texto("method") == "GET") ||
+            (nome == "git_write" && args.texto("action") == "discard") || (nome == "github_api" && args.texto("method") == "DELETE") ||
+            (nome == "use_phone" && args.texto("action") == "reply") || (nome == "use_app" && aparelho.celular?.perigo(args) == true)
+        val soLe = f.le || (nome == "use_phone" && args.texto("action") == "list_apps") || (nome == "use_app" && args.texto("action") in setOf("screen", "screenshot", "wait")) || nome in conversas || nome == "background_command" || (nome == "github_api" && args.texto("method") == "GET") ||
             nome in setOf("run_program", "report_findings", "talk_to_agent") || (nome in setOf("terminal", "debug_control") && roda == null) // o que eles fazem pergunta por si, ação por ação
         if (planejando) require(!f.edita) { "plan mode is on: nothing changes until the user approves a plan. " + if (dele) "Answer with the plan." else "Use present_plan." }
         if (planejando && nome == "spawn_agents") require((args["agents"] as JsonArray).all { (it as? JsonObject)?.texto("role") == "explore" }) { "plan mode is on: only explore agents are allowed until the user approves a plan." }
@@ -503,7 +506,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
         else -> null
     }
     /** O "sempre" dado a um comando vale para os outros jeitos de rodar um; o dado a um jogo sem rede não abre a rede depois. */
-    private fun chave(a: Acao) = when (a.nome) { "run_before", "terminal", "debug", "debug_control" -> "shell"; "play_game" -> "play_game ${(a.args["hosts"] as? JsonArray).orEmpty().map { textoDe(it) }.sorted()}"; else -> a.nome }
+    private fun chave(a: Acao) = when (a.nome) { "run_before", "terminal", "debug", "debug_control" -> "shell"; "play_game" -> "play_game ${(a.args["hosts"] as? JsonArray).orEmpty().map { textoDe(it) }.sorted()}"; "use_phone" -> "use_phone ${a.args.texto("action")}"; else -> a.nome }
 
     /** Leituras vizinhas rodam juntas; o que muda algo roda sozinho, na ordem. Toda chamada recebe um resultado, mesmo interrompida: sem ele o servidor recusaria a conversa. */
     private suspend fun executa(chamadas: List<Item>) {

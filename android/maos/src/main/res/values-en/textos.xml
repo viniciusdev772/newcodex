@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nome">NewCodex Hands</string>
+    <string name="descricao">Lets the NewCodex agent read the screen, tap, type and scroll in the apps you allow, when you ask. It does not use the internet: what it sees goes only to NewCodex, on this phone. A bar with a Stop button shows while it works.</string>
+    <string name="usando">NewCodex using the phone   ✕ Stop</string>
+    <string name="texto">This app is the part of NewCodex that touches the screen and reads notifications. It does nothing on its own: NewCodex is in charge, and only in the apps you allow there, in Settings, Phone control.</string>
+    <string name="acessibilidade">Use the screen</string>
+    <string name="notificacoes">Read notifications</string>
+    <string name="ligado">on</string>
+    <string name="desligado">off</string>
+    <string name="abrir">Open NewCodex</string>
+</resources>

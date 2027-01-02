@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nome">NewCodex Manos</string>
+    <string name="descricao">Deja que el agente de NewCodex lea la pantalla, toque, escriba y se desplace en las apps que permitas, cuando lo pidas. No usa internet: lo que ve va solo a NewCodex, en este teléfono. Una barra con el botón Parar aparece mientras trabaja.</string>
+    <string name="usando">NewCodex usando el teléfono   ✕ Parar</string>
+    <string name="texto">Esta app es la parte de NewCodex que toca la pantalla y lee las notificaciones. Sola no hace nada: manda NewCodex, y solo en las apps que permitas allí, en Ajustes, Control del teléfono.</string>
+    <string name="acessibilidade">Usar la pantalla</string>
+    <string name="notificacoes">Leer las notificaciones</string>
+    <string name="ligado">activado</string>
+    <string name="desligado">desactivado</string>
+    <string name="abrir">Abrir NewCodex</string>
+</resources>

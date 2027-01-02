@@ -68,6 +68,13 @@ Duas conversas no mesmo projeto mexem nos mesmos arquivos. O agente é avisado q
 - **Quadro na tela inicial** (`Quadro.kt`): quantas conversas trabalham, qual espera você e os dois limites mais perto do fim. Só mostra o que o app já sabe, sem perguntar a ninguém. Muda quando o trabalho muda, e a cada 30 minutos.
 - **Atalhos do ícone** (`res/xml/atalhos.xml`): nova conversa, terminal, uso e música, com um toque longo.
 
+## Controle do celular
+
+O agente usa os outros apps (`use_phone` e `use_app`, só do líder). O porquê de cada caminho e as barreiras estão em [`docs/controle-do-celular.md`](../docs/controle-do-celular.md).
+
+- **Sem instalar nada** (`Telefone.kt`): abre um app ou link, e começa mensagem (WhatsApp, Telegram, SMS), ligação, e-mail, alarme, timer, evento ou mapa. O último toque é da pessoa. Um nome vira número pelos contatos, se ela deixar.
+- **Com o NewCodex Mãos** (`maos/`): lê a tela, toca, escreve e rola, e lê e responde notificações, só nos apps liberados um por um.
+
 ## Hooks, regras e aprendizado
 
 - **Hooks** (`Hooks.kt`): comandos da pessoa em pontos fixos do trabalho, no formato do Claude Code e do Codex. Os que já existem no projeto (`.newcodex/hooks.json`, `.claude/settings.json`, `.codex/hooks.json`) aparecem na tela e só rodam depois do sim, dado àquele texto exato. Rodam no Linux do app, ou no shell do Android sem ele.
@@ -217,7 +224,7 @@ Todas as do CLI existem aqui, menos `hub`, `use_window` e `screen`. Um modelo as
 ## O que muda em relação ao computador
 
 - Provedores: assinatura do ChatGPT (uma ou mais contas), OpenRouter, Anthropic por chave de API (`Anthropic.kt`), a assinatura do Claude, mais os agentes acima. Cada conversa fica na conta do ChatGPT em que nasceu: o raciocínio cifrado só abre lá.
-- O que o Android impede: `newcodex hub` e a janela do `/window` (um app não abre nem controla as janelas de outros), e tudo o que é do terminal (`/panel`, `/images` em Sixel, `/exit`, atalhos de teclado).
+- O que o Android impede: `newcodex hub` e a janela do `/window` (aqui o que há é o Controle do celular), e tudo o que é do terminal (`/panel`, `/images` em Sixel, `/exit`, atalhos de teclado).
 - O shell é o do Android (`sh` e toybox) até a pessoa ligar o **Linux**: um Alpine baixado de dl-cdn.alpinelinux.org (com a soma conferida) e aberto pelo proot, sem root. Aí o agente e o terminal têm Node, Python, Git, compiladores e servidores. O projeto fica no mesmo caminho lá dentro, e o resto do app não aparece.
 - O proot vem do Termux por `traz-proot.py` e as licenças estão em `LICENCAS-proot.md`. O Android só executa o que veio no APK: por isso ele vai em `jniLibs`, e o carregador dele abre os programas do Alpine.
 - O **Terminal** é um terminal de verdade, com o emulador do Termux (`Terminal.kt`, `traz-terminal.py`): abas, cores, mouse, histórico, seleção, letra que muda com dois dedos e uma barra com as teclas que o celular não tem. As cores seguem o tema do celular, claro ou escuro. A fonte vem no app (`traz-fonte.py`), porque a de muitos celulares não tem os símbolos dos agentes. Sem aba aberta, e no **+**, estão os agentes instalados (Claude Code, Codex, Gemini CLI, OpenCode) e o NewCodex do computador, cada um com a tela dele. O login que um deles abre vai para o navegador do celular (`xdg-open`), e um toque num endereço também o abre. Dá para anexar um arquivo, escrever num campo com corretor e ditado, e ser avisado quando o programa toca o sino, ou um agente para de trabalhar, com o app fechado. Subir para ler não é desfeito pela saída nova. As abas seguem rodando fora da tela; se o Android encerrar o app, elas se perdem.

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cel_titulo">Controle do celular</string>
+    <string name="cel_d">O agente nos outros apps: WhatsApp, agenda, notificações</string>
+    <string name="cel_usou">Usou o celular</string>
+    <string name="cel_pode">Pode fazer isto no celular?</string>
+    <string name="cel_basico">Ele já abre os seus apps</string>
+    <string name="cel_basico_d">Peça \"escreva para a Ana no WhatsApp\": o app abre com o texto pronto, e você toca em enviar. Também liga, marca alarme, evento e mapa.</string>
+    <string name="cel_escolha">Escolha em quais apps</string>
+    <string name="cel_ligado_d">Ele vê a tela, toca e escreve só nos apps ligados abaixo. Antes de enviar ou apagar, pergunta, menos no modo Livre.</string>
+    <string name="cel_desliga">Desligar agora</string>
+    <string name="cel_falso">Há um app com o nome do ajudante, mas não é o nosso. Desinstale-o.</string>
+    <string name="cel_chaves">O que ele alcança</string>
+    <string name="cel_contatos">Contatos</string>
+    <string name="cel_contatos_d">Para achar o número de quem você cita</string>
+    <string name="cel_ajudante">NewCodex Mãos</string>
+    <string name="cel_ajudante_d">Um app à parte que toca na tela por ele. Não usa internet.</string>
+    <string name="cel_ajudante_antes">O Android trata apps que tocam na tela com rigor, porque golpistas usam a mesma permissão. O Play Protect pode avisar ou recusar a instalação. O código é aberto, e a decisão é sua.\n\nEnquanto ele estiver ligado, apps de banco podem se recusar a abrir. Dá para desligar num toque.</string>
+    <string name="cel_tela">Usar a tela</string>
+    <string name="cel_tela_d">Em Acessibilidade, ligue NewCodex Mãos</string>
+    <string name="cel_avisos">Notificações</string>
+    <string name="cel_avisos_d">Ler e responder as dos apps que você escolher</string>
+    <string name="cel_cinza">A chave está cinza?</string>
+    <string name="cel_cinza_d">O Android a trava em apps de fora da loja</string>
+    <string name="cel_cinza_passos">Tente ligar uma vez. Depois abra aqui os dados do ajudante, toque nos três pontos e em \"Permitir configurações restritas\", e ligue de novo.</string>
+    <string name="cel_apps">Em quais apps</string>
+    <string name="cel_apps_d">O que aparece na tela e nas notificações deles vai para o modelo que você usa. Deixe de fora banco, senhas e o que for só seu.</string>
+    <string name="cel_procura">Procurar app</string>
+    <string name="cel_cuidado">Ele pode errar, e uma mensagem pode tentar enganá-lo. Acompanhe na tela: o Parar fica sempre à vista. O WhatsApp bane contas que mandam mensagens em série.</string>
+    <string name="cel_instala">O Android não instalou o ajudante: %1$s</string>
+    <string name="d_ligado">Ligado</string>
+    <string name="d_ligar">Ligar</string>
+    <plurals name="cel_usa"><item quantity="one">%d app liberado</item><item quantity="many">%d apps liberados</item><item quantity="other">%d apps liberados</item></plurals>
+</resources>

@@ -11,6 +11,10 @@
     <!-- As músicas do celular: só é pedida quando a pessoa abre essa aba. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- "Mande para a Ana": só é pedida na tela Controle do celular. Nenhuma outra de dados pessoais entra aqui: SMS, acessibilidade ou notificações fariam o Play Protect
+         recusar a instalação do app inteiro. As duas últimas ficam no ajudante. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- A atualização do próprio app, baixada do GitHub e instalada quando a pessoa toca. -->
@@ -18,6 +22,9 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <queries>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+        <!-- Os apps que a pessoa abre pelo ícone, para o agente os achar pelo nome; e o ajudante (maos/). -->
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <package android:name="dev.newcodex.maos" />
     </queries>
 
     <!-- allowBackup desligado: os projetos e a conversa não vão para a nuvem sem a pessoa saber. -->

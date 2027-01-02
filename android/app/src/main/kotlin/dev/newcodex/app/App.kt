@@ -386,6 +386,8 @@ class App : Application() {
     val loginMcp by lazy { LoginMcp(guarda) }
     val lojaMcp by lazy { LojaMcp() }
     val tocador by lazy { Tocador(this) }
+    /** Os outros apps do celular, e o ajudante que toca neles. */
+    val telefone by lazy { Telefone(this) }
     val ambienteMcp by lazy { AmbienteMcp({ ambiente }, loginMcp, ::valorMcp, filesDir.resolve("mcp"), { naTela { mcpEstado++ } }) }
     /** Os valores que as configurações citam como ${NOME}, cifrados. O token do GitHub que o app já tem se cita com o nome abaixo. */
     private fun valoresMcp() = guarda.le("mcp-valores")?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() } ?: JsonObject(emptyMap())
