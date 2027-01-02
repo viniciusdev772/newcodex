@@ -8,11 +8,21 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.*
 
 /**
+ * Quanto cabe em cada modelo, como o Claude Code informou. Vale para todas as conversas e fica no disco: senão, a cada abertura, o primeiro pedido de quem tem menos que
+ * 1 milhão encheria a conversa antes de ela ser compactada.
+ */
+class JanelasDoClaude(private val arquivo: File?) {
+    private val l: MutableMap<String, Int> by lazy { java.util.concurrent.ConcurrentHashMap(runCatching { Json.parseToJsonElement(arquivo!!.readText()).jsonObject.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }?.let { k to it } }.toMap() }.getOrDefault(emptyMap())) }
+    fun de(slug: String): Int? = l[slug]
+    @Synchronized fun aprende(slug: String, janela: Int) { if (l.put(slug, janela) != janela) runCatching { arquivo?.apply { parentFile?.mkdirs() }?.writeText(JsonObject(l.mapValues { JsonPrimitive(it.value) }).toString()) } }
+}
+
+/**
  * O Claude pela assinatura da pessoa. O Claude Code instalado no Linux entra só como motor, sem modificação e com o login dele, que o app não vê:
  * as ferramentas dele ficam desligadas, as nossas chegam por MCP, e cada uma que o modelo chama volta daqui como uma function_call. Quem executa
  * é o laço de sempre. É o src/provedores/claudecode.mjs; as escolhas e o motivo de cada opção estão em docs/acp.md.
  */
-class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, private val programa: String = "claude", /** Quanto do plano já foi, contado a cada resposta. */ private val cota: (List<Janela>) -> Unit = {}) : Provedor {
+class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, private val programa: String = "claude", /** Quanto do plano já foi, contado a cada resposta. */ private val cota: (List<Janela>) -> Unit = {}, private val janelas: JanelasDoClaude = JanelasDoClaude(null)) : Provedor {
     companion object {
         const val PREFIXO = "mcp__newcodex__"
         private const val QUIETO = 40L // ms sem outra chamada chegar: as que só leem ele faz juntas
@@ -61,9 +71,8 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
     private val pendentes = LinkedHashMap<String, CompletableDeferred<JsonElement>>() // ferramentas que ele espera
     private val usos = ArrayList<Uso>() // o que o modelo escreveu e ainda não chegou como chamada
     @Volatile private var mudo = false
-    private val janelas = HashMap<String, Int>()
 
-    override fun janela(modelo: Modelo) = janelas[modelo.slug] ?: modelo.contexto
+    override fun janela(modelo: Modelo) = janelas.de(modelo.slug) ?: modelo.contexto
     override fun esquece() { sabe = null }
     override fun fecha() { desliga(); sabe = null }
     override fun dorme() { if (pendentes.isEmpty()) desliga() }
@@ -184,8 +193,8 @@ class ClaudeDoPlano(private val ambiente: Ambiente, private val pasta: File, pri
                         }
                     }
                     "result" -> {
+                        (m["modelUsage"] as? JsonObject)?.entries?.firstOrNull { it.key.startsWith(modelo.substringBefore('@')) }?.value?.jsonObject?.inteiro("contextWindow")?.takeIf { it > 0 }?.let { janelas.aprende(modelo, it) } // antes do erro: quando ele recusa por tamanho, é aí que o número mais faz falta
                         if (m.sim("is_error") || m.texto("subtype").let { it != null && it != "success" }) throw erro(m, limitou, volta)
-                        (m["modelUsage"] as? JsonObject)?.entries?.firstOrNull { it.key.startsWith(modelo.substringBefore('@')) }?.value?.jsonObject?.inteiro("contextWindow")?.takeIf { it > 0 }?.let { janelas[modelo] = it }
                         (m["user_message_uuids"] as? JsonArray)?.forEach { recados.remove(textoDe(it)) }; m.texto("user_message_uuid")?.let { recados.remove(it) }
                         if (recados.isEmpty()) return acabou()
                         recados.clear(); soltou = true // ele acabou antes de ler o recado: a resposta a ele vem em seguida

@@ -1,0 +1,5 @@
+{
+  "pt": "**Corrigido**\n- **Claude pela assinatura**: o app guarda quanto cabe na conversa, como o Claude Code informou. Quem tem menos de 1 milhão de tokens vê o limite certo e a conversa é resumida a tempo, desde o primeiro pedido.\n- Se o Claude recusar a conversa por tamanho, o app aprende o limite na hora.",
+  "en": "**Fixed**\n- **Claude on your subscription**: the app remembers how much fits in the conversation, as Claude Code reported it. If you have less than 1 million tokens, you see the right limit and the conversation is summarized in time, from the first request.\n- If Claude refuses the conversation for its size, the app learns the limit right away.",
+  "es": "**Corregido**\n- **Claude con tu suscripción**: la app recuerda cuánto cabe en la conversación, como lo informó Claude Code. Si tienes menos de 1 millón de tokens, ves el límite correcto y la conversación se resume a tiempo, desde la primera petición.\n- Si Claude rechaza la conversación por su tamaño, la app aprende el límite al momento."
+}

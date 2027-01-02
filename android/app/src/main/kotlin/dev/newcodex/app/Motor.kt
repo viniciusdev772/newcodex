@@ -161,7 +161,7 @@ class Motor(private val app: App, val projeto: String, arquivo: File?) {
         if (id == null) { diz(R.string.k_conta_nao_ha, t); return }
         app.ligaConta(projeto, id); diz(R.string.k_conta_projeto, app.chatGptDe(id).email ?: id)
     }
-    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }) else if (m.doOpenCode) DoOpenCode(app.openCode, pasta.canonicalFile, app::medidorDe) else if (m.daAnthropic) Anthropic { app.anthropic.chave } else ChatGpt(medidor = app.medidor) { app.chatGptDe(conta).token(it) }
+    private fun novo(m: Modelo): Provedor = if (m.doOpenRouter) OpenRouter { app.openRouter.chave } else if (m.doClaude) ClaudeDoPlano(app.ambiente, pasta.canonicalFile, cota = { app.mediu(it, this) }, janelas = app.janelasDoClaude) else if (m.doOpenCode) DoOpenCode(app.openCode, pasta.canonicalFile, app::medidorDe) else if (m.daAnthropic) Anthropic { app.anthropic.chave } else ChatGpt(medidor = app.medidor) { app.chatGptDe(conta).token(it) }
     fun mudouRamo() { app.escopo.launch { ramo = withContext(Dispatchers.IO) { Repositorio.ramoDe(pasta) } } }
     private fun fechaConexoes() { val velhos = synchronized(this) { provedores.values.toList().also { provedores.clear() } }; velhos.forEach { it.fecha() } }
     val terminal get() = lugar.terminal

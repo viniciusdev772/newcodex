@@ -166,6 +166,8 @@ class App : Application() {
     val desenhista: Desenhista? get() { val q = imagensPor; return if (q == "codex" || openRouter.chave == null || (q.isEmpty() && temCodexLigado)) null else Desenhista(q.ifEmpty { Desenhista.PADRAO }) { openRouter.chave } }
     fun quemDesenha(): String = desenhista?.let { getString(R.string.i_por_or, it.modelo) } ?: getString(if (temCodexLigado) R.string.i_por_codex else R.string.i_ninguem)
 
+    /** Quanto cabe em cada Claude da assinatura, como ele informou. */
+    val janelasDoClaude by lazy { JanelasDoClaude(filesDir.resolve("janelas-do-claude.json")) }
     val temClaude get() = agentes(linuxVez).any { it.id == "claude" }
     /** Pergunta ao Claude Code. Abri-lo leva alguns segundos, e por isso só quando a pessoa olha. */
     fun mede(forca: Boolean = false) {

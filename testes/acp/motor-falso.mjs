@@ -34,6 +34,7 @@ for (;;) {
   const fim = pedido.trimEnd().split('\n').at(-1);
   if (fim === 'limite') { diz({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1798700000 } }); diz({ type: 'result', subtype: 'success', is_error: true, api_error_status: 429, result: 'limit reached' }); continue; }
   if (fim === 'sem conta') { diz({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login' }); continue; }
+  if (process.env.MOTOR_CHEIO && fs.existsSync(process.env.MOTOR_CHEIO)) { fs.rmSync(process.env.MOTOR_CHEIO); diz({ type: 'result', subtype: 'success', is_error: true, terminal_reason: 'prompt_too_long', result: 'Prompt is too long', modelUsage: { [de('--model')]: { contextWindow: 200_000 } } }); continue; }
   let dito = `ouvi: ${fim}`;
   if (fim === 'tudo') dito = JSON.stringify({ pedido, args, sistema, ferramentas: ferramentas.map((f) => f.name), inteiras: ferramentas.filter((f) => f._meta['anthropic/alwaysLoad']).map((f) => f.name) });
   if (fim === 'trava') { comeca(); ev({ type: 'content_block_start', index: 0, content_block: { type: 'text' } }); ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'comecei' } }); await new Promise(() => {}); }

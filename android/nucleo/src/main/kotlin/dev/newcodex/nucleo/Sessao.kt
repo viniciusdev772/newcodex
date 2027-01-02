@@ -100,7 +100,7 @@ class Sessao(val id: String, private val projeto: Projeto, private val arquivo: 
     }
     private val hs: HooksDaSessao? = extras.hooks?.let { h -> HooksDaSessao(h, projeto.raiz, ::baseDosHooks, projeto::esconde) { k, a -> tela.recado(k, a) } }
     private fun baseDosHooks() = buildJsonObject { put("session_id", dono.id); put("transcript_path", dono.arquivo?.path.orEmpty()); put("cwd", projeto.raiz.path); put("permission_mode", if (planejando) "plan" else when (permissao) { Permissao.SEM_PERGUNTAS -> "bypassPermissions"; Permissao.AUTOMATICO -> "auto"; else -> "default" })
-        atual?.let { (m, e) -> put("model", m.slug); putJsonObject("effort") { put("level", e ?: m.padrao) }; putJsonObject("context_window") { put("context_window_size", m.contexto); put("used_tokens", contexto) } }
+        atual?.let { (m, e) -> put("model", m.slug); putJsonObject("effort") { put("level", e ?: m.padrao) }; putJsonObject("context_window") { put("context_window_size", provedor(m).janela(m)); put("used_tokens", contexto) } }
         ajudante?.let { put("agent_id", id); put("agent_type", if (it.implementa) "implement" else "explore"); put("agent_name", it.nome) } }
     /** O limite de gasto de um pedido, contado com o time. */
     @Volatile var teto: Teto? = null
