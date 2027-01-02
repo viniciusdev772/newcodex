@@ -4,5 +4,6 @@ dist/
 *.tgz
 .env*
 .npmrc
-.claude/
+.claude/settings.local.json
+.claude/worktrees/
 .newcodex/
