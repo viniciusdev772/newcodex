@@ -1,4 +1,9 @@
 {
+  "0.39.1": {
+    "pt": "**Corrigido**\n- **Plano ChatGPT**: todo pedido falhava com \"HTTP 400 … reserved namespace 'web'\", porque a OpenAI passou a reservar esse nome. As conversas antigas também voltam a funcionar.",
+    "en": "**Fixed**\n- **ChatGPT plan**: every request failed with \"HTTP 400 … reserved namespace 'web'\", because OpenAI now reserves that name. Older conversations work again too.",
+    "es": "**Corregido**\n- **Plan ChatGPT**: todas las peticiones fallaban con \"HTTP 400 … reserved namespace 'web'\", porque OpenAI ahora reserva ese nombre. Las conversaciones antiguas también vuelven a funcionar."
+  },
   "0.39.0": {
     "pt": "**Novo**\n- `/usage` diz se, no ritmo de agora, o limite acaba antes de voltar, e a que horas.",
     "en": "**New**\n- `/usage` tells whether, at the current pace, the limit runs out before it resets, and when.",

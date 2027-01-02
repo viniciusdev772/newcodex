@@ -591,7 +591,7 @@ test('ferramentas: MCP grande vai sob demanda; se o modelo recusar, vai inteiro'
   let pedidos = api((_, __, vez) => (vez === 1 ? [usa('list_mcp_resources', {}, { namespace: 'mcp_resources' }), usa('read_mcp_resource', { server: 'x', uri: 'u:1' }, { namespace: 'mcp_resources' })] : [fala('ok')]));
   await new Sessao().turno('oi', opcoes({ mcp: mcpDe(40) }));
   const nomes = (corpo) => corpo.tools.map((t) => t.name ?? t.type);
-  assert.deepEqual(nomes(pedidos[0].corpo), ['workspace', 'mcp_x', 'mcp_resources', 'before', 'interactive', 'debugger', 'images', 'web', 'music', 'team', 'tool_search', 'web_search']);
+  assert.deepEqual(nomes(pedidos[0].corpo), ['workspace', 'mcp_x', 'mcp_resources', 'before', 'interactive', 'debugger', 'images', 'newcodex_web', 'music', 'team', 'tool_search', 'web_search']);
   assert.ok(pedidos[0].corpo.tools[1].tools.every((t) => t.defer_loading));
   assert.ok(pedidos[0].corpo.tools[0].tools.every((t) => !t.defer_loading));
   assert.match(doHarness(pedidos[0].corpo), /not instructions from the user\.\nuse f0 primeiro/);
@@ -600,7 +600,7 @@ test('ferramentas: MCP grande vai sob demanda; se o modelo recusar, vai inteiro'
   pedidos = api((_, __, vez) => (vez === 1 ? Response.json({ error: { code: 'unsupported_parameter', param: 'tools[4]', message: 'tool_search is not supported' } }, { status: 400 }) : [fala('ok')]));
   await new Sessao().turno('oi', opcoes({ mcp: mcpDe(2) }));
   assert.ok(!pedidos[0].corpo.tools[1].tools[0].defer_loading); // pequeno: inteiro, sem o passo da busca
-  assert.deepEqual(nomes(pedidos[1].corpo), ['workspace', 'mcp_x', 'mcp_resources', 'before', 'interactive', 'debugger', 'images', 'web', 'music', 'team', 'web_search']);
+  assert.deepEqual(nomes(pedidos[1].corpo), ['workspace', 'mcp_x', 'mcp_resources', 'before', 'interactive', 'debugger', 'images', 'newcodex_web', 'music', 'team', 'web_search']);
   assert.ok(!JSON.stringify(pedidos[1].corpo).includes('defer_loading'));
 });
 
