@@ -68,4 +68,9 @@
     <string name="sp_teste_app">Allow an app below to test with it.</string>
     <string name="sp_teste_bom">It worked: %1$s opened on the hidden screen, and the agent could read it.</string>
     <string name="sp_teste_ruim">It did not work. Send this message to the app\'s maintainer: %1$s</string>
+    <string name="cel_parado">Hands is stopped</string>
+    <string name="cel_parado_d">The switch is on, but Android did not keep NewCodex Hands running. This happens on Xiaomi, mostly after an update. Tap Restart the helper, wait for its screen to open and come back here. To avoid it, turn on Autostart for it.</string>
+    <string name="cel_religa">Restart the helper</string>
+    <string name="cel_inicio">Open Autostart</string>
+    <string name="cel_parado_chave">If restarting is not enough, turn it off and on again here</string>
 </resources>

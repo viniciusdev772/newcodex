@@ -1,0 +1,5 @@
+{
+  "pt": "**Corrigido**\n- **NewCodex Mãos parado**: em alguns celulares, a chave fica ligada, mas o Android não deixa o Mãos rodando. O app agora percebe, espera ele acordar e mostra como religar.\n- **Testar** e o agente dizem quando o problema é esse, em vez de dizer que o Mãos está desligado.\n\nO NewCodex Mãos continua na 2.2.",
+  "en": "**Fixed**\n- **NewCodex Hands stopped**: on some phones the switch stays on, but Android does not keep Hands running. The app now notices, waits for it to wake up and shows how to restart it.\n- **Test** and the agent say when this is the problem, instead of saying that Hands is off.\n\nNewCodex Hands stays at 2.2.",
+  "es": "**Corregido**\n- **NewCodex Manos detenido**: en algunos teléfonos el interruptor queda activado, pero Android no deja Manos funcionando. La app ahora lo nota, espera a que despierte y muestra cómo reiniciarlo.\n- **Probar** y el agente dicen cuándo el problema es ese, en vez de decir que Manos está desactivado.\n\nNewCodex Manos sigue en la 2.2."
+}

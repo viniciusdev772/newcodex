@@ -68,4 +68,9 @@
     <string name="sp_teste_app">Libere um app abaixo para testar com ele.</string>
     <string name="sp_teste_bom">Funcionou: %1$s abriu na tela escondida, e o agente conseguiu ler.</string>
     <string name="sp_teste_ruim">Não funcionou. Mande esta mensagem para quem cuida do app: %1$s</string>
+    <string name="cel_parado">O Mãos está parado</string>
+    <string name="cel_parado_d">A chave está ligada, mas o Android não deixou o NewCodex Mãos rodando. Isso acontece em Xiaomi, sobretudo depois de atualizar. Toque em Religar o Mãos, espere a tela dele abrir e volte aqui. Para não repetir, ligue o Início automático dele.</string>
+    <string name="cel_religa">Religar o Mãos</string>
+    <string name="cel_inicio">Abrir o Início automático</string>
+    <string name="cel_parado_chave">Se Religar não bastar, desligue e ligue de novo aqui</string>
 </resources>

@@ -82,6 +82,10 @@ O texto da tela e das notificações foi escrito por outros, e [ataques por ele 
 
 Bancos podem se recusar a abrir com um serviço de acessibilidade ligado. A tela Controle do celular o desliga num toque.
 
+## Quando o ajudante para sozinho
+
+A chave da acessibilidade pode estar ligada e o serviço não. Na HyperOS isso [foi relatado em outros apps](https://github.com/bitwarden/android/issues/7631): a ligação fica presa até a pessoa abrir o app uma vez, em geral depois de uma atualização ou de uma limpeza do sistema. Por isso o app não confia só na chave: pergunta ao ajudante se ele está de pé (`Telefone.acordado`), espera até seis segundos e, se não estiver, oferece Religar, que abre a tela dele. Ligar o Início automático do ajudante ajuda a evitar. O app não mexe na chave por conta própria. Como cada atualização do ajudante pode causar isso, só suba a versão dele quando for preciso.
+
 ## O que não foi testado
 
 O dono do projeto confirmou em aparelho o pareamento e a tela escondida. O resto foi testado na JVM, e o comando do Tesseract no Alpine de um computador. Falta ver em celular: a leitura de listas compridas em apps de verdade, o texto de imagens, o envio de arquivo, a espera por notificação e quanto cada app expõe da tela e dos ids dele.

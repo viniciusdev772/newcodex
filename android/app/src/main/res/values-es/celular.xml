@@ -68,4 +68,9 @@
     <string name="sp_teste_app">Permite una app abajo para probar con ella.</string>
     <string name="sp_teste_bom">Funcionó: %1$s se abrió en la pantalla oculta y el agente pudo leerla.</string>
     <string name="sp_teste_ruim">No funcionó. Envía este mensaje a quien mantiene la app: %1$s</string>
+    <string name="cel_parado">Manos está detenido</string>
+    <string name="cel_parado_d">El interruptor está activado, pero Android no dejó NewCodex Manos funcionando. Pasa en Xiaomi, sobre todo después de actualizar. Toca Reiniciar Manos, espera a que se abra su pantalla y vuelve aquí. Para evitarlo, activa su Inicio automático.</string>
+    <string name="cel_religa">Reiniciar Manos</string>
+    <string name="cel_inicio">Abrir el Inicio automático</string>
+    <string name="cel_parado_chave">Si reiniciar no basta, desactívalo y actívalo de nuevo aquí</string>
 </resources>
