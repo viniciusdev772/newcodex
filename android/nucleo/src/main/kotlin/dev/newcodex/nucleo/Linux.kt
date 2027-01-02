@@ -27,6 +27,8 @@ class Linux(private val base: File, private val nativos: File, private val arqui
             Pacote("c", "C, C++, CMake", "build-base cmake", "usr/bin/gcc"), Pacote("go", "Go", "go", "usr/bin/go"), Pacote("rust", "Rust, Cargo", "rust cargo", "usr/bin/cargo"),
             Pacote("java", "Java 21", "openjdk21-jdk", "usr/lib/jvm/java-21-openjdk/bin/java"), Pacote("php", "PHP, Composer", "php composer", "usr/bin/composer"), Pacote("ruby", "Ruby", "ruby ruby-dev", "usr/bin/ruby"), Pacote("sqlite", "SQLite, PostgreSQL (psql)", "sqlite postgresql-client", "usr/bin/sqlite3"),
         )
+        /** Só para a tela em segundo plano (TelaEscondida.kt): não aparece na lista nem é dito ao modelo. */
+        val ADB = Pacote("adb", "adb", "android-tools-adb", "usr/bin/adb")
     }
     val raiz = base.resolve("alpine")
     private val falsos = base.resolve("proc")

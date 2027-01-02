@@ -32,7 +32,7 @@ fun alvo(nome: String, a: Args): String = when (nome) {
 }.let(::limpa).replace('\n', ' ')
 
 /** O que se faz noutro app: o botão ou a pessoa, e nunca só um número. */
-private fun noCelular(a: Args) = listOfNotNull(a.texto("action"), a.texto("app"), a.texto("to"), a.texto("element_name")?.let { "“$it”" } ?: a.inteiro("element")?.let { "#$it" }, a.texto("title"), a.texto("query"), a.texto("url"), a.texto("time"), a.inteiro("minutes")?.let { "$it min" }).filter { it.isNotBlank() }.joinToString(" · ")
+private fun noCelular(a: Args) = listOfNotNull(a.texto("action"), a.texto("app") ?: a.texto("in_app"), a.texto("to"), a.texto("element_name")?.let { "“$it”" } ?: a.inteiro("element")?.let { "#$it" }, a.texto("title"), a.texto("query"), a.texto("url"), a.texto("time"), a.inteiro("minutes")?.let { "$it min" }).filter { it.isNotBlank() }.joinToString(" · ")
 
 fun contagem(nome: String, a: Args): Pair<Int, Int>? = when (nome) {
     "edit_file" -> Diferenca.conta(Diferenca.linhas(a.texto("old_text").orEmpty(), a.texto("new_text").orEmpty()))

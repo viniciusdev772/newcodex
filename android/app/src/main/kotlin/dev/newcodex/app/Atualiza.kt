@@ -103,9 +103,10 @@ class Atualizacoes(private val app: App) {
 class Chegada : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) { val app = c.app; when (i.action) {
         TERMINOU -> app.atualizacoes.terminou(i); AJUDANTE -> app.telefone.terminou(i)
+        CODIGO -> { val t = androidx.core.app.RemoteInput.getResultsFromIntent(i)?.getCharSequence("codigo")?.toString().orEmpty(); val espera = goAsync(); app.telefone.fundo.pareia(t, null) { espera.finish() } }
         Intent.ACTION_MY_PACKAGE_REPLACED -> Trabalho.avisa(app, "NewCodex", app.getString(R.string.at_feita, app.atualizacoes.nome)) // instalar fecha o app, e ele não volta sozinho
     } }
-    companion object { const val TERMINOU = "dev.newcodex.app.TERMINOU"; const val AJUDANTE = "dev.newcodex.app.AJUDANTE" }
+    companion object { const val TERMINOU = "dev.newcodex.app.TERMINOU"; const val AJUDANTE = "dev.newcodex.app.AJUDANTE"; const val CODIGO = "dev.newcodex.app.CODIGO" }
 }
 
 /** O que muda da versão instalada até `v`, a mais nova primeiro. */

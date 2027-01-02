@@ -31,4 +31,35 @@
     <string name="d_ligado">Ligado</string>
     <string name="d_ligar">Ligar</string>
     <plurals name="cel_usa"><item quantity="one">%d app liberado</item><item quantity="many">%d apps liberados</item><item quantity="other">%d apps liberados</item></plurals>
+    <string name="cel_sim">Permitir</string>
+    <string name="cel_nao">Não</string>
+    <string name="cel_velho">Há uma versão nova dele. Sem ela, ele não usa a tela.</string>
+    <string name="cel_atualiza">Atualizar</string>
+    <string name="sp_titulo">Segundo plano</string>
+    <string name="sp_d">O agente usa um app numa tela escondida, e você segue com o celular. Uma miniatura na conversa mostra o que ele faz. Sem isto, peça para abrir o app ao lado: a tela se divide.</string>
+    <string name="sp_prepara">Preparar</string>
+    <string name="sp_prepara_linux">Instala o Linux do app. Depois volte aqui para o adb.</string>
+    <string name="sp_prepara_adb">Instala o adb no Linux do app</string>
+    <string name="sp_pareia">Parear com este celular</string>
+    <string name="sp_pareia_d">Uma vez só, com um código que o Android mostra</string>
+    <string name="sp_pareado">Pareado. Deixe a Depuração por Wi-Fi ligada quando quiser usar.</string>
+    <string name="sp_parear">Parear</string>
+    <string name="sp_poder">A Depuração por Wi-Fi dá ao NewCodex o poder que um computador ligado ao celular teria. Ele a usa só para abrir a tela escondida, e a conexão fecha quando o pedido termina. Apps de banco podem se recusar a abrir com ela ligada.</string>
+    <string name="sp_passos">1. Conecte-se a um Wi-Fi seu.\n2. Nas Opções do desenvolvedor, ligue a Depuração por Wi-Fi e abra essa linha. Se as opções não existirem, toque sete vezes em Número da versão, em Sobre o telefone.\n3. Toque em Parear dispositivo com código.\n4. Sem sair dali, puxe as notificações e digite o código na do NewCodex, que avisa quando acha a janela.\n\nNa Xiaomi, se não der para responder ali, mude o estilo das notificações para Android, nas configurações de Notificações.</string>
+    <string name="sp_comeca">Abrir as opções</string>
+    <string name="sp_mao">Não funcionou? Com a tela dividida, digite aqui o código e a porta que o Android mostra: os números depois dos dois-pontos.</string>
+    <string name="sp_codigo">Código de seis dígitos</string>
+    <string name="sp_porta">Porta (se ele não achar sozinho)</string>
+    <string name="sp_digite">Digite aqui o código que o Android mostra em Parear dispositivo com código.</string>
+    <string name="sp_seis">O código tem seis números.</string>
+    <string name="sp_sem_janela">Não achei a janela do código. Deixe-a aberta, no mesmo Wi-Fi, e tente de novo; ou digite a porta à mão, no app.</string>
+    <string name="sp_falhou">O pareamento não deu certo: %1$s</string>
+    <string name="sp_pronto">Pareado. O segundo plano está pronto.</string>
+    <string name="sp_esquece">Esquecer o pareamento</string>
+    <string name="sp_esquece_d">Apaga a chave daqui. A lista do Android se limpa em Depuração por Wi-Fi.</string>
+    <string name="sp_ver">Ver a tela escondida</string>
+    <string name="sp_vivo">Numa tela escondida. Toque para ver ou trazer para cá.</string>
+    <string name="sp_traz">Trazer para a minha tela</string>
+    <string name="sp_achei">Janela do código encontrada. Toque em Código de seis dígitos e digite.</string>
+    <string name="sp_procura">Esperando a janela do código</string>
 </resources>

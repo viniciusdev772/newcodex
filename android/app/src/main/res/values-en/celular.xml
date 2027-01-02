@@ -31,4 +31,35 @@
     <string name="d_ligado">On</string>
     <string name="d_ligar">Turn on</string>
     <plurals name="cel_usa"><item quantity="one">%d app allowed</item><item quantity="other">%d apps allowed</item></plurals>
+    <string name="cel_sim">Allow</string>
+    <string name="cel_nao">No</string>
+    <string name="cel_velho">There is a new version of it. Without it, the screen cannot be used.</string>
+    <string name="cel_atualiza">Update</string>
+    <string name="sp_titulo">Background</string>
+    <string name="sp_d">The agent uses an app on a hidden screen while you keep using the phone. A thumbnail in the chat shows what it does. Without this, ask it to open the app beside the chat: the screen splits.</string>
+    <string name="sp_prepara">Prepare</string>
+    <string name="sp_prepara_linux">Installs the app\'s Linux. Then come back here for adb.</string>
+    <string name="sp_prepara_adb">Installs adb in the app\'s Linux</string>
+    <string name="sp_pareia">Pair with this phone</string>
+    <string name="sp_pareia_d">Only once, with a code Android shows</string>
+    <string name="sp_pareado">Paired. Keep Wireless debugging on when you want to use it.</string>
+    <string name="sp_parear">Pair</string>
+    <string name="sp_poder">Wireless debugging gives NewCodex the power a computer plugged into the phone would have. It uses it only to open the hidden screen, and the connection closes when the request ends. Bank apps may refuse to open while it is on.</string>
+    <string name="sp_passos">1. Connect to your own Wi-Fi.\n2. In Developer options, turn on Wireless debugging and open that row. If the options are missing, tap Build number seven times in About phone.\n3. Tap Pair device with pairing code.\n4. Without leaving, pull down the notifications and type the code in the one from NewCodex, which alerts you when it finds the window.\n\nOn Xiaomi, if you cannot reply there, change the notification style to Android in the Notifications settings.</string>
+    <string name="sp_comeca">Open the options</string>
+    <string name="sp_mao">Did not work? In split screen, type here the code and the port Android shows: the digits after the colon.</string>
+    <string name="sp_codigo">Six-digit code</string>
+    <string name="sp_porta">Port (if it is not found)</string>
+    <string name="sp_digite">Type here the code Android shows in Pair device with pairing code.</string>
+    <string name="sp_seis">The code has six digits.</string>
+    <string name="sp_sem_janela">The code window was not found. Keep it open, on the same Wi-Fi, and try again; or type the port by hand, in the app.</string>
+    <string name="sp_falhou">Pairing did not work: %1$s</string>
+    <string name="sp_pronto">Paired. The background is ready.</string>
+    <string name="sp_esquece">Forget the pairing</string>
+    <string name="sp_esquece_d">Deletes the key here. Android\'s own list is cleared in Wireless debugging.</string>
+    <string name="sp_ver">See the hidden screen</string>
+    <string name="sp_vivo">On a hidden screen. Tap to look or bring it here.</string>
+    <string name="sp_traz">Bring it to my screen</string>
+    <string name="sp_achei">Code window found. Tap Six-digit code and type it.</string>
+    <string name="sp_procura">Waiting for the code window</string>
 </resources>

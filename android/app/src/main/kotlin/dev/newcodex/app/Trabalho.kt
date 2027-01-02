@@ -36,7 +36,7 @@ class Trabalho : Service() {
     }
     private fun confere() {
         // Esperando você responder não há o que calcular: solta o processador, e o celular dorme.
-        val rodando = entrando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.trabalhando.any { !it.esperaVoce && it.dormeAte <= System.currentTimeMillis() }
+        val rodando = entrando || app.telefone.fundo.esperando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.trabalhando.any { !it.esperaVoce && it.dormeAte <= System.currentTimeMillis() }
         if (rodando) acordado?.acquire(6 * 60 * 60_000L) else acordado?.takeIf { it.isHeld }?.release()
         if (!app.temLigado) comando?.takeIf { it.isHeld }?.release()
         if (!precisa(app)) { instancia = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
@@ -74,7 +74,7 @@ class Trabalho : Service() {
         fun chamaDoTerminal(app: App, projeto: String, titulo: String, texto: String) { if (!app.aVista) canais(app).notify(TERMINAL + projeto, FIM, base(app, "avisos").setContentIntent(PendingIntent.getActivity(app, (TERMINAL + projeto).hashCode(), Intent(app, Principal::class.java).putExtra(TERMINAL, projeto), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).setContentTitle(titulo).setContentText(texto).setAutoCancel(true).build()) }
         const val TERMINAL = "terminal:"
         fun tira(app: App, chave: String) { val nm = app.getSystemService(NotificationManager::class.java); nm.cancel(chave, FIM); nm.cancel(chave, PERGUNTA) }
-        private fun precisa(app: App) = entrando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.temLigado || app.trabalhando.isNotEmpty()
+        private fun precisa(app: App) = entrando || app.telefone.fundo.esperando || app.temDownload || app.linuxFazendo.isNotEmpty() || app.temLigado || app.trabalhando.isNotEmpty()
 
         private fun canais(c: Context) = c.getSystemService(NotificationManager::class.java).apply {
             createNotificationChannel(NotificationChannel("trabalho", c.getString(R.string.canal_trabalho), NotificationManager.IMPORTANCE_LOW))
@@ -88,7 +88,7 @@ class Trabalho : Service() {
         private fun monta(app: App): Notification {
             canais(app)
             val quantos = app.trabalhando.size; val em = app.trabalhando.firstOrNull()
-            return base(app, "trabalho", em).setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else if (quantos > 1) app.resources.getQuantityString(R.plurals.trabalhando, quantos, quantos) else app.getString(R.string.trabalhando_em, app.nomeDe(em.projeto))).setOngoing(true).setOnlyAlertOnce(true).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            return base(app, "trabalho", em).setContentTitle(if (em == null) app.baixando?.let { app.getString(R.string.baixando, it.nome) } ?: app.getString(if (app.linuxFazendo.isNotEmpty()) R.string.linux_instalando else if (app.telefone.fundo.esperando) R.string.sp_procura else if (app.temLigado) R.string.comando_rodando else R.string.entrando) else if (quantos > 1) app.resources.getQuantityString(R.plurals.trabalhando, quantos, quantos) else app.getString(R.string.trabalhando_em, app.nomeDe(em.projeto))).setOngoing(true).setOnlyAlertOnce(true).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .apply { if (em != null) addAction(0, app.getString(R.string.parar), manda(app, PARA)) }.build()
         }
 
