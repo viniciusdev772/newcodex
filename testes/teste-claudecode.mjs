@@ -93,6 +93,26 @@ test('contexto: 1 milhão, ou a janela que o Claude Code informar', async () => 
   const modelo = { ...opus };
   await nova().turno('janela', opcoes(vistos(), { modelo }));
   assert.equal(modelo.contexto, 200_000);
+  assert.equal(opus.contexto, 200_000, 'vale para as outras conversas');
+  const outroPrograma = spawnSync(process.execPath, ['--input-type=module', '-e', `const { TODOS } = await import(${JSON.stringify(new URL('../src/provedores/claudecode.mjs', import.meta.url).href)}); console.log(TODOS.map((m) => m.contexto).join());`], { encoding: 'utf8' });
+  assert.equal(outroPrograma.stdout.trim(), '200000,1000000', outroPrograma.stderr);
+  await nova().turno('oi', opcoes(vistos()));
+  assert.equal(opus.contexto, 1_000_000, 'se ele informar outro, vale o novo');
+});
+
+test('ele recusa por tamanho: aprende a janela, compacta e segue sozinho', async () => {
+  process.env.MOTOR_CHEIO = path.join(raiz, 'cheio');
+  try {
+    const s = nova();
+    await s.turno('um', opcoes(vistos()));
+    fs.writeFileSync(process.env.MOTOR_CHEIO, '');
+    const v = vistos();
+    await s.turno('dois', opcoes(v));
+    assert.match(v.texto, /ouvi: dois/);
+    assert.equal(s.registro.vezes, 1);
+    await s.turno('janela', opcoes(vistos()));
+    assert.equal(opus.contexto, 200_000);
+  } finally { delete process.env.MOTOR_CHEIO; opus.contexto = 1_000_000; }
 });
 
 test('o time: o Claude lidera subagentes que também são Claude', async () => {

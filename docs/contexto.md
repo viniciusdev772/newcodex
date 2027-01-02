@@ -10,6 +10,7 @@ Um número só decide quando a conversa é compactada, aparece na tela e diz ao 
 - Vale enquanto quem responde conta do mesmo jeito (`contador`, em `qual.mjs`: a rota e o tokenizador). Ao trocar, a conversa é estimada de novo até a primeira resposta.
 - **Busca na web:** Anthropic, e pelo que se relata também OpenAI e OpenRouter, somam cada passada na entrada. A soma serve para o gasto, e não para o tamanho; vale o menor entre ela e a estimativa. Se a resposta traz `usage.iterations`, vale a última ([documentação](https://platform.claude.com/docs/en/api/beta/messages)).
 - **OpenCode:** o gasto de um passo só chega no pedido seguinte, sem as respostas das ferramentas, que são somadas à parte. A janela é o menor entre `limit.context` e `limit.input`.
+- **Claude pela assinatura:** o Claude Code diz a janela no fim de cada resposta, também quando recusa a conversa por tamanho. O número fica guardado (`janelas-do-claude.json`) e vale para todas as conversas; antes dele, vale o padrão de 1 milhão. Conferido com o 2.1.358 publicado contra uma API de mentira: a conta bate, e a recusa compacta e segue.
 - Uma resposta que falhou, foi cortada ou recusada conta no gasto, e não no tamanho.
 
 ## O que se estima

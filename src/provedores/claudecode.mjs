@@ -14,6 +14,7 @@ import { cofre } from '../ferramentas/cofre.mjs';
 import { FERRAMENTAS, limpa } from '../ferramentas/ferramentas.mjs';
 import { tr } from '../idioma.mjs';
 import { SOBRE, esquema, partes } from './anthropic.mjs';
+import { PASTA, gravaJson, leJson } from './auth.mjs';
 import { achata, comResta, nomePlano } from './openrouter.mjs';
 
 const ESFORCOS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -36,8 +37,22 @@ export async function confere() {
 }
 
 // 1 milhão é o padrão destes modelos em todo plano (https://code.claude.com/docs/en/model-config#extended-context). Quem o desligou no Claude Code
-// fica com 200 mil, e depois da primeira resposta vale o que ele informar.
-export const TODOS = ['claude-opus-5-6@plan', 'claude-sonnet-5-6@plan'].map((slug) => ({ slug, contexto: /^(1|true)$/i.test(process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT ?? '') ? 200_000 : 1_000_000, esforcos: ESFORCOS, padrao: 'medium', imagens: true, descricao: SOBRE[slug.split('@')[0]] }));
+// fica com 200 mil. Depois da primeira resposta vale o que ele informar, e isso fica guardado: senão, cada vez que o programa abre, o primeiro
+// pedido de quem tem menos encheria a conversa antes de ela ser compactada.
+const JANELAS = path.join(PASTA, 'janelas-do-claude.json');
+const sabidas = leJson(JANELAS);
+const padrao = /^(1|true)$/i.test(process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT ?? '') ? 200_000 : 1_000_000;
+export const TODOS = ['claude-opus-5-6@plan', 'claude-sonnet-5-6@plan'].map((slug) => ({ slug, contexto: Math.min(padrao, sabidas[slug] > 0 ? sabidas[slug] : padrao), esforcos: ESFORCOS, padrao: 'medium', imagens: true, descricao: SOBRE[slug.split('@')[0]] }));
+/** O tamanho que o Claude Code informou vale para todas as conversas, e para as próximas vezes que o programa abrir. */
+function aprende(modelo, usos) {
+  const nome = modelo.slug.split('@')[0];
+  const janela = Object.entries(usos ?? {}).find(([n]) => n.startsWith(nome))?.[1].contextWindow;
+  if (!(janela > 0)) return;
+  for (const m of [modelo, ...TODOS.filter((t) => t.slug === modelo.slug)]) m.contexto = janela;
+  if (sabidas[modelo.slug] === janela) return;
+  sabidas[modelo.slug] = janela;
+  try { gravaJson(JANELAS, sabidas); } catch { /* sem o arquivo, ele informa de novo na próxima */ }
+}
 export const modelosDaAssinatura = () => (instalado() ? TODOS : []);
 
 /** O ambiente dele. Sem a chave de API, que cobraria por uso; e sem o que o NewCodex já faz: compactar, lembrar, ler o CLAUDE.md. */
@@ -292,9 +307,8 @@ export class ClaudeCode {
             }
           }
         } else if (m.type === 'result') {
+          aprende(modelo, m.modelUsage); // antes do erro: quando ele recusa por tamanho, é aí que o número mais faz falta
           if (m.is_error || (m.subtype && m.subtype !== 'success')) throw erroDe(m, volta_);
-          const janela = Object.entries(m.modelUsage ?? {}).find(([nome]) => nome.startsWith(slug.split('@')[0]))?.[1].contextWindow;
-          if (janela > 0) modelo.contexto = janela;
           for (const u of m.user_message_uuids ?? [m.user_message_uuid]) recados.delete(u);
           if (!recados.size) { yield acabou(); return; }
           recados.clear(); // ele acabou antes de ler o recado: a resposta a ele vem em seguida

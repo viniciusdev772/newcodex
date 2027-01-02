@@ -73,6 +73,15 @@ class ClaudeDoPlanoTest {
         assertTrue(s.dito(), "e olhe b" in s.dito())
     }
 
+    @Test fun `a janela que ele informa fica guardada, e a recusa por tamanho compacta e segue`() {
+        val cheio = tmp.root.resolve("cheio"); val disco = tmp.root.resolve("janelas.json"); val janelas = JanelasDoClaude(disco)
+        val p = ClaudeDoPlano(DoAndroid, raiz, "env MOTOR_REGISTRO=$registro MOTOR_CHEIO=$cheio node $motor", janelas = janelas).also { provedores += it }; val s = sessao(p)
+        assertEquals(1_000_000, p.janela(modelo)); s.diz("janela"); assertEquals(200_000, p.janela(modelo)); assertEquals(180_000, s.pesos(modelo).limite)
+        assertEquals("com o app aberto de novo", 200_000, JanelasDoClaude(disco).de(modelo.slug)); assertNull(JanelasDoClaude(tmp.root.resolve("nada.json")).de(modelo.slug))
+        s.diz("um"); assertEquals("se ele informar outra, vale a nova", 1_000_000, p.janela(modelo))
+        cheio.writeText(""); s.diz("dois"); assertTrue(s.dito(), "ouvi: dois" in s.dito()); assertEquals(1, s.historico.registro.vezes)
+    }
+
     /** O Claude Code publicado, contra uma API de mentira que pede as nossas ferramentas. NEWCODEX_CLAUDE=<pasta de trabalho>. */
     @Test fun `o Claude Code publicado so tem as nossas ferramentas`() {
         val base = System.getenv("NEWCODEX_CLAUDE"); assumeTrue(base != null)
