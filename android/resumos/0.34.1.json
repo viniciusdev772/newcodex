@@ -1,0 +1,5 @@
+{
+  "pt": "**Corrigido**\n- **Parear para o segundo plano**: o código era aceito, mas o `adb` caía com \"signal 6\". Agora ele acha a pasta da chave.\n- **Motivo da falha**: quando o pareamento não dá certo, a notificação diz por quê.\n\n**Mudou**\n- O segundo plano aparece como experimental antes de parear.",
+  "en": "**Fixed**\n- **Pairing for the background**: the code was accepted, but `adb` crashed with \"signal 6\". It now finds the key folder.\n- **Reason for a failure**: when pairing does not work, the notification says why.\n\n**Changed**\n- The background is shown as experimental before you pair.",
+  "es": "**Corregido**\n- **Vincular para el segundo plano**: el código se aceptaba, pero `adb` se caía con \"signal 6\". Ahora encuentra la carpeta de la clave.\n- **Motivo del fallo**: cuando la vinculación no funciona, la notificación dice por qué.\n\n**Cambió**\n- El segundo plano aparece como experimental antes de vincular."
+}
