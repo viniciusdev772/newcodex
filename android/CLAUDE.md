@@ -74,6 +74,7 @@ A cada build, o Gradle roda `exporta.mjs`, que grava `dados.json` (prompts, ferr
 | `Estima.kt` | tokens do que o servidor ainda não contou; `IgualdadeTest` exige o mesmo número do JavaScript (`../docs/contexto.md`) | `estima.mjs` |
 | `Pecas.kt` | o que fica por inteiro ao compactar, os pesos do contexto e o limite de gasto | `pecas.mjs`, `orcamento.mjs` |
 | `Celular.kt` | usar a tela e as notificações de outros apps: o que o modelo vê, o que pergunta e o que nunca é feito (`../docs/controle-do-celular.md`). Quem toca é `maos/`; quem abre apps é `Telefone.kt`, em `app/` | só daqui |
+| `LeituraDeTela.kt` | juntar uma lista lida em várias telas, e o texto de uma foto com o ponto de cada frase | só daqui |
 | `TelaEscondida.kt` | a tela em segundo plano: o `adb` do Linux do app, pareado com o próprio celular, roda a `SegundaTela` do ajudante. Só isso passa por essa conexão | só daqui |
 | `Explorador.kt` | operações do explorador de arquivos e o tipo (mimetype) de cada um; as telas são `TelaArquivos.kt` e `Visor.kt`, em `app/` | só daqui |
 | `Marcacao.kt` | leitor de Markdown; quem desenha é `Markdown.kt`, em `app/` | só daqui |

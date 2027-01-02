@@ -62,7 +62,7 @@ class Maos : AccessibilityService() {
             "tela" -> tela(pacote, display, o.optBoolean("tudo"))
             "volta", "foto", "toca", "segura", "escreve", "rola", "ajusta", "extra", "ponto", "desliza" -> { val raizes = raizes(pacote, display); if (raizes.isEmpty()) return erro("outro_app").put("pacote", frente(display))
                 when (op) { "volta" -> if (display != 0) erro("back on another screen is not done here") else if (frente(0) != pacote) erro("outro_app").put("pacote", frente(0)) else JSONObject().also { performGlobalAction(GLOBAL_ACTION_BACK) } // o voltar vai para a tela em foco, que pode ser a da pessoa
-                    "foto" -> { val b = Fotos(this).tira(display, o.optJSONArray("marcas")) ?: return erro("sem_foto"); foto(b.first); JSONObject().put("l", b.second).put("a", b.third) }
+                    "foto" -> { val b = Fotos(this).tira(display, o.optJSONArray("marcas"), o.optInt("lado", 1280)) ?: return erro("sem_foto"); foto(b.first); JSONObject().put("l", b.second).put("a", b.third) }
                     "ponto", "desliza" -> gesto(raizes, display, o)
                     else -> age(op, raizes, display, o) } }
             else -> erro("unknown op $op")
@@ -90,7 +90,9 @@ class Maos : AccessibilityService() {
 
     // ---------- ler ----------
 
-    private fun sinais(n: AccessibilityNodeInfo) = buildString { if (n.isClickable) append('c'); if (n.isLongClickable) append('l'); if (n.isEditable) append('e'); if (n.isScrollable) append('s'); if (n.isCheckable) append('g'); if (marcado(n)) append('x'); if (n.isPassword) append('p'); if (!n.isEnabled) append('n'); if (n.isSelected) append('o'); if (n.isFocused) append('f'); if (Build.VERSION.SDK_INT >= 28 && n.isHeading) append('h'); if (n.rangeInfo != null) append('r') }
+    private fun sinais(n: AccessibilityNodeInfo) = buildString { if (n.isClickable) append('c'); if (n.isLongClickable) append('l'); if (n.isEditable) append('e'); if (n.isScrollable) append('s'); if (n.isCheckable) append('g'); if (marcado(n)) append('x'); if (n.isPassword) append('p'); if (!n.isEnabled) append('n'); if (n.isSelected) append('o'); if (n.isFocused) append('f'); if (Build.VERSION.SDK_INT >= 28 && n.isHeading) append('h'); if (n.rangeInfo != null) append('r')
+        if (n.isScrollable) { val a = n.actionList.map { it.id }; fun tem(vararg l: AccessibilityAction) = l.any { it.id in a }
+            if (tem(AccessibilityAction.ACTION_SCROLL_FORWARD, AccessibilityAction.ACTION_SCROLL_DOWN)) append('v'); if (tem(AccessibilityAction.ACTION_SCROLL_BACKWARD, AccessibilityAction.ACTION_SCROLL_UP)) append('u') } }
     @Suppress("DEPRECATION") private fun marcado(n: AccessibilityNodeInfo) = n.isCheckable && n.isChecked
     /** O texto de um campo vazio pode vir igual à dica: aí não há texto. O de uma senha nunca sai daqui. */
     private fun texto(n: AccessibilityNodeInfo) = if (n.isPassword || n.isShowingHintText) "" else n.text?.toString().orEmpty()

@@ -74,7 +74,8 @@ O agente usa os outros apps (`use_phone` e `use_app`, só do líder). O porquê 
 
 - **Sem instalar nada** (`Telefone.kt`): abre um app ou link, e começa mensagem (WhatsApp, Telegram, SMS), ligação, e-mail, alarme, timer, evento ou mapa. O último toque é da pessoa. Um nome vira número pelos contatos, se ela deixar.
 - **Com o NewCodex Mãos** (`maos/`): lê a tela, toca, escreve e rola, e lê e responde notificações, só nos apps liberados um por um. A pergunta de aprovação aparece por cima do app em uso.
-- **Onde:** na tela inteira, ao lado da conversa (tela dividida) ou numa **tela escondida**, com uma miniatura na conversa (`AoVivo.kt`). A escondida pede Android 11, o Linux do app e a Depuração por Wi-Fi pareada uma vez (`TelaEscondida.kt`, `SegundoPlanoDoApp.kt`). Ainda não foi testada em aparelho.
+- **Onde:** na tela inteira, ao lado da conversa (tela dividida) ou numa **tela escondida**, com uma miniatura na conversa (`AoVivo.kt`). A escondida pede Android 11, o Linux do app e a Depuração por Wi-Fi pareada uma vez (`TelaEscondida.kt`, `SegundoPlanoDoApp.kt`). Confirmada num Xiaomi com Android 15.
+- **Texto antes de imagem:** cada elemento vem com nome, estado e id do widget; `read` lê uma lista inteira rolando sozinho, e `read_image` lê o texto de jogos e fotos com o Tesseract, no Linux do app, instalado no primeiro uso.
 
 ## Hooks, regras e aprendizado
 

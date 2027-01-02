@@ -65,7 +65,8 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
             "apply_patch" -> Patch.le(a.texto("patch")!!).flatMap { listOfNotNull(it.path, it.destino) }
             "move_file", "copy_file" -> listOf(a.texto("from")!!, a.texto("to")!!)
             "git_write" -> (a["paths"] as? JsonArray)?.map { textoDe(it) }.orEmpty()
-            "github_api", "web_fetch", "music", "use_phone", "use_app", "read_mcp_resource", "search_sessions" -> emptyList()
+            "use_phone" -> listOfNotNull(a.texto("path").takeIf { a.texto("action") == "share" }) // o que sai do projeto passa pela mesma conferência de quem lê
+            "github_api", "web_fetch", "music", "use_app", "read_mcp_resource", "search_sessions" -> emptyList()
             "play_game" -> listOfNotNull(a.texto("path")?.substringBefore('?')?.substringBefore('#'))
             "render_image" -> listOfNotNull(a.texto("path"), a.texto("output"))
             "generate_image" -> listOf(a.texto("path")!!) + (a["references"] as? JsonArray).orEmpty().map { textoDe(it) }
@@ -105,7 +106,7 @@ class Ferramentas(val projeto: Projeto, private val aparelho: Aparelho = object 
         "forget" -> JsonPrimitive(semMemoria().esquece(a.texto("name")!!))
         "use_skill" -> JsonPrimitive(projeto.esconde((skills ?: throw IllegalArgumentException("no skills here")).carrega(a.texto("name")!!, a.texto("arguments").orEmpty())))
         "check_page" -> aparelho.pagina(projeto.raiz, a)
-        "use_phone" -> JsonPrimitive(projeto.esconde((aparelho.telefone ?: throw IllegalArgumentException("there is no phone here"))(a)))
+        "use_phone" -> JsonPrimitive(projeto.esconde((aparelho.telefone ?: throw IllegalArgumentException("there is no phone here"))(if (a.texto("action") == "share") JsonObject(a + ("path" to JsonPrimitive(projeto.arquivo(a.texto("path") ?: throw IllegalArgumentException("path is required")).path))) else a)))
         "use_app" -> (aparelho.celular ?: throw IllegalArgumentException("the NewCodex helper is off. The user turns it on in Settings, Phone control.")).usa(a, aparelho::achaApp).let { if (it is JsonPrimitive) JsonPrimitive(projeto.esconde(it.content)) else it }
         "music" -> JsonPrimitive((aparelho.musica ?: throw IllegalArgumentException("there is no music player here"))(a))
         else -> throw IllegalArgumentException("unknown tool: $nome")

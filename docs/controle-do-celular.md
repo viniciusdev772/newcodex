@@ -32,7 +32,7 @@ Um app parado em segundo plano **não tem árvore**: o Android só monta janelas
 | `side` | a tela dividida: a conversa de um lado, o app do outro. `FLAG_ACTIVITY_LAUNCH_ADJACENT`; onde o celular não divide, abre inteiro | o ajudante |
 | `background` | uma tela escondida, com uma miniatura na conversa | Android 11, o Linux do app, Depuração por Wi-Fi ligada e pareada |
 
-A tela escondida é a técnica do [`--new-display`](https://github.com/Genymobile/scrcpy/blob/master/doc/virtual-display.md) do scrcpy. Um app comum [não pode abrir outro numa tela virtual dele](https://source.android.com/docs/core/display/multi_display/activity-launch); o usuário do `adb shell` pode. Por isso o `adb` do Linux do app se conecta ao próprio celular e roda, com `app_process`, a classe `SegundaTela` do ajudante. Ler e tocar continua com a acessibilidade, que enxerga telas públicas (`getWindowsOnAllDisplays`). Outros mediram esse conjunto [no Android 12](https://github.com/yuga-hashimoto/and-code/issues/584) e [no 16](https://github.com/DIYgod/pinky/blob/main/docs/notes/android-wadb.md); aqui ele não foi testado em aparelho.
+A tela escondida é a técnica do [`--new-display`](https://github.com/Genymobile/scrcpy/blob/master/doc/virtual-display.md) do scrcpy. Um app comum [não pode abrir outro numa tela virtual dele](https://source.android.com/docs/core/display/multi_display/activity-launch); o usuário do `adb shell` pode. Por isso o `adb` do Linux do app se conecta ao próprio celular e roda, com `app_process`, a classe `SegundaTela` do ajudante. Ler e tocar continua com a acessibilidade, que enxerga telas públicas (`getWindowsOnAllDisplays`). Outros mediram esse conjunto [no Android 12](https://github.com/yuga-hashimoto/and-code/issues/584) e [no 16](https://github.com/DIYgod/pinky/blob/main/docs/notes/android-wadb.md); aqui, o dono do projeto confirmou a tela escondida num Xiaomi com Android 15 (janeiro de 2027).
 
 - **O voltar do Android vai para a tela em foco**, que pode ser a da pessoa. Na escondida, quem volta é `input -d`. O HyperOS da Xiaomi pode ignorá-lo sem a chave "Depuração USB (Configurações de segurança)"; então o agente vê que nada mudou e procura o botão de voltar do app.
 - **Um app, uma tela.** Se a pessoa abrir o mesmo app, ele vai para a tela dela; o agente percebe e para.
@@ -46,8 +46,12 @@ A tela escondida é a técnica do [`--new-display`](https://github.com/Genymobil
 ## Como ele lê e toca
 
 - **Todas as janelas do app**, a de cima primeiro: um menu ou uma caixa de diálogo é outra janela. Cada pedido diz o app e a tela, e nada é lido nem tocado fora deles.
-- **Lista numerada** (`screen`), com papel, texto, estado, erro de campo, valor de controle deslizante e ações extras; **árvore crua** (`tree`), com classe, id, posição e sinais; **foto** (`screenshot`), com os números desenhados se ele pedir.
-- **Pelo nome** (`target`) ou pelo número. Com dois iguais, diz quais são e não toca em nenhum.
+- **Texto antes de imagem.** A lista numerada (`screen`) diz papel, texto, estado, erro de campo, valor de controle deslizante, se a lista ainda rola, ações extras e o **id do widget** (`#send`), que não muda com o idioma nem com o conteúdo. O modelo pode mirar por ele: `#send`, ou `#linha Ana` quando várias linhas têm o mesmo. Alguns apps apagam os ids ao publicar (o WhatsApp deixa `name_removed` em muitos), e esses não aparecem; **árvore crua** (`tree`), com classe, id, posição e sinais; **foto** (`screenshot`), com os números desenhados se ele pedir.
+- **O número é do elemento**, e não da posição: fica com ele enquanto o agente está no app e nunca passa a outro. Um número velho dá erro, em vez de acertar o botão errado.
+- **Depois de cada ação, só a diferença**, quando a tela é a mesma.
+- **Ler tudo** (`read`): rola sozinho e junta as telas pelo maior trecho igual, sem repetir itens (`Linhas.junta`).
+- **Texto de imagens** (`read_image`): o Tesseract, no Linux do app, lê a foto e devolve cada frase com o ponto dela; `tap_point` toca numa frase pelo texto. Nada sai do celular. Os idiomas são português, inglês e espanhol, e letras estilizadas podem sair erradas.
+- **Pelo nome** (`target`), pelo id ou pelo número. Com dois iguais, diz quais são e não toca em nenhum.
 - **Toque em cadeia:** a ação do elemento, a do que o contém, e por fim o dedo no meio dele. Para jogos, mapas e desenhos, `tap_point` e `swipe`, de 0 a 1000 na janela do app, e só se ele for mesmo o que está por cima naquele ponto.
 - **Espera por eventos:** depois de agir, aguarda o app parar de mudar. Se nada mudou, diz isso ao modelo, em vez de deixá-lo repetir às cegas.
 - **Sequências** (`steps`): até 20 passos numa chamada, sempre pelo nome, e param no primeiro que falha. Se algum pode enviar ou apagar, a pessoa vê a sequência inteira antes. Um passo cujo elemento se revela um "Enviar" que ela não viu não é tocado.
@@ -80,4 +84,4 @@ Bancos podem se recusar a abrir com um serviço de acessibilidade ligado. A tela
 
 ## O que não foi testado
 
-A leitura, a procura do elemento, os limites, as perguntas, os links e a conversa com o `adb` foram testados na JVM, sem celular. Falta ver em aparelho: o aviso do Play Protect, a chave cinza de cada fabricante, quanto cada app expõe da tela dele, a tela dividida e **toda a tela escondida** (o `adb` dentro do proot, o pareamento, a classe no `app_process` e a foto dela).
+O dono do projeto confirmou em aparelho o pareamento e a tela escondida. O resto foi testado na JVM, e o comando do Tesseract no Alpine de um computador. Falta ver em celular: a leitura de listas compridas em apps de verdade, o texto de imagens, o envio de arquivo, a espera por notificação e quanto cada app expõe da tela e dos ids dele.
